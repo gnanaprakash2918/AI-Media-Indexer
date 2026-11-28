@@ -72,6 +72,7 @@ class IngestionSettings:
     clap_stride_seconds: float = Field(default=2.5)
     clap_detection_threshold: float = Field(default=0.25)
     clap_model_id: str = Field(default="laion/clap-htsat-unfused")
+    ast_model_id: str = Field(default="MIT/ast-finetuned-audioset-10-10-0.4593")
     auto_detect_language: bool = Field(default=True)
     
 

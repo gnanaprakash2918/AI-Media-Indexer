@@ -106,7 +106,7 @@ services:
 
   # ===== vLLM OpenAI-Compatible Server (GPU) =====
   vllm:
-    image: vllm/vllm-openai:v0.7.3
+    image: vllm/vllm-openai:v0.11.0
     container_name: media_agent_vllm
     ports:
       - "8001:8000"
@@ -116,13 +116,12 @@ services:
       - ~/.cache/huggingface:/root/.cache/huggingface
     ipc: host
     command: >
-      --model ${VLM_ENDPOINT_MODEL_NAME:-Qwen/Qwen2.5-VL-3B-Instruct-AWQ}
+      --model ${VLM_ENDPOINT_MODEL_NAME:-Qwen/Qwen3-VL-2B-Instruct}
       --port 8000
       --trust-remote-code
       --max-model-len 4096
       --limit-mm-per-prompt image=8
       --gpu-memory-utilization 0.40
-      --quantization awq_marlin
       --enable-prefix-caching
       --disable-log-requests
     deploy:
@@ -132,6 +131,30 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
+    restart: unless-stopped
+
+
+  # ===== App PostgreSQL (Timeline + chunk_state) =====
+  app-postgres:
+    image: postgres:16-alpine
+    container_name: media_agent_app_postgres
+    environment:
+      POSTGRES_DB: ai_media
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./app_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_media"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     restart: unless-stopped
 
 
@@ -224,7 +247,31 @@ services:
     image: langfuse/langfuse:3
     container_name: media_agent_langfuse
     depends_on:
-      postgres:
+      # ===== App PostgreSQL (Timeline + chunk_state) =====
+  app-postgres:
+    image: postgres:16-alpine
+    container_name: media_agent_app_postgres
+    environment:
+      POSTGRES_DB: ai_media
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./app_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_media"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+
+
+  postgres:
         condition: service_healthy
       clickhouse:
         condition: service_healthy

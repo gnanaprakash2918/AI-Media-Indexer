@@ -5,9 +5,9 @@ from typing import Annotated, Any, cast
 from fastapi import APIRouter, Depends, HTTPException, Query
 from qdrant_client import models
 
-from api.deps import get_pipeline
+from api.deps import get_db
 from api.schemas import ClusterNameRequest, MergeClustersRequest
-from core.ingestion.pipeline import IngestionPipeline
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 
 router = APIRouter()
@@ -15,25 +15,25 @@ router = APIRouter()
 
 @router.get("/faces/clusters")
 async def get_face_clusters(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Get all face clusters grouped by cluster_id.
 
     Returns:
         Dictionary with clusters and their representative faces.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         # Get all faces grouped by cluster
-        faces = pipeline.db.get_unresolved_faces(limit=1000)
+        faces = db.get_unresolved_faces(limit=1000)
 
         # Also get named faces
         named = []
         try:
-            resp = pipeline.db.client.scroll(
-                collection_name=pipeline.db.FACES_COLLECTION,
+            resp = db.client.scroll(
+                collection_name=db.FACES_COLLECTION,
                 scroll_filter=None,
                 limit=1000,
                 with_payload=True,
@@ -105,7 +105,7 @@ async def get_face_clusters(
 
 @router.get("/faces/unresolved")
 async def get_unresolved_faces(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     limit: int = 50,
 ):
     """Get faces without assigned names for HITL labeling.
@@ -117,30 +117,30 @@ async def get_unresolved_faces(
     Returns:
         List of faces needing naming.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
-    faces = pipeline.db.get_unresolved_faces(limit=limit)
+    faces = db.get_unresolved_faces(limit=limit)
     return {"faces": faces, "count": len(faces)}
 
 
 @router.get("/faces/named")
 async def get_named_faces(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Get all faces with assigned names.
 
     Returns:
         List of named face clusters.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         from qdrant_client.http import models
 
-        resp = pipeline.db.client.scroll(
-            collection_name=pipeline.db.FACES_COLLECTION,
+        resp = db.client.scroll(
+            collection_name=db.FACES_COLLECTION,
             scroll_filter=models.Filter(
                 must_not=[
                     models.IsNullCondition(
@@ -188,7 +188,7 @@ async def get_named_faces(
 @router.post("/faces/merge")
 async def merge_face_clusters(
     request: MergeClustersRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Merge two face clusters into one.
 
@@ -199,10 +199,10 @@ async def merge_face_clusters(
     Returns:
         Merge status and count of moved faces.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
-    count = pipeline.db.merge_face_clusters(
+    count = db.merge_face_clusters(
         request.source_cluster_id, request.target_cluster_id
     )
     if count == 0:
@@ -219,7 +219,7 @@ async def merge_face_clusters(
 @router.delete("/faces/{face_id}")
 async def delete_face(
     face_id: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Delete a single face from the database.
 
@@ -230,14 +230,14 @@ async def delete_face(
     Returns:
         Deletion confirmation.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         from qdrant_client import models
 
-        pipeline.db.client.delete(
-            collection_name=pipeline.db.FACES_COLLECTION,
+        db.client.delete(
+            collection_name=db.FACES_COLLECTION,
             points_selector=models.PointIdsList(
                 points=cast(list[Any], [face_id])
             ),
@@ -253,7 +253,7 @@ async def delete_face(
 @router.delete("/faces/cluster/{cluster_id}")
 async def delete_face_cluster(
     cluster_id: int,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Delete an entire face cluster and all its faces.
 
@@ -264,11 +264,11 @@ async def delete_face_cluster(
     Returns:
         Deletion confirmation with count.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
-        count = pipeline.db.delete_face_cluster(cluster_id)
+        count = db.delete_face_cluster(cluster_id)
         if count == 0:
             raise HTTPException(
                 status_code=404, detail="Cluster not found or empty"
@@ -289,21 +289,21 @@ async def delete_face_cluster(
 
 @router.post("/faces/cluster")
 async def trigger_face_clustering(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Trigger re-clustering of all faces.
 
     Returns:
         Clustering status.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         # Run clustering
         from core.processing.clustering import cluster_faces
 
-        stats = await cluster_faces(pipeline.db)
+        stats = await cluster_faces(db)
         return {"status": "completed", **stats}
     except ImportError:
         return {
@@ -320,10 +320,10 @@ async def trigger_face_clustering(
 @router.post("/faces/new-cluster")
 async def create_new_face_cluster(
     face_ids: list[str],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Create a new cluster from selected faces."""
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     if not face_ids:
@@ -336,10 +336,10 @@ async def create_new_face_cluster(
 
     try:
         # Use proper atomic cluster ID generation
-        new_cluster_id = pipeline.db.get_next_face_cluster_id()
+        new_cluster_id = db.get_next_face_cluster_id()
 
-        pipeline.db.client.set_payload(
-            collection_name=pipeline.db.FACES_COLLECTION,
+        db.client.set_payload(
+            collection_name=db.FACES_COLLECTION,
             payload={"cluster_id": new_cluster_id},
             points=models.PointIdsList(points=cast(list[Any], face_ids)),
         )
@@ -360,7 +360,7 @@ async def create_new_face_cluster(
 async def move_face_to_cluster(
     face_id: str,
     cluster_id: Annotated[int, Query(..., description="Target cluster ID")],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Move a face to a different cluster.
 
@@ -372,12 +372,12 @@ async def move_face_to_cluster(
     Returns:
         Move confirmation.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
-        pipeline.db.client.set_payload(
-            collection_name=pipeline.db.FACES_COLLECTION,
+        db.client.set_payload(
+            collection_name=db.FACES_COLLECTION,
             payload={"cluster_id": cluster_id},
             points=models.PointIdsList(points=cast(list[Any], [face_id])),
         )
@@ -393,14 +393,14 @@ async def move_face_to_cluster(
 async def name_face_cluster(
     cluster_id: int,
     request: ClusterNameRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Name a face cluster and propagate to search.
 
     If the name already exists for another cluster, efficiently merges this cluster
     into the existing one.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
@@ -412,8 +412,8 @@ async def name_face_cluster(
 
         # Need to handle MatchValue properly.
         # Using a simpler query to find ANY face with this name but different cluster_id
-        existing_resp = pipeline.db.client.scroll(
-            collection_name=pipeline.db.FACES_COLLECTION,
+        existing_resp = db.client.scroll(
+            collection_name=db.FACES_COLLECTION,
             scroll_filter=models.Filter(
                 must=[
                     models.FieldCondition(
@@ -439,7 +439,7 @@ async def name_face_cluster(
                 logger.info(
                     f"Auto-merging cluster {cluster_id} into {target_cluster_id} (Name: {request.name})"
                 )
-                count = pipeline.db.merge_face_clusters(
+                count = db.merge_face_clusters(
                     cluster_id, target_cluster_id
                 )
                 return {
@@ -451,8 +451,8 @@ async def name_face_cluster(
                 }
 
         # 1. Update Face Payloads (set "name")
-        pipeline.db.client.set_payload(
-            collection_name=pipeline.db.FACES_COLLECTION,
+        db.client.set_payload(
+            collection_name=db.FACES_COLLECTION,
             payload={"name": request.name},
             points=models.Filter(
                 must=[
@@ -465,7 +465,7 @@ async def name_face_cluster(
         )
 
         # 2. Propagate to Frames (Search Index)
-        count = pipeline.db.re_embed_face_cluster_frames(
+        count = db.re_embed_face_cluster_frames(
             cluster_id, request.name
         )
 
@@ -485,7 +485,7 @@ async def name_face_cluster(
 @router.post("/faces/cluster/{cluster_id}/identify")
 async def identify_face_cluster(
     cluster_id: int,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Attempt to auto-identify a face cluster using TMDB cast lists.
 
@@ -494,12 +494,12 @@ async def identify_face_cluster(
     3. Downloads cast photos and compares embeddings.
     4. Returns the best match.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         # 1. Get cluster representative embedding and a sample video path
-        faces = pipeline.db.get_faces_in_cluster(cluster_id, limit=1)
+        faces = db.get_faces_in_cluster(cluster_id, limit=1)
         if not faces:
             raise HTTPException(
                 status_code=404, detail="Cluster empty or not found"
@@ -513,9 +513,9 @@ async def identify_face_cluster(
 
         # Fast path: Use the sample face's vector.
         # Ideally we want the cluster centroid.
-        # Let's assume pipeline.db.get_face_embedding exists or we fetch it
-        points = pipeline.db.client.retrieve(
-            collection_name=pipeline.db.FACES_COLLECTION,
+        # Let's assume db.get_face_embedding exists or we fetch it
+        points = db.client.retrieve(
+            collection_name=db.FACES_COLLECTION,
             ids=[sample_face["id"]],
             with_vectors=True,
         )
@@ -563,15 +563,13 @@ async def identify_face_cluster(
                 )
             )
 
-        # Initialize FaceManager if needed (borrow from pipeline)
-        if not pipeline.faces:
-            # Should be initialized by now usually
-            from core.processing.identity import FaceManager
+        # Initialize FaceManager on demand
+        from core.processing.identity import FaceManager
 
-            pipeline.faces = FaceManager(db_client=pipeline.db.client)
+        face_manager = FaceManager(db_client=db.client)
 
         match = await identifier.match_face_to_cast(
-            target_embedding, cast_matches, pipeline.faces
+            target_embedding, cast_matches, face_manager
         )
         await identifier.close()
 

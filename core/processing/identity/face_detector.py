@@ -698,7 +698,7 @@ class FaceDetector:
 
 
 
-    async def _load_image(path: Path) -> NDArray[np.uint8]:
+    async def _load_image(self, path: Path) -> NDArray[np.uint8]:
         if not path.exists():
             return np.array([], dtype=np.uint8)
 

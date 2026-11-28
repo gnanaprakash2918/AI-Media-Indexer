@@ -144,6 +144,7 @@ class IngestionPipeline:
             cleanup_memory=self._cleanup_memory,
             get_audio_segments_for_video=self._get_audio_segments_for_video,
             get_speaker_clusters_at_time=self._get_speaker_clusters_at_time,
+            ocr_engine=self.ocr_engine,
         )
         self.scene_stage = SceneStage(
             db=self.db,

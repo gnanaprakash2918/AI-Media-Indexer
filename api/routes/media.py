@@ -8,9 +8,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from api.deps import get_pipeline
+from api.deps import get_db
 from config import settings
-from core.ingestion.pipeline import IngestionPipeline
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 
 router = APIRouter()
@@ -97,7 +97,7 @@ def validate_path(path_str: str, media_only: bool = False) -> Path:
 @router.get("/thumbnails/faces/{filename}")
 async def get_face_thumbnail(
     filename: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> FileResponse:
     """Serves a face thumbnail, generating it on-demand if not cached.
 
@@ -125,11 +125,11 @@ async def get_face_thumbnail(
     media_path = None
     timestamp = 0.0
     try:
-        if not pipeline or not pipeline.db:
+        if not db:
             raise HTTPException(status_code=503, detail="Database not ready")
 
         # Look up face by thumbnail_path
-        face_data = pipeline.db.get_face_by_thumbnail(
+        face_data = db.get_face_by_thumbnail(
             f"/thumbnails/faces/{filename}"
         )
         if not face_data:
@@ -204,7 +204,7 @@ async def get_face_thumbnail(
 @router.get("/thumbnails/voices/{filename}")
 async def get_voice_audio(
     filename: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> FileResponse:
     """Serves a voice audio clip, extracting it on-demand if not cached.
 
@@ -227,11 +227,11 @@ async def get_voice_audio(
 
     # Parse filename: {hash}_{start}_{end}.mp3
     try:
-        if not pipeline or not pipeline.db:
+        if not db:
             raise HTTPException(status_code=503, detail="Database not ready")
 
         # Look up voice segment by audio_path
-        segment = pipeline.db.get_voice_by_audio_path(
+        segment = db.get_voice_by_audio_path(
             f"/thumbnails/voices/{filename}"
         )
         if not segment:
@@ -553,14 +553,14 @@ async def get_media_thumbnail(
 @router.get("/media/summary")
 async def get_video_summary(
     path: Annotated[str, Query(...)],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Retrieve the global summary for a video."""
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Database not ready")
 
     try:
-        summary = pipeline.db.get_global_summary(path)
+        summary = db.get_global_summary(path)
         if not summary:
             raise HTTPException(
                 status_code=404, detail="No summary found for this video"
@@ -578,7 +578,7 @@ async def get_video_summary(
 @router.get("/api/media/masklets")
 async def get_masklets(
     video_path: Annotated[str, Query(...)],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Retrieve fine-grained SAM-generated masklets for a video.
 
@@ -589,14 +589,14 @@ async def get_masklets(
     Returns:
         A dictionary containing a list of masklets.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Database not ready")
 
     try:
         # Try to retrieve masklets from DB
         # If the method doesn't exist yet, return empty list to fix 404
-        if hasattr(pipeline.db, "get_masklets"):
-            masklets = pipeline.db.get_masklets(video_path)
+        if hasattr(db, "get_masklets"):
+            masklets = db.get_masklets(video_path)
         else:
             # Fallback/Placeholder: Check if we have scenelets that might be valid 'masklets'
             # or simply return empty list to satisfy frontend

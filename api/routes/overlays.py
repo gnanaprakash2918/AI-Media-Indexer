@@ -4,8 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from api.deps import get_pipeline
-from core.ingestion.pipeline import IngestionPipeline
+from api.deps import get_db
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 
 router = APIRouter()
@@ -14,7 +14,7 @@ router = APIRouter()
 @router.get("/overlays/{video_id}")
 async def get_video_overlays(
     video_id: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     start_time: Annotated[
         float | None, Query(description="Start time in seconds")
     ] = None,
@@ -33,7 +33,7 @@ async def get_video_overlays(
     Returns:
         Dictionary containing faces, text regions, objects, and audio events.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
@@ -47,12 +47,12 @@ async def get_video_overlays(
         }
 
         frames = (
-            pipeline.db.get_frames_by_video(
+            db.get_frames_by_video(
                 video_path=video_id,
                 start_time=start_time,
                 end_time=end_time,
             )
-            if hasattr(pipeline.db, "get_frames_by_video")
+            if hasattr(db, "get_frames_by_video")
             else []
         )
 
@@ -113,12 +113,12 @@ async def get_video_overlays(
                         )
 
         loudness_events = (
-            pipeline.db.get_loudness_events(
+            db.get_loudness_events(
                 video_path=video_id,
                 start_time=start_time,
                 end_time=end_time,
             )
-            if hasattr(pipeline.db, "get_loudness_events")
+            if hasattr(db, "get_loudness_events")
             else []
         )
 
@@ -135,12 +135,12 @@ async def get_video_overlays(
         # === VOICE DIARIZATION SEGMENTS ===
         # Get speaker segments for timeline visualization
         voice_segments = (
-            pipeline.db.get_voice_segments_by_video(
+            db.get_voice_segments_by_video(
                 video_path=video_id,
                 start_time=start_time,
                 end_time=end_time,
             )
-            if hasattr(pipeline.db, "get_voice_segments_by_video")
+            if hasattr(db, "get_voice_segments_by_video")
             else []
         )
 
@@ -174,7 +174,7 @@ async def get_video_overlays(
 @router.get("/overlays/frame/{frame_id}")
 async def get_frame_overlays(
     frame_id: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Get all semantic overlays for a specific frame.
 
@@ -185,13 +185,13 @@ async def get_frame_overlays(
     Returns:
         Dictionary containing faces, text regions, and detected objects.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         frame = (
-            pipeline.db.get_frame_by_id(frame_id)
-            if hasattr(pipeline.db, "get_frame_by_id")
+            db.get_frame_by_id(frame_id)
+            if hasattr(db, "get_frame_by_id")
             else None
         )
         if not frame:
@@ -260,7 +260,7 @@ async def get_frame_overlays(
 @router.get("/overlays/voice")
 async def get_voice_overlays(
     video_id: Annotated[str, Query(description="Video path or ID")],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     timestamp: Annotated[
         float | None, Query(description="Specific timestamp to check")
     ] = None,
@@ -277,12 +277,12 @@ async def get_voice_overlays(
     Returns:
         Dict with voice segments and active speaker at timestamp.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         # Get voice segments for this video
-        segments = pipeline.db.get_voice_segments_for_media(video_id)
+        segments = db.get_voice_segments_for_media(video_id)
 
         # Format for overlay display
         voice_overlays = []

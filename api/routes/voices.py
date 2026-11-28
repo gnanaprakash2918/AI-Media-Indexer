@@ -4,9 +4,9 @@ from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from api.deps import get_pipeline
+from api.deps import get_db
 from api.schemas import ClusterNameRequest, MergeClustersRequest
-from core.ingestion.pipeline import IngestionPipeline
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 
 router = APIRouter()
@@ -14,7 +14,7 @@ router = APIRouter()
 
 @router.get("/voices")
 async def get_voice_segments(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     media_path: Annotated[
         str | None, Query(description="Filter by media")
     ] = None,
@@ -30,14 +30,14 @@ async def get_voice_segments(
     Returns:
         List of voice segments with speaker info.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         if media_path:
-            segments = pipeline.db.get_voice_segments_for_media(media_path)
+            segments = db.get_voice_segments_for_media(media_path)
         else:
-            segments = pipeline.db.get_all_voice_segments(limit=limit)
+            segments = db.get_all_voice_segments(limit=limit)
         return {"segments": segments, "count": len(segments)}
     except Exception as e:
         logger.error(f"[Voices] Get segments failed: {e}")
@@ -48,7 +48,7 @@ async def get_voice_segments(
 
 @router.get("/voices/clusters")
 async def get_voice_clusters(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Get all voice segments grouped by cluster.
 
@@ -58,11 +58,11 @@ async def get_voice_clusters(
     Returns:
         Dictionary with clusters and their segments.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
-        grouped = pipeline.db.get_voices_grouped_by_cluster(limit=500)
+        grouped = db.get_voices_grouped_by_cluster(limit=500)
 
         clusters = []
         for cluster_id, segments in grouped.items():
@@ -105,7 +105,7 @@ async def get_voice_clusters(
 @router.post("/voices/merge")
 async def merge_voice_clusters(
     request: MergeClustersRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Merge two voice clusters into one.
 
@@ -116,10 +116,10 @@ async def merge_voice_clusters(
     Returns:
         Merge status and count.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
-    count = pipeline.db.merge_voice_clusters(
+    count = db.merge_voice_clusters(
         request.source_cluster_id, request.target_cluster_id
     )
     if count == 0:
@@ -138,7 +138,7 @@ async def merge_voice_clusters(
 @router.delete("/voices/{segment_id}")
 async def delete_voice_segment(
     segment_id: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Delete a voice segment.
 
@@ -149,14 +149,14 @@ async def delete_voice_segment(
     Returns:
         Deletion confirmation.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         from qdrant_client import models
 
-        pipeline.db.client.delete(
-            collection_name=pipeline.db.VOICE_COLLECTION,
+        db.client.delete(
+            collection_name=db.VOICE_COLLECTION,
             points_selector=models.PointIdsList(
                 points=cast(list[Any], [segment_id])
             ),
@@ -172,7 +172,7 @@ async def delete_voice_segment(
 @router.delete("/voices/cluster/{cluster_id}")
 async def delete_voice_cluster(
     cluster_id: int,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Delete an entire voice cluster and all its segments.
 
@@ -183,11 +183,11 @@ async def delete_voice_cluster(
     Returns:
         Deletion confirmation with count.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
-        count = pipeline.db.delete_voice_cluster(cluster_id)
+        count = db.delete_voice_cluster(cluster_id)
         if count == 0:
             raise HTTPException(
                 status_code=404, detail="Cluster not found or empty"
@@ -208,7 +208,7 @@ async def delete_voice_cluster(
 
 @router.post("/voices/cluster")
 async def trigger_voice_clustering(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Trigger re-clustering of all voice segments.
 
@@ -218,13 +218,13 @@ async def trigger_voice_clustering(
     Returns:
         Clustering status.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         from core.processing.voice_clustering import cluster_voices
 
-        stats = await cluster_voices(pipeline.db)
+        stats = await cluster_voices(db)
         return {"status": "completed", **stats}
     except ImportError:
         return {
@@ -241,10 +241,10 @@ async def trigger_voice_clustering(
 @router.post("/voices/new-cluster")
 async def create_new_voice_cluster(
     segment_ids: list[str],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Create a new cluster from selected voice segments."""
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     if not segment_ids:
@@ -259,12 +259,12 @@ async def create_new_voice_cluster(
 
     try:
         # Use proper atomic cluster ID generation
-        new_cluster_id = pipeline.db.get_next_voice_cluster_id()
+        new_cluster_id = db.get_next_voice_cluster_id()
 
         from qdrant_client import models
 
-        pipeline.db.client.set_payload(
-            collection_name=pipeline.db.VOICE_COLLECTION,
+        db.client.set_payload(
+            collection_name=db.VOICE_COLLECTION,
             payload={"voice_cluster_id": new_cluster_id},
             points=models.PointIdsList(points=cast(list[Any], segment_ids)),
         )
@@ -285,7 +285,7 @@ async def create_new_voice_cluster(
 async def move_voice_to_cluster(
     segment_id: str,
     cluster_id: Annotated[int, Query(..., description="Target cluster ID")],  # noqa: B008
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Move a voice segment to a different cluster.
 
@@ -297,14 +297,14 @@ async def move_voice_to_cluster(
     Returns:
         Move confirmation.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         from qdrant_client import models
 
-        pipeline.db.client.set_payload(
-            collection_name=pipeline.db.VOICE_COLLECTION,
+        db.client.set_payload(
+            collection_name=db.VOICE_COLLECTION,
             payload={"voice_cluster_id": cluster_id},
             points=models.PointIdsList(points=cast(list[Any], [segment_id])),
         )
@@ -324,7 +324,7 @@ async def move_voice_to_cluster(
 async def name_voice_cluster(
     cluster_id: int,
     request: ClusterNameRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Name a voice cluster and propagate to search.
 
@@ -333,7 +333,7 @@ async def name_voice_cluster(
         request: JSON body containing {"name": "New Name"}.
         pipeline: Ingestion pipeline instance.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
@@ -341,8 +341,8 @@ async def name_voice_cluster(
 
         # 0. Check for existing cluster with same name (Auto-Merge)
         # Check both 'name' and 'speaker_name' just in case
-        existing_resp = pipeline.db.client.scroll(
-            collection_name=pipeline.db.VOICE_COLLECTION,
+        existing_resp = db.client.scroll(
+            collection_name=db.VOICE_COLLECTION,
             scroll_filter=models.Filter(
                 should=[
                     models.FieldCondition(
@@ -372,7 +372,7 @@ async def name_voice_cluster(
                 logger.info(
                     f"Auto-merging voice cluster {cluster_id} into {target_cluster_id} (Name: {request.name})"
                 )
-                count = pipeline.db.merge_voice_clusters(
+                count = db.merge_voice_clusters(
                     cluster_id, target_cluster_id
                 )
                 return {
@@ -385,8 +385,8 @@ async def name_voice_cluster(
 
         # 1. Update Voice Segments Payload
         # Set both 'speaker_name' and 'name' for consistency
-        pipeline.db.client.set_payload(
-            collection_name=pipeline.db.VOICE_COLLECTION,
+        db.client.set_payload(
+            collection_name=db.VOICE_COLLECTION,
             payload={
                 "speaker_name": request.name,
                 "name": request.name,
@@ -402,11 +402,11 @@ async def name_voice_cluster(
         )
 
         # 2. Propagate to Frames (Search Index)
-        count = pipeline.db.re_embed_voice_cluster_frames(
+        count = db.re_embed_voice_cluster_frames(
             cluster_id, request.name
         )
 
-        # 3. Identity Linking handled via pipeline.db
+        # 3. Identity Linking handled via db
 
         return {
             "status": "updated",
@@ -425,14 +425,14 @@ async def name_voice_cluster(
 async def mark_main_speaker(
     cluster_id: int,
     segment_id: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     is_main: bool = True,
 ):
     """Mark a voice segment as the representative for its cluster."""
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline invalid")
 
-    success = pipeline.db.set_speaker_main(cluster_id, segment_id, is_main)
+    success = db.set_speaker_main(cluster_id, segment_id, is_main)
     if not success:
         raise HTTPException(
             status_code=404, detail="Cluster or segment not found"

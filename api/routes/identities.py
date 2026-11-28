@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from api.deps import get_pipeline
+from api.deps import get_db
 from api.schemas import (
     BulkApproveRequest,
     CreateClusterRequest,
@@ -13,7 +13,7 @@ from api.schemas import (
     MergeClustersRequest,
     MoveFacesRequest,
 )
-from core.ingestion.pipeline import IngestionPipeline
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 
 router = APIRouter()
@@ -21,13 +21,13 @@ router = APIRouter()
 
 @router.get("/identities")
 async def list_identities(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Retrieves all recognized identities and their cluster counts."""
     result = []
-    if pipeline and pipeline.db:
+    if pipeline and db:
         try:
-            face_clusters = pipeline.db.list_face_clusters() if hasattr(pipeline.db, "list_face_clusters") else []
+            face_clusters = db.list_face_clusters() if hasattr(db, "list_face_clusters") else []
             for c in face_clusters:
                 if c.get("name"):
                     result.append({
@@ -45,18 +45,18 @@ async def list_identities(
 
 @router.get("/identities/names")
 async def list_all_names(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Get all HITL-assigned names (faces and speakers).
 
     Returns:
         List of unique names.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
-        names = pipeline.db.get_all_hitl_names()
+        names = db.get_all_hitl_names()
         return {"names": sorted(names)}
     except Exception as e:
         logger.error(f"[Identities] List names failed: {e}")
@@ -67,7 +67,7 @@ async def list_all_names(
 
 @router.get("/identities/suggestions")
 async def suggest_merges(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     limit_frames: int = 5000,
     music_percentage: float = 0.0,
 ) -> dict:
@@ -89,7 +89,7 @@ async def suggest_merges(
     Returns:
         List of suggestion objects with confidence and strict_mode flags.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline invalid")
 
     try:
@@ -97,7 +97,7 @@ async def suggest_merges(
 
         # 1. Gather Data
         # Face Clusters (Unresolved + Named)
-        # face_clusters = pipeline.db.get_unresolved_faces(limit=1000)
+        # face_clusters = db.get_unresolved_faces(limit=1000)
         # Also grab named ones if needed, but usually we merge unnamed -> named.
         # For simple version, let's stick to what get_unresolved_faces returns (which has times).
         # But wait, get_unresolved_faces returns list of faces, we need clusters.
@@ -105,7 +105,7 @@ async def suggest_merges(
         # Ideally we want aggregated cluster info (times, name if exists).
 
         # Re-using logic from faces.py get_face_clusters roughly:
-        faces_raw = pipeline.db.get_unresolved_faces(limit=2000)
+        faces_raw = db.get_unresolved_faces(limit=2000)
         # Group by cluster
         clusters_map = {}
         for f in faces_raw:
@@ -123,7 +123,7 @@ async def suggest_merges(
         face_cluster_list = list(clusters_map.values())
 
         # Voice Clusters
-        voice_segments = pipeline.db.get_all_voice_segments(limit=2000)
+        voice_segments = db.get_all_voice_segments(limit=2000)
         voice_map = {}
         for v in voice_segments:
             cid = v.get("voice_cluster_id")
@@ -140,7 +140,7 @@ async def suggest_merges(
         voice_cluster_list = list(voice_map.values())
 
         # NER Co-occurrences
-        entity_co = pipeline.db.get_entity_co_occurrences(
+        entity_co = db.get_entity_co_occurrences(
             limit_frames=limit_frames
         )
 
@@ -176,8 +176,8 @@ async def merge_identities(identity_id: str, req: IdentityMergeRequest) -> dict:
         HTTPException: If the merge operation fails.
     """
     try:
-        if pipeline and pipeline.db:
-            pipeline.db.merge_face_clusters(int(identity_id), int(req.target_identity_id))
+        if pipeline and db:
+            db.merge_face_clusters(int(identity_id), int(req.target_identity_id))
         return {
             "status": "merged",
             "source": identity_id,
@@ -194,13 +194,13 @@ async def merge_identities(identity_id: str, req: IdentityMergeRequest) -> dict:
 async def rename_identity(
     identity_id: str,
     req: IdentityRenameRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Updates the display name of a recognized identity."""
     try:
-        if pipeline and pipeline.db:
+        if pipeline and db:
             cluster_id = int(identity_id) if identity_id.isdigit() else 0
-            pipeline.db.set_face_cluster_name(cluster_id, req.name)
+            db.set_face_cluster_name(cluster_id, req.name)
     except Exception as e:
         logger.warning(f"[Identity] Rename error: {e}")
 
@@ -210,13 +210,13 @@ async def rename_identity(
 @router.delete("/identities/{identity_id}")
 async def delete_identity(
     identity_id: str,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Permanently deletes an identity record and cleans up references."""
     try:
-        if pipeline and pipeline.db:
+        if pipeline and db:
             cluster_id = int(identity_id) if identity_id.isdigit() else 0
-            pipeline.db.set_face_cluster_name(cluster_id, "")
+            db.set_face_cluster_name(cluster_id, "")
     except Exception as e:
         logger.warning(f"[Identity] Delete error: {e}")
 
@@ -227,7 +227,7 @@ async def delete_identity(
 @router.post("/clusters/create")
 async def create_cluster(
     req: CreateClusterRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Creates a new manual identity cluster.
 
@@ -241,7 +241,7 @@ async def create_cluster(
     Raises:
         HTTPException: If the database is not ready.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="DB not ready")
 
     raise HTTPException(
@@ -253,7 +253,7 @@ async def create_cluster(
 @router.post("/faces/move")
 async def move_faces(
     req: MoveFacesRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Moves specific face points to a different identity cluster.
 
@@ -267,7 +267,7 @@ async def move_faces(
     Raises:
         HTTPException: If the database is not ready or move fails.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="DB not ready")
 
     try:
@@ -277,8 +277,8 @@ async def move_faces(
         if req.face_ids:
             # Pylance strict check: Ensure valid list passed to constructor
             points_list = cast(list[Any], req.face_ids)
-            pipeline.db.client.set_payload(
-                collection_name=pipeline.db.FACES_COLLECTION,
+            db.client.set_payload(
+                collection_name=db.FACES_COLLECTION,
                 payload={"cluster_id": req.target_cluster_id},
                 points=points_list,
             )
@@ -296,7 +296,7 @@ async def move_faces(
 @router.post("/clusters/merge")
 async def merge_clusters(
     req: MergeClustersRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Merges two face clusters at the storage/database level.
 
@@ -310,11 +310,11 @@ async def merge_clusters(
     Raises:
         HTTPException: If the database is not ready or merge fails.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="DB not ready")
 
     try:
-        count = pipeline.db.merge_face_clusters(
+        count = db.merge_face_clusters(
             req.source_cluster_id, req.target_cluster_id
         )
         return {
@@ -332,7 +332,7 @@ async def merge_clusters(
 @router.post("/clusters/approve")
 async def bulk_approve(
     req: BulkApproveRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Batch approves recognized face clusters for production indexing.
 
@@ -353,7 +353,7 @@ async def bulk_approve(
 @router.post("/faces/cluster/{cluster_id}/main")
 async def mark_main_character(
     cluster_id: int,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     is_main: bool = True,
 ):
     """Mark a face cluster as main character for prioritized ranking.
@@ -369,10 +369,10 @@ async def mark_main_character(
     Raises:
         HTTPException: If the cluster is not found or update fails.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline invalid")
 
-    success = pipeline.db.set_face_main(cluster_id, is_main)
+    success = db.set_face_main(cluster_id, is_main)
     if not success:
         raise HTTPException(status_code=404, detail="Cluster not found")
 

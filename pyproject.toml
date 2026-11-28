@@ -144,7 +144,6 @@ line-ending = "lf"
 [tool.uv]
 cache-dir = ".uv_cache"
 concurrent-downloads = 5
-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.12'"]
 
 
 [tool.pyright]

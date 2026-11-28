@@ -4,8 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from api.deps import get_pipeline
-from core.ingestion.pipeline import IngestionPipeline
+from api.deps import get_db
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 
 router = APIRouter()
@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.get("/library")
 async def get_library(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Get all indexed media in the library.
 
@@ -23,7 +23,7 @@ async def get_library(
     Returns:
         List of indexed videos with metadata.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
@@ -31,8 +31,8 @@ async def get_library(
         videos: dict[str, dict] = {}
         offset = None
         while True:
-            resp = pipeline.db.client.scroll(
-                collection_name=pipeline.db.MEDIA_COLLECTION,
+            resp = db.client.scroll(
+                collection_name=db.MEDIA_COLLECTION,
                 scroll_filter=None,
                 limit=1000,
                 offset=offset,
@@ -72,7 +72,7 @@ async def get_library(
 @router.delete("/library")
 async def delete_from_library(
     path: Annotated[str, Query(..., description="Video path to delete")],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Remove a video and all its data from the library.
 
@@ -83,7 +83,7 @@ async def delete_from_library(
     Returns:
         Deletion confirmation.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
@@ -94,14 +94,14 @@ async def delete_from_library(
 
         # Collections to clean up and their path field names
         collections = [
-            (pipeline.db.MEDIA_COLLECTION, "video_path", "frames"),
-            (pipeline.db.VOICE_COLLECTION, "media_path", "voices"),
-            (pipeline.db.FACES_COLLECTION, "media_path", "faces"),
+            (db.MEDIA_COLLECTION, "video_path", "frames"),
+            (db.VOICE_COLLECTION, "media_path", "voices"),
+            (db.FACES_COLLECTION, "media_path", "faces"),
         ]
 
         for collection_name, path_field, label in collections:
             try:
-                pipeline.db.client.delete(
+                db.client.delete(
                     collection_name=collection_name,
                     points_selector=qmodels.FilterSelector(
                         filter=qmodels.Filter(
@@ -140,7 +140,7 @@ async def delete_from_library(
 
 @router.get("/stats")
 async def get_stats(
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ):
     """Get system statistics.
 
@@ -150,7 +150,7 @@ async def get_stats(
     Returns:
         Counts of indexed items across collections.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
@@ -158,8 +158,8 @@ async def get_stats(
 
         # Count frames
         try:
-            info = pipeline.db.client.get_collection(
-                pipeline.db.MEDIA_COLLECTION
+            info = db.client.get_collection(
+                db.MEDIA_COLLECTION
             )
             stats["frames"] = info.points_count
         except Exception:
@@ -167,8 +167,8 @@ async def get_stats(
 
         # Count faces
         try:
-            info = pipeline.db.client.get_collection(
-                pipeline.db.FACES_COLLECTION
+            info = db.client.get_collection(
+                db.FACES_COLLECTION
             )
             stats["faces"] = info.points_count
         except Exception:
@@ -176,8 +176,8 @@ async def get_stats(
 
         # Count voice segments
         try:
-            info = pipeline.db.client.get_collection(
-                pipeline.db.VOICE_COLLECTION
+            info = db.client.get_collection(
+                db.VOICE_COLLECTION
             )
             stats["voice_segments"] = info.points_count
         except Exception:
@@ -188,8 +188,8 @@ async def get_stats(
             unique_videos: set[str] = set()
             offset = None
             while True:
-                resp = pipeline.db.client.scroll(
-                    collection_name=pipeline.db.MEDIA_COLLECTION,
+                resp = db.client.scroll(
+                    collection_name=db.MEDIA_COLLECTION,
                     limit=1000,
                     offset=offset,
                     with_payload=["video_path"],
@@ -237,7 +237,7 @@ async def get_config():
 async def search_by_name(
     name: Annotated[str, Query(..., description="Person name to search")],
     limit: int = 20,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)] = None,
+    db: Annotated[VectorDB | None, Depends(get_db)] = None,
 ):
     """Search for frames by person name.
 
@@ -249,18 +249,18 @@ async def search_by_name(
     Returns:
         Frames containing the named person.
     """
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     try:
         # Find cluster ID for name
-        cluster_id = pipeline.db.get_cluster_id_by_name(name)
+        cluster_id = db.get_cluster_id_by_name(name)
 
         if not cluster_id:
             return {"results": [], "message": f"No person named '{name}' found"}
 
         # Get frames with this cluster
-        frames = pipeline.db.get_frames_by_face_cluster(cluster_id, limit=limit)
+        frames = db.get_frames_by_face_cluster(cluster_id, limit=limit)
 
         return {
             "name": name,

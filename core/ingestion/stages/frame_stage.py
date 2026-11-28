@@ -46,6 +46,7 @@ class FrameStage:
         cleanup_memory: Any,
         get_audio_segments_for_video: Any,
         get_speaker_clusters_at_time: Any,
+        ocr_engine: Any = None,
     ):
         self.db = db
         self.extractor = extractor
@@ -56,6 +57,7 @@ class FrameStage:
         self._cleanup_memory = cleanup_memory
         self._get_audio_segments_for_video = get_audio_segments_for_video
         self._get_speaker_clusters_at_time = get_speaker_clusters_at_time
+        self.ocr_engine = ocr_engine
         
         self.audio_classification: dict | None = None
         self.hitl_content_type: str | None = None

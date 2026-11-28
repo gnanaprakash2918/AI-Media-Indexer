@@ -2,9 +2,9 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [main, develop]
+    branches: ["**"]
   pull_request:
-    branches: [main, develop]
+    branches: ["**"]
 
 jobs:
   quality-gate:
@@ -53,4 +53,4 @@ jobs:
       - name: Run Pytest
         # Skipping tests that require GPU or external services if marked
         # Assuming typical pytest usage. If no markers, this runs everything.
-        run: uv run pytest tests/ -v -m "not integration" --continue-on-error
+        run: uv run pytest tests/ -v -m "not integration" --tb=short -q

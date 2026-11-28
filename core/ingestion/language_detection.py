@@ -10,7 +10,7 @@ import asyncio
 import io
 from pathlib import Path
 
-from core.processing.transcriber import AudioTranscriber
+from core.processing.transcriber import AudioTranscriber, _TranscriberState
 from core.utils.logger import log
 from core.utils.hardware import RESOURCE_ARBITER
 
@@ -26,16 +26,11 @@ async def detect_audio_language(path: Path) -> str:
     """
 
     try:
-        return await asyncio.to_thread(_run_detection_sync, path)
+        with AudioTranscriber() as transcriber:
+            return await transcriber.detect_language(path)
     except Exception as e:
         log(f"[Audio] Language detection failed: {e}")
         return "en"
-
-
-def _run_detection_sync(path: Path) -> str:
-    """Synchronous language detection helper."""
-    with AudioTranscriber() as transcriber:
-        return transcriber.detect_language(path)
 
 
 async def detect_audio_language_with_confidence(
@@ -94,10 +89,10 @@ def _run_detection_with_confidence_sync(
     with AudioTranscriber() as transcriber:
         try:
             model_id = "Systran/faster-whisper-base"
-            if model_id != AudioTranscriber._SHARED_SIZE:
+            if model_id != _TranscriberState.size:
                 transcriber._load_model(model_id)
 
-            if AudioTranscriber._SHARED_MODEL is None:
+            if _TranscriberState.model is None:
                 return ("en", 0.0)
 
             if isinstance(wav_input, bytes):
@@ -105,7 +100,7 @@ def _run_detection_with_confidence_sync(
             else:
                 input_file = str(wav_input)
 
-            _, info = AudioTranscriber._SHARED_MODEL.transcribe(
+            _, info = _TranscriberState.model.transcribe(
                 input_file,
                 task="transcribe",
                 beam_size=5,

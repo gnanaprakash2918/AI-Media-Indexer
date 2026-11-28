@@ -63,8 +63,19 @@ class FaceManager:
     def cluster_faces(self, encodings):
         return self.clusterer.cluster_faces(encodings)
 
-    def match_or_create_cluster(self, track_embedding):
-        return self.clusterer.match_or_create_cluster(track_embedding)
+    def match_or_create_cluster(
+        self,
+        embedding: list[float],
+        existing_clusters: dict[int, list[float]] | None = None,
+        threshold: float = 0.4,
+    ) -> tuple[int, dict[int, list[float]]]:
+        if existing_clusters is None:
+            existing_clusters = {}
+        return self.clusterer.match_or_create_cluster(
+            embedding=embedding,
+            existing_clusters=existing_clusters,
+            threshold=threshold,
+        )
 
     async def resolve_identity_conflict(self, face_id, voice_id):
         return await self.clusterer.resolve_identity_conflict(face_id, voice_id)

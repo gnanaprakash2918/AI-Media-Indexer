@@ -8,10 +8,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from api.deps import get_pipeline
+from api.deps import get_db
 from api.schemas import AgentChatRequest
 from config import settings
-from core.ingestion.pipeline import IngestionPipeline
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 from core.utils.prompt_loader import load_prompt
 
@@ -74,7 +74,7 @@ async def get_agent_status() -> dict:
 @router.post("/agent/chat")
 async def agent_chat(
     request: AgentChatRequest,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Executes a multi-turn chat interaction with the AI agent.
 

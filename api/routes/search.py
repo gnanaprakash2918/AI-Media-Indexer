@@ -8,8 +8,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from api.deps import get_pipeline
-from core.ingestion.pipeline import IngestionPipeline
+from api.deps import get_db
+from core.storage.db import VectorDB
 from core.utils.logger import logger
 
 # Check for import ability or handle graceful degradation without lazy hacks if possible.
@@ -42,7 +42,7 @@ def _normalize_results(results: list[dict]) -> list[dict]:
 @router.post("/search/unified")
 async def unified_search(
     q: Annotated[str, Query(..., description="Search query")],
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
     limit: Annotated[int, Query(description="Maximum results")] = 20,
     video_path: Annotated[
         str | None, Query(description="Filter to specific video")
@@ -121,13 +121,13 @@ async def unified_search(
         f"vlm={enable_vlm}, reasoning={enable_deep_reasoning}"
     )
 
-    if not pipeline or not pipeline.db:
+    if not db:
         raise HTTPException(status_code=503, detail="Pipeline not initialized")
 
     # Phase 3: Dynamic Pattern Matching / Prompt Injection Defense
     from core.security.query_sanitizer import query_sanitizer
 
-    is_safe, refusal_reason = await query_sanitizer.sanitize(q, pipeline.db)
+    is_safe, refusal_reason = await query_sanitizer.sanitize(q, db)
     if not is_safe:
         logger.warning(
             f"[Security] Rejected query '{q[:50]}...': {refusal_reason}"
@@ -138,7 +138,7 @@ async def unified_search(
 
     try:
         if SearchAgent:
-            agent = SearchAgent(db=pipeline.db)
+            agent = SearchAgent(db=db)
 
             # Execute search with configured options
             result = await agent.sota_search(
@@ -281,7 +281,7 @@ async def unified_search(
 
         # Fallback to basic hybrid search
         results = _normalize_results(
-            await pipeline.db.search_frames_hybrid(query=q, limit=limit)
+            await db.search_frames_hybrid(query=q, limit=limit)
         )
         duration = time.perf_counter() - start_time_search
 
@@ -325,7 +325,7 @@ class SearchFeedback(BaseModel):
 @router.post("/search/feedback")
 async def submit_search_feedback(
     feedback: SearchFeedback,
-    pipeline: Annotated[IngestionPipeline, Depends(get_pipeline)],
+    db: Annotated[VectorDB | None, Depends(get_db)],
 ) -> dict:
     """Submit user feedback on a search result (HITL loop).
 

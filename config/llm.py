@@ -18,7 +18,7 @@ class LLMSettings:
     llm_provider: LLMProvider = Field(default=LLMProvider.VLLM, description="LLM provider for all text/vision inference.")
 
     vllm_base_url: str = Field(
-        default="http://localhost:8000",
+        default="http://localhost:8001",
         validation_alias="VLLM_BASE_URL",
         description="Base URL for the vLLM (or any OpenAI-compatible) endpoint",
     )
