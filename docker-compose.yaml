@@ -1,12 +1,305 @@
-version: "3.8"
-
 services:
+  # ===== Main Application =====
+  media-indexer:
+    profiles: ["docker"]
+    build:
+      context: .
+      dockerfile: Dockerfile.cuda
+    container_name: media_agent_app
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./cache:/app/cache
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - /media:/media:ro
+    environment:
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=redispass
+      - CELERY_BROKER_URL=redis://:redispass@redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://:redispass@redis:6379/0
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - qdrant
+      - redis
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 8G
+    restart: unless-stopped
+
+
+  # ===== Celery Worker =====
+  celery-worker:
+    profiles: ["docker"]
+    build:
+      context: .
+      dockerfile: Dockerfile.cuda
+    container_name: media_agent_celery
+    command: celery -A api.worker worker --loglevel=info --concurrency=2
+    volumes:
+      - ./cache:/app/cache
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - /media:/media:ro
+    environment:
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=redispass
+      - CELERY_BROKER_URL=redis://:redispass@redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://:redispass@redis:6379/0
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - redis
+      - qdrant
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 4G
+    restart: unless-stopped
+
+
+  # ===== Vector Database =====
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.16.2
     container_name: media_agent_qdrant
     ports:
-      - "6333:6333"   # HTTP API
-      - "6334:6334"   # gRPC API
+      - "6333:6333"
+      - "6334:6334"
     volumes:
       - ./qdrant_data:/qdrant/storage
+    deploy:
+      resources:
+        limits:
+          memory: 1G
     restart: unless-stopped
+
+
+  # ===== Redis (NO profile — always starts for local dev too) =====
+  redis:
+    image: redis:7.2.4-alpine
+    container_name: media_agent_redis
+    command: redis-server --requirepass "redispass"
+    ports:
+      - "6379:6379"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+
+  # ===== vLLM OpenAI-Compatible Server (GPU) =====
+  vllm:
+    image: vllm/vllm-openai:v0.7.3
+    container_name: media_agent_vllm
+    ports:
+      - "8001:8000"
+    environment:
+      - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN}
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    ipc: host
+    command: >
+      --model ${VLM_ENDPOINT_MODEL_NAME:-Qwen/Qwen2.5-VL-3B-Instruct-AWQ}
+      --port 8000
+      --trust-remote-code
+      --max-model-len 4096
+      --limit-mm-per-prompt image=8
+      --gpu-memory-utilization 0.40
+      --quantization awq_marlin
+      --enable-prefix-caching
+      --disable-log-requests
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+
+  postgres:
+    profiles: ["docker"]
+    image: postgres:16-alpine
+    container_name: media_agent_postgres
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+
+
+  clickhouse:
+    profiles: ["docker"]
+    image: clickhouse/clickhouse-server:24.3
+    container_name: media_agent_clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: langfuse
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    restart: unless-stopped
+
+
+  minio:
+    profiles: ["docker"]
+    image: minio/minio
+    container_name: media_agent_minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9090:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    volumes:
+      - minio_data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+
+
+  createbuckets:
+    profiles: ["docker"]
+    image: minio/mc
+    container_name: media_agent_createbuckets
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set myminio http://minio:9000 minio miniosecret;
+      /usr/bin/mc mb myminio/langfuse;
+      exit 0;
+      "
+
+
+  langfuse:
+    profiles: ["docker"]
+    image: langfuse/langfuse:3
+    container_name: media_agent_langfuse
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+    ports:
+      - "3300:3000"
+    environment:
+      DATABASE_URL: postgresql://langfuse:langfuse@postgres:5432/langfuse
+      CLICKHOUSE_USER: "default"
+      CLICKHOUSE_PASSWORD: "langfuse"
+      CLICKHOUSE_DB: "default"
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      CLICKHOUSE_URL: "http://clickhouse:8123"
+      CLICKHOUSE_MIGRATION_URL: "clickhouse://default:langfuse@clickhouse:9000"
+      NEXTAUTH_SECRET: "89ec276067b45f431662998a6915f0d579c8d672808006e001844b245780517f"
+      SALT: "89ec276067b45f431662998a6915f0d579c8d672808006e001844b245780517f"
+      NEXTAUTH_URL: "http://localhost:3300"
+      ENCRYPTION_KEY: "92ae3af72cce9731d13da597943582a6cd1134f5a95c7f6a78f0484e03f99d7d"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_AUTH: "redispass"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: "langfuse"
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: "http://minio:9000"
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: "minio"
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: "miniosecret"
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: "us-east-1"
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_ENABLE_TELEMETRY: "false"
+      LANGFUSE_WORKER_CONCURRENCY: "1"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+
+
+  langfuse-worker:
+    profiles: ["docker"]
+    image: langfuse/langfuse-worker:3
+    container_name: media_agent_langfuse_worker
+    depends_on:
+      - langfuse
+      - redis
+      - postgres
+      - clickhouse
+    environment:
+      DATABASE_URL: postgresql://langfuse:langfuse@postgres:5432/langfuse
+      CLICKHOUSE_USER: "default"
+      CLICKHOUSE_PASSWORD: "langfuse"
+      CLICKHOUSE_DB: "default"
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      CLICKHOUSE_URL: "http://clickhouse:8123"
+      CLICKHOUSE_MIGRATION_URL: "clickhouse://default:langfuse@clickhouse:9000"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_AUTH: "redispass"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: "langfuse"
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: "http://minio:9000"
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: "minio"
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: "miniosecret"
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: "us-east-1"
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_ENABLE_TELEMETRY: "false"
+      ENCRYPTION_KEY: "92ae3af72cce9731d13da597943582a6cd1134f5a95c7f6a78f0484e03f99d7d"
+      SALT: "89ec276067b45f431662998a6915f0d579c8d672808006e001844b245780517f"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+
+
+volumes:
+  clickhouse_data:
+  minio_data:

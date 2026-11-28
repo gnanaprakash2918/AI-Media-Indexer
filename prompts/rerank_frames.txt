@@ -1,0 +1,19 @@
+Look at these frames from a video segment.
+
+USER QUERY: {query}
+
+TASK: Analyze the visual content and determine if this segment matches the query.
+
+Consider:
+1. Visual elements matching the query (people, objects, settings)
+2. Actions and movements visible in the frames
+3. People and their attributes (clothing, accessories, expressions)
+4. Objects and their interactions
+5. Location and environment
+6. Temporal aspects (sequence, timing across frames)
+
+OUTPUT FORMAT (valid JSON only):
+{{
+    "confidence": 0-100,
+    "reason": "<brief explanation of why this does or doesn't match>"
+}}

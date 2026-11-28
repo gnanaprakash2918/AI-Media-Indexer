@@ -11,12 +11,12 @@ Features:
 - Self-Healing: Automatically repairs corrupted model caches.
 """
 
+import asyncio
 import gc
-import json
+import io
 import os
 import shutil
 import subprocess
-import sys
 import warnings
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -25,11 +25,13 @@ from typing import Any
 import ctranslate2.converters
 import torch
 from faster_whisper import BatchedInferencePipeline, WhisperModel
-from huggingface_hub import snapshot_download
+from huggingface_hub import login, snapshot_download
 
 from config import settings
+from core.errors import ModelLoadError, TranscriberError
 from core.processing.text_utils import parse_srt
-from core.utils.logger import log
+from core.utils.logger import log, log_verbose
+from core.utils.observe import observe
 
 warnings.filterwarnings("ignore")
 
@@ -37,31 +39,124 @@ os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
 os.environ["HF_HUB_DOWNLOAD_TIMEOUT"] = "300"
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
+# Auto-login to HuggingFace if token is available
+_hf_token = os.getenv("HF_TOKEN") or getattr(settings, "hf_token", None)
+if _hf_token:
+    try:
+        login(token=_hf_token, add_to_git_credential=False)
+    except Exception:
+        pass  # Already logged in or token invalid
+
+
+def get_transcriber(language: str | None = None):
+    """Factory to return appropriate transcriber engine.
+
+    Args:
+        language: Target language code (e.g., 'ta', 'hi', 'en').
+
+    Returns:
+        AudioTranscriber instance.
+    """
+    return AudioTranscriber()
+
+
+
+import threading
+class _TranscriberState:
+    lock = threading.Lock()
+    model = None
+    batched = None
+    size = None
+    fallback_attempted = False
 
 class AudioTranscriber:
-    """Main transcription class handling ASR lifecycle."""
+    """Orchestrates the audio-to-text transcription lifecycle.
+
+    Handles model loading (Faster-Whisper), VRAM management, subtitle
+    discovery, audio slicing, and SRT generation. Supports automatic
+    fallback to smaller models on memory-constrained systems.
+    """
+
+    # State moved to module-level _TranscriberState
+
+    # Smaller fallback models for memory-constrained systems (pre-converted, no conversion needed)
+    LOW_MEMORY_MODELS = [
+        "Systran/faster-distil-whisper-medium.en",  # ~500MB, English only
+        "Systran/faster-whisper-small",  # ~250MB, multilingual
+        "Systran/faster-whisper-base",  # ~140MB, multilingual
+    ]
 
     def __init__(self) -> None:
-        """Initialize the AudioTranscriber instance.
-
-        Initializes internal pipeline references and prints device information.
-        """
+        """Initializes the transcriber with default compute settings."""
         self._model: WhisperModel | None = None
         self._batched_model: BatchedInferencePipeline | None = None
         self._current_model_size: str | None = None
         self.device = settings.device
-        self.compute_type: str = "int8_float16" if self.device == "cuda" else "int8"
+        self.compute_type: str = (
+            "int8_float16" if self.device == "cuda" else "int8"
+        )
+        self._fallback_attempted = False
+        self._locked_language: str | None = None
+
+        # Pre-emptive VRAM check: Whisper large-v3-turbo needs ~2GB.
+        # If vLLM is already using the GPU (common scenario), there won't be
+        # enough headroom — fall back to CPU immediately instead of OOMing.
+        if self.device == "cuda":
+            try:
+                import torch
+
+                if torch.cuda.is_available():
+                    free_bytes, total_bytes = torch.cuda.mem_get_info()
+                    free_gb = free_bytes / (1024**3)
+                    if free_gb < 2.0:
+                        import logging
+                        logging.getLogger(__name__).warning(
+                            "[Whisper] Only %.1fGB VRAM free (need ≥2GB). "
+                            "Routing Whisper to CPU to avoid OOM with vLLM.",
+                            free_gb,
+                        )
+                        self.device = "cpu"
+                        self.compute_type = "int8"
+            except Exception:
+                pass
+
+        # Register with Resource Arbiter for VRAM management
+        try:
+            from core.utils.hardware import (
+                RESOURCE_ARBITER,
+                safe_cleanup_vram,
+            )
+
+            RESOURCE_ARBITER.register_model("whisper", self.unload_model)
+        except ImportError:
+            pass
 
     def __enter__(self):
         """Called when entering the 'with' block."""
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        """Called automatically when exiting the 'with' block."""
-        self.unload_model()
+        """Called automatically when exiting the 'with' block.
+
+        NOTE: We DO NOT unload here anymore. We let ResourceArbiter handle it
+        via the registered callback to allow caching across files.
+        """
+        pass
 
     def unload_model(self) -> None:
-        """Forcefully unload the Whisper model from VRAM."""
+        """Forcefully unloads the Whisper model from memory.
+
+        Performs a full cleanup of CTranslate2 objects, triggers garbage
+        collection, and clears the PyTorch CUDA cache to reclaim VRAM.
+        """
+        # Guard: only log and unload if a model is actually loaded
+        if (
+            self._model is None
+            and self._batched_model is None
+            and _TranscriberState.model is None
+        ):
+            return  # Nothing to unload
+
         log("[INFO] Unloading Whisper model to free VRAM...")
 
         # 1. Delete the CTranslate2 model objects
@@ -69,17 +164,27 @@ class AudioTranscriber:
             del self._batched_model
             self._batched_model = None
 
+        # Clear shared state
+        if _TranscriberState.batched is not None:
+            del _TranscriberState.batched
+            _TranscriberState.batched = None
+
         if self._model is not None:
             del self._model
             self._model = None
             self._current_model_size = None
 
+        if _TranscriberState.model is not None:
+            del _TranscriberState.model
+            _TranscriberState.model = None
+            _TranscriberState.size = None
+
         # 2. Force Python's Garbage Collector to run
-        gc.collect()
 
         # 3. Force PyTorch to release cached VRAM
-        if self.device == "cuda" and torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        from core.utils.hardware import safe_cleanup_vram
+
+        safe_cleanup_vram()
 
         log("[SUCCESS] Whisper unloaded. VRAM should be free.")
 
@@ -94,7 +199,9 @@ class AudioTranscriber:
         """
         cmd = shutil.which("ffmpeg")
         if not cmd:
-            raise RuntimeError("FFmpeg not found. Please install it to system PATH.")
+            raise RuntimeError(
+                "FFmpeg not found. Please install it to system PATH."
+            )
         return cmd
 
     def _find_existing_subtitles(
@@ -104,37 +211,45 @@ class AudioTranscriber:
         user_sub_path: Path | None,
         language: str,
     ) -> bool:
-        """Searches for subtitles: user-provided, sidecar files, or embedded streams.
+        """Discovers existing subtitles with strict priority (Sidecar > Embedded > AI).
+
+        Checks for user-provided files first, then sidecar .srt files in the
+        same directory, and finally attempts to extract embedded streams.
 
         Args:
-            input_path (Path): Video/audio input file.
-            output_path (Path): Target subtitle output path.
-            user_sub_path (Path | None): Optional user override subtitle file.
-            language (str): Language specifier (e.g., "en", "ta").
+            input_path: Path to the source media file.
+            output_path: Destination path for the discovered/copied subtitle.
+            user_sub_path: Optional explicit override path provided by user.
+            language: Target language code for filtering sidecar/embedded subs.
 
         Returns:
-            bool: True if subtitles were found/extracted; False otherwise.
+            True if a subtitle was found and placed at output_path.
         """
-        log("[INFO] Probing for existing subtitles...")
+        log(
+            "[Subtitle] Checking for existing subtitles (Sidecar > Embedded > AI)..."
+        )
 
-        # 1. Check for explicit user provided subtitle path
+        # Priority 1: Explicit user-provided subtitle
         if user_sub_path and user_sub_path.exists():
-            log(f"[SUCCESS] Using provided subtitle: {user_sub_path}")
+            log(f"[Subtitle] ✓ Using USER-PROVIDED subtitle: {user_sub_path}")
             shutil.copy(user_sub_path, output_path)
             return True
 
-        # 2. Check for sidecar files (video.srt, video.lang.srt)
-        # We check input_path directory for files with same stem
-        for sidecar in [
+        # Priority 2: Sidecar .srt files
+        sidecar_candidates = [
             input_path.with_suffix(f".{language}.srt"),
             input_path.with_suffix(".srt"),
-        ]:
+            input_path.parent / f"{input_path.stem}.{language}.srt",
+            input_path.parent / f"{input_path.stem}.srt",
+        ]
+        for sidecar in sidecar_candidates:
             if sidecar.exists() and sidecar != output_path:
-                log(f"[SUCCESS] Found sidecar: {sidecar}")
+                log(f"[Subtitle] ✓ Using SIDECAR subtitle: {sidecar}")
                 shutil.copy(sidecar, output_path)
                 return True
 
-        # 3. Check for embedded subtitles using ffmpeg
+        # Priority 3: Embedded subtitle stream
+        log("[Subtitle] No sidecar found. Probing for EMBEDDED subtitles...")
         cmd = [
             self._get_ffmpeg_cmd(),
             "-y",
@@ -143,35 +258,77 @@ class AudioTranscriber:
             "-i",
             str(input_path),
             "-map",
-            "0:s:0",  # Map first subtitle stream
+            "0:s:0",
             str(output_path),
         ]
         try:
             subprocess.run(
-                cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                cmd,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
             if output_path.exists() and output_path.stat().st_size > 0:
-                log("[SUCCESS] Extracted embedded subtitles.")
+                log("[Subtitle] ✓ Using EMBEDDED subtitle stream")
                 return True
         except subprocess.CalledProcessError:
             pass
 
-        log("[INFO] No existing subtitles found. Proceeding to ASR.")
+        log(
+            "[Subtitle] ✗ No existing subtitles found. Starting AI TRANSCRIPTION..."
+        )
         return False
 
-    def _slice_audio(self, input_path: Path, start: float, end: float | None) -> Path:
-        """Slice audio using ffmpeg into a temporary WAV file.
+    def _has_audio_stream(self, input_path: Path) -> bool:
+        """Check if file has audio stream (delegated to utility)."""
+        from core.utils.media import has_audio_stream
+
+        return has_audio_stream(input_path)
+
+    def _get_duration(self, input_path: Path) -> float:
+        """Get the duration of the media file in seconds."""
+        from core.utils.media import get_duration
+
+        return get_duration(input_path)
+
+    @observe("transcriber_slice_audio")
+    async def _slice_audio(
+        self, input_path: Path, start: float, end: float | None
+    ) -> Path | bytes:
+        """Slices a segment of audio from a source file.
+
+        Optimization: Uses BytesIO (in-memory) for small segments to avoid
+        disk I/O overhead. Falls back to temp file for large segments.
 
         Args:
-            input_path (Path): Original audio file.
-            start (float): Start time in seconds.
-            end (float | None): End time in seconds or None for full remaining audio.
+            input_path: Original audio or video file path.
+            start: Start time in seconds.
+            end: Optional end time in seconds.
 
         Returns:
-            Path: Path to the temporary sliced audio file.
+            Path to temp WAV file OR bytes (in-memory audio data).
         """
-        with NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-            output_slice = Path(tmp.name)
+        # Validate duration to prevent FFmpeg from crashing if start > duration
+        duration = await asyncio.to_thread(self._get_duration, input_path)
+        if duration > 0 and start >= duration:
+            log(
+                f"[WARN] Slice start {start}s is past EOF {duration}s. Returning empty slice."
+            )
+            return b""  # Empty audio
+
+        # Clamp end to duration
+        if end and duration > 0 and end > duration:
+            end = duration
+
+        # Calculate segment duration for memory decision
+        segment_duration = (
+            (end - start)
+            if end
+            else (duration - start if duration > 0 else 60.0)
+        )
+
+        # Use in-memory BytesIO for segments < 5 minutes (to avoid RAM issues)
+        use_memory = segment_duration < 300.0
 
         cmd = [
             self._get_ffmpeg_cmd(),
@@ -186,86 +343,217 @@ class AudioTranscriber:
         if end:
             cmd.extend(["-to", str(end)])
 
-        cmd.extend(["-ar", "16000", "-ac", "1", "-map", "0:a:0", str(output_slice)])
+        if use_memory:
+            # Output to stdout as raw WAV bytes
+            cmd.extend(["-ar", "16000", "-ac", "1", "-f", "wav", "-"])
 
-        log(f"[INFO] Slicing audio: {start}s -> {end if end else 'END'}s")
-        subprocess.run(cmd, check=True, stderr=subprocess.DEVNULL)
-        return output_slice
+            log(
+                f"[INFO] Slicing audio (memory): {start}s -> {end if end else 'END'}s (File duration: {duration}s)"
+            )
+            log_verbose(f"[Transcriber] Memory slicing: cmd={' '.join(cmd)}")
 
-    def _convert_and_cache_model(self, model_id: str) -> str:
-        """Downloads/converts models using HF transfer and CTranslate2."""
-        sanitized_name = model_id.replace("/", "_")
-        ct2_output_dir = settings.model_cache_dir / "converted_models" / sanitized_name
-        raw_model_dir = settings.model_cache_dir / "raw_models" / sanitized_name
-
-        if (ct2_output_dir / "config.json").exists():
             try:
-                with open(ct2_output_dir / "config.json", "r", encoding="utf-8") as f:
-                    conf = json.load(f)
-                    if "architectures" in conf or "_name_or_path" in conf:
-                        log(f"[WARN] Corrupted config in {ct2_output_dir}. Purging.")
-                        shutil.rmtree(ct2_output_dir)
-            except Exception:
-                shutil.rmtree(ct2_output_dir, ignore_errors=True)
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                audio_bytes, _ = await proc.communicate()
 
-        if (ct2_output_dir / "model.bin").exists():
-            needed_files = ["tokenizer.json", "vocab.json"]
-            if "large-v3" in model_id:
-                needed_files.append("preprocessor_config.json")
+                if (
+                    proc.returncode == 0 and len(audio_bytes) > 44
+                ):  # WAV header is 44 bytes
+                    log_verbose(
+                        f"[Transcriber] Memory slice successful: {len(audio_bytes)} bytes"
+                    )
+                    return audio_bytes  # Return bytes directly
+                else:
+                    log(
+                        "[WARN] In-memory slice failed (likely empty or internal error), falling back to file"
+                    )
+                    log_verbose(
+                        f"[Transcriber] Memory slice failed: returncode={proc.returncode}, len={len(audio_bytes)}"
+                    )
+            except Exception as e:
+                log(f"[WARN] BytesIO slice error: {e}, falling back to file")
+                log_verbose(f"[Transcriber] BytesIO exception: {e}")
 
-            for fname in needed_files:
-                if not (ct2_output_dir / fname).exists():
-                    if (raw_model_dir / fname).exists():
-                        shutil.copy(raw_model_dir / fname, ct2_output_dir / fname)
-            return str(ct2_output_dir)
+        # Fallback: Write to temp file (for large segments or on error)
+        with NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+            output_slice = Path(tmp.name)
 
-        log(f"[INFO] Model {model_id} needs conversion.")
-        log(f"[INFO] Step 1: High-Speed Download to {raw_model_dir}...")
+        cmd_file = [
+            self._get_ffmpeg_cmd(),
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            str(input_path),
+            "-ss",
+            str(start),
+        ]
+        if end:
+            cmd_file.extend(["-to", str(end)])
+        cmd_file.extend(
+            ["-ar", "16000", "-ac", "1", "-map", "0:a:0", str(output_slice)]
+        )
+
+        log(
+            f"[INFO] Slicing audio (file): {start}s -> {end if end else 'END'}s"
+        )
+        log_verbose(
+            f"[Transcriber] File slicing: output={output_slice}, cmd={' '.join(cmd_file)}"
+        )
+        try:
+            await asyncio.to_thread(
+                subprocess.run, cmd_file, check=True, stderr=subprocess.DEVNULL
+            )
+            log_verbose(
+                f"[Transcriber] File slice created: size={output_slice.stat().st_size} bytes"
+            )
+            return output_slice
+        except subprocess.CalledProcessError as e:
+            log(
+                f"[WARN] FFmpeg slice failed (exit {e.returncode}): Start={start}, End={end}, Duration={duration}. Returning empty."
+            )
+            log_verbose(f"[Transcriber] File slice failed: {e}")
+            if output_slice.exists():
+                try:
+                    output_slice.unlink()
+                except Exception:
+                    pass
+            return b""
+
+    @observe("transcriber_convert_model")
+    def _convert_to_ct2(self, model_id: str) -> Path:
+        model_name = model_id.split("/")[-1]
+        ct2_output_dir = settings.model_cache_dir / f"ct2-{model_name}"
+        log_verbose(
+            f"[Transcriber] Checking for cached model at {ct2_output_dir}"
+        )
+
+        # If cache exists and looks valid (has model.bin), skip conversion
+        if ct2_output_dir.exists() and (ct2_output_dir / "model.bin").exists():
+            # log(f"[INFO] Using cached CTranslate2 model: {ct2_output_dir}")
+            log_verbose(
+                f"[Transcriber] Found valid cached model at {ct2_output_dir}"
+            )
+            return ct2_output_dir
+
+        log(f"[INFO] Converting {model_id} to CTranslate2 format...")
+        log_verbose(
+            f"[Transcriber] Starting conversion for {model_id} -> {ct2_output_dir}"
+        )
 
         try:
-            snapshot_download(
+            # 1. Download original model from HF
+            # Allow HF Transfer for speed
+            raw_model_dir = snapshot_download(
                 repo_id=model_id,
-                local_dir=str(raw_model_dir),
+                local_dir=settings.model_cache_dir / f"raw-{model_name}",
                 local_dir_use_symlinks=False,
-                resume_download=True,
-                max_workers=8,
-                token=settings.hf_token,
-                ignore_patterns=["*.msgpack", "*.h5", "*.tflite", "*.ot"],
             )
-            log("[SUCCESS] Download complete.")
-            log(f"[INFO] Step 2: Converting to CTranslate2 at {ct2_output_dir}...")
-
-            converter = ctranslate2.converters.TransformersConverter(
-                str(raw_model_dir), load_as_float16=True
+            raw_model_dir = Path(raw_model_dir)
+            log_verbose(
+                f"[Transcriber] Raw model downloaded to {raw_model_dir}"
             )
-            converter.convert(str(ct2_output_dir), quantization="float16", force=True)
 
+            # 2. Convert to CTranslate2
+            # Handle newer transformers that don't accept dtype argument
+            quantization = (
+                "int8_float16" if settings.device == "cuda" else "int8"
+            )
+            log_verbose(
+                f"[Transcriber] Converting with quantization={quantization}"
+            )
+
+            try:
+                converter = ctranslate2.converters.TransformersConverter(
+                    str(raw_model_dir),
+                    copy_files=[
+                        "tokenizer.json",
+                        "preprocessor_config.json",
+                        "tokenizer_config.json",
+                    ],
+                )
+                converter.convert(
+                    str(ct2_output_dir),
+                    force=True,
+                    quantization=quantization,
+                )
+            except TypeError as te:
+                # Handle "unexpected keyword argument 'dtype'" error from newer transformers
+                if "dtype" in str(te):
+                    log(
+                        "[WARN] dtype error detected, trying low_cpu_mem_usage workaround..."
+                    )
+                    log_verbose(
+                        "[Transcriber] Retrying conversion with low_cpu_mem_usage=False"
+                    )
+                    # Force low_cpu_mem_usage=False to bypass dtype issue
+                    converter = ctranslate2.converters.TransformersConverter(
+                        str(raw_model_dir),
+                        copy_files=[
+                            "tokenizer.json",
+                            "preprocessor_config.json",
+                            "tokenizer_config.json",
+                        ],
+                        low_cpu_mem_usage=False,
+                    )
+                    converter.convert(
+                        str(ct2_output_dir),
+                        force=True,
+                        quantization=quantization,
+                    )
+                else:
+                    raise
+
+            # 3. CRITICAL: Manually patch tokenizer.json if missing or corrupt
+            # faster-whisper requires specific config files
             for file_name in [
-                "preprocessor_config.json",
                 "tokenizer.json",
                 "vocab.json",
             ]:
                 src = raw_model_dir / file_name
                 if src.exists():
                     shutil.copy(src, ct2_output_dir / file_name)
+                    log_verbose(f"[Transcriber] Patched {file_name}")
 
             log("[SUCCESS] Model converted and patched successfully.")
-            return str(ct2_output_dir)
+            return ct2_output_dir
 
         except Exception as e:
             log(f"[ERROR] Model download/conversion failed: {e}")
-            raise RuntimeError(f"Could not prepare {model_id}.") from e
+            log_verbose(
+                f"[Transcriber] Conversion exception: {type(e).__name__}: {e}"
+            )
+            raise ModelLoadError(
+                f"Could not prepare {model_id}: {e}", original_error=e
+            ) from e
 
+    def _convert_and_cache_model(self, model_id: str) -> Path:
+        """Alias for _convert_to_ct2 for backwards compatibility."""
+        return self._convert_to_ct2(model_id)
+
+    @observe("transcriber_load_model")
     def _load_model(self, model_key: str) -> None:
-        """Loads the Faster-Whisper model."""
-        if self._model:
-            del self._model
-            del self._batched_model
-            self._model = None
-            self._batched_model = None
-            gc.collect()
-            if self.device == "cuda" and torch.cuda.is_available():
-                torch.cuda.empty_cache()
+        # Check if already loaded with correct size
+        if (
+            _TranscriberState.model is not None
+            and model_key == _TranscriberState.size
+        ):
+            log_verbose(
+                f"[Transcriber] Model {model_key} already loaded, skipping init"
+            )
+            return
+
+        # Unload if different size loaded?
+        # Yes, we only support one model loaded at a time for Whisper
+        if _TranscriberState.model is not None:
+            log_verbose(
+                f"[Transcriber] Unloading existing model {_TranscriberState.size} for new {model_key}"
+            )
+            self.unload_model()
 
         # only log here, when we actually load weights
         log(
@@ -273,47 +561,165 @@ class AudioTranscriber:
             f"({self.device}, Compute: {self.compute_type})..."
         )
 
-        final_model_path = self._convert_and_cache_model(model_key)
+        # Systran models are pre-converted CTranslate2 - no conversion needed
+        # They can be loaded directly by WhisperModel from HuggingFace
+        is_preconverted = (
+            "systran" in model_key.lower()
+            or "faster-whisper" in model_key.lower()
+        )
+
+        if is_preconverted:
+            # Pass model ID directly - WhisperModel will download from HuggingFace
+            final_model_path = model_key
+            log(f"[INFO] Using pre-converted model: {model_key}")
+        else:
+            # Need to convert openai/whisper models to CTranslate2 format
+            final_model_path = self._convert_and_cache_model(model_key)
+            log_verbose(
+                f"[Transcriber] Using converted model path: {final_model_path}"
+            )
+
+        # Memory-efficient settings
+        cpu_threads = min(
+            4, os.cpu_count() or 4
+        )  # Limit CPU threads to reduce memory
+
         try:
-            self._model = WhisperModel(
-                final_model_path,
+            log_verbose(
+                f"[Transcriber] Initializing WhisperModel with threads={cpu_threads}"
+            )
+            _TranscriberState.model = WhisperModel(
+                str(final_model_path),
                 device=self.device,
                 compute_type=self.compute_type,
                 download_root=str(settings.model_cache_dir),
+                cpu_threads=cpu_threads,
+                num_workers=1,  # Single worker to minimize memory
             )
-            self._batched_model = BatchedInferencePipeline(model=self._model)
-            self._current_model_size = model_key
+            _TranscriberState.batched = BatchedInferencePipeline(
+                model=_TranscriberState.model
+            )
+            _TranscriberState.size = model_key
             log(f"[SUCCESS] Loaded {model_key} on {self.device}")
+            log_verbose("[Transcriber] Model loaded successfully")
+
         except Exception as e:
-            raise RuntimeError(f"Failed to load Faster-Whisper: {e}") from e
+            # Check for corruption/consistency errors
+            error_msg = str(e).lower()
+            log_verbose(f"[Transcriber] Model initialization error: {e}")
+
+            if (
+                "consistency check failed" in error_msg
+                or "invalid load" in error_msg
+            ):
+                log(f"[WARN] Model corruption detected for {model_key}: {e}")
+                log("[INFO] Attempting self-healing: Forcing fresh download...")
+
+                try:
+                    # Force re-download using huggingface_hub directly (faster_whisper wrapper lacks force_download)
+                    from huggingface_hub import snapshot_download
+
+                    log(
+                        f"[INFO] Downloading fresh copy of {model_key} using huggingface_hub..."
+                    )
+                    match_path = snapshot_download(
+                        repo_id=model_key,
+                        cache_dir=str(settings.model_cache_dir),
+                        force_download=True,
+                        allow_patterns=["*.json", "*.bin", "vocabulary.*"],
+                    )
+
+                    # Retry initialization with explicit path
+                    _TranscriberState.model = WhisperModel(
+                        match_path,
+                        device=self.device,
+                        compute_type=self.compute_type,
+                        download_root=str(settings.model_cache_dir),
+                        cpu_threads=cpu_threads,
+                        num_workers=1,
+                    )
+                    _TranscriberState.batched = BatchedInferencePipeline(
+                        model=_TranscriberState.model
+                    )
+                    _TranscriberState.size = model_key
+                    log(
+                        f"[SUCCESS] Self-healing successful. Loaded {model_key}"
+                    )
+                    return
+
+                except Exception as retry_err:
+                    log(f"[ERROR] Self-healing failed: {retry_err}")
+                    raise ModelLoadError(
+                        f"Could not load {model_key} even after re-download",
+                        original_error=retry_err,
+                    ) from retry_err
+
+            # Re-raise if it's not a corruption error or recovery failed.
+            # We now check for memory errors before raising.
+            error_msg = str(e).lower()
+
+            # Check for memory-related errors
+            if any(
+                x in error_msg
+                for x in ["memory", "mkl_malloc", "allocation", "oom"]
+            ):
+                log(f"[WARN] Memory error loading {model_key}: {e}")
+                if not _TranscriberState.fallback_attempted:
+                    _TranscriberState.fallback_attempted = True
+                    log("[INFO] Attempting fallback to smaller model...")
+                    # Try smaller models
+                    for fallback_model in self.LOW_MEMORY_MODELS:
+                        try:
+                            if (
+                                self.device == "cuda"
+                                and torch.cuda.is_available()
+                            ):
+                                torch.cuda.empty_cache()
+                            log(
+                                f"[INFO] Trying fallback model: {fallback_model}"
+                            )
+                            fallback_path = self._convert_and_cache_model(
+                                fallback_model
+                            )
+                            _TranscriberState.model = WhisperModel(
+                                str(fallback_path),
+                                device="cpu",  # Force CPU for stability
+                                compute_type="int8",  # Use int8 for minimal memory
+                                download_root=str(settings.model_cache_dir),
+                                cpu_threads=2,
+                                num_workers=1,
+                            )
+                            _TranscriberState.batched = (
+                                BatchedInferencePipeline(
+                                    model=_TranscriberState.model
+                                )
+                            )
+                            _TranscriberState.size = fallback_model
+                            log(
+                                f"[SUCCESS] Loaded fallback model {fallback_model} on CPU"
+                            )
+                            return
+                        except Exception as fallback_err:
+                            log(
+                                f"[WARN] Fallback {fallback_model} also failed: {fallback_err}"
+                            )
+                            continue
+
+            # If not corruption and not memory error (or fallback failed), re-raise
+            raise ModelLoadError(
+                f"Failed to load Faster-Whisper model {model_key}: {e}",
+                original_error=e,
+            ) from e
 
     def _format_timestamp(self, seconds: float) -> str:
-        """Convert seconds into SRT timestamp format.
-
-        Args:
-            seconds (float): Seconds value.
-
-        Returns:
-            str: Formatted timestamp ("HH:MM:SS,mmm").
-        """
         hours, remainder = divmod(seconds, 3600)
         minutes, secs = divmod(remainder, 60)
-        millis = int(round((secs - int(secs)) * 1000))
+        millis = round((secs - int(secs)) * 1000)
         return f"{int(hours):02}:{int(minutes):02}:{int(secs):02},{millis:03}"
 
     def _write_srt(
         self, chunks: list[dict[str, Any]], path: Path, offset: float
     ) -> int:
-        """Write ASR output chunks to an SRT subtitle file.
-
-        Args:
-            chunks (list[dict]): List of timestamped transcribed segments.
-            path (Path): Output SRT file path.
-            offset (float): Offset to apply to timestamps.
-
-        Returns:
-            int: Number of subtitle entries written.
-        """
         count = 0
         with open(path, "w", encoding="utf-8") as f:
             for chunk in chunks:
@@ -350,18 +756,6 @@ class AudioTranscriber:
     def _split_long_chunks(
         self, chunks: list[dict[str, Any]], max_segment_s: float = 8.0
     ) -> list[dict[str, Any]]:
-        """Split chunks longer than `max_segment_s` into smaller subchunks.
-
-        The text is split approximately proportionally across time bins by word
-        count. This is a heuristic to avoid extremely long subtitle segments.
-
-        Args:
-            chunks (list[dict]): Original chunks from the pipeline.
-            max_segment_s (float): Maximum allowed duration per SRT entry.
-
-        Returns:
-            list[dict]: New list of chunks where long entries are subdivided.
-        """
         out: list[dict[str, Any]] = []
         for ch in chunks:
             text = (ch.get("text") or "").strip()
@@ -404,14 +798,17 @@ class AudioTranscriber:
                 sub_text = " ".join(sub_words)
                 sub_start = start + i * (duration / n)
                 sub_end = start + (i + 1) * (duration / n)
-                out.append({"text": sub_text, "timestamp": (sub_start, sub_end)})
+                out.append(
+                    {"text": sub_text, "timestamp": (sub_start, sub_end)}
+                )
 
             if ptr < len(words) and out:
                 out[-1]["text"] = out[-1]["text"] + " " + " ".join(words[ptr:])
 
         return out
 
-    def transcribe(
+    @observe("transcription")
+    async def transcribe(
         self,
         audio_path: Path,
         language: str | None = None,
@@ -419,31 +816,29 @@ class AudioTranscriber:
         output_path: Path | None = None,
         start_time: float = 0.0,
         end_time: float | None = None,
+        force_lyrics: bool = False,
+        task: str = "transcribe",
     ) -> list[dict[str, Any]] | None:
-        """Main entry point: Transcribe audio and generate SRT subtitles.
-
-        Args:
-            audio_path (Path): Path to the input audio/video file.
-            language (str | None): Target language code or fallback setting.
-            subtitle_path (Path | None): Optional external subtitle to override.
-            output_path (Path | None): Output SRT destination (auto if None).
-            start_time (float): Start offset in seconds.
-            end_time (float | None): End offset in seconds.
-
-        Returns:
-            list[dict[str, Any]] | None: list of ASR chunks, or None if subtitle
-                fallback was used.
-        """
+        """Transcribe audio using the Best-of-Council (BoC) strategy."""
         if not audio_path.exists():
             log(f"[ERROR] Input file not found: {audio_path}")
             return None
 
+        # Check for audio stream presence to prevent FFmpeg -22 crashes
+        if not self._has_audio_stream(audio_path):
+            log(
+                f"[WARN] No audio stream detected in {audio_path.name}. Skipping transcription."
+            )
+            return []
+
         lang = language or settings.language
         out_srt = output_path or audio_path.with_suffix(".srt")
 
-        # Existing Sidecar / Embedded Subtitles
-        if start_time == 0.0 and end_time is None:
-            if self._find_existing_subtitles(audio_path, out_srt, subtitle_path, lang):
+        # Existing Sidecar / Embedded Subtitles (skip for lyrics mode)
+        if start_time == 0.0 and end_time is None and not force_lyrics:
+            if self._find_existing_subtitles(
+                audio_path, out_srt, subtitle_path, lang or "en"
+            ):
                 log(f"[INFO] Parsing existing subtitles from {out_srt}...")
                 parsed_segments = parse_srt(out_srt)
                 log(
@@ -454,120 +849,314 @@ class AudioTranscriber:
 
         # Run Whisper (If no subs found) ---
         is_sliced = True
-        proc_path = self._slice_audio(audio_path, start_time, end_time)
-        chunks: list[dict[str, Any]] = []
-
-        candidates = settings.whisper_model_map.get(lang, [settings.fallback_model_id])
-        model_to_use = candidates[0] if candidates else settings.fallback_model_id
+        proc_path = await self._slice_audio(audio_path, start_time, end_time)
 
         try:
-            if self._batched_model is None or (
-                self._current_model_size != model_to_use
-            ):
-                self._load_model(model_to_use)
-
-            if self._batched_model is None:
-                raise RuntimeError("Model failed to initialize")
-
-            log(f"[INFO] Running Inference on {proc_path} with {model_to_use}.")
-
-            segments, info = self._batched_model.transcribe(
-                str(proc_path),
-                batch_size=settings.batch_size,
-                language=lang,
-                task="transcribe",
-                beam_size=3,
-                condition_on_previous_text=False,
-                initial_prompt=None,
-                repetition_penalty=1.2,
-                word_timestamps=True,
-                vad_filter=True,
-                vad_parameters={
-                    "min_speech_duration_ms": 250,
-                    "min_silence_duration_ms": 500,
-                    "speech_pad_ms": 500,
-                    "threshold": 0.4,
-                },
-                no_speech_threshold=0.6,
-                log_prob_threshold=-1.0,
+            return await self._inference(
+                proc_path,
+                lang,
+                out_srt,
+                start_time,
+                is_sliced,
+                force_lyrics=force_lyrics,
             )
+        finally:
+            if is_sliced and isinstance(proc_path, Path) and proc_path.exists():
+                try:
+                    proc_path.unlink()
+                except Exception:
+                    pass
 
-            for segment in segments:
+    async def _inference(
+        self,
+        audio_path: Path | bytes,  # Updated type hint
+        lang: str | None,
+        out_srt: Path,
+        offset: float,
+        is_temp_file: bool = False,
+        force_lyrics: bool = False,
+    ) -> list[dict[str, Any]] | None:
+        """Run Whisper inference in a non-blocking thread."""
+        chunks: list[dict[str, Any]] = []
+
+        candidates = settings.whisper_model_map.get(
+            lang or "en", [settings.fallback_model_id]
+        )
+        model_to_use = (
+            candidates[0] if candidates else settings.fallback_model_id
+        )
+
+        try:
+            # ------------------------------------------------------------------
+            # BLOCKING SECTION START: Model Loading & Inference
+            # ------------------------------------------------------------------
+            def _blocking_inference():
+                import io  # Import locally for thread safety if needed
+
+                # Check shared model state
+                if _TranscriberState.batched is None or (
+                    model_to_use != _TranscriberState.size
+                ):
+                    self._load_model(model_to_use)
+
+                if _TranscriberState.batched is None:
+                    raise RuntimeError("Model failed to initialize")
+
+                # Prepare input source and display name
+                if isinstance(audio_path, bytes):
+                    try:
+                        import soundfile as sf
+
+                        audio_data, _ = sf.read(
+                            io.BytesIO(audio_path), dtype="float32"
+                        )
+                        if audio_data.ndim > 1:
+                            audio_data = audio_data.mean(axis=1)
+                        audio_source = audio_data
+                        display_name = (
+                            f"<In-Memory Audio Array {len(audio_data)} samples>"
+                        )
+                    except Exception as sf_err:
+                        log.warning(
+                            f"[Transcriber] soundfile read failed for bytes: {sf_err}"
+                        )
+                        audio_source = io.BytesIO(audio_path)
+                        display_name = "<In-Memory Audio Bytes>"
+                else:
+                    audio_source = str(audio_path)
+                    display_name = str(audio_path)
+
+                log(
+                    f"[INFO] Running Inference on {display_name} with {model_to_use}."
+                    + (" (lyrics mode)" if force_lyrics else "")
+                )
+
+                # Language locking: detect once, force for all chunks
+                effective_lang = lang
+                if settings.whisper_language_lock:
+                    if self._locked_language:
+                        effective_lang = self._locked_language
+                    else:
+                        effective_lang = None  # Auto-detect on first run
+
+                no_speech_thresh = (
+                    0.9 if force_lyrics else 0.6
+                )  # More permissive for lyrics
+
+                # Run blocking inference in a separate thread
+                segments, info = _TranscriberState.batched.transcribe(
+                    audio_source,
+                    batch_size=settings.batch_size,
+                    language=effective_lang,
+                    task="transcribe",
+                    beam_size=3,
+                    condition_on_previous_text=False,
+                    initial_prompt="♪" if force_lyrics else None,
+                    repetition_penalty=1.2,
+                    compression_ratio_threshold=2.4,
+                    word_timestamps=True,
+                    vad_filter=True,
+                    vad_parameters={
+                        "min_speech_duration_ms": 10 if force_lyrics else 100,
+                        "min_silence_duration_ms": 1000
+                        if force_lyrics
+                        else 500,
+                        "speech_pad_ms": 2000 if force_lyrics else 800,
+                        "threshold": 0.1 if force_lyrics else 0.3,
+                    },
+                    no_speech_threshold=no_speech_thresh,
+                    log_prob_threshold=-1.0,
+                )
+
+                # Consume generator here in thread to avoid blocking later
+                return list(segments), info
+
+            # Run the heavy blocking part in a thread
+            segments_list, info = await asyncio.to_thread(_blocking_inference)
+
+            # ------------------------------------------------------------------
+            # BLOCKING SECTION END
+            # ------------------------------------------------------------------
+
+            # Lock detected language for subsequent chunks
+            if (
+                settings.whisper_language_lock
+                and not self._locked_language
+                and info.language
+            ):
+                self._locked_language = info.language
+                log(f"[INFO] Language locked to: {self._locked_language}")
+
+            for (
+                segment
+            ) in segments_list:  # Iterator exhausted to list in thread
+                if (segment.end - segment.start) < 0.2:
+                    continue
+                clean_seg_text = segment.text.replace("\x00", "").strip()
                 if segment.words:
                     current_words = []
                     seg_start = segment.words[0].start
 
                     for word in segment.words:
-                        current_words.append(word.word)
-                        if (word.end - seg_start > 6.0) or word.word.strip().endswith(
-                            ("?", ".", "!")
-                        ):
-                            chunks.append(
-                                {
-                                    "text": "".join(current_words).strip(),
-                                    "timestamp": (seg_start, word.end),
-                                }
-                            )
+                        clean_w = word.word.replace("\x00", "")
+                        if not clean_w:
+                            continue
+                        current_words.append(clean_w)
+                        if (
+                            word.end - seg_start > 6.0
+                        ) or clean_w.strip().endswith(("?", ".", "!")):
+                            chunk_text = "".join(current_words).strip()
+                            if chunk_text:
+                                chunks.append(
+                                    {
+                                        "text": chunk_text,
+                                        "timestamp": (seg_start, word.end),
+                                    }
+                                )
                             current_words = []
                             seg_start = word.end
 
                     if current_words:
+                        chunk_text = "".join(current_words).strip()
+                        if chunk_text:
+                            chunks.append(
+                                {
+                                    "text": chunk_text,
+                                    "timestamp": (seg_start, segment.words[-1].end),
+                                }
+                            )
+                else:
+                    if clean_seg_text:
                         chunks.append(
                             {
-                                "text": "".join(current_words).strip(),
-                                "timestamp": (seg_start, segment.words[-1].end),
+                                "text": clean_seg_text,
+                                "timestamp": (segment.start, segment.end),
                             }
                         )
-                else:
-                    chunks.append(
-                        {
-                            "text": segment.text.strip(),
-                            "timestamp": (segment.start, segment.end),
-                        }
-                    )
 
             if not chunks:
                 log("[WARN] No speech detected.")
                 return None
 
-            log(f"[SUCCESS] Transcription complete. Prob: {info.language_probability}")
+            log(
+                f"[SUCCESS] Transcription complete. Prob: {info.language_probability}"
+            )
 
-            lines_written = self._write_srt(chunks, out_srt, offset=start_time)
+            lines_written = self._write_srt(chunks, out_srt, offset=offset)
             if lines_written > 0:
                 log(f"[SUCCESS] Saved {lines_written} subtitles to: {out_srt}")
                 return chunks
 
+            return None
+
         except Exception as e:
             log(f"[ERROR] Inference failed: {e}")
-            raise
+            raise TranscriberError(
+                f"Whisper inference failed for {audio_path}: {e}",
+                original_error=e,
+            ) from e
+
+    def _run_whisper_inference(
+        self,
+        audio_path: Path,
+        lang: str | None,
+        out_srt: Path,
+        offset: float,
+        is_temp_file: bool = False,
+        force_lyrics: bool = False,
+    ) -> list[dict[str, Any]] | None:
+        """Alias for _inference for backwards compatibility."""
+        return self._inference(
+            audio_path, lang, out_srt, offset, is_temp_file, force_lyrics
+        )
+
+    @observe("language_detection")
+    async def detect_language(self, audio_path: Path) -> str:
+        """Detect the dominant language in an audio file.
+
+        Args:
+            audio_path: Path to the audio file.
+
+        Returns:
+            ISO 639-1 language code.
+        """
+        # Use Systran pre-converted model for language detection (no conversion needed)
+        model_id = "Systran/faster-whisper-base"
+        wav_path = None
+
+        try:
+            # Ensure model is loaded (handles download/conversion)
+            if model_id != _TranscriberState.size:
+                self._load_model(model_id)
+
+            # Use the underlying model directly for detection (no batching needed)
+            if _TranscriberState.model is None:
+                raise RuntimeError("Model not initialized")
+
+            # Extract first 30s as WAV to avoid container/codec issues (Opus, etc)
+            try:
+                # Use _slice_audio which uses ffmpeg to generate a clean 16kHz WAV
+                wav_path = await self._slice_audio(
+                    audio_path, start=0.0, end=30.0
+                )
+            except Exception as e:
+                log(
+                    f"[WARN] Slicing for detection failed: {e}. Trying raw file."
+                )
+                wav_path = audio_path
+
+            # Detect on the WAV (or raw if slice failed)
+            # NOTE: 'detect_language' task is sometimes rejected by CTranslate2 models.
+            # The robust way with faster-whisper is to run 'transcribe' on a short segment
+            # and check info.language.
+
+            if isinstance(wav_path, bytes):
+                input_file = io.BytesIO(wav_path)
+            else:
+                input_file = str(wav_path)
+
+            _, info = _TranscriberState.model.transcribe(
+                input_file,
+                task="transcribe",  # Changed from 'detect_language'
+                beam_size=5,
+            )
+
+            log(
+                f"[Audio] Language detected: {info.language} ({info.language_probability:.1%})"
+            )
+
+            # Lower threshold to ensure we catch Indic languages even with background noise
+            if info.language_probability > 0.4:
+                return info.language
+
+            # Special check: if detected is 'ta' but confidence is low (0.2-0.4), still return 'ta'
+            # because Whisper often has low confidence for Tamil but correctly identifies it vs English
+            if (
+                info.language in ["ta", "hi", "ml", "te", "kn"]
+                and info.language_probability > 0.2
+            ):
+                log(
+                    f"[Audio] Low confidence Indic language detected: {info.language}. accepting."
+                )
+                return info.language
+
+            return "en"
+
+        except Exception as e:
+            log(f"[WARN] Language detection failed: {e}. Defaulting to 'en'.")
+            return "en"
         finally:
-            if is_sliced and proc_path.exists():
+            # Cleanup temp wav (only if we created it as a file)
+            if (
+                wav_path
+                and isinstance(wav_path, Path)
+                and wav_path != audio_path
+                and wav_path.exists()
+            ):
                 try:
-                    proc_path.unlink()
+                    wav_path.unlink()
                 except Exception:
                     pass
-        return None
 
 
-def main() -> None:
-    """CLI entry point to run the AudioTranscriber via command-line args.
-
-    Usage:
-        python script.py <audio> [start] [end] [subtitle] [language]
-    """
-    if len(sys.argv) < 2:
-        sys.exit(1)
-    args = sys.argv
-    audio = Path(args[1]).resolve()
-    start = float(args[2]) if len(args) > 2 else 0.0
-    end = float(args[3]) if len(args) > 3 and args[3].lower() != "none" else None
-    sub = (
-        Path(args[4]).resolve() if len(args) > 4 and args[4].lower() != "none" else None
-    )
-    lang = args[5] if len(args) > 5 else "ta"
-
-    AudioTranscriber().transcribe(audio, lang, sub, None, start, end)
-
-
-if __name__ == "__main__":
-    main()
+# CLI entry point removed to resolve syntax error

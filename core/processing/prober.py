@@ -1,13 +1,50 @@
 """Tools for probing media files with ffprobe."""
 
+import asyncio
 import functools
 import json
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
 from core.utils.logger import log
+
+_PROBE_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def get_probe_sync(file_path: str | Path) -> dict[str, Any]:
+    """Synchronous version of probe, with caching."""
+    path_str = str(Path(file_path).resolve())
+    if path_str in _PROBE_CACHE:
+        return _PROBE_CACHE[path_str]
+
+    import subprocess
+
+    args = [
+        "ffprobe",
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        str(file_path),
+    ]
+    try:
+        out = subprocess.check_output(args, stderr=subprocess.PIPE).decode(
+            "utf-8", "replace"
+        )
+        res = json.loads(out)
+        _PROBE_CACHE[path_str] = res
+        return res
+    except Exception as e:
+        log(f"[Prober] sync probe failed: {e}")
+        return {}
+
+
+def clear_probe_cache() -> None:
+    """Clear the global probe cache."""
+    _PROBE_CACHE.clear()
 
 
 def requires_ffprobe(func):
@@ -86,7 +123,7 @@ class MediaProber:
     """
 
     @requires_ffprobe
-    def probe(self, file_path: str | Path) -> dict[str, Any]:
+    async def probe(self, file_path: str | Path) -> dict[str, Any]:
         """Probe a media file with ffprobe and return its metadata.
 
         This method invokes `ffprobe` with JSON output enabled and parses the
@@ -120,6 +157,10 @@ class MediaProber:
                 details={"path": str(file_path)},
             )
 
+        path_str = str(path_obj.resolve())
+        if path_str in _PROBE_CACHE:
+            return _PROBE_CACHE[path_str]
+
         args_to_ffprobe = [
             "ffprobe",
             "-v",
@@ -132,15 +173,21 @@ class MediaProber:
         ]
 
         try:
-            process = subprocess.Popen(
-                args=args_to_ffprobe,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                shell=False,
+            # Use asyncio to run ffprobe asynchronously
+            args = args_to_ffprobe[
+                1:
+            ]  # Remove 'ffprobe' as create_subprocess_exec takes program as first arg
+
+            process = await asyncio.create_subprocess_exec(
+                "ffprobe",
+                *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
             )
 
-            out, err = process.communicate()
+            stdout_data, stderr_data = await process.communicate()
+            out = stdout_data.decode("utf-8", errors="replace")
+            err = stderr_data.decode("utf-8", errors="replace")
             return_code = process.returncode
 
             if return_code != 0:
@@ -159,6 +206,7 @@ class MediaProber:
 
         try:
             result_dict: dict[str, Any] = json.loads(out)
+            _PROBE_CACHE[path_str] = result_dict
         except json.JSONDecodeError as exc:
             raise MediaProbeError(
                 "Failed to parse ffprobe JSON output",
@@ -175,4 +223,4 @@ class MediaProber:
 if __name__ == "__main__":
     scanner = MediaProber()
     path = ""
-    log(scanner.probe(path))
+    log(str(scanner.probe(path)))

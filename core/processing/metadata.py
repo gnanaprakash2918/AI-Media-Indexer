@@ -1,342 +1,394 @@
-"""Metadata extraction and enrichment engine for media files.
+"""External Metadata Engine - TMDB Integration and Cast Mapping.
 
-This module provides the `MetadataEngine`, which is responsible for:
-- Parsing media filenames into structured metadata.
-- Inferring media type from file paths and naming conventions.
-- Cleaning noisy release tags from filenames using pattern-based rules.
-- Enriching metadata from external providers such as TMDB and OMDb,
-  with graceful fallback behavior when APIs or keys are unavailable.
-
-The module is designed to be production-ready, dependency-light, and
-safe to use in batch media scanning pipelines where partial metadata
-is preferable to failure.
+Fetches movie/TV metadata from TMDB API to:
+1. Auto-create placeholder Face Clusters with cast names
+2. Query external movie databases
+3. Speed up HITL identity tagging
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
-import requests
+import httpx
 
-from core.schemas import MediaMetadata, MediaType
+logger = logging.getLogger(__name__)
+
+TMDB_API_BASE = "https://api.themoviedb.org/3"
+
+
+@dataclass
+class CastMember:
+    """Represents a cast member fetched from an external metadata provider."""
+
+    name: str
+    character: str
+    profile_path: str | None = None
+    order: int = 0
+    tmdb_id: int = 0
+
+
+@dataclass
+class MediaMetadata:
+    """Rich metadata for media content (movies/TV sessions)."""
+
+    title: str
+    year: int | None = None
+    overview: str = ""
+    poster_path: str | None = None
+    tmdb_id: int = 0
+    media_type: str = "movie"
+    cast: list[CastMember] | None = None
+
+    def __post_init__(self) -> None:
+        """Initializes default values for optional fields after instantiation."""
+        if self.cast is None:
+            self.cast = []
 
 
 class MetadataEngine:
-    """Extract semantic metadata from filenames and external metadata APIs.
+    """Orchestrates metadata enrichment using TMDB (The Movie Database).
 
-    This engine parses media filenames into a structured :class:`MediaMetadata`
-    instance and optionally enriches it using online metadata providers such as
-    TMDB and OMDb.
-
-    Online enrichment is attempted only for video-like assets and is best-effort:
-    if all providers fail or are misconfigured, the engine still returns a valid
-    :class:`MediaMetadata` object with ``is_processed`` set to ``False``.
+    Identifies movies and TV shows from filenames, fetches cast information,
+    and facilitates the creation of placeholder face clusters.
     """
-
-    TMDB_SEARCH_URL = "https://api.themoviedb.org/3/search/multi"
-    TMDB_MOVIE_CREDITS_URL = "https://api.themoviedb.org/3/movie/{id}/credits"
-    TMDB_TV_CREDITS_URL = "https://api.themoviedb.org/3/tv/{id}/credits"
-
-    OMDB_URL = "https://www.omdbapi.com/"
-
-    DEFAULT_TIMEOUT = 5.0
-
-    # Common media file extensions for lightweight type inference
-    VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm"}
-    AUDIO_EXTENSIONS = {".mp3", ".aac", ".flac", ".wav", ".ogg", ".m4a"}
-    IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
 
     def __init__(
         self,
         tmdb_api_key: str | None = None,
-        omdb_api_key: str | None = None,
-        junk_tag_patterns: Iterable[str] | None = None,
-        session: requests.Session | None = None,
+        api_key: str | None = None,
+        tmdb_key: str | None = None,
+        **kwargs: Any,
     ) -> None:
-        """Initialize the metadata engine.
-
-        API keys may be passed explicitly or loaded from environment variables:
-
-        - TMDB: ``TMDB_API_KEY``
-        - OMDb: ``OMDB_API_KEY``
+        """Initializes the MetadataEngine with a TMDB API key.
 
         Args:
-            tmdb_api_key: API key for TMDB. If ``None``, falls back to
-                ``TMDB_API_KEY`` environment variable.
-            omdb_api_key: API key for OMDb. If ``None``, falls back to
-                ``OMDB_API_KEY`` environment variable.
-            junk_tag_patterns: Optional iterable of regular expression patterns
-                used to strip "junk" release tags from filenames (e.g. quality,
-                codec, group names). If not provided, a reasonable default set of
-                patterns is used.
-            session: Optional shared :class:`requests.Session` for HTTP calls.
-                If ``None``, one is created internally.
+            tmdb_api_key: Primary API key for TMDB.
+            api_key: Legacy alias for tmdb_api_key.
+            tmdb_key: Legacy alias for tmdb_api_key.
+            **kwargs: Additional parameters for backward compatibility.
         """
-        self.tmdb_key = tmdb_api_key or os.getenv("TMDB_API_KEY")
-        self.omdb_key = omdb_api_key or os.getenv("OMDB_API_KEY")
+        self.api_key = (
+            tmdb_api_key or api_key or tmdb_key or os.getenv("TMDB_API_KEY")
+        )
+        self._client: httpx.AsyncClient | None = None
+        self.enabled = bool(self.api_key)
 
-        if junk_tag_patterns is None:
-            junk_tag_patterns = self._default_junk_tag_patterns()
+        if not self.enabled:
+            logger.warning(
+                "[MetadataEngine] TMDB_API_KEY not set. TMDB metadata disabled."
+            )
 
-        # Compile once for efficiency and to avoid hard-coding individual tokens
-        self._junk_regexes = [
-            re.compile(p, flags=re.IGNORECASE) for p in junk_tag_patterns
-        ]
+    @property
+    def client(self) -> httpx.AsyncClient:
+        """Get or create the async HTTP client."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=10.0)
+        return self._client
 
-        self._session = session or requests.Session()
+    @property
+    def is_available(self) -> bool:
+        """Check if metadata engine is configured and enabled."""
+        return self.enabled
 
-    def identify(
-        self,
-        file_path: Path,
-        user_hint: MediaType = MediaType.UNKNOWN,
-        enable_online_lookup: bool = True,
-    ) -> MediaMetadata:
-        """Identify media metadata from a file path.
+    async def search_movie(
+        self, query: str, year: int | None = None
+    ) -> list[MediaMetadata]:
+        """Searches for movies on TMDB matching the query string.
 
         Args:
-            file_path: Path to the media file.
-            user_hint: Optional user-provided hint for media type. If not
-                ``MediaType.UNKNOWN``, it takes precedence over auto-detection.
-            enable_online_lookup: If ``True``, attempts to enrich metadata using
-                configured online providers (TMDB, OMDb). If no provider is
-                configured, enrichment is skipped and the result is purely
-                filename-based.
+            query: The movie title or search term.
+            year: Optional release year to filter results.
 
         Returns:
-            A :class:`MediaMetadata` instance populated from the filename and,
-            when available, from online metadata providers.
+            A list of MediaMetadata objects representing the search results.
         """
-        filename = file_path.stem
+        if not self.api_key:
+            logger.warning("TMDB_API_KEY not set. Cannot search movies.")
+            return []
 
-        title, year = self._parse_filename(filename)
-        media_type = self._infer_media_type(file_path, user_hint, title, year)
-
-        meta = MediaMetadata(
-            title=title or file_path.stem,
-            year=year,
-            media_type=media_type,
-        )
-
-        if enable_online_lookup and media_type in [MediaType.MOVIE, MediaType.TV]:
-            enriched = self._enrich_from_providers(title, year)
-            if enriched:
-                meta.cast = enriched.get("cast", []) or meta.cast
-                meta.plot_summary = enriched.get("overview") or meta.plot_summary
-                meta.is_processed = True
-
-        return meta
-
-    def _infer_media_type(
-        self,
-        file_path: Path,
-        user_hint: MediaType,
-        title: str | None,
-        year: int | None,
-    ) -> MediaType:
-        """Infer media type from user hints, filename patterns, and file extension."""
-        # 1. User hint always wins
-        if user_hint != MediaType.UNKNOWN:
-            return user_hint
-
-        filename = file_path.name
-
-        # 2. TV pattern must be checked first (many shows include years)
-        if re.search(r"[sS]\d{2}[eE]\d{2}", filename):
-            return MediaType.TV
-
-        # 3. Movie pattern: title + year
-        if title and year:
-            return MediaType.MOVIE
-
-        # 4. Extension-based fallback
-        suffix = file_path.suffix.lower()
-        if suffix in self.VIDEO_EXTENSIONS:
-            return MediaType.VIDEO
-        if suffix in self.AUDIO_EXTENSIONS:
-            return MediaType.AUDIO
-        if suffix in self.IMAGE_EXTENSIONS:
-            return MediaType.IMAGE
-
-        # 5. Final fallback
-        return MediaType.PERSONAL
-
-    def _parse_filename(self, filename: str) -> tuple[str, int | None]:
-        """Parse a filename into a cleaned title and optional year."""
-        clean_name = filename.replace(".", " ").replace("_", " ")
-
-        year_match = re.search(r"\((\d{4})\)", clean_name) or re.search(
-            r"\b(19\d{2}|20\d{2})\b", clean_name
-        )
-
-        year: int | None = None
-        title_part = clean_name
-
-        if year_match:
-            year = int(year_match.group(1))
-            title_part = clean_name[: year_match.start()]
-
-        title = self._clean_title(title_part)
-        return title, year
-
-    def _clean_title(self, raw_title: str) -> str:
-        """Remove junk tags, bracketed content, and excess whitespace from a title."""
-        # Strip common bracketed groups like [YTS], (1080p), etc.
-        raw_title = re.sub(r"\[.*?\]", " ", raw_title)
-        raw_title = re.sub(r"\(.*?\)", " ", raw_title)
-
-        # Remove generic "junk" patterns (resolutions, codecs, release tags)
-        for pattern in self._junk_regexes:
-            raw_title = pattern.sub(" ", raw_title)
-
-        # Collapse whitespace and trim punctuation
-        cleaned = re.sub(r"\s+", " ", raw_title).strip(" -_.")
-        return cleaned
-
-    def _default_junk_tag_patterns(self) -> list[str]:
-        """Return default regex patterns for typical release 'junk' tags.
-
-        These are intentionally pattern-based (resolutions, codecs, release
-        flags, etc.) instead of a hard-coded list of specific words so that
-        they generalize better to new releases.
-        """
-        return [
-            r"\b\d{3,4}p\b",  # 720p, 1080p, 2160p, etc.
-            r"\b\d{3,4}x\d{3,4}\b",  # 1920x1080, etc.
-            r"\b(?:x|h|hevc)?26[45]\b",  # x264, h264, x265, hevc
-            r"\b(?:hdrip|webrip|web[-_. ]?dl|bluray|b[dr]rip|dvdrip)\b",
-            r"\b(?:dts|aac|ac3|flac|ddp? ?5[.\s]?1)\b",
-            r"\b(?:repack|proper|extended|remastered|unrated|uncut)\b",
-            r"\b(?:esub[s]?|subs?)\b",
-            r"\b(?:multi|dual[ -]?audio)\b",
-            r"\b(?:yts|yify|rarbg|evo|hive|lol|ettv|ntb)\b",
-            r"\b(?:hc)?camrip\b",
-            r"\b(?:hdr|dolby[ -]?vision|atmos)\b",
-        ]
-
-    def _enrich_from_providers(
-        self,
-        title: str | None,
-        year: int | None,
-    ) -> Mapping[str, Any] | None:
-        """Try TMDB first, then OMDb, returning normalized metadata."""
-        if not title:
-            return None
-
-        # Try TMDB if key configured
-        if self.tmdb_key:
-            tmdb_data = self._fetch_tmdb(title, year)
-            if tmdb_data:
-                return tmdb_data
-
-        # Fallback to OMDb if key configured
-        if self.omdb_key:
-            omdb_data = self._fetch_omdb(title, year)
-            if omdb_data:
-                return omdb_data
-
-        # No provider configured or all failed
-        return None
-
-    def _fetch_tmdb(self, title: str, year: int | None) -> Mapping[str, Any] | None:
-        """Fetch metadata from TMDB using multi-search and credits.
-
-        Args:
-            title: Title of the media.
-            year: Optional release year to improve matching.
-
-        Returns:
-            A mapping with at least ``overview`` and ``cast`` keys, or ``None``
-            if the lookup fails or returns no usable results.
-        """
-        params: dict[str, Any] = {
-            "api_key": self.tmdb_key,
-            "query": title,
-            "include_adult": False,
+        params = {
+            "api_key": self.api_key,
+            "query": query,
+            "include_adult": "false",
         }
-        if year is not None:
-            params["year"] = year
+        if year:
+            params["year"] = str(year)
 
         try:
-            resp = self._session.get(
-                self.TMDB_SEARCH_URL, params=params, timeout=self.DEFAULT_TIMEOUT
+            resp = await self.client.get(
+                f"{TMDB_API_BASE}/search/movie", params=params
             )
             resp.raise_for_status()
-        except requests.RequestException:
-            return None
+            data = resp.json()
 
-        payload = resp.json()
-        results = payload.get("results") or []
+            results = []
+            for item in data.get("results", [])[:5]:
+                release_date = item.get("release_date", "")
+                year = (
+                    int(release_date[:4])
+                    if release_date and len(release_date) >= 4
+                    else None
+                )
+                results.append(
+                    MediaMetadata(
+                        title=item.get("title", ""),
+                        year=year,
+                        overview=item.get("overview", ""),
+                        poster_path=item.get("poster_path"),
+                        tmdb_id=item.get("id", 0),
+                        media_type="movie",
+                    )
+                )
+            return results
+        except Exception as e:
+            logger.error(f"TMDB search failed: {e}")
+            return []
+
+    async def get_cast(
+        self, tmdb_id: int, media_type: str = "movie"
+    ) -> list[CastMember]:
+        """Retrieves the cast list for a specific movie or TV show.
+
+        Args:
+            tmdb_id: The TMDB identifier for the media.
+            media_type: Either 'movie' or 'tv'.
+
+        Returns:
+            A list of CastMember objects.
+        """
+        if not self.api_key:
+            return []
+
+        try:
+            resp = await self.client.get(
+                f"{TMDB_API_BASE}/{media_type}/{tmdb_id}/credits",
+                params={"api_key": self.api_key},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+
+            cast_list = []
+            for member in data.get("cast", [])[:20]:
+                cast_list.append(
+                    CastMember(
+                        name=member.get("name", ""),
+                        character=member.get("character", ""),
+                        profile_path=member.get("profile_path"),
+                        order=member.get("order", 0),
+                        tmdb_id=member.get("id", 0),
+                    )
+                )
+            return cast_list
+        except Exception as e:
+            logger.error(f"TMDB cast fetch failed: {e}")
+            return []
+
+    async def get_movie_with_cast(
+        self, query: str, year: int | None = None
+    ) -> MediaMetadata | None:
+        """Searches for a movie and retrieves its cast details in a single operation.
+
+        Args:
+            query: The movie title or search term.
+            year: Optional release year filter.
+
+        Returns:
+            A MediaMetadata object with the cast list populated, or None if not found.
+        """
+        results = await self.search_movie(query, year)
         if not results:
             return None
 
-        best = results[0]
-        media_type = best.get("media_type")
-        tmdb_id = best.get("id")
+        movie = results[0]
+        movie.cast = await self.get_cast(movie.tmdb_id, "movie")
+        return movie
 
-        if not tmdb_id:
-            return None
+    async def close(self) -> None:
+        """Asynchronously closes the internal HTTP client."""
+        if self._client:
+            await self._client.aclose()
+            self._client = None
 
-        overview = best.get("overview")
+    async def enrich_video(
+        self, video_id: str | None, path: Path | str
+    ) -> MediaMetadata | None:
+        """Enriches a video entry with external metadata parsed from its path.
 
-        cast: list[str] = []
-        credits_url: str | None = None
-
-        if media_type == "movie":
-            credits_url = self.TMDB_MOVIE_CREDITS_URL.format(id=tmdb_id)
-        elif media_type == "tv":
-            credits_url = self.TMDB_TV_CREDITS_URL.format(id=tmdb_id)
-
-        if credits_url:
-            try:
-                credits_resp = self._session.get(
-                    credits_url,
-                    params={"api_key": self.tmdb_key},
-                    timeout=self.DEFAULT_TIMEOUT,
-                )
-                credits_resp.raise_for_status()
-                credits_payload = credits_resp.json()
-                cast_items = credits_payload.get("cast") or []
-                cast = [c.get("name") for c in cast_items[:5] if c.get("name")]
-            except requests.RequestException:
-                cast = []
-
-        return {"overview": overview, "cast": cast}
-
-    def _fetch_omdb(self, title: str, year: int | None) -> Mapping[str, Any] | None:
-        """Fetch metadata from OMDb as a fallback provider.
+        Attempts to extract title and year from the filename and fetches
+        matching details from TMDB if available.
 
         Args:
-            title: Title of the media.
-            year: Optional release year.
+            video_id: The internal database ID of the video.
+            path: The file path to the video.
 
         Returns:
-            A mapping with at least ``overview`` and ``cast`` keys, or ``None``
-            if the lookup fails or returns no usable results.
+            A MediaMetadata object if a match is found, otherwise None.
         """
-        params: dict[str, Any] = {
-            "apikey": self.omdb_key,
-            "t": title,
-        }
-        if year is not None:
-            params["y"] = year
+        if not self.enabled:
+            return None
 
         try:
-            resp = self._session.get(
-                self.OMDB_URL, params=params, timeout=self.DEFAULT_TIMEOUT
+            filename = Path(path).name
+
+            # Simple heuristic: Look for (YYYY) pattern
+            year_match = re.search(r"\((\d{4})\)", filename)
+            year = int(year_match.group(1)) if year_match else None
+
+            # Clean title
+            title = filename
+            title = re.sub(r"\.\w+$", "", title)
+            title = re.sub(r"\((\d{4})\).*", "", title)
+            title = re.sub(r"\s+", " ", title).strip()
+
+            # Search TMDB if enabled and looks like a movie
+            if self.enabled and year:
+                found = await self.get_movie_with_cast(title, year)
+                if found:
+                    logger.info(
+                        f"[Metadata] TMDB Match: {found.title} ({found.year})"
+                    )
+                    return found
+
+            return MediaMetadata(
+                title=title, year=year, media_type="movie" if year else "video"
             )
-            resp.raise_for_status()
-        except requests.RequestException:
+        except Exception as e:
+            logger.warning(f"[Metadata] Enrich failed: {e}")
             return None
 
-        data = resp.json()
-        if data.get("Response") != "True":
-            return None
+    async def identify(
+        self, path: Path | str, user_hint: Any | None = None
+    ) -> MediaMetadata | None:
+        """Alias for enrich_video to maintain compatibility."""
+        return await self.enrich_video(None, path)
 
-        overview = data.get("Plot") or None
-        cast_str = data.get("Actors") or ""
-        cast = [name.strip() for name in cast_str.split(",") if name.strip()]
 
-        return {"overview": overview, "cast": cast}
+def fuzzy_match_name(name1: str, name2: str, threshold: float = 0.8) -> bool:
+    """Performs fuzzy matching between two names using token-based overlap.
+
+    Calculates the Jaccard similarity between sets of normalized tokens.
+
+    Args:
+        name1: The first name to compare.
+        name2: The second name to compare.
+        threshold: The similarity score threshold (0.0 to 1.0) for a match.
+
+    Returns:
+        True if the similarity meets or exceeds the threshold.
+    """
+
+    def normalize(s: str) -> set[str]:
+        s = re.sub(r"[^\w\s]", "", s.lower())
+        return set(s.split())
+
+    tokens1 = normalize(name1)
+    tokens2 = normalize(name2)
+
+    if not tokens1 or not tokens2:
+        return False
+
+    intersection = tokens1 & tokens2
+    union = tokens1 | tokens2
+
+    jaccard = len(intersection) / len(union)
+    return jaccard >= threshold
+
+
+def match_cast_to_clusters(
+    cast_list: list[CastMember],
+    face_clusters: list[dict[str, Any]],
+) -> dict[int, str]:
+    """Matches TMDB cast members to existing face clusters.
+
+    Uses fuzzy name matching to associate cast names with detected face
+    clusters that are currently unnamed or unknown.
+
+    Args:
+        cast_list: A list of CastMember objects from TMDB.
+        face_clusters: A list of face cluster dictionaries from the database.
+
+    Returns:
+        A dictionary mapping cluster_id to the matched cast name.
+    """
+    matches: dict[int, str] = {}
+
+    for cluster in face_clusters:
+        cluster_id = cluster.get("cluster_id")
+        cluster_name = (
+            cluster.get("name") or cluster.get("label") or ""
+        ).strip()
+
+        if not cluster_name or cluster_name.lower() in ("unknown", "unnamed"):
+            continue
+
+        if cluster_id is None:
+            continue
+
+        for cast in cast_list:
+            if fuzzy_match_name(cast.name, cluster_name):
+                matches[cluster_id] = cast.name
+                logger.info(
+                    f"Matched cluster {cluster_id} ({cluster_name}) -> {cast.name}"
+                )
+                break
+
+    return matches
+
+
+def create_placeholder_clusters_from_cast(
+    cast_list: list[CastMember],
+) -> list[dict[str, Any]]:
+    """Generates placeholder face cluster entries from a cast list.
+
+    Creates unverified clusters using 'tmdb_' prefixed string UUIDs. This
+    provides a high-quality initial state for HITL (Human-In-The-Loop)
+    identity verification.
+
+    Args:
+        cast_list: A list of CastMember objects.
+
+    Returns:
+        A list of dictionaries representing placeholder clusters.
+    """
+    import uuid
+
+    placeholders = []
+    for _i, cast in enumerate(cast_list[:10]):
+        # Generate a unique cluster ID that won't collide with real clusters
+        # Format: "tmdb_<tmdb_person_id>_<uuid_suffix>" for traceability
+        cluster_uuid = f"tmdb_{cast.tmdb_id}_{uuid.uuid4().hex[:8]}"
+        placeholders.append(
+            {
+                "cluster_id": cluster_uuid,  # String UUID instead of negative int
+                "name": cast.name,
+                "character": cast.character,
+                "verified": False,
+                "source": "tmdb_placeholder",  # Mark as unverified placeholder
+                "tmdb_id": cast.tmdb_id,
+                "profile_url": f"https://image.tmdb.org/t/p/w185{cast.profile_path}"
+                if cast.profile_path
+                else None,
+            }
+        )
+    return placeholders
+
+
+_engine: MetadataEngine | None = None
+
+
+def get_metadata_engine() -> MetadataEngine:
+    """Retrieves the singleton MetadataEngine instance.
+
+    Returns:
+        The initialized MetadataEngine.
+    """
+    global _engine
+    if _engine is None:
+        _engine = MetadataEngine()
+    return _engine
