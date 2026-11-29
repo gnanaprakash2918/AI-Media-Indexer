@@ -1,0 +1,36 @@
+profile: laptop-8gb
+hardware:
+  vram_gb: 8
+  exclusive_vlm_stage: true
+
+models:
+  vlm:
+    model: Qwen/Qwen3-VL-2B-Instruct
+    backend: vllm  # or llama.cpp (4-bit)
+    quantization: int4
+    endpoint: http://localhost:8001/v1
+
+  vision_encoder:
+    model: google/siglip-so400m-patch14-384
+    dim: 1152
+    precision: fp16
+
+  text_encoder:
+    model: BAAI/bge-m3
+    dim: 1024
+    precision: fp16
+    sparse: true
+
+  audio_encoder:
+    model: laion/larger_clap_music_and_speech
+    dim: 512
+    precision: fp16
+
+  asr:
+    model: large-v3-turbo
+    backend: faster-whisper
+    compute_type: int8
+
+  reranker:
+    model: BAAI/bge-reranker-v2-m3
+    precision: fp16

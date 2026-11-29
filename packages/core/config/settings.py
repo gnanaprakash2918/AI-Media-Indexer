@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from .env and the selected YAML profile."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    profile_path: Path = Field(default=Path("profiles/laptop-8gb.yaml"))
+    postgres_dsn: str = Field(
+        default="postgresql+asyncpg://postgres:postgres@localhost:5432/ai_media"
+    )
+    qdrant_url: str = Field(default="http://localhost:6333")
+    minio_endpoint: str = Field(default="http://localhost:9000")
+    minio_access_key: str = Field(default="minioadmin")
+    minio_secret_key: str = Field(default="minioadmin")
+    minio_bucket: str = Field(default="media-assets")
+
+    profile_data: dict[str, Any] = Field(default_factory=dict)
+
+    def model_post_init(self, __context: Any) -> None:
+        if not self.profile_data and self.profile_path.exists():
+            with self.profile_path.open("r", encoding="utf-8") as f:
+                loaded = yaml.safe_load(f) or {}
+            object.__setattr__(self, "profile_data", loaded)

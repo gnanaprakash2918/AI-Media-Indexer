@@ -1,0 +1,40 @@
+profile: server-24gb
+hardware:
+  vram_gb: 24
+  exclusive_vlm_stage: false
+
+models:
+  vlm:
+    model: Qwen/Qwen3-VL-8B-Instruct  # or Qwen3-VL-32B
+    backend: vllm
+    precision: fp8  # or fp16
+    endpoint: http://localhost:8001/v1
+
+  encoder_service:
+    url: http://localhost:8002
+
+  vision_encoder:
+    model: google/siglip-so400m-patch14-384
+    dim: 1152
+    precision: fp16
+
+  text_encoder:
+    model: BAAI/bge-m3
+    dim: 1024
+    precision: fp16
+    sparse: true
+
+  audio_encoder:
+    model: laion/larger_clap_music_and_speech
+    dim: 512
+    precision: fp16
+
+  asr:
+    model: large-v3
+    backend: faster-whisper
+    compute_type: int8_float16
+
+  planner:
+    model: deepseek-ai/DeepSeek-R1-0528
+    backend: vllm  # or external API
+    endpoint: http://localhost:8003/v1
