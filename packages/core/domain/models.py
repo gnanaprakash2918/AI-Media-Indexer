@@ -100,6 +100,15 @@ class QueryPlan(BaseModel):
     sub_queries: tuple[str, ...] = ()
     filters: dict[str, Any] = Field(default_factory=dict)
     modalities: tuple[str, ...] = ("vision", "text", "audio")
+    visual: str = ""
+    visual_en: str = ""
+    speech: str = ""
+    ocr: str = ""
+    audio: str = ""
+    entities: tuple[str, ...] = ()
+    anchor: str = ""
+    relation: str = ""
+    level: str = "event"
 
 
 class SearchHit(BaseModel):
