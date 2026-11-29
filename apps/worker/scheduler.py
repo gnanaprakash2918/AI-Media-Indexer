@@ -1,0 +1,388 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import gc
+import inspect
+import logging
+import os
+import signal
+import socket
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from apps.worker.stages.s0_proxy import StageObjectStore, run_stage0_proxy
+from packages.core.config import Settings
+from packages.core.db.models import ChunkState
+from packages.core.db.repos.chunk_repo import (
+    claim_batch,
+    mark_done,
+    mark_failed,
+    release_chunks,
+    requeue_running,
+)
+from packages.core.db.session import (
+    create_engine,
+    create_session_factory,
+    session_scope,
+)
+from packages.core.storage import create_object_store
+
+logger = logging.getLogger(__name__)
+
+STAGE_ORDER: tuple[str, ...] = (
+    "s0_proxy",
+    "s1b_audio",
+    "s1a_visual",
+    "s2_events",
+    "s3_perception",
+    "s4_vlm",
+    "s5_cohesion",
+    "s6_index",
+)
+
+
+def _get_torch_module() -> Any | None:
+    try:
+        import torch  # type: ignore[import-not-found]
+
+        return torch
+    except ImportError:
+        return None
+
+
+def is_cuda_oom_error(exc: BaseException) -> bool:
+    """Return True if an exception represents a CUDA out-of-memory condition."""
+    torch_mod = _get_torch_module()
+    if torch_mod is not None:
+        oom_cls = getattr(getattr(torch_mod, "cuda", None), "OutOfMemoryError", None)
+        if oom_cls is not None and isinstance(exc, oom_cls):
+            return True
+    return "cuda out of memory" in str(exc).lower()
+
+
+def unload_vram(model: Any = None) -> None:
+    """Release a loaded stage model and clear CUDA cache when available."""
+    del model
+    gc.collect()
+    torch_mod = _get_torch_module()
+    if torch_mod is not None:
+        cuda = getattr(torch_mod, "cuda", None)
+        if cuda is not None and cuda.is_available():
+            cuda.empty_cache()
+
+
+async def run_with_oom_backoff(
+    items: Sequence[Any],
+    initial_batch_size: int,
+    fn: Callable[[list[Any]], Awaitable[Any]],
+) -> None:
+    """Execute `fn` over `items`, halving batch size on CUDA OOM errors."""
+    if not items:
+        return
+    batch_size = max(1, initial_batch_size)
+    idx = 0
+    total = len(items)
+    while idx < total:
+        sub_batch = list(items[idx : idx + batch_size])
+        try:
+            await fn(sub_batch)
+            idx += len(sub_batch)
+        except BaseException as exc:
+            if not is_cuda_oom_error(exc):
+                raise
+            unload_vram()
+            if batch_size <= 1:
+                raise
+            batch_size = max(1, batch_size // 2)
+            logger.warning("CUDA OOM encountered; halving batch_size to %d", batch_size)
+
+
+@dataclass(slots=True)
+class WorkerContext:
+    settings: Settings
+    object_store: StageObjectStore
+    worker_id: str
+
+
+@dataclass(slots=True)
+class StageHandler:
+    name: str
+    process_batch: Callable[
+        [AsyncSession, list[ChunkState], Any, WorkerContext],
+        Awaitable[Sequence[UUID] | None],
+    ]
+    load_model: Callable[[], Any] | None = None
+    unload_model: Callable[[Any], None] = unload_vram
+    stage_version: str = "1"
+    batch_size: int = 4
+
+
+@dataclass(slots=True)
+class SchedulerStats:
+    processed: dict[str, int] = field(default_factory=dict)
+    failed: dict[str, int] = field(default_factory=dict)
+
+    def record_done(self, stage: str, count: int) -> None:
+        self.processed[stage] = self.processed.get(stage, 0) + count
+
+    def record_failed(self, stage: str, count: int) -> None:
+        self.failed[stage] = self.failed.get(stage, 0) + count
+
+
+async def _process_s0_proxy_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    del model
+    done_ids: list[UUID] = []
+    for chunk in chunks:
+        await run_stage0_proxy(
+            session,
+            context.object_store,
+            chunk.video_id,
+            stage_version=chunk.stage_version,
+        )
+        done_ids.append(chunk.id)
+    return done_ids
+
+
+def default_stage_handlers() -> dict[str, StageHandler]:
+    """Return built-in stage handlers implemented so far."""
+    return {
+        "s0_proxy": StageHandler(
+            name="s0_proxy",
+            process_batch=_process_s0_proxy_batch,
+            batch_size=1,
+        )
+    }
+
+
+async def _maybe_await(result: Any) -> Any:
+    if inspect.isawaitable(result):
+        return await result
+    return result
+
+
+class StageMajorScheduler:
+    """Stage-major worker loop draining one stage's queue before unloading VRAM."""
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        object_store: StageObjectStore,
+        *,
+        settings: Settings | None = None,
+        handlers: Mapping[str, StageHandler] | None = None,
+        stage_order: Sequence[str] = STAGE_ORDER,
+        worker_id: str | None = None,
+        reclaim_stale_seconds: float | None = 0.0,
+    ) -> None:
+        self.session_factory = session_factory
+        self.object_store = object_store
+        self.settings = settings or Settings()
+        self.handlers = dict(handlers) if handlers is not None else default_stage_handlers()
+        self.stage_order = tuple(stage_order)
+        self.worker_id = worker_id or f"{socket.gethostname()}-{os.getpid()}"
+        self.reclaim_stale_seconds = reclaim_stale_seconds
+        self.context = WorkerContext(
+            settings=self.settings,
+            object_store=self.object_store,
+            worker_id=self.worker_id,
+        )
+
+    async def reclaim_interrupted(self) -> int:
+        """Reset orphaned running chunks back to pending on startup."""
+        if self.reclaim_stale_seconds is None:
+            return 0
+        async with session_scope(self.session_factory) as session:
+            stale = self.reclaim_stale_seconds if self.reclaim_stale_seconds > 0 else None
+            return await requeue_running(session, stale_after_seconds=stale)
+
+    async def _release_in_fresh_session(self, chunk_ids: Sequence[UUID]) -> None:
+        if not chunk_ids:
+            return
+        async with session_scope(self.session_factory) as session:
+            await release_chunks(session, chunk_ids)
+
+    async def drain_stage(
+        self,
+        handler: StageHandler,
+        stats: SchedulerStats,
+        *,
+        stop_event: asyncio.Event | None = None,
+    ) -> int:
+        """Claim and drain all pending chunks for a single stage, then unload its model."""
+        drained = 0
+        model: Any = None
+        model_loaded = False
+
+        try:
+            while stop_event is None or not stop_event.is_set():
+                async with session_scope(self.session_factory) as session:
+                    batch = await claim_batch(
+                        session,
+                        handler.name,
+                        handler.stage_version,
+                        limit=handler.batch_size,
+                        worker_id=self.worker_id,
+                    )
+                if not batch:
+                    break
+
+                if not model_loaded and handler.load_model is not None:
+                    model = await _maybe_await(handler.load_model())
+                    model_loaded = True
+
+                claimed_ids = [chunk.id for chunk in batch]
+                try:
+                    async def _run_sub_batch(
+                        sub_batch: list[ChunkState],
+                        loaded_model: Any = model,
+                    ) -> None:
+                        async with session_scope(self.session_factory) as session:
+                            result_ids = await handler.process_batch(
+                                session, sub_batch, loaded_model, self.context
+                            )
+                            completed = (
+                                list(result_ids)
+                                if result_ids is not None
+                                else [c.id for c in sub_batch]
+                            )
+                            for cid in completed:
+                                await mark_done(session, cid)
+                            stats.record_done(handler.name, len(completed))
+
+                    await run_with_oom_backoff(batch, len(batch), _run_sub_batch)
+                    drained += len(batch)
+                except asyncio.CancelledError:
+                    await self._release_in_fresh_session(claimed_ids)
+                    raise
+                except BaseException as exc:
+                    if isinstance(exc, KeyboardInterrupt):
+                        await self._release_in_fresh_session(claimed_ids)
+                        raise
+                    logger.exception("Stage %s batch failed", handler.name)
+                    async with session_scope(self.session_factory) as session:
+                        for cid in claimed_ids:
+                            await mark_failed(session, cid, str(exc))
+                    stats.record_failed(handler.name, len(claimed_ids))
+        finally:
+            if model_loaded:
+                handler.unload_model(model)
+                model = None
+            else:
+                unload_vram()
+
+        return drained
+
+    async def run_once(self, *, stop_event: asyncio.Event | None = None) -> SchedulerStats:
+        """Run one full pass across all registered stages in priority order."""
+        stats = SchedulerStats()
+        for stage_name in self.stage_order:
+            if stop_event is not None and stop_event.is_set():
+                break
+            handler = self.handlers.get(stage_name)
+            if handler is None:
+                continue
+            await self.drain_stage(handler, stats, stop_event=stop_event)
+        return stats
+
+    async def run_forever(
+        self,
+        *,
+        poll_interval_s: float = 1.0,
+        stop_event: asyncio.Event | None = None,
+    ) -> SchedulerStats:
+        """Continuously drain stages until `stop_event` is set or cancelled."""
+        await self.reclaim_interrupted()
+        total_stats = SchedulerStats()
+        stopper = stop_event or asyncio.Event()
+
+        while not stopper.is_set():
+            pass_stats = await self.run_once(stop_event=stopper)
+            for stage, cnt in pass_stats.processed.items():
+                total_stats.record_done(stage, cnt)
+            for stage, cnt in pass_stats.failed.items():
+                total_stats.record_failed(stage, cnt)
+
+            if stopper.is_set():
+                break
+
+            if sum(pass_stats.processed.values()) == 0:
+                try:
+                    await asyncio.wait_for(stopper.wait(), timeout=poll_interval_s)
+                except TimeoutError:
+                    continue
+
+        return total_stats
+
+
+async def _run_cli(poll_interval_s: float, once: bool) -> None:
+    settings = Settings()
+    engine = create_engine(settings.postgres_dsn)
+    session_factory = create_session_factory(engine)
+    object_store = create_object_store(settings)
+    scheduler = StageMajorScheduler(session_factory, object_store, settings=settings)
+
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    def _request_stop(*_args: Any) -> None:
+        loop.call_soon_threadsafe(stop_event.set)
+
+    signals: list[signal.Signals] = [signal.SIGINT, signal.SIGTERM]
+    sigbreak = getattr(signal, "SIGBREAK", None)
+    if sigbreak is not None:
+        signals.append(sigbreak)
+    for sig in signals:
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except NotImplementedError:
+            signal.signal(sig, _request_stop)
+
+    try:
+        if once:
+            await scheduler.reclaim_interrupted()
+            await scheduler.run_once()
+        else:
+            await scheduler.run_forever(
+                poll_interval_s=poll_interval_s,
+                stop_event=stop_event,
+            )
+    finally:
+        await engine.dispose()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Stage-major media indexing worker")
+    parser.add_argument("--poll-interval", type=float, default=1.0)
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    try:
+        asyncio.run(_run_cli(args.poll_interval, args.once))
+    except KeyboardInterrupt:
+        pass
+
+
+__all__ = [
+    "STAGE_ORDER",
+    "SchedulerStats",
+    "StageHandler",
+    "StageMajorScheduler",
+    "WorkerContext",
+    "default_stage_handlers",
+    "is_cuda_oom_error",
+    "run_with_oom_backoff",
+    "unload_vram",
+]
+
+if __name__ == "__main__":
+    main()

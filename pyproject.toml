@@ -8,9 +8,16 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "alembic>=1.13",
+    "asyncpg>=0.29",
+    "boto3>=1.35",
+    "fastapi>=0.115",
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
+    "python-multipart>=0.0.9",
     "pyyaml>=6.0",
+    "sqlalchemy[asyncio]>=2.0",
+    "uvicorn>=0.32",
 ]
 
 [project.scripts]

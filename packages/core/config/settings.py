@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     minio_access_key: str = Field(default="minioadmin")
     minio_secret_key: str = Field(default="minioadmin")
     minio_bucket: str = Field(default="media-assets")
+    storage_backend: str = Field(default="s3")
+    local_storage_path: Path = Field(default=Path(".data/object_store"))
+    s3_region: str = Field(default="us-east-1")
 
     profile_data: dict[str, Any] = Field(default_factory=dict)
 
