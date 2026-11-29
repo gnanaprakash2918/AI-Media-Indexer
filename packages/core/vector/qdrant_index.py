@@ -166,6 +166,7 @@ class QdrantVectorIndex:
             url=self.url,
             api_key=api_key,
             timeout=timeout,
+            check_compatibility=False,
         )
         self._owns_client = client is None
 

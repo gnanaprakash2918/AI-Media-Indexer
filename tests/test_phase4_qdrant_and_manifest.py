@@ -9,7 +9,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 from qdrant_client import models
 from sqlalchemy import select
 
@@ -538,8 +537,9 @@ async def test_phase4_stage6_upsert_idempotent_and_manifest_lock_boot_refusal(
         bad_app = create_app(bad_settings)
         bad_app.state.session_factory = factory
         bad_app.state.qdrant_index = q_index
-        with pytest.raises(ManifestMismatchError), TestClient(bad_app):
-            pass
+        with pytest.raises(ManifestMismatchError):
+            async with bad_app.router.lifespan_context(bad_app):
+                pass
 
         # Confirm zero data was deleted in Postgres or Qdrant after mismatch refusal
         async with session_scope(factory) as session:
