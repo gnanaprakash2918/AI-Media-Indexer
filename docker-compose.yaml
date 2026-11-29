@@ -26,7 +26,7 @@ services:
       - qdrant_data:/qdrant/storage
 
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     container_name: ai-media-minio
     command: server /data --console-address ":9001"
     environment:
@@ -44,7 +44,7 @@ services:
       retries: 5
 
   minio-init:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio-client:latest
     container_name: ai-media-minio-init
     depends_on:
       minio:

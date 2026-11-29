@@ -7,7 +7,11 @@ authors = [
     { name = "Gnana Prakash", email = "gnanaprakash2918@gmail.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "pyyaml>=6.0",
+]
 
 [project.scripts]
 ai-media-indexer = "ai_media_indexer:main"
@@ -32,3 +36,9 @@ dev = [
     "pytest-asyncio",
     "httpx",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.mypy]
+explicit_package_bases = true

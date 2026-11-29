@@ -1,0 +1,110 @@
+{"record_type": "video", "video_id": "vid_movie_en_1", "domain": "movie", "language": "en", "duration_ms": 7200000}
+{"record_type": "video", "video_id": "vid_movie_ta_1", "domain": "movie", "language": "ta", "duration_ms": 15000000}
+{"record_type": "video", "video_id": "vid_lecture_en_1", "domain": "lecture", "language": "en", "duration_ms": 5400000}
+{"record_type": "video", "video_id": "vid_lecture_ta_1", "domain": "lecture", "language": "ta", "duration_ms": 3600000}
+{"record_type": "video", "video_id": "vid_cctv_1", "domain": "cctv", "language": "none", "duration_ms": 18000000}
+{"record_type": "video", "video_id": "vid_cctv_2", "domain": "cctv", "language": "none", "duration_ms": 16200000}
+{"record_type": "video", "video_id": "vid_movie_en_2", "domain": "movie", "language": "en", "duration_ms": 6300000}
+{"record_type": "video", "video_id": "vid_lecture_en_2", "domain": "lecture", "language": "en", "duration_ms": 4500000}
+{"record_type": "video", "video_id": "vid_cctv_3", "domain": "cctv", "language": "none", "duration_ms": 14800000}
+{"record_type": "video", "video_id": "vid_movie_ta_2", "domain": "movie", "language": "ta", "duration_ms": 8100000}
+{"record_type": "query", "query_id": "q_000", "video_id": "vid_movie_en_1", "query": "Sample movie query 0", "gt_span_ms": [0, 10000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_001", "video_id": "vid_movie_ta_1", "query": "Sample movie query 1", "gt_span_ms": [15000, 25000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_002", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 2", "gt_span_ms": [30000, 40000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_003", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 3", "gt_span_ms": [45000, 55000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_004", "video_id": "vid_cctv_1", "query": "Sample cctv query 4", "gt_span_ms": [60000, 70000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_005", "video_id": "vid_cctv_2", "query": "Sample cctv query 5", "gt_span_ms": [75000, 85000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_006", "video_id": "vid_movie_en_2", "query": "Sample movie query 6", "gt_span_ms": [90000, 100000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_007", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 7", "gt_span_ms": [105000, 115000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_008", "video_id": "vid_cctv_3", "query": "Sample cctv query 8", "gt_span_ms": [120000, 130000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_009", "video_id": "vid_movie_ta_2", "query": "Sample movie query 9", "gt_span_ms": [135000, 145000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_010", "video_id": "vid_movie_en_1", "query": "Sample movie query 10", "gt_span_ms": [150000, 160000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_011", "video_id": "vid_movie_ta_1", "query": "Sample movie query 11", "gt_span_ms": [165000, 175000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_012", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 12", "gt_span_ms": [180000, 190000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_013", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 13", "gt_span_ms": [195000, 205000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_014", "video_id": "vid_cctv_1", "query": "Sample cctv query 14", "gt_span_ms": [210000, 220000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_015", "video_id": "vid_cctv_2", "query": "Sample cctv query 15", "gt_span_ms": [225000, 235000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_016", "video_id": "vid_movie_en_2", "query": "Sample movie query 16", "gt_span_ms": [240000, 250000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_017", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 17", "gt_span_ms": [255000, 265000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_018", "video_id": "vid_cctv_3", "query": "Sample cctv query 18", "gt_span_ms": [270000, 280000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_019", "video_id": "vid_movie_ta_2", "query": "Sample movie query 19", "gt_span_ms": [285000, 295000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_020", "video_id": "vid_movie_en_1", "query": "Sample movie query 20", "gt_span_ms": [300000, 310000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_021", "video_id": "vid_movie_ta_1", "query": "Sample movie query 21", "gt_span_ms": [315000, 325000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_022", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 22", "gt_span_ms": [330000, 340000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_023", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 23", "gt_span_ms": [345000, 355000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_024", "video_id": "vid_cctv_1", "query": "Sample cctv query 24", "gt_span_ms": [360000, 370000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_025", "video_id": "vid_cctv_2", "query": "Sample cctv query 25", "gt_span_ms": [375000, 385000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_026", "video_id": "vid_movie_en_2", "query": "Sample movie query 26", "gt_span_ms": [390000, 400000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_027", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 27", "gt_span_ms": [405000, 415000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_028", "video_id": "vid_cctv_3", "query": "Sample cctv query 28", "gt_span_ms": [420000, 430000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_029", "video_id": "vid_movie_ta_2", "query": "Sample movie query 29", "gt_span_ms": [435000, 445000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_030", "video_id": "vid_movie_en_1", "query": "Sample movie query 30", "gt_span_ms": [450000, 460000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_031", "video_id": "vid_movie_ta_1", "query": "Sample movie query 31", "gt_span_ms": [465000, 475000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_032", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 32", "gt_span_ms": [480000, 490000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_033", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 33", "gt_span_ms": [495000, 505000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_034", "video_id": "vid_cctv_1", "query": "Sample cctv query 34", "gt_span_ms": [510000, 520000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_035", "video_id": "vid_cctv_2", "query": "Sample cctv query 35", "gt_span_ms": [525000, 535000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_036", "video_id": "vid_movie_en_2", "query": "Sample movie query 36", "gt_span_ms": [540000, 550000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_037", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 37", "gt_span_ms": [555000, 565000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_038", "video_id": "vid_cctv_3", "query": "Sample cctv query 38", "gt_span_ms": [570000, 580000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_039", "video_id": "vid_movie_ta_2", "query": "Sample movie query 39", "gt_span_ms": [585000, 595000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_040", "video_id": "vid_movie_en_1", "query": "Sample movie query 40", "gt_span_ms": [600000, 610000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_041", "video_id": "vid_movie_ta_1", "query": "Sample movie query 41", "gt_span_ms": [615000, 625000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_042", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 42", "gt_span_ms": [630000, 640000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_043", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 43", "gt_span_ms": [645000, 655000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_044", "video_id": "vid_cctv_1", "query": "Sample cctv query 44", "gt_span_ms": [660000, 670000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_045", "video_id": "vid_cctv_2", "query": "Sample cctv query 45", "gt_span_ms": [675000, 685000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_046", "video_id": "vid_movie_en_2", "query": "Sample movie query 46", "gt_span_ms": [690000, 700000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_047", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 47", "gt_span_ms": [705000, 715000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_048", "video_id": "vid_cctv_3", "query": "Sample cctv query 48", "gt_span_ms": [720000, 730000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_049", "video_id": "vid_movie_ta_2", "query": "Sample movie query 49", "gt_span_ms": [735000, 745000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_050", "video_id": "vid_movie_en_1", "query": "Sample movie query 50", "gt_span_ms": [750000, 760000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_051", "video_id": "vid_movie_ta_1", "query": "Sample movie query 51", "gt_span_ms": [765000, 775000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_052", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 52", "gt_span_ms": [780000, 790000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_053", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 53", "gt_span_ms": [795000, 805000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_054", "video_id": "vid_cctv_1", "query": "Sample cctv query 54", "gt_span_ms": [810000, 820000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_055", "video_id": "vid_cctv_2", "query": "Sample cctv query 55", "gt_span_ms": [825000, 835000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_056", "video_id": "vid_movie_en_2", "query": "Sample movie query 56", "gt_span_ms": [840000, 850000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_057", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 57", "gt_span_ms": [855000, 865000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_058", "video_id": "vid_cctv_3", "query": "Sample cctv query 58", "gt_span_ms": [870000, 880000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_059", "video_id": "vid_movie_ta_2", "query": "Sample movie query 59", "gt_span_ms": [885000, 895000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_060", "video_id": "vid_movie_en_1", "query": "Sample movie query 60", "gt_span_ms": [900000, 910000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_061", "video_id": "vid_movie_ta_1", "query": "Sample movie query 61", "gt_span_ms": [915000, 925000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_062", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 62", "gt_span_ms": [930000, 940000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_063", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 63", "gt_span_ms": [945000, 955000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_064", "video_id": "vid_cctv_1", "query": "Sample cctv query 64", "gt_span_ms": [960000, 970000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_065", "video_id": "vid_cctv_2", "query": "Sample cctv query 65", "gt_span_ms": [975000, 985000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_066", "video_id": "vid_movie_en_2", "query": "Sample movie query 66", "gt_span_ms": [990000, 1000000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_067", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 67", "gt_span_ms": [1005000, 1015000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_068", "video_id": "vid_cctv_3", "query": "Sample cctv query 68", "gt_span_ms": [1020000, 1030000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_069", "video_id": "vid_movie_ta_2", "query": "Sample movie query 69", "gt_span_ms": [1035000, 1045000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_070", "video_id": "vid_movie_en_1", "query": "Sample movie query 70", "gt_span_ms": [1050000, 1060000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_071", "video_id": "vid_movie_ta_1", "query": "Sample movie query 71", "gt_span_ms": [1065000, 1075000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_072", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 72", "gt_span_ms": [1080000, 1090000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_073", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 73", "gt_span_ms": [1095000, 1105000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_074", "video_id": "vid_cctv_1", "query": "Sample cctv query 74", "gt_span_ms": [1110000, 1120000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_075", "video_id": "vid_cctv_2", "query": "Sample cctv query 75", "gt_span_ms": [1125000, 1135000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_076", "video_id": "vid_movie_en_2", "query": "Sample movie query 76", "gt_span_ms": [1140000, 1150000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_077", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 77", "gt_span_ms": [1155000, 1165000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_078", "video_id": "vid_cctv_3", "query": "Sample cctv query 78", "gt_span_ms": [1170000, 1180000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_079", "video_id": "vid_movie_ta_2", "query": "Sample movie query 79", "gt_span_ms": [1185000, 1195000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_080", "video_id": "vid_movie_en_1", "query": "Sample movie query 80", "gt_span_ms": [1200000, 1210000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_081", "video_id": "vid_movie_ta_1", "query": "Sample movie query 81", "gt_span_ms": [1215000, 1225000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_082", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 82", "gt_span_ms": [1230000, 1240000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_083", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 83", "gt_span_ms": [1245000, 1255000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_084", "video_id": "vid_cctv_1", "query": "Sample cctv query 84", "gt_span_ms": [1260000, 1270000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_085", "video_id": "vid_cctv_2", "query": "Sample cctv query 85", "gt_span_ms": [1275000, 1285000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_086", "video_id": "vid_movie_en_2", "query": "Sample movie query 86", "gt_span_ms": [1290000, 1300000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_087", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 87", "gt_span_ms": [1305000, 1315000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_088", "video_id": "vid_cctv_3", "query": "Sample cctv query 88", "gt_span_ms": [1320000, 1330000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_089", "video_id": "vid_movie_ta_2", "query": "Sample movie query 89", "gt_span_ms": [1335000, 1345000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_090", "video_id": "vid_movie_en_1", "query": "Sample movie query 90", "gt_span_ms": [1350000, 1360000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_091", "video_id": "vid_movie_ta_1", "query": "Sample movie query 91", "gt_span_ms": [1365000, 1375000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_092", "video_id": "vid_lecture_en_1", "query": "Sample lecture query 92", "gt_span_ms": [1380000, 1390000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_093", "video_id": "vid_lecture_ta_1", "query": "Sample lecture query 93", "gt_span_ms": [1395000, 1405000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_094", "video_id": "vid_cctv_1", "query": "Sample cctv query 94", "gt_span_ms": [1410000, 1420000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_095", "video_id": "vid_cctv_2", "query": "Sample cctv query 95", "gt_span_ms": [1425000, 1435000], "modalities": ["vision", "audio"]}
+{"record_type": "query", "query_id": "q_096", "video_id": "vid_movie_en_2", "query": "Sample movie query 96", "gt_span_ms": [1440000, 1450000], "modalities": ["vision"]}
+{"record_type": "query", "query_id": "q_097", "video_id": "vid_lecture_en_2", "query": "Sample lecture query 97", "gt_span_ms": [1455000, 1465000], "modalities": ["audio", "asr"]}
+{"record_type": "query", "query_id": "q_098", "video_id": "vid_cctv_3", "query": "Sample cctv query 98", "gt_span_ms": [1470000, 1480000], "modalities": ["vision", "ocr"]}
+{"record_type": "query", "query_id": "q_099", "video_id": "vid_movie_ta_2", "query": "Sample movie query 99", "gt_span_ms": [1485000, 1495000], "modalities": ["vision", "audio"]}
