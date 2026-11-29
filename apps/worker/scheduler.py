@@ -8,16 +8,21 @@ import logging
 import os
 import signal
 import socket
+import tempfile
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.worker.stages.s0_proxy import StageObjectStore, run_stage0_proxy
+from apps.worker.stages.s1a_visual import VisualStageModels, run_stage1a_visual
+from apps.worker.stages.s1b_audio import AudioStageModels, run_stage1b_audio
+from apps.worker.stages.s2_events import run_stage2_events
 from packages.core.config import Settings
-from packages.core.db.models import ChunkState
+from packages.core.db.models import ChunkState, Video
 from packages.core.db.repos.chunk_repo import (
     claim_batch,
     mark_done,
@@ -153,6 +158,112 @@ async def _process_s0_proxy_batch(
     return done_ids
 
 
+async def _process_s1b_audio_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    models = model if isinstance(model, AudioStageModels) else AudioStageModels()
+    done_ids: list[UUID] = []
+    by_video: dict[UUID, list[ChunkState]] = {}
+    for chunk in chunks:
+        by_video.setdefault(chunk.video_id, []).append(chunk)
+
+    for vid_id, vid_chunks in by_video.items():
+        video = await session.get(Video, vid_id)
+        if video is not None and video.wav_key:
+            with tempfile.TemporaryDirectory(prefix=f"s1b_batch_{vid_id}_") as tmp_dir:
+                local_wav = Path(tmp_dir) / "audio.wav"
+                await context.object_store.get_file(video.wav_key, local_wav)
+                for chunk in vid_chunks:
+                    await run_stage1b_audio(
+                        session,
+                        context.object_store,
+                        vid_id,
+                        chunk,
+                        models=models,
+                        local_wav_path=local_wav,
+                    )
+                    done_ids.append(chunk.id)
+        else:
+            for chunk in vid_chunks:
+                await run_stage1b_audio(
+                    session,
+                    context.object_store,
+                    vid_id,
+                    chunk,
+                    models=models,
+                )
+                done_ids.append(chunk.id)
+    return done_ids
+
+
+async def _process_s1a_visual_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    models = model if isinstance(model, VisualStageModels) else VisualStageModels()
+    done_ids: list[UUID] = []
+    by_video: dict[UUID, list[ChunkState]] = {}
+    for chunk in chunks:
+        by_video.setdefault(chunk.video_id, []).append(chunk)
+
+    for vid_id, vid_chunks in by_video.items():
+        video = await session.get(Video, vid_id)
+        if video is not None and video.proxy_key:
+            with tempfile.TemporaryDirectory(prefix=f"s1a_batch_{vid_id}_") as tmp_dir:
+                local_proxy = Path(tmp_dir) / "proxy.mp4"
+                await context.object_store.get_file(video.proxy_key, local_proxy)
+                for chunk in vid_chunks:
+                    await run_stage1a_visual(
+                        session,
+                        context.object_store,
+                        vid_id,
+                        chunk,
+                        models=models,
+                        local_proxy_path=local_proxy,
+                    )
+                    done_ids.append(chunk.id)
+        else:
+            for chunk in vid_chunks:
+                await run_stage1a_visual(
+                    session,
+                    context.object_store,
+                    vid_id,
+                    chunk,
+                    models=models,
+                )
+                done_ids.append(chunk.id)
+    return done_ids
+
+
+async def _process_s2_events_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    del model
+    done_ids: list[UUID] = []
+    for chunk in chunks:
+        await run_stage2_events(
+            session,
+            context.object_store,
+            chunk.video_id,
+        )
+        done_ids.append(chunk.id)
+    return done_ids
+
+
+def _unload_stage_models(model: Any) -> None:
+    if model is not None and hasattr(model, "unload"):
+        model.unload()
+    unload_vram(model)
+
+
 def default_stage_handlers() -> dict[str, StageHandler]:
     """Return built-in stage handlers implemented so far."""
     return {
@@ -160,7 +271,26 @@ def default_stage_handlers() -> dict[str, StageHandler]:
             name="s0_proxy",
             process_batch=_process_s0_proxy_batch,
             batch_size=1,
-        )
+        ),
+        "s1b_audio": StageHandler(
+            name="s1b_audio",
+            load_model=lambda: AudioStageModels().load(),
+            unload_model=_unload_stage_models,
+            process_batch=_process_s1b_audio_batch,
+            batch_size=4,
+        ),
+        "s1a_visual": StageHandler(
+            name="s1a_visual",
+            load_model=lambda: VisualStageModels().load(),
+            unload_model=_unload_stage_models,
+            process_batch=_process_s1a_visual_batch,
+            batch_size=4,
+        ),
+        "s2_events": StageHandler(
+            name="s2_events",
+            process_batch=_process_s2_events_batch,
+            batch_size=1,
+        ),
     }
 
 

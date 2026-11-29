@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Table, func, select
+from sqlalchemy import ColumnElement, Table, func, inspect, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,9 +48,12 @@ async def bulk_upsert[TModel: Base](
         cols_to_update = [c for c in all_keys if c not in target_set and c not in computed]
 
     if cols_to_update:
-        set_mapping = {
-            col_name: getattr(insert_stmt.excluded, col_name) for col_name in cols_to_update
-        }
+        mapper_attrs = inspect(model).mapper.attrs
+        set_mapping: dict[str, Any] = {}
+        for col_name in cols_to_update:
+            attr = mapper_attrs.get(col_name)
+            db_col = attr.columns[0].name if attr is not None else col_name
+            set_mapping[db_col] = getattr(insert_stmt.excluded, db_col)
         stmt = insert_stmt.on_conflict_do_update(
             index_elements=target,
             set_=set_mapping,
