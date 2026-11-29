@@ -17,10 +17,12 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.worker.adapters.vllm import VLLMVLMAdapter
 from apps.worker.stages.s0_proxy import StageObjectStore, run_stage0_proxy
 from apps.worker.stages.s1a_visual import VisualStageModels, run_stage1a_visual
 from apps.worker.stages.s1b_audio import AudioStageModels, run_stage1b_audio
 from apps.worker.stages.s2_events import run_stage2_events
+from apps.worker.stages.s4_vlm_captions import run_stage4_vlm_captions
 from packages.core.config import Settings
 from packages.core.db.models import ChunkState, Video
 from packages.core.db.repos.chunk_repo import (
@@ -122,7 +124,7 @@ class StageHandler:
         Awaitable[Sequence[UUID] | None],
     ]
     load_model: Callable[[], Any] | None = None
-    unload_model: Callable[[Any], None] = unload_vram
+    unload_model: Callable[[Any], Awaitable[None] | None] = unload_vram
     stage_version: str = "1"
     batch_size: int = 4
 
@@ -258,6 +260,38 @@ async def _process_s2_events_batch(
     return done_ids
 
 
+async def _process_s4_vlm_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    done_ids: list[UUID] = []
+    if isinstance(model, VLLMVLMAdapter):
+        for chunk in chunks:
+            await run_stage4_vlm_captions(
+                session,
+                context.object_store,
+                chunk.video_id,
+                vlm_adapter=model,
+                settings=context.settings,
+            )
+            done_ids.append(chunk.id)
+        return done_ids
+
+    async with VLLMVLMAdapter.from_settings(context.settings) as adapter:
+        for chunk in chunks:
+            await run_stage4_vlm_captions(
+                session,
+                context.object_store,
+                chunk.video_id,
+                vlm_adapter=adapter,
+                settings=context.settings,
+            )
+            done_ids.append(chunk.id)
+    return done_ids
+
+
 def _unload_stage_models(model: Any) -> None:
     if model is not None and hasattr(model, "unload"):
         model.unload()
@@ -289,6 +323,11 @@ def default_stage_handlers() -> dict[str, StageHandler]:
         "s2_events": StageHandler(
             name="s2_events",
             process_batch=_process_s2_events_batch,
+            batch_size=1,
+        ),
+        "s4_vlm": StageHandler(
+            name="s4_vlm",
+            process_batch=_process_s4_vlm_batch,
             batch_size=1,
         ),
     }
@@ -405,7 +444,9 @@ class StageMajorScheduler:
                     stats.record_failed(handler.name, len(claimed_ids))
         finally:
             if model_loaded:
-                handler.unload_model(model)
+                unload_res = handler.unload_model(model)
+                if inspect.isawaitable(unload_res):
+                    await unload_res
                 model = None
             else:
                 unload_vram()

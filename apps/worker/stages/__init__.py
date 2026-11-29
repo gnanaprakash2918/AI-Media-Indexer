@@ -21,6 +21,10 @@ from apps.worker.stages.s2_events import (
     Stage2Result,
     run_stage2_events,
 )
+from apps.worker.stages.s4_vlm_captions import (
+    Stage4Result,
+    run_stage4_vlm_captions,
+)
 
 __all__ = [
     "CHUNK_DURATION_MS",
@@ -31,9 +35,11 @@ __all__ = [
     "Stage1aResult",
     "Stage1bResult",
     "Stage2Result",
+    "Stage4Result",
     "VisualStageModels",
     "run_stage0_proxy",
     "run_stage1a_visual",
     "run_stage1b_audio",
     "run_stage2_events",
+    "run_stage4_vlm_captions",
 ]

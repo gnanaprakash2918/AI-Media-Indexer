@@ -6,6 +6,12 @@ from apps.worker.adapters.diarizer import PyannoteDiarizerAdapter
 from apps.worker.adapters.ocr_det import PaddleOCRDetAdapter
 from apps.worker.adapters.siglip import SigLIPAdapter
 from apps.worker.adapters.transnet import TransNetAdapter
+from apps.worker.adapters.vllm import (
+    SpeakerDescription,
+    VLLMVLMAdapter,
+    VLMCaptionPayload,
+    VLMCaptionResult,
+)
 
 __all__ = [
     "AudioEventsAdapter",
@@ -13,5 +19,9 @@ __all__ = [
     "PaddleOCRDetAdapter",
     "PyannoteDiarizerAdapter",
     "SigLIPAdapter",
+    "SpeakerDescription",
     "TransNetAdapter",
+    "VLLMVLMAdapter",
+    "VLMCaptionPayload",
+    "VLMCaptionResult",
 ]
