@@ -4,12 +4,19 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from apps.api.retrieval.reranker import BGERerankerAdapter
+from apps.api.routes.feedback import router as feedback_router
 from apps.api.routes.ingest import router as ingest_router
+from apps.api.routes.media import router as media_router
+from apps.api.routes.overlays import router as overlays_router
 from apps.api.routes.search import router as search_router
 from packages.core.config import (
     ManifestMismatchError,
@@ -111,12 +118,40 @@ def create_app(settings: Settings | None = None) -> MediaIndexerApp:
     application.state.settings = cfg
     application.state.manifest = manifest_from_settings(cfg)
     application.state.verify_manifest_on_startup = True
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:4173",
+            "http://127.0.0.1:4173",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     application.include_router(ingest_router)
     application.include_router(search_router)
+    application.include_router(media_router)
+    application.include_router(overlays_router)
+    application.include_router(feedback_router)
 
     @application.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    web_dist = Path(__file__).resolve().parents[1] / "web" / "dist"
+    web_index = web_dist / "index.html"
+    if web_index.is_file():
+        assets_dir = web_dist / "assets"
+        if assets_dir.is_dir():
+            application.mount("/assets", StaticFiles(directory=assets_dir), name="web-assets")
+
+        @application.get("/", include_in_schema=False)
+        async def serve_web_index() -> FileResponse:
+            return FileResponse(web_index, media_type="text/html")
 
     return application
 
