@@ -1,10 +1,10 @@
 [project]
 name = "ai-media-indexer"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI engine for searching and navigating large media libraries using text, visuals, and audio."
 readme = "README.md"
 authors = [
-    { name = "RogersGrip", email = "zenzone2918@gmail.com" }
+    { name = "Gnana Prakash", email = "gnanaprakash2918@gmail.com" }
 ]
 requires-python = ">=3.14"
 dependencies = []
@@ -15,3 +15,20 @@ ai-media-indexer = "ai_media_indexer:main"
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.workspace]
+members = [
+    "packages/core",
+    "apps/api",
+    "apps/worker",
+    "eval",
+]
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "mypy",
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+]
