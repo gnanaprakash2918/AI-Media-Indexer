@@ -182,6 +182,47 @@ async def maybe_enqueue_stage2(
     return len(inserted) > 0
 
 
+async def load_stitched_audio_clap(
+    object_store: Any,
+    video_id: UUID,
+    s1b_chunks: Sequence[ChunkState],
+    duration_ms: int,
+    overlap_ms: int,
+) -> tuple[list[tuple[int, int]], np.ndarray]:
+    """Stitch chunk-level CLAP window embeddings into video timeline order."""
+    by_window: dict[tuple[int, int], np.ndarray] = {}
+    ordered_chunks = sorted(s1b_chunks, key=lambda c: c.chunk_idx)
+
+    for chunk in ordered_chunks:
+        prefix = f"videos/{video_id}/chunks/{chunk.chunk_idx}"
+        vecs = load_npy_bytes(await object_store.get_object(f"{prefix}/audio_clap.npy"))
+        sig_raw = await object_store.get_object(f"{prefix}/audio_signals.json")
+        sig = json.loads(sig_raw.decode("utf-8"))
+        spans = sig.get("window_spans_ms") or []
+
+        c_start = chunk.start_ms if chunk.start_ms is not None else 0
+        c_end = chunk.end_ms if chunk.end_ms is not None else duration_ms
+        owned_start, owned_end = chunk_ownership_window(
+            c_start, c_end, duration_ms, chunk.chunk_idx, overlap_ms
+        )
+
+        for i, span_pair in enumerate(spans):
+            if len(span_pair) < 2 or i >= len(vecs):
+                continue
+            ws, we = int(span_pair[0]), int(span_pair[1])
+            mid = (ws + we) // 2
+            key = (ws, we)
+            if key not in by_window or (owned_start <= mid < owned_end):
+                by_window[key] = vecs[i]
+
+    if not by_window:
+        return [], np.empty((0, 512), dtype=np.float16)
+
+    sorted_spans = sorted(by_window.keys())
+    vectors = np.stack([by_window[sp] for sp in sorted_spans], axis=0)
+    return sorted_spans, vectors
+
+
 async def enqueue_stage4_vlm(
     session: AsyncSession,
     video_id: UUID,
@@ -210,11 +251,41 @@ async def enqueue_stage4_vlm(
     return len(inserted) > 0
 
 
+async def enqueue_stage6_index(
+    session: AsyncSession,
+    video_id: UUID,
+    *,
+    stage_version: str = "1",
+    priority: int = 0,
+) -> bool:
+    """Idempotently enqueue an s6_index work item for `video_id`."""
+    video = await session.get(Video, video_id)
+    if video is None:
+        return False
+    inserted = await enqueue_chunks(
+        session,
+        video_id,
+        [
+            ChunkSpec(
+                chunk_idx=0,
+                stage="s6_index",
+                stage_version=stage_version or "1",
+                priority=priority,
+                start_ms=0,
+                end_ms=video.duration_ms,
+            )
+        ],
+    )
+    return len(inserted) > 0
+
+
 __all__ = [
     "chunk_ownership_window",
     "cosine_similarity",
     "enqueue_stage4_vlm",
+    "enqueue_stage6_index",
     "load_npy_bytes",
+    "load_stitched_audio_clap",
     "load_stitched_visual_signals",
     "maybe_enqueue_stage2",
     "mean_unit_vector",

@@ -17,13 +17,19 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.worker.adapters.bge_m3 import BGEM3Adapter
 from apps.worker.adapters.vllm import VLLMVLMAdapter
 from apps.worker.stages.s0_proxy import StageObjectStore, run_stage0_proxy
 from apps.worker.stages.s1a_visual import VisualStageModels, run_stage1a_visual
 from apps.worker.stages.s1b_audio import AudioStageModels, run_stage1b_audio
 from apps.worker.stages.s2_events import run_stage2_events
 from apps.worker.stages.s4_vlm_captions import run_stage4_vlm_captions
-from packages.core.config import Settings
+from apps.worker.stages.s6_upsert import run_stage6_upsert
+from packages.core.config import (
+    Settings,
+    manifest_from_settings,
+    verify_startup_manifest,
+)
 from packages.core.db.models import ChunkState, Video
 from packages.core.db.repos.chunk_repo import (
     claim_batch,
@@ -38,6 +44,7 @@ from packages.core.db.session import (
     session_scope,
 )
 from packages.core.storage import create_object_store
+from packages.core.vector import QdrantVectorIndex
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +299,39 @@ async def _process_s4_vlm_batch(
     return done_ids
 
 
+def _load_bge_m3_adapter() -> BGEM3Adapter:
+    adapter = BGEM3Adapter()
+    adapter.load()
+    return adapter
+
+
+async def _process_s6_index_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    bge = model if isinstance(model, BGEM3Adapter) else BGEM3Adapter()
+    done_ids: list[UUID] = []
+    manifest = manifest_from_settings(context.settings)
+    async with QdrantVectorIndex(
+        url=context.settings.qdrant_url,
+        manifest=manifest,
+    ) as q_index:
+        for chunk in chunks:
+            await run_stage6_upsert(
+                session,
+                context.object_store,
+                chunk.video_id,
+                qdrant_index=q_index,
+                bge_adapter=bge,
+                settings=context.settings,
+                manifest=manifest,
+            )
+            done_ids.append(chunk.id)
+    return done_ids
+
+
 def _unload_stage_models(model: Any) -> None:
     if model is not None and hasattr(model, "unload"):
         model.unload()
@@ -330,6 +370,13 @@ def default_stage_handlers() -> dict[str, StageHandler]:
             process_batch=_process_s4_vlm_batch,
             batch_size=1,
         ),
+        "s6_index": StageHandler(
+            name="s6_index",
+            load_model=_load_bge_m3_adapter,
+            unload_model=_unload_stage_models,
+            process_batch=_process_s6_index_batch,
+            batch_size=1,
+        ),
     }
 
 
@@ -352,18 +399,35 @@ class StageMajorScheduler:
         stage_order: Sequence[str] = STAGE_ORDER,
         worker_id: str | None = None,
         reclaim_stale_seconds: float | None = 0.0,
+        verify_manifest_on_start: bool = False,
     ) -> None:
         self.session_factory = session_factory
         self.object_store = object_store
         self.settings = settings or Settings()
+        self.manifest = manifest_from_settings(self.settings)
         self.handlers = dict(handlers) if handlers is not None else default_stage_handlers()
         self.stage_order = tuple(stage_order)
         self.worker_id = worker_id or f"{socket.gethostname()}-{os.getpid()}"
         self.reclaim_stale_seconds = reclaim_stale_seconds
+        self.verify_manifest_on_start = verify_manifest_on_start
         self.context = WorkerContext(
             settings=self.settings,
             object_store=self.object_store,
             worker_id=self.worker_id,
+        )
+
+    async def verify_manifest(
+        self,
+        *,
+        qdrant_index: QdrantVectorIndex | None = None,
+        lock_empty: bool = True,
+    ) -> None:
+        """Verify stored Postgres & Qdrant manifests against active settings manifest."""
+        await verify_startup_manifest(
+            self.session_factory,
+            self.manifest,
+            qdrant_index=qdrant_index,
+            lock_empty=lock_empty,
         )
 
     async def reclaim_interrupted(self) -> int:
@@ -455,6 +519,8 @@ class StageMajorScheduler:
 
     async def run_once(self, *, stop_event: asyncio.Event | None = None) -> SchedulerStats:
         """Run one full pass across all registered stages in priority order."""
+        if self.verify_manifest_on_start:
+            await self.verify_manifest()
         stats = SchedulerStats()
         for stage_name in self.stage_order:
             if stop_event is not None and stop_event.is_set():
@@ -472,6 +538,8 @@ class StageMajorScheduler:
         stop_event: asyncio.Event | None = None,
     ) -> SchedulerStats:
         """Continuously drain stages until `stop_event` is set or cancelled."""
+        if self.verify_manifest_on_start:
+            await self.verify_manifest()
         await self.reclaim_interrupted()
         total_stats = SchedulerStats()
         stopper = stop_event or asyncio.Event()
@@ -500,7 +568,12 @@ async def _run_cli(poll_interval_s: float, once: bool) -> None:
     engine = create_engine(settings.postgres_dsn)
     session_factory = create_session_factory(engine)
     object_store = create_object_store(settings)
-    scheduler = StageMajorScheduler(session_factory, object_store, settings=settings)
+    scheduler = StageMajorScheduler(
+        session_factory,
+        object_store,
+        settings=settings,
+        verify_manifest_on_start=True,
+    )
 
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()

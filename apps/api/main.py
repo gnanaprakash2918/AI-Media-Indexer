@@ -1,12 +1,21 @@
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
 
 from apps.api.routes.ingest import router as ingest_router
-from packages.core.config import ModelManifest, Settings
+from packages.core.config import (
+    ManifestMismatchError,
+    Settings,
+    manifest_from_settings,
+    verify_startup_manifest,
+)
+from packages.core.db.session import create_engine, create_session_factory
+
+logger = logging.getLogger(__name__)
 
 
 class MediaIndexerApp(FastAPI):
@@ -24,6 +33,34 @@ class MediaIndexerApp(FastAPI):
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> Any:
+    settings: Settings = app.state.settings
+    manifest = app.state.manifest
+    verify_on_startup = bool(getattr(app.state, "verify_manifest_on_startup", True))
+
+    if verify_on_startup:
+        session_factory = getattr(app.state, "session_factory", None)
+        qdrant_index = getattr(app.state, "qdrant_index", None)
+        temp_engine = None
+        try:
+            if session_factory is None:
+                temp_engine = create_engine(settings.postgres_dsn)
+                session_factory = create_session_factory(temp_engine)
+            await verify_startup_manifest(
+                session_factory,
+                manifest,
+                qdrant_index=qdrant_index,
+                lock_empty=True,
+            )
+        except ManifestMismatchError:
+            raise
+        except OSError as exc:
+            if getattr(app.state, "require_manifest_check_on_startup", False):
+                raise
+            logger.warning("Skipping DB manifest check on startup (DB unreachable): %s", exc)
+        finally:
+            if temp_engine is not None:
+                await temp_engine.dispose()
+
     try:
         yield
     finally:
@@ -41,7 +78,8 @@ def create_app(settings: Settings | None = None) -> MediaIndexerApp:
         lifespan=_lifespan,
     )
     application.state.settings = cfg
-    application.state.manifest = ModelManifest()
+    application.state.manifest = manifest_from_settings(cfg)
+    application.state.verify_manifest_on_startup = True
     application.include_router(ingest_router)
 
     @application.get("/health")
