@@ -60,7 +60,10 @@ export function parseTimeTokenToMs(raw: string): number | null {
   return Math.max(0, Math.round(num));
 }
 
+export type PageId = "dashboard" | "search" | "ingest" | "faces" | "voices" | "agent" | "settings";
+
 export interface DeepLinkTarget {
+  page: PageId | null;
   libraryId: string | null;
   videoId: string | null;
   startMs: number | null;
@@ -68,9 +71,20 @@ export interface DeepLinkTarget {
   query: string | null;
 }
 
-/** Parse `?lib=<id>&v=<id>&t=<start>-<end>&q=<query>` from a URL search string. */
+const VALID_PAGES = new Set<PageId>([
+  "dashboard",
+  "search",
+  "ingest",
+  "faces",
+  "voices",
+  "agent",
+  "settings",
+]);
+
+/** Parse `?page=&lib=<id>&v=<id>&t=<start>-<end>&q=<query>` from a URL search string. */
 export function parseDeepLink(search: string): DeepLinkTarget {
   const params = new URLSearchParams(search);
+  const rawPage = params.get("page");
   const libraryId = params.get("lib");
   const videoId = params.get("v");
   const query = params.get("q");
@@ -95,11 +109,19 @@ export function parseDeepLink(search: string): DeepLinkTarget {
     }
   }
 
-  return { libraryId, videoId, startMs, endMs, query };
+  const page: PageId | null =
+    rawPage && VALID_PAGES.has(rawPage as PageId)
+      ? (rawPage as PageId)
+      : videoId || query
+        ? "search"
+        : null;
+
+  return { page, libraryId, videoId, startMs, endMs, query };
 }
 
 /** Sync deep-link URL query parameters without reloading the page. */
 export function buildDeepLinkSearch(target: {
+  page?: PageId | null;
   libraryId?: string | null;
   videoId?: string | null;
   startMs?: number | null;
@@ -107,6 +129,7 @@ export function buildDeepLinkSearch(target: {
   query?: string | null;
 }): string {
   const params = new URLSearchParams();
+  if (target.page && target.page !== "search") params.set("page", target.page);
   if (target.libraryId) params.set("lib", target.libraryId);
   if (target.videoId) params.set("v", target.videoId);
   if (target.startMs != null && target.endMs != null) {

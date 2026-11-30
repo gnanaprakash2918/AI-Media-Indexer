@@ -1,10 +1,16 @@
 import type {
+  AgentQueryResponse,
+  ChunkJobItem,
   EventContextResponse,
   FeedbackCreateRequest,
   FeedbackResponse,
+  LibraryFacesResponse,
+  LibraryStatsResponse,
   LibrarySummary,
+  LibraryVoicesResponse,
   OverlayResponse,
   SearchHit,
+  SystemInfoResponse,
   VideoSummary,
   VideoTimelineResponse,
 } from "../types";
@@ -160,4 +166,138 @@ export function streamSearch(
   };
 
   return close;
+}
+
+export function fetchHealth(): Promise<{ status: string }> {
+  return fetchJson<{ status: string }>("/health");
+}
+
+export function createLibrary(name: string, faceIdEnabled = false): Promise<LibrarySummary> {
+  return fetchJson<LibrarySummary>("/libraries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, face_id_enabled: faceIdEnabled }),
+  });
+}
+
+export function updateLibrarySettings(
+  libraryId: string,
+  payload: { face_id_enabled?: boolean; name?: string }
+): Promise<LibrarySummary> {
+  return fetchJson<LibrarySummary>(`/libraries/${libraryId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchLibraryStats(libraryId: string): Promise<LibraryStatsResponse> {
+  return fetchJson<LibraryStatsResponse>(`/libraries/${libraryId}/stats`);
+}
+
+export function fetchLibraryJobs(libraryId: string): Promise<{ jobs: ChunkJobItem[] }> {
+  return fetchJson<{ jobs: ChunkJobItem[] }>(`/libraries/${libraryId}/jobs`);
+}
+
+export async function uploadLibraryVideo(
+  libraryId: string,
+  file: File,
+  title?: string,
+  priority = 0
+): Promise<{ video_id: string; job_status: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  if (title?.trim()) form.append("title", title.trim());
+  form.append("priority", String(priority));
+  return fetchJson<{ video_id: string; job_status: string }>(`/libraries/${libraryId}/videos`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function fetchLibraryFaces(libraryId: string): Promise<LibraryFacesResponse> {
+  return fetchJson<LibraryFacesResponse>(`/libraries/${libraryId}/faces`);
+}
+
+export function renameFaceCluster(
+  libraryId: string,
+  clusterId: string,
+  newName: string
+): Promise<{ entity_id: string; name: string; cluster_id: string }> {
+  return fetchJson(`/libraries/${libraryId}/faces/rename`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cluster_id: clusterId, new_name: newName }),
+  });
+}
+
+export function mergeFaceClusters(
+  libraryId: string,
+  sourceClusterId: string,
+  targetClusterId: string
+): Promise<{ merged_into: string }> {
+  return fetchJson(`/libraries/${libraryId}/faces/merge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source_cluster_id: sourceClusterId,
+      target_cluster_id: targetClusterId,
+    }),
+  });
+}
+
+export function fetchLibraryVoices(libraryId: string): Promise<LibraryVoicesResponse> {
+  return fetchJson<LibraryVoicesResponse>(`/libraries/${libraryId}/voices`);
+}
+
+export function renameVoiceCluster(
+  libraryId: string,
+  clusterId: string,
+  newName: string
+): Promise<{ cluster_id: string; display_name: string }> {
+  return fetchJson(`/libraries/${libraryId}/voices/rename`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cluster_id: clusterId, new_name: newName }),
+  });
+}
+
+export function mergeVoiceClusters(
+  libraryId: string,
+  sourceClusterId: string,
+  targetClusterId: string
+): Promise<{ merged_into: string }> {
+  return fetchJson(`/libraries/${libraryId}/voices/merge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source_cluster_id: sourceClusterId,
+      target_cluster_id: targetClusterId,
+    }),
+  });
+}
+
+export function fetchAgentStatus(): Promise<{ status: string; model: string; tools: string[] }> {
+  return fetchJson("/agent/status");
+}
+
+export function queryHavenAgent(
+  libraryId: string,
+  query: string,
+  videoId?: string | null
+): Promise<AgentQueryResponse> {
+  return fetchJson<AgentQueryResponse>(`/libraries/${libraryId}/agent/query`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query,
+      video_id: videoId || null,
+      max_steps: 10,
+      require_visual_confirm: true,
+    }),
+  });
+}
+
+export function fetchSystemInfo(): Promise<SystemInfoResponse> {
+  return fetchJson<SystemInfoResponse>("/system/info");
 }

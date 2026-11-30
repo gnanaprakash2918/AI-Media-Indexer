@@ -219,3 +219,115 @@ export interface FeedbackResponse {
   promoted_eval_query_id: string | null;
   created_at: string;
 }
+
+export interface LibraryStatsResponse {
+  library_id: string;
+  videos: number;
+  events: number;
+  faces: number;
+  voices: number;
+  entities: number;
+  jobs: {
+    pending: number;
+    running: number;
+    done: number;
+    failed: number;
+  };
+}
+
+export interface ChunkJobItem {
+  id: string;
+  video_id: string;
+  video_title: string;
+  chunk_idx: number;
+  stage: string;
+  status: string;
+  start_ms: number | null;
+  end_ms: number | null;
+  retries: number;
+  error: string | null;
+  updated_at: string | null;
+}
+
+export interface FaceTrackItem {
+  id: string;
+  video_id: string;
+  video_title: string;
+  cluster_id: string;
+  name: string | null;
+  start_ms: number;
+  end_ms: number;
+  confidence: number | null;
+  bbox: Record<string, number> | null;
+}
+
+export interface FaceClusterSummary {
+  cluster_id: string;
+  name: string | null;
+  track_count: number;
+  tracks: FaceTrackItem[];
+}
+
+export interface LibraryFacesResponse {
+  face_id_enabled: boolean;
+  unresolved: FaceTrackItem[];
+  named: FaceTrackItem[];
+  clusters: FaceClusterSummary[];
+}
+
+export interface VoiceClusterSummary {
+  cluster_id: string;
+  display_name: string | null;
+  segment_count: number;
+  total_ms: number;
+}
+
+export interface VoiceSegmentItem {
+  id: string;
+  video_id: string;
+  video_title: string;
+  speaker_cluster_id: string;
+  display_name: string | null;
+  start_ms: number;
+  end_ms: number;
+  confidence: number | null;
+}
+
+export interface LibraryVoicesResponse {
+  clusters: VoiceClusterSummary[];
+  segments: VoiceSegmentItem[];
+}
+
+export interface AgentCitationItem {
+  video_id: string;
+  start_ms: number;
+  end_ms: number;
+  timecode: string;
+  label: string;
+  url: string;
+}
+
+export interface AgentStepItem {
+  step: number;
+  thought: string;
+  tool: string;
+  arguments: Record<string, unknown>;
+  observation: Record<string, unknown>;
+}
+
+export interface AgentQueryResponse {
+  answer: string;
+  citations: AgentCitationItem[];
+  steps: AgentStepItem[];
+  iterations: number;
+  model: string;
+  visual_confirmed: boolean;
+}
+
+export interface SystemInfoResponse {
+  profile_path: string;
+  storage_backend: string;
+  qdrant_url: string;
+  manifest: Record<string, unknown>;
+  profile_data: Record<string, unknown>;
+}

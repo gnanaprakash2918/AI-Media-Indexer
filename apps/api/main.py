@@ -13,8 +13,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from apps.api.retrieval.reranker import BGERerankerAdapter
+from apps.api.routes.agent import router as agent_router
 from apps.api.routes.feedback import router as feedback_router
 from apps.api.routes.ingest import router as ingest_router
+from apps.api.routes.library_admin import router as library_admin_router
 from apps.api.routes.media import router as media_router
 from apps.api.routes.overlays import router as overlays_router
 from apps.api.routes.search import router as search_router
@@ -137,6 +139,8 @@ def create_app(settings: Settings | None = None) -> MediaIndexerApp:
     application.include_router(media_router)
     application.include_router(overlays_router)
     application.include_router(feedback_router)
+    application.include_router(agent_router)
+    application.include_router(library_admin_router)
 
     @application.get("/health")
     async def health() -> dict[str, str]:

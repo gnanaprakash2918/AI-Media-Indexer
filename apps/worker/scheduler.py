@@ -23,7 +23,10 @@ from apps.worker.stages.s0_proxy import StageObjectStore, run_stage0_proxy
 from apps.worker.stages.s1a_visual import VisualStageModels, run_stage1a_visual
 from apps.worker.stages.s1b_audio import AudioStageModels, run_stage1b_audio
 from apps.worker.stages.s2_events import run_stage2_events
+from apps.worker.stages.s3_perception import run_stage3_perception
 from apps.worker.stages.s4_vlm_captions import run_stage4_vlm_captions
+from apps.worker.stages.s5_entity_cohesion import run_stage5_entity_cohesion
+from apps.worker.stages.s6_hierarchy_index import run_stage6_hierarchy
 from apps.worker.stages.s6_upsert import run_stage6_upsert
 from packages.core.config import (
     Settings,
@@ -267,6 +270,24 @@ async def _process_s2_events_batch(
     return done_ids
 
 
+async def _process_s3_perception_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    del model
+    done_ids: list[UUID] = []
+    for chunk in chunks:
+        await run_stage3_perception(
+            session,
+            context.object_store,
+            chunk.video_id,
+        )
+        done_ids.append(chunk.id)
+    return done_ids
+
+
 async def _process_s4_vlm_batch(
     session: AsyncSession,
     chunks: list[ChunkState],
@@ -305,6 +326,26 @@ def _load_bge_m3_adapter() -> BGEM3Adapter:
     return adapter
 
 
+async def _process_s5_cohesion_batch(
+    session: AsyncSession,
+    chunks: list[ChunkState],
+    model: Any,
+    context: WorkerContext,
+) -> list[UUID]:
+    bge = model if isinstance(model, BGEM3Adapter) else BGEM3Adapter()
+    done_ids: list[UUID] = []
+    for chunk in chunks:
+        await run_stage5_entity_cohesion(
+            session,
+            context.object_store,
+            chunk.video_id,
+            bge_adapter=bge,
+            settings=context.settings,
+        )
+        done_ids.append(chunk.id)
+    return done_ids
+
+
 async def _process_s6_index_batch(
     session: AsyncSession,
     chunks: list[ChunkState],
@@ -319,6 +360,12 @@ async def _process_s6_index_batch(
         manifest=manifest,
     ) as q_index:
         for chunk in chunks:
+            await run_stage6_hierarchy(
+                session,
+                chunk.video_id,
+                settings=context.settings,
+                manifest=manifest,
+            )
             await run_stage6_upsert(
                 session,
                 context.object_store,
@@ -365,9 +412,21 @@ def default_stage_handlers() -> dict[str, StageHandler]:
             process_batch=_process_s2_events_batch,
             batch_size=1,
         ),
+        "s3_perception": StageHandler(
+            name="s3_perception",
+            process_batch=_process_s3_perception_batch,
+            batch_size=1,
+        ),
         "s4_vlm": StageHandler(
             name="s4_vlm",
             process_batch=_process_s4_vlm_batch,
+            batch_size=1,
+        ),
+        "s5_cohesion": StageHandler(
+            name="s5_cohesion",
+            load_model=_load_bge_m3_adapter,
+            unload_model=_unload_stage_models,
+            process_batch=_process_s5_cohesion_batch,
             batch_size=1,
         ),
         "s6_index": StageHandler(
