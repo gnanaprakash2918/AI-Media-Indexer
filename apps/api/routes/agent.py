@@ -12,6 +12,7 @@ from apps.api.agent.haven_loop import DEFAULT_MAX_AGENT_STEPS, HAVENLoopAgent
 from apps.api.agent.tools import HAVENToolContext, VLLMAgentBridge
 from apps.api.routes.ingest import get_db_session, get_object_store
 from apps.api.routes.search import _get_qdrant_index, _get_session_factory
+from packages.core.auth import ensure_library_authorized
 from packages.core.db.models import Library
 from packages.core.ports import ObjectStore
 
@@ -155,6 +156,7 @@ async def compat_agent_chat(
         if first_lib is None:
             raise HTTPException(status_code=404, detail="No libraries exist yet")
         lib_id = first_lib
+    ensure_library_authorized(request, lib_id)
 
     res = await run_library_agent_query(
         lib_id,

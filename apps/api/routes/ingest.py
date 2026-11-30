@@ -5,7 +5,7 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import (
@@ -29,6 +29,9 @@ from packages.core.ports import ObjectStore
 from packages.core.storage import create_object_store
 
 router = APIRouter(tags=["ingest"])
+
+PRIORITY_UPLOAD = 10
+PRIORITY_BACKFILL = 0
 
 
 class IngestVideoResponse(BaseModel):
@@ -111,7 +114,8 @@ async def ingest_video(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     object_store: Annotated[ObjectStore, Depends(get_object_store)],
     title: Annotated[str | None, Form()] = None,
-    priority: Annotated[int, Form()] = 0,
+    priority: Annotated[int | None, Form()] = None,
+    job_kind: Annotated[Literal["upload", "backfill"], Form()] = "upload",
 ) -> IngestVideoResponse:
     """Upload a video to ObjectStore, insert a videos row, and enqueue s0_proxy."""
     library = await session.get(Library, library_id)
@@ -158,10 +162,15 @@ async def ingest_video(
     session.add(video)
     await session.flush()
 
+    resolved_priority = (
+        priority
+        if priority is not None
+        else (PRIORITY_UPLOAD if job_kind == "upload" else PRIORITY_BACKFILL)
+    )
     await enqueue_chunks(
         session,
         video.id,
-        [ChunkSpec(chunk_idx=0, stage="s0_proxy", stage_version="1", priority=priority)],
+        [ChunkSpec(chunk_idx=0, stage="s0_proxy", stage_version="1", priority=resolved_priority)],
     )
     await session.commit()
 

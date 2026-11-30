@@ -1,0 +1,17 @@
+[project]
+name = "ai-media-indexer-encoders"
+version = "0.1.0"
+description = "Shared dynamic-batching encoder microservice (SigLIP, BGE-M3, CLAP)"
+requires-python = ">=3.14"
+dependencies = [
+    "ai-media-indexer-core",
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "numpy>=2.0",
+    "pillow>=10.0",
+    "uvicorn>=0.32",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"

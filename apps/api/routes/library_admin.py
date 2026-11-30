@@ -9,7 +9,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.routes.ingest import get_db_session
+from packages.core.auth import record_audit_log
 from packages.core.db.models import (
+    AuditLog,
     CanonicalEntity,
     ChunkState,
     Event,
@@ -209,6 +211,7 @@ async def get_library_jobs(
 @router.get("/libraries/{library_id}/faces")
 async def list_library_faces(
     library_id: UUID,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> dict[str, Any]:
     lib = await session.get(Library, library_id)
@@ -261,11 +264,62 @@ async def list_library_faces(
         cl["track_count"] += 1
         cl["tracks"].append(item)
 
+    principal = getattr(request.state, "principal", None)
+    await record_audit_log(
+        session,
+        library_id=library_id,
+        actor_id=principal.subject if principal else "anonymous",
+        action="face_cluster_list",
+        resource_type="face_tracks",
+        client_ip=request.client.host if request.client else None,
+        metadata={"cluster_count": len(clusters)},
+    )
+    await session.commit()
+
     return {
         "face_id_enabled": lib.face_id_enabled,
         "unresolved": unresolved,
         "named": named,
         "clusters": list(clusters.values()),
+    }
+
+
+@router.get("/libraries/{library_id}/audit-logs")
+async def list_audit_logs(
+    library_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: int = 100,
+) -> dict[str, Any]:
+    """Return recent multi-tenant audit log entries for a library."""
+    lib = await session.get(Library, library_id)
+    if lib is None:
+        raise HTTPException(status_code=404, detail=f"Library {library_id} not found")
+    rows = list(
+        (
+            await session.scalars(
+                select(AuditLog)
+                .where(AuditLog.library_id == library_id)
+                .order_by(AuditLog.created_at.desc())
+                .limit(min(500, max(1, limit)))
+            )
+        ).all()
+    )
+    return {
+        "logs": [
+            {
+                "id": str(row.id),
+                "library_id": str(row.library_id) if row.library_id else None,
+                "actor_id": row.actor_id,
+                "action": row.action,
+                "resource_type": row.resource_type,
+                "resource_id": row.resource_id,
+                "query_text": row.query_text,
+                "client_ip": row.client_ip,
+                "metadata": row.metadata_json,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in rows
+        ]
     }
 
 

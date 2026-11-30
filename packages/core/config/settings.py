@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     storage_backend: str = Field(default="s3")
     local_storage_path: Path = Field(default=Path(".data/object_store"))
     s3_region: str = Field(default="us-east-1")
+    encoder_service_url: str | None = Field(default=None)
+
+    auth_enabled: bool = Field(default=False)
+    jwt_secret: str = Field(default="dev-insecure-jwt-secret-change-in-production")
+    jwt_issuer: str = Field(default="ai-media-indexer")
+    otel_service_name: str = Field(default="ai-media-indexer")
+    otel_exporter_endpoint: str | None = Field(default=None)
 
     profile_data: dict[str, Any] = Field(default_factory=dict)
 
@@ -37,3 +44,7 @@ class Settings(BaseSettings):
             with self.profile_path.open("r", encoding="utf-8") as f:
                 loaded = yaml.safe_load(f) or {}
             object.__setattr__(self, "profile_data", loaded)
+        if not self.encoder_service_url:
+            enc_cfg = ((self.profile_data or {}).get("models") or {}).get("encoder_service") or {}
+            if isinstance(enc_cfg, dict) and enc_cfg.get("url"):
+                object.__setattr__(self, "encoder_service_url", str(enc_cfg["url"]))

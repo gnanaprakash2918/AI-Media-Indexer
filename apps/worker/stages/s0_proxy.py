@@ -8,7 +8,7 @@ import os
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID
@@ -49,6 +49,7 @@ class ProbeMetadata:
     width: int | None
     height: int | None
     sha256: str
+    container_tags: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +155,7 @@ def probe_media(input_path: Path) -> ProbeMetadata:
         width=width,
         height=height,
         sha256=compute_sha256(input_path),
+        container_tags=dict(fmt.get("tags") or {}),
     )
 
 
@@ -337,6 +339,7 @@ async def run_stage0_proxy(
     *,
     source_key: str | None = None,
     stage_version: str = "1",
+    priority: int = 0,
     chunk_ms: int = CHUNK_DURATION_MS,
     overlap_ms: int = CHUNK_OVERLAP_MS,
 ) -> Stage0Result:
@@ -382,6 +385,15 @@ async def run_stage0_proxy(
         sprites_vtt_key = f"{prefix}/sprites/sprites.vtt"
         await object_store.put_file(sprites_vtt_key, vtt_path, content_type="text/vtt")
 
+    from apps.worker.cctv.wall_clock import extract_camera_id, extract_wall_clock_start
+
+    wall_clock_dt, wall_clock_src = extract_wall_clock_start(
+        container_tags=probe.container_tags,
+        filename=video.title or resolved_source_key,
+    )
+    resolved_camera_id = video.camera_id or extract_camera_id(
+        video.title or resolved_source_key, probe.container_tags
+    )
     modality_flags: dict[str, Any] = {
         **(video.modality_flags or {}),
         "has_video": probe.video_track_count > 0,
@@ -389,6 +401,7 @@ async def run_stage0_proxy(
         "audio_track_count": probe.audio_track_count,
         "rotation": probe.rotation,
         "start_time_ms": probe.start_time_ms,
+        **({"wall_clock_source": wall_clock_src} if wall_clock_src else {}),
     }
     await session.execute(
         update(Video)
@@ -402,6 +415,8 @@ async def run_stage0_proxy(
             proxy_key=proxy_key,
             wav_key=wav_key,
             sprites_key=sprites_vtt_key,
+            captured_at=video.captured_at or wall_clock_dt,
+            camera_id=resolved_camera_id,
             modality_flags=modality_flags,
             status="chunked",
         )
@@ -418,6 +433,7 @@ async def run_stage0_proxy(
                     chunk_idx=idx,
                     stage="s1a_visual",
                     stage_version=stage_version,
+                    priority=priority,
                     start_ms=start_ms,
                     end_ms=end_ms,
                 )
@@ -428,6 +444,7 @@ async def run_stage0_proxy(
                     chunk_idx=idx,
                     stage="s1b_audio",
                     stage_version=stage_version,
+                    priority=priority,
                     start_ms=start_ms,
                     end_ms=end_ms,
                 )

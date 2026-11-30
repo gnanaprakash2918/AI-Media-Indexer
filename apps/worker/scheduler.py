@@ -9,14 +9,17 @@ import os
 import signal
 import socket
 import tempfile
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.encoders.client import RemoteBGEM3Adapter, RemoteSigLIPAdapter
 from apps.worker.adapters.bge_m3 import BGEM3Adapter
 from apps.worker.adapters.vllm import VLLMVLMAdapter
 from apps.worker.stages.s0_proxy import StageObjectStore, run_stage0_proxy
@@ -47,6 +50,12 @@ from packages.core.db.session import (
     session_scope,
 )
 from packages.core.storage import create_object_store
+from packages.core.telemetry import (
+    TelemetryManager,
+    get_telemetry,
+    sample_gpu_utilization,
+)
+from packages.core.telemetry import TelemetryManager, get_telemetry, sample_gpu_utilization
 from packages.core.vector import QdrantVectorIndex
 
 logger = logging.getLogger(__name__)
@@ -61,6 +70,23 @@ STAGE_ORDER: tuple[str, ...] = (
     "s5_cohesion",
     "s6_index",
 )
+
+WORKER_POOLS: dict[str, tuple[str, ...]] = {
+    "all": STAGE_ORDER,
+    "cpu-decode": ("s0_proxy", "s2_events"),
+    "gpu-audio": ("s1b_audio",),
+    "gpu-visual": ("s1a_visual", "s3_perception", "s5_cohesion", "s6_index"),
+    "gpu-vlm": ("s4_vlm",),
+    "llm-text": ("s5_cohesion", "s6_index"),
+}
+
+
+def resolve_pool_stages(pool: str) -> tuple[str, ...]:
+    """Return the ordered stage tuple for a named resource pool."""
+    if pool not in WORKER_POOLS:
+        valid = ", ".join(sorted(WORKER_POOLS.keys()))
+        raise ValueError(f"Unknown worker pool {pool!r}; expected one of: {valid}")
+    return WORKER_POOLS[pool]
 
 
 def _get_torch_module() -> Any | None:
@@ -124,6 +150,8 @@ class WorkerContext:
     settings: Settings
     object_store: StageObjectStore
     worker_id: str
+    pool: str = "all"
+    cuda_device: str | None = None
 
 
 @dataclass(slots=True)
@@ -165,6 +193,7 @@ async def _process_s0_proxy_batch(
             context.object_store,
             chunk.video_id,
             stage_version=chunk.stage_version,
+            priority=chunk.priority,
         )
         done_ids.append(chunk.id)
     return done_ids
@@ -332,7 +361,7 @@ async def _process_s5_cohesion_batch(
     model: Any,
     context: WorkerContext,
 ) -> list[UUID]:
-    bge = model if isinstance(model, BGEM3Adapter) else BGEM3Adapter()
+    bge = model if model is not None else BGEM3Adapter()
     done_ids: list[UUID] = []
     for chunk in chunks:
         await run_stage5_entity_cohesion(
@@ -352,7 +381,7 @@ async def _process_s6_index_batch(
     model: Any,
     context: WorkerContext,
 ) -> list[UUID]:
-    bge = model if isinstance(model, BGEM3Adapter) else BGEM3Adapter()
+    bge = model if model is not None else BGEM3Adapter()
     done_ids: list[UUID] = []
     manifest = manifest_from_settings(context.settings)
     async with QdrantVectorIndex(
@@ -385,7 +414,22 @@ def _unload_stage_models(model: Any) -> None:
     unload_vram(model)
 
 
-def default_stage_handlers() -> dict[str, StageHandler]:
+def _load_visual_stage_models(settings: Settings | None = None) -> VisualStageModels:
+    if settings is not None and settings.encoder_service_url:
+        siglip: Any = RemoteSigLIPAdapter(settings.encoder_service_url)
+    else:
+        siglip = None
+    models = VisualStageModels(siglip=siglip) if siglip is not None else VisualStageModels()
+    return models.load()
+
+
+def _load_text_encoder(settings: Settings | None = None) -> Any:
+    if settings is not None and settings.encoder_service_url:
+        return RemoteBGEM3Adapter(settings.encoder_service_url).load()
+    return _load_bge_m3_adapter()
+
+
+def default_stage_handlers(settings: Settings | None = None) -> dict[str, StageHandler]:
     """Return built-in stage handlers implemented so far."""
     return {
         "s0_proxy": StageHandler(
@@ -402,7 +446,7 @@ def default_stage_handlers() -> dict[str, StageHandler]:
         ),
         "s1a_visual": StageHandler(
             name="s1a_visual",
-            load_model=lambda: VisualStageModels().load(),
+            load_model=lambda: _load_visual_stage_models(settings),
             unload_model=_unload_stage_models,
             process_batch=_process_s1a_visual_batch,
             batch_size=4,
@@ -424,14 +468,14 @@ def default_stage_handlers() -> dict[str, StageHandler]:
         ),
         "s5_cohesion": StageHandler(
             name="s5_cohesion",
-            load_model=_load_bge_m3_adapter,
+            load_model=lambda: _load_text_encoder(settings),
             unload_model=_unload_stage_models,
             process_batch=_process_s5_cohesion_batch,
             batch_size=1,
         ),
         "s6_index": StageHandler(
             name="s6_index",
-            load_model=_load_bge_m3_adapter,
+            load_model=lambda: _load_text_encoder(settings),
             unload_model=_unload_stage_models,
             process_batch=_process_s6_index_batch,
             batch_size=1,
@@ -455,24 +499,45 @@ class StageMajorScheduler:
         *,
         settings: Settings | None = None,
         handlers: Mapping[str, StageHandler] | None = None,
-        stage_order: Sequence[str] = STAGE_ORDER,
+        stage_order: Sequence[str] | None = None,
+        pool: str = "all",
+        cuda_device: str | None = None,
         worker_id: str | None = None,
         reclaim_stale_seconds: float | None = 0.0,
         verify_manifest_on_start: bool = False,
+        telemetry: TelemetryManager | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.object_store = object_store
         self.settings = settings or Settings()
         self.manifest = manifest_from_settings(self.settings)
-        self.handlers = dict(handlers) if handlers is not None else default_stage_handlers()
-        self.stage_order = tuple(stage_order)
-        self.worker_id = worker_id or f"{socket.gethostname()}-{os.getpid()}"
+        self.pool = pool
+        self.cuda_device = cuda_device
+        self.telemetry = telemetry or get_telemetry(
+            service_name=self.settings.otel_service_name,
+            otlp_endpoint=self.settings.otel_exporter_endpoint,
+        )
+        self.handlers = (
+            dict(handlers)
+            if handlers is not None
+            else default_stage_handlers(settings=self.settings)
+        )
+        resolved_stages = (
+            tuple(stage_order)
+            if stage_order is not None
+            else resolve_pool_stages(pool)
+        )
+        self.stage_order = resolved_stages
+        dev_tag = f"-{cuda_device}" if cuda_device else ""
+        self.worker_id = worker_id or f"{socket.gethostname()}-{pool}{dev_tag}-{os.getpid()}"
         self.reclaim_stale_seconds = reclaim_stale_seconds
         self.verify_manifest_on_start = verify_manifest_on_start
         self.context = WorkerContext(
             settings=self.settings,
             object_store=self.object_store,
             worker_id=self.worker_id,
+            pool=self.pool,
+            cuda_device=self.cuda_device,
         )
 
     async def verify_manifest(
@@ -533,6 +598,10 @@ class StageMajorScheduler:
                     model_loaded = True
 
                 claimed_ids = [chunk.id for chunk in batch]
+                chunk_media_ms = sum(
+                    max(0, int((c.end_ms or 0) - (c.start_ms or 0))) for c in batch
+                )
+                batch_t0 = time.perf_counter()
                 try:
                     async def _run_sub_batch(
                         sub_batch: list[ChunkState],
@@ -553,6 +622,36 @@ class StageMajorScheduler:
 
                     await run_with_oom_backoff(batch, len(batch), _run_sub_batch)
                     drained += len(batch)
+                    elapsed_ms = (time.perf_counter() - batch_t0) * 1000.0
+                    self.telemetry.record_stage_rtf(
+                        stage=handler.name,
+                        pool=self.pool,
+                        elapsed_ms=elapsed_ms,
+                        media_duration_ms=max(1, chunk_media_ms) if chunk_media_ms > 0 else 1000,
+                    )
+                    for gpu in sample_gpu_utilization():
+                        self.telemetry.record_gpu_utilization(
+                            device=str(gpu["device"]),
+                            utilization_pct=float(gpu["utilization_pct"]),
+                            memory_used_mb=float(gpu.get("memory_used_mb") or 0.0),
+                        )
+                    try:
+                        async with session_scope(self.session_factory) as session:
+                            pending_cnt = int(
+                                await session.scalar(
+                                    select(func.count(ChunkState.id)).where(
+                                        ChunkState.stage == handler.name,
+                                        ChunkState.status == "pending",
+                                    )
+                                )
+                                or 0
+                            )
+                            self.telemetry.record_queue_depth(
+                                stage=handler.name,
+                                pending=pending_cnt,
+                            )
+                    except (OSError, RuntimeError, AttributeError):
+                        logger.debug("Queue depth telemetry poll skipped for stage %s", handler.name)
                 except asyncio.CancelledError:
                     await self._release_in_fresh_session(claimed_ids)
                     raise
@@ -622,8 +721,25 @@ class StageMajorScheduler:
         return total_stats
 
 
-async def _run_cli(poll_interval_s: float, once: bool) -> None:
+async def _run_cli(
+    poll_interval_s: float,
+    once: bool,
+    *,
+    pool: str = "all",
+    cuda_device: str | None = None,
+    worker_id: str | None = None,
+    encoder_service_url: str | None = None,
+) -> None:
+    if cuda_device:
+        # Pin visible GPU device cleanly if integer index passed (e.g. "0" or "cuda:1")
+        dev_idx = cuda_device.split(":", 1)[-1] if ":" in cuda_device else cuda_device
+        if dev_idx.isdigit():
+            os.environ["CUDA_VISIBLE_DEVICES"] = dev_idx
+
     settings = Settings()
+    if encoder_service_url:
+        settings.encoder_service_url = encoder_service_url
+
     engine = create_engine(settings.postgres_dsn)
     session_factory = create_session_factory(engine)
     object_store = create_object_store(settings)
@@ -631,6 +747,9 @@ async def _run_cli(poll_interval_s: float, once: bool) -> None:
         session_factory,
         object_store,
         settings=settings,
+        pool=pool,
+        cuda_device=cuda_device,
+        worker_id=worker_id,
         verify_manifest_on_start=True,
     )
 
@@ -667,22 +786,42 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Stage-major media indexing worker")
     parser.add_argument("--poll-interval", type=float, default=1.0)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument(
+        "--pool",
+        choices=tuple(WORKER_POOLS.keys()),
+        default="all",
+        help="Resource pool stage subset (cpu-decode, gpu-audio, gpu-visual, gpu-vlm, llm-text, all)",
+    )
+    parser.add_argument("--cuda-device", default=None, help="Pin CUDA device index (e.g. 0, 1, cuda:0)")
+    parser.add_argument("--worker-id", default=None, help="Explicit worker identity override")
+    parser.add_argument("--encoder-service-url", default=None, help="Shared batched encoder URL")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
-        asyncio.run(_run_cli(args.poll_interval, args.once))
+        asyncio.run(
+            _run_cli(
+                args.poll_interval,
+                args.once,
+                pool=args.pool,
+                cuda_device=args.cuda_device,
+                worker_id=args.worker_id,
+                encoder_service_url=args.encoder_service_url,
+            )
+        )
     except KeyboardInterrupt:
         pass
 
 
 __all__ = [
     "STAGE_ORDER",
+    "WORKER_POOLS",
     "SchedulerStats",
     "StageHandler",
     "StageMajorScheduler",
     "WorkerContext",
     "default_stage_handlers",
     "is_cuda_oom_error",
+    "resolve_pool_stages",
     "run_with_oom_backoff",
     "unload_vram",
 ]

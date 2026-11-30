@@ -4,12 +4,13 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.routes.ingest import get_db_session
+from packages.core.auth import ensure_library_authorized
 from packages.core.db.models import EvalQuery, Event, Feedback, Library, Video, ms_range
 
 router = APIRouter(tags=["feedback"])
@@ -93,9 +94,11 @@ class EvalQueryItem(BaseModel):
 )
 async def create_feedback(
     body: FeedbackCreateRequest,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> FeedbackResponse:
     """Record approve/reject/nudged bounds into Postgres `feedback` and promote verified items to `eval_queries`."""
+    ensure_library_authorized(request, body.library_id)
     library = await session.get(Library, body.library_id)
     if library is None:
         raise HTTPException(

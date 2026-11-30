@@ -32,6 +32,7 @@ from apps.api.retrieval.router import (
 from apps.api.retrieval.snapper import snap_fused_candidates
 from apps.api.retrieval.verifier import VerificationResult, VLMVerifier
 from apps.api.routes.ingest import get_object_store
+from packages.core.auth import is_face_or_person_query, record_audit_log
 from packages.core.db.models import Library
 from packages.core.db.session import (
     create_engine,
@@ -40,6 +41,7 @@ from packages.core.db.session import (
 )
 from packages.core.domain import QueryPlan, SearchHit, TimeSpanMs
 from packages.core.ports import ObjectStore, Reranker
+from packages.core.telemetry import get_telemetry
 from packages.core.vector import QdrantVectorIndex
 
 router = APIRouter(tags=["search"])
@@ -428,6 +430,46 @@ def _get_encoders_from_app(
     )
 
 
+async def _maybe_audit_face_person_search(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    library_id: UUID,
+    request: Request,
+    query: str,
+    route_kind: str,
+    hits: list[FusedCandidate],
+    video_id: UUID | None = None,
+) -> None:
+    hit_has_person_or_face = any(
+        any(m in ("face", "person", "reid") for m in c.modality_scores)
+        or bool(c.entity_ids)
+        for c in hits
+    )
+    if not (
+        is_face_or_person_query(query)
+        or route_kind == "entity_lookup"
+        or hit_has_person_or_face
+    ):
+        return
+    principal = getattr(request.state, "principal", None)
+    try:
+        async with session_scope(session_factory) as session:
+            await record_audit_log(
+                session,
+                library_id=library_id,
+                actor_id=principal.subject if principal else "anonymous",
+                action="face_person_search",
+                resource_type="search",
+                resource_id=str(video_id) if video_id else None,
+                query_text=query,
+                client_ip=request.client.host if request.client else None,
+                metadata={"route_kind": route_kind, "hit_count": len(hits)},
+            )
+    except (OSError, RuntimeError, AttributeError):
+        # Mocked/offline DB unit tests should not fail on best-effort audit flush
+        return
+
+
 @router.get("/libraries/{library_id}/search/stream")
 async def search_stream(
     library_id: UUID,
@@ -438,6 +480,7 @@ async def search_stream(
     enable_vlm_verify: Annotated[bool, Query()] = True,
 ) -> StreamingResponse:
     """Stream 3 progressive SSE events (`page_1`, `reranked`, `verified`)."""
+    t0 = time.perf_counter()
     session_factory = _get_session_factory(request)
     q_index = _get_qdrant_index(request)
     obj_store = get_object_store(request)
@@ -446,25 +489,47 @@ async def search_stream(
     reranker = _get_reranker(request)
     verifier = _get_vlm_verifier(request)
     bge_enc, sig_enc, clap_enc = _get_encoders_from_app(request)
+    telemetry = get_telemetry(request.app.state)
+
+    if is_face_or_person_query(q):
+        await _maybe_audit_face_person_search(
+            session_factory,
+            library_id=library_id,
+            request=request,
+            query=q,
+            route_kind="stream",
+            hits=[],
+            video_id=video_id,
+        )
+
+    async def _timed_stream() -> AsyncIterator[str]:
+        try:
+            async for chunk in stream_lane_a_sse(
+                session_factory=session_factory,
+                qdrant_index=q_index,
+                object_store=obj_store,
+                rule_router=rule_router,
+                planner=planner,
+                reranker=reranker,
+                verifier=verifier,
+                library_id=library_id,
+                query=q,
+                video_id=video_id,
+                bge_encoder=bge_enc,
+                siglip_text_encoder=sig_enc,
+                clap_text_encoder=clap_enc,
+                limit=limit,
+                enable_vlm_verify=enable_vlm_verify,
+            ):
+                yield chunk
+        finally:
+            telemetry.record_search_latency(
+                route="stream",
+                latency_ms=(time.perf_counter() - t0) * 1000.0,
+            )
 
     return StreamingResponse(
-        stream_lane_a_sse(
-            session_factory=session_factory,
-            qdrant_index=q_index,
-            object_store=obj_store,
-            rule_router=rule_router,
-            planner=planner,
-            reranker=reranker,
-            verifier=verifier,
-            library_id=library_id,
-            query=q,
-            video_id=video_id,
-            bge_encoder=bge_enc,
-            siglip_text_encoder=sig_enc,
-            clap_text_encoder=clap_enc,
-            limit=limit,
-            enable_vlm_verify=enable_vlm_verify,
-        ),
+        _timed_stream(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -516,6 +581,16 @@ async def search_sync(
         else fused
     )
     elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
+    get_telemetry(request.app.state).record_search_latency(route="sync", latency_ms=elapsed_ms)
+    await _maybe_audit_face_person_search(
+        session_factory,
+        library_id=library_id,
+        request=request,
+        query=body.query,
+        route_kind=route_res.route_kind,
+        hits=results[: body.limit],
+        video_id=body.video_id,
+    )
     return {
         "elapsed_ms": elapsed_ms,
         "route_kind": route_res.route_kind,

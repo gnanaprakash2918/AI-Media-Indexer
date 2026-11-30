@@ -166,6 +166,7 @@ async def maybe_enqueue_stage2(
         return False
 
     resolved_version = stage_version or "1"
+    inherited_priority = max((int(c.priority) for c in chunks), default=0)
     inserted = await enqueue_chunks(
         session,
         video_id,
@@ -174,6 +175,7 @@ async def maybe_enqueue_stage2(
                 chunk_idx=0,
                 stage="s2_events",
                 stage_version=resolved_version,
+                priority=inherited_priority,
                 start_ms=0,
                 end_ms=video.duration_ms,
             )

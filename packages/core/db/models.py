@@ -173,6 +173,10 @@ class Video(Base):
     modality_flags: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=_EMPTY_DICT
     )
+    captured_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    camera_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     global_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="pending", server_default=text("'pending'")
@@ -731,12 +735,76 @@ class EventLink(Base):
     )
 
 
+class TenantApiKey(Base):
+    """Library-scoped API key registry for multi-tenant authentication."""
+
+    __tablename__ = "tenant_api_keys"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    library_id: Mapped[uuid.UUID] = _fk("libraries.id")
+    key_prefix: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    key_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=_EMPTY_LIST
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = _created_at_col()
+
+
+class AuditLog(Base):
+    """Immutable tenant audit trail for face/person searches and sensitive operations."""
+
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_logs_library_created", "library_id", desc("created_at")),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    library_id: Mapped[uuid.UUID | None] = _opt_fk("libraries.id", ondelete="CASCADE")
+    actor_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    action: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    query_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    client_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = _metadata_col()
+    created_at: Mapped[datetime] = _created_at_col()
+
+
+class CctvRuleEvent(Base):
+    """Detected CCTV rule events (loitering, line crossing, plate hits) aligned to wall-clock."""
+
+    __tablename__ = "cctv_rule_events"
+    __table_args__ = (_gist_span_index("cctv_rule_events"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    library_id: Mapped[uuid.UUID] = _fk("libraries.id")
+    video_id: Mapped[uuid.UUID] = _fk("videos.id")
+    camera_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    rule_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    track_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    severity: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="info", server_default=text("'info'")
+    )
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    span: Mapped[Range[int]] = mapped_column(INT8RANGE, nullable=False)
+    bbox: Mapped[dict[str, float] | None] = mapped_column(JSONB, nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = _metadata_col()
+    created_at: Mapped[datetime] = _created_at_col()
+
+
 __all__ = [
     "POSTGRES_NAMING_CONVENTION",
     "Appearance",
     "AudioTag",
+    "AuditLog",
     "Base",
     "CanonicalEntity",
+    "CctvRuleEvent",
     "Chapter",
     "ChunkState",
     "EmotionSpan",
@@ -753,6 +821,7 @@ __all__ = [
     "Scene",
     "Shot",
     "SpeakerTurn",
+    "TenantApiKey",
     "TranscriptSegment",
     "Video",
     "Voice",

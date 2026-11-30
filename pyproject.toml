@@ -36,6 +36,7 @@ build-backend = "uv_build"
 members = [
     "packages/core",
     "apps/api",
+    "apps/encoders",
     "apps/worker",
     "eval",
 ]
