@@ -1,0 +1,9 @@
+{"record_type":"video","video_id":"00000000-0000-0000-0000-000000000001","domain":"general","language":"en","duration_ms":120000}
+{"record_type":"video","video_id":"00000000-0000-0000-0000-000000000002","domain":"lecture","language":"ta-en","duration_ms":180000}
+{"record_type":"video","video_id":"00000000-0000-0000-0000-000000000003","domain":"cctv","language":"none","duration_ms":90000}
+{"record_type":"query","query_id":"q_speech_exact","video_id":"00000000-0000-0000-0000-000000000001","query":"\"give it back\"","query_type":"speech","gt_spans_ms":[[12000,15500],[74000,77000]],"modalities":["speech"]}
+{"record_type":"query","query_id":"q_visual_action","video_id":"00000000-0000-0000-0000-000000000001","query":"person in red jacket opening the door","query_type":"visual","gt_spans_ms":[[41000,48000]],"modalities":["visual","entity"]}
+{"record_type":"query","query_id":"q_ocr_exit","video_id":"00000000-0000-0000-0000-000000000003","query":"red car passes the EXIT sign","query_type":"ocr_visual","gt_spans_ms":[[22000,27500]],"modalities":["visual","ocr"]}
+{"record_type":"query","query_id":"q_tamil_invoice","video_id":"00000000-0000-0000-0000-000000000002","query":"speech in Tamil about the invoice","query_type":"multilingual","gt_spans_ms":[[55000,68000]],"modalities":["speech"]}
+{"record_type":"query","query_id":"q_audio_alarm","video_id":"00000000-0000-0000-0000-000000000003","query":"how many times did the alarm sound?","query_type":"count","gt_spans_ms":[[5000,8000],[45000,48000]],"expected_count":2,"modalities":["audio"]}
+{"record_type":"query","query_id":"q_negative_absent","video_id":"00000000-0000-0000-0000-000000000001","query":"helicopter landing on the roof","query_type":"negative","gt_spans_ms":[],"expected_count":0,"modalities":["visual","audio"]}

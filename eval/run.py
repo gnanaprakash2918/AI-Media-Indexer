@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from eval.metrics import (
+    all_occurrence_f1,
+    count_accuracy,
+    latency_percentiles,
+    negative_calibration,
+    recall_at_k,
+)
+
+
+class GoldVideo(BaseModel):
+    record_type: Literal["video"]
+    video_id: str
+    domain: str
+    language: str
+    duration_ms: int = Field(gt=0)
+
+
+class GoldQuery(BaseModel):
+    record_type: Literal["query"]
+    query_id: str
+    video_id: str
+    query: str
+    query_type: str
+    gt_spans_ms: list[tuple[int, int]]
+    expected_count: int | None = None
+    modalities: list[str] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_spans(self) -> GoldQuery:
+        for start_ms, end_ms in self.gt_spans_ms:
+            if start_ms < 0 or end_ms <= start_ms:
+                raise ValueError(f"Invalid span {(start_ms, end_ms)} in {self.query_id}")
+        return self
+
+
+def load_gold(path: Path) -> tuple[list[GoldVideo], list[GoldQuery]]:
+    videos: list[GoldVideo] = []
+    queries: list[GoldQuery] = []
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        data = json.loads(line)
+        if data.get("record_type") == "video":
+            videos.append(GoldVideo.model_validate(data))
+        else:
+            queries.append(GoldQuery.model_validate(data))
+    return videos, queries
+
+
+def run_dry_eval(gold_path: Path) -> dict[str, object]:
+    """Validate gold fixtures and run an oracle dry-run to verify metric plumbing."""
+    videos, queries = load_gold(gold_path)
+    preds = [q.gt_spans_ms for q in queries]
+    gts = [q.gt_spans_ms for q in queries]
+    f1s = [all_occurrence_f1(p, g)[2] for p, g in zip(preds, gts, strict=True)]
+    count_queries = [q for q in queries if q.expected_count is not None]
+
+    return {
+        "mode": "dry-run",
+        "videos": len(videos),
+        "queries": len(queries),
+        "recall_at_1": recall_at_k(preds, gts, k=1),
+        "recall_at_5": recall_at_k(preds, gts, k=5),
+        "mean_all_occurrence_f1": sum(f1s) / len(f1s) if f1s else 0.0,
+        "count_accuracy": count_accuracy(
+            [q.expected_count or 0 for q in count_queries],
+            [q.expected_count or 0 for q in count_queries],
+        ),
+        "negative_calibration": negative_calibration(preds, gts),
+        "latency": latency_percentiles([1.0 for _ in queries]),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run AI-Media-Indexer benchmark suite")
+    parser.add_argument("--gold", type=Path, default=Path("eval/gold.jsonl"))
+    parser.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
+    args = parser.parse_args()
+
+    if args.mode == "live":
+        raise NotImplementedError("Live search evaluation will be wired in Phase 2/5.")
+
+    report = run_dry_eval(args.gold)
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
