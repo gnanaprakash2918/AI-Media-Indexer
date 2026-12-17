@@ -18,6 +18,7 @@ from apps.api.routes import (
     graph_router,
     ingest_router,
     media_router,
+    review_router,
     search_router,
     system_router,
 )
@@ -102,8 +103,18 @@ def create_app(
     app.include_router(cctv_router)
     app.include_router(agent_router)
     app.include_router(system_router)
+    app.include_router(review_router)
     app.include_router(a2a_router)
     app.include_router(mcp_router)
+
+    from pathlib import Path
+
+    from fastapi.staticfiles import StaticFiles
+
+    dist_dir = Path("apps/web/dist")
+    if dist_dir.exists() and dist_dir.is_dir():
+        app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="web")
+
     return app
 
 
