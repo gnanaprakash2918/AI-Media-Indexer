@@ -9,7 +9,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from apps.api.routes import entities_router, ingest_router, media_router, search_router
+from apps.api.routes import (
+    cctv_router,
+    entities_router,
+    graph_router,
+    ingest_router,
+    media_router,
+    search_router,
+)
 from packages.core.config import Settings, get_settings
 from packages.core.db import create_engine, create_session_factory
 from packages.core.storage import LocalObjectStore, ObjectStore
@@ -87,6 +94,8 @@ def create_app(
     app.include_router(media_router)
     app.include_router(search_router)
     app.include_router(entities_router)
+    app.include_router(graph_router)
+    app.include_router(cctv_router)
     return app
 
 

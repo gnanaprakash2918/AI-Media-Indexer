@@ -243,3 +243,127 @@ class EntityTrack(Base):
     x2: Mapped[float] = mapped_column(Float, nullable=False)
     y2: Mapped[float] = mapped_column(Float, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+
+
+class Scene(Base):
+    __tablename__ = "scenes"
+    __table_args__ = (Index("ix_scenes_video_span", "video_id", "start_ms", "end_ms"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    video_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    scene_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    start_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    end_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    entity_ids_json: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    manifest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class Chapter(Base):
+    __tablename__ = "chapters"
+    __table_args__ = (Index("ix_chapters_video_span", "video_id", "start_ms", "end_ms"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    video_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    chapter_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    start_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    end_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    manifest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class VideoSummary(Base):
+    __tablename__ = "video_summaries"
+
+    video_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("videos.id", ondelete="CASCADE"), primary_key=True
+    )
+    global_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    themes_json: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    open_threads_json: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    manifest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class EventLink(Base):
+    __tablename__ = "event_links"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    video_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    target_event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    link_type: Mapped[str] = mapped_column(String(64), nullable=False, default="setup_payoff")
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    evidence: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class Appearance(Base):
+    __tablename__ = "appearances"
+    __table_args__ = (Index("ix_appearances_entity_video", "entity_id", "video_id", "start_ms"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    video_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    start_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    end_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="track")
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+
+
+class EntityEdge(Base):
+    __tablename__ = "entity_edges"
+    __table_args__ = (
+        UniqueConstraint("video_id", "source_entity_id", "target_entity_id", name="uq_entity_edge"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    video_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_entity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    target_entity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    co_occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    shared_duration_ms: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    relationship_hint: Mapped[str] = mapped_column(String(128), nullable=False, default="co_appears")
+
+
+class CCTVRuleEvent(Base):
+    __tablename__ = "cctv_rule_events"
+    __table_args__ = (Index("ix_cctv_video_time", "video_id", "start_ms"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    video_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    camera_id: Mapped[str] = mapped_column(String(128), nullable=False, default="cam_01")
+    rule_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    track_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    wall_clock_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    wall_clock_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    start_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    end_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

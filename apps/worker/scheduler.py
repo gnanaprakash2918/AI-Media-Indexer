@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.worker.stages.s0_proxy import run_s0_proxy
 from apps.worker.stages.s1_core_index import run_s1_core_index
 from apps.worker.stages.s2_enrich import run_s2_enrich
+from apps.worker.stages.s3_hierarchy import run_s3_hierarchy
 from packages.core.config import Settings, get_settings
 from packages.core.db import (
     StageRun,
@@ -128,6 +129,7 @@ def default_handlers() -> dict[str, StageFn]:
         "s0_proxy": run_s0_proxy,
         "s1_core_index": run_s1_core_index,
         "s2_enrich": run_s2_enrich,
+        "s3_hierarchy": run_s3_hierarchy,
     }
 
 
