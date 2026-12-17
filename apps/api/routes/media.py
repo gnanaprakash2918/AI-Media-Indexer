@@ -130,3 +130,70 @@ async def get_media_asset(
             raise HTTPException(status_code=404, detail=f"Asset {asset_type} not found")
     data = await object_store.get_bytes(asset.object_key)
     return Response(content=data, media_type=asset.mime_type)
+
+
+@router.get("/{video_id}/keyframes/{event_id}")
+async def get_event_keyframe(
+    video_id: uuid.UUID,
+    event_id: uuid.UUID,
+    object_store: Annotated[ObjectStore, Depends(get_object_store)],
+) -> Response:
+    key = f"videos/{video_id}/keyframes/{event_id}.webp"
+    if not await object_store.exists(key):
+        raise HTTPException(status_code=404, detail="Keyframe not found")
+    data = await object_store.get_bytes(key)
+    return Response(content=data, media_type="image/webp")
+
+
+def _fmt_srt_ts(ms: int) -> str:
+    total_s, rem_ms = divmod(max(0, ms), 1000)
+    hours, rem_s = divmod(total_s, 3600)
+    minutes, seconds = divmod(rem_s, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{rem_ms:03d}"
+
+
+def _fmt_vtt_ts(ms: int) -> str:
+    return _fmt_srt_ts(ms).replace(",", ".")
+
+
+@router.get("/{video_id}/subtitles.{fmt}")
+async def export_subtitles(
+    video_id: uuid.UUID,
+    fmt: str,
+    db_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_db_factory)],
+) -> Response:
+    if fmt not in {"srt", "vtt"}:
+        raise HTTPException(status_code=400, detail="Format must be srt or vtt")
+
+    from packages.core.db import Entity, SpeakerTurn, TranscriptSegment
+
+    async with session_scope(db_factory) as session:
+        segs = (
+            await session.scalars(
+                select(TranscriptSegment)
+                .where(TranscriptSegment.video_id == video_id)
+                .order_by(TranscriptSegment.start_ms.asc())
+            )
+        ).all()
+        turn_rows = (
+            await session.execute(
+                select(SpeakerTurn.speaker_id, Entity.name)
+                .join(Entity, Entity.id == SpeakerTurn.entity_id)
+                .where(SpeakerTurn.video_id == video_id)
+            )
+        ).all()
+        name_map = {spk: name for spk, name in turn_rows}
+
+    lines: list[str] = ["WEBVTT", ""] if fmt == "vtt" else []
+    ts_fn = _fmt_vtt_ts if fmt == "vtt" else _fmt_srt_ts
+    for idx, seg in enumerate(segs, start=1):
+        speaker_label = name_map.get(seg.speaker_id or "", seg.speaker_id or "")
+        prefix = f"[{speaker_label}] " if speaker_label else ""
+        if fmt == "srt":
+            lines.append(str(idx))
+        lines.append(f"{ts_fn(seg.start_ms)} --> {ts_fn(seg.end_ms)}")
+        lines.append(f"{prefix}{seg.text}")
+        lines.append("")
+
+    media_type = "text/vtt" if fmt == "vtt" else "application/x-subrip"
+    return Response(content="\n".join(lines), media_type=media_type)
