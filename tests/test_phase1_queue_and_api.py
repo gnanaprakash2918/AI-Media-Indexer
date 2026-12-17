@@ -5,8 +5,8 @@ import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from apps.api.main import create_app
 from packages.core.config import Settings
@@ -48,15 +48,13 @@ class _DummySession:
         return None
 
 
-def test_health_and_range_streaming_api(tmp_path: Path) -> None:
+async def test_health_and_range_streaming_api(tmp_path: Path) -> None:
     store = LocalObjectStore(tmp_path / "objects")
     video_id = uuid.uuid4()
     key = f"videos/{video_id}/proxy.mp4"
     payload = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-    import asyncio
-
-    asyncio.run(store.put_bytes(key, payload))
+    await store.put_bytes(key, payload)
 
     fake_asset = MediaAsset(
         video_id=video_id,
@@ -75,16 +73,17 @@ def test_health_and_range_streaming_api(tmp_path: Path) -> None:
         object_store=store,
     )
 
-    with TestClient(app) as client:
-        r_health = client.get("/health")
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_health = await client.get("/health")
         assert r_health.status_code == 200
         assert r_health.json()["status"] == "ok"
 
-        r_full = client.get(f"/media/{video_id}/stream")
+        r_full = await client.get(f"/media/{video_id}/stream")
         assert r_full.status_code == 200
         assert r_full.content == payload
 
-        r_range = client.get(f"/media/{video_id}/stream", headers={"Range": "bytes=10-19"})
+        r_range = await client.get(f"/media/{video_id}/stream", headers={"Range": "bytes=10-19"})
         assert r_range.status_code == 206
         assert r_range.headers["Content-Range"] == f"bytes 10-19/{len(payload)}"
         assert r_range.content == payload[10:20]

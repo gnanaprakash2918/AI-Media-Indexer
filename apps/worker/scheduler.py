@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.worker.stages.s0_proxy import run_s0_proxy
+from apps.worker.stages.s1_core_index import run_s1_core_index
 from packages.core.config import Settings, get_settings
 from packages.core.db import (
     StageRun,
@@ -122,7 +123,10 @@ class WorkerScheduler:
 
 
 def default_handlers() -> dict[str, StageFn]:
-    return {"s0_proxy": run_s0_proxy}
+    return {
+        "s0_proxy": run_s0_proxy,
+        "s1_core_index": run_s1_core_index,
+    }
 
 
 async def _run_cli(once: bool, poll_interval: float) -> None:
