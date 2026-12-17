@@ -30,6 +30,9 @@ services:
     image: vllm/vllm-openai:latest
     container_name: ami-vllm
     profiles: ["vlm"]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
     command:
       - --model
       - ${VLLM_MODEL:-google/gemma-4-12b}
@@ -50,6 +53,7 @@ services:
       - "8001:8000"
     volumes:
       - hf_cache:/root/.cache/huggingface
+      - ./models:/models:ro
     ipc: host
     deploy:
       resources:
@@ -58,6 +62,70 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ami-api
+    profiles: ["full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    environment:
+      AMI_PROFILE: ${AMI_PROFILE:-balanced-gpu}
+      POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-ai_media}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-media_events}
+      OBJECT_STORE_BACKEND: ${OBJECT_STORE_BACKEND:-local}
+      OBJECT_STORE_PATH: /app/data/objects
+      VLLM_BASE_URL: ${VLLM_BASE_URL:-http://vllm:8000/v1}
+      VLLM_MODEL: ${VLLM_MODEL:-google/gemma-4-12b}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-google/embeddinggemma-2}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-768}
+      EMBEDDING_DTYPE: ${EMBEDDING_DTYPE:-bfloat16}
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models:ro
+    command: >
+      sh -c "alembic upgrade head && uvicorn apps.api.main:app --host 0.0.0.0 --port 8000"
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ami-worker
+    profiles: ["full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    environment:
+      AMI_PROFILE: ${AMI_PROFILE:-balanced-gpu}
+      POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-ai_media}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-media_events}
+      OBJECT_STORE_BACKEND: ${OBJECT_STORE_BACKEND:-local}
+      OBJECT_STORE_PATH: /app/data/objects
+      VLLM_BASE_URL: ${VLLM_BASE_URL:-http://vllm:8000/v1}
+      VLLM_MODEL: ${VLLM_MODEL:-google/gemma-4-12b}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-google/embeddinggemma-2}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-768}
+      EMBEDDING_DTYPE: ${EMBEDDING_DTYPE:-bfloat16}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models:ro
+      - hf_cache:/root/.cache/huggingface
+    command: ["python", "-m", "apps.worker.scheduler"]
 
 volumes:
   postgres_data:

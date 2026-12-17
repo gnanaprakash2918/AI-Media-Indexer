@@ -342,3 +342,6 @@ pyrightconfig.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Downloaded model weights
+models/

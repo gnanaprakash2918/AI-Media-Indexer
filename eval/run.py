@@ -15,6 +15,7 @@ from eval.metrics import (
     negative_calibration,
     recall_at_k,
 )
+from eval.scale_benchmark import run_scale_benchmark
 
 
 class GoldVideo(BaseModel):
@@ -126,7 +127,8 @@ async def run_live_eval(gold_path: Path) -> dict[str, object]:
             preds.append([(h.start_ms, h.end_ms) for h in res.hits])
             gts.append(q.gt_spans_ms)
             if q.expected_count is not None:
-                pred_counts.append(res.exact_count if res.exact_count is not None else len(res.hits))
+                c = res.exact_count if res.exact_count is not None else len(res.hits)
+                pred_counts.append(c)
                 gt_counts.append(q.expected_count)
     finally:
         await qdrant.close()
@@ -151,11 +153,39 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description="Run AI-Media-Indexer benchmark suite")
     parser.add_argument("--gold", type=Path, default=Path("eval/gold.jsonl"))
-    parser.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
+    parser.add_argument("--mode", choices=["dry-run", "live", "scale"], default="dry-run")
+    parser.add_argument(
+        "--hours",
+        type=float,
+        default=100.0,
+        help="Simulated library hours for scale mode",
+    )
+    parser.add_argument(
+        "--events-per-hour",
+        type=int,
+        default=180,
+        help="Events per hour for scale mode",
+    )
+    parser.add_argument(
+        "--output-json",
+        type=Path,
+        default=None,
+        help="Optional file path to write JSON report",
+    )
     args = parser.parse_args()
 
-    report = asyncio.run(run_live_eval(args.gold)) if args.mode == "live" else run_dry_eval(args.gold)
-    print(json.dumps(report, indent=2))
+    if args.mode == "live":
+        report = asyncio.run(run_live_eval(args.gold))
+    elif args.mode == "scale":
+        report = run_scale_benchmark(hours=args.hours, events_per_hour=args.events_per_hour)
+    else:
+        report = run_dry_eval(args.gold)
+
+    rendered = json.dumps(report, indent=2)
+    if args.output_json is not None:
+        args.output_json.parent.mkdir(parents=True, exist_ok=True)
+        args.output_json.write_text(rendered + "\n", encoding="utf-8")
+    print(rendered)
     return 0
 
 
