@@ -9,13 +9,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.api.mcp_server import router as mcp_router
 from apps.api.routes import (
+    a2a_router,
+    agent_router,
     cctv_router,
     entities_router,
     graph_router,
     ingest_router,
     media_router,
     search_router,
+    system_router,
 )
 from packages.core.config import Settings, get_settings
 from packages.core.db import create_engine, create_session_factory
@@ -96,6 +100,10 @@ def create_app(
     app.include_router(entities_router)
     app.include_router(graph_router)
     app.include_router(cctv_router)
+    app.include_router(agent_router)
+    app.include_router(system_router)
+    app.include_router(a2a_router)
+    app.include_router(mcp_router)
     return app
 
 

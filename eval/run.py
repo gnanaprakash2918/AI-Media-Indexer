@@ -82,16 +82,79 @@ def run_dry_eval(gold_path: Path) -> dict[str, object]:
     }
 
 
+async def run_live_eval(gold_path: Path) -> dict[str, object]:
+    """Run live hybrid retrieval against Postgres + Qdrant + EmbeddingGemma 2."""
+    import time
+
+    from apps.api.routes.search import SearchRequest, execute_hybrid_search
+    from apps.worker.adapters import EmbeddingGemma2Adapter
+    from packages.core.config import get_settings
+    from packages.core.db import create_engine, create_session_factory
+    from packages.core.storage import LocalObjectStore
+    from packages.core.vector import QdrantVectorIndex
+
+    settings = get_settings()
+    videos, queries = load_gold(gold_path)
+    engine = create_engine(settings.postgres_dsn)
+    factory = create_session_factory(engine)
+    store = LocalObjectStore(settings.object_store_path)
+    embedder = EmbeddingGemma2Adapter(
+        model_id=settings.embedding_model,
+        dim=settings.embedding_dim,
+        dtype=settings.embedding_dtype,
+    )
+    qdrant = QdrantVectorIndex(url=settings.qdrant_url, collection_name=settings.qdrant_collection)
+
+    preds: list[list[tuple[int, int]]] = []
+    gts: list[list[tuple[int, int]]] = []
+    latencies: list[float] = []
+    pred_counts: list[int] = []
+    gt_counts: list[int] = []
+
+    try:
+        for q in queries:
+            t0 = time.perf_counter()
+            res = await execute_hybrid_search(
+                SearchRequest(query=q.query, limit=10),
+                embedder=embedder,
+                qdrant=qdrant,
+                db_factory=factory,
+                object_store=store,
+                settings=settings,
+            )
+            latencies.append((time.perf_counter() - t0) * 1000.0)
+            preds.append([(h.start_ms, h.end_ms) for h in res.hits])
+            gts.append(q.gt_spans_ms)
+            if q.expected_count is not None:
+                pred_counts.append(res.exact_count if res.exact_count is not None else len(res.hits))
+                gt_counts.append(q.expected_count)
+    finally:
+        await qdrant.close()
+        await engine.dispose()
+
+    f1s = [all_occurrence_f1(p, g)[2] for p, g in zip(preds, gts, strict=True)]
+    return {
+        "mode": "live",
+        "videos": len(videos),
+        "queries": len(queries),
+        "recall_at_1": recall_at_k(preds, gts, k=1),
+        "recall_at_5": recall_at_k(preds, gts, k=5),
+        "mean_all_occurrence_f1": sum(f1s) / len(f1s) if f1s else 0.0,
+        "count_accuracy": count_accuracy(pred_counts, gt_counts),
+        "negative_calibration": negative_calibration(preds, gts),
+        "latency": latency_percentiles(latencies),
+    }
+
+
 def main() -> int:
+    import asyncio
+
     parser = argparse.ArgumentParser(description="Run AI-Media-Indexer benchmark suite")
     parser.add_argument("--gold", type=Path, default=Path("eval/gold.jsonl"))
     parser.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
     args = parser.parse_args()
 
-    if args.mode == "live":
-        raise NotImplementedError("Live search evaluation will be wired in Phase 2/5.")
-
-    report = run_dry_eval(args.gold)
+    report = asyncio.run(run_live_eval(args.gold)) if args.mode == "live" else run_dry_eval(args.gold)
     print(json.dumps(report, indent=2))
     return 0
 
