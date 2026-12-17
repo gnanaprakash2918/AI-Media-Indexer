@@ -1,0 +1,26 @@
+profile: fast-cpu
+description: Lightweight CPU/remote-vLLM preset for quick testing without local GPU.
+
+vlm:
+  provider: openai-compatible
+  model: google/gemma-4-4b
+  batch_size: 4
+  verify_top_k: 0
+
+embeddings:
+  model: google/embeddinggemma-2
+  dim: 768
+  dtype: float32
+  batch_size: 8
+
+asr:
+  model: small
+  backend: faster-whisper
+  compute_type: int8
+  enable_indic_router: false
+
+perception:
+  sample_fps: 0.5
+  enable_entity_tracking: false
+  enable_diarization: true
+  enable_ocr: false
