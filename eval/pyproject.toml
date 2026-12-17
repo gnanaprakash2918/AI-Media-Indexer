@@ -1,0 +1,15 @@
+[project]
+name = "ami-eval"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "ami-core",
+    "numpy>=2.0",
+]
+
+[tool.uv.sources]
+ami-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
