@@ -862,11 +862,26 @@
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {
-      "state": "pending",
-      "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "state": "blocked",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p34_evaluation.py"
+          ],
+          "exit": 0,
+          "seconds": 1.157
+        }
+      ],
+      "blocked_by": [
+        "Locked authorized 500-question corpus and independent human labels",
+        "Per-language evaluation and live qualification"
+      ],
+      "revision_or_diff_id": "ca681a5d84a02c13afefa3304df7047c41e304c3440d5a4373fc687b9bc26132",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
