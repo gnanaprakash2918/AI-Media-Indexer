@@ -918,13 +918,13 @@
             "tests/test_p35_budget.py"
           ],
           "exit": 0,
-          "seconds": 3.078
+          "seconds": 4.594
         }
       ],
       "blocked_by": [
-        "Cold start and representative concurrent load, scheduling, long media resource qualification and production accuracy remain open."
+        "Time to searchable on representative media, cold start, concurrency, GPU pressure and production accuracy remain unqualified."
       ],
-      "revision_or_diff_id": "7b9452bf2b67c895e253160c5884de08b3739c29e2cb63ff876bf95f23f042cf",
+      "revision_or_diff_id": "52b9031e4fbb029c271f5a1d19f6c685f1ca0e5d1c99333f7b4388d263faf086",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

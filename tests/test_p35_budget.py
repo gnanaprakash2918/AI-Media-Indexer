@@ -56,3 +56,11 @@ async def test_exact_picture_reuse_preserves_every_time(monkeypatch):
     assert [n for _, buf in result for n in np.frombuffer(buf, dtype="<f4")] == [0, 200, 0, 0, 200]
     await vision.encode(None, 4000, check)
     assert len(calls) == 2
+
+
+def test_scoring_equivalence_benchmark():
+    from tools.score_bench import measure
+
+    result = measure(count=257, rounds=1)
+    assert result["top20_identical"]
+    assert result["max_difference"] < 1e-6
