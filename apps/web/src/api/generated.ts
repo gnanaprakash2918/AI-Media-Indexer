@@ -1107,11 +1107,13 @@ export interface components {
              * @constant
              */
             decision: "reviewed_local_nonpersonal";
+            /** Fragment Id */
+            fragment_id?: string | null;
             /**
-             * Fragment Id
-             * Format: uuid
+             * Window Ms
+             * @default 0
              */
-            fragment_id: string;
+            window_ms: number;
         };
     };
     responses: never;

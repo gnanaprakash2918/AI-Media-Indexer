@@ -853,14 +853,26 @@
             "type": "string"
           },
           "fragment_id": {
-            "format": "uuid",
-            "title": "Fragment Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragment Id"
+          },
+          "window_ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Window Ms",
+            "type": "integer"
           }
         },
         "required": [
-          "decision",
-          "fragment_id"
+          "decision"
         ],
         "title": "Comparison",
         "type": "object"

@@ -6,6 +6,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException
+from pydantic import Field
 from sqlalchemy import and_, func, or_, select
 
 from indexer.api.deps import latest_revision, library, require, transaction, within
@@ -102,7 +103,8 @@ def published(user, revision, kind):
 
 
 class Comparison(Approval):
-    fragment_id: UUID
+    fragment_id: UUID | None = None
+    window_ms: int = Field(default=0, ge=0, strict=True)
 
 
 @library.post("/videos/{video_id}/tracks/{kind}/similar")
@@ -124,6 +126,7 @@ async def similar_tracks(
         source,
         kind,
         body.fragment_id,
+        body.window_ms,
         published(user, source.id, kind).add_columns(labels.group_id(user)),
     )
 

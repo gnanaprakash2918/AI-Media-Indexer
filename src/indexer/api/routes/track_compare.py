@@ -15,7 +15,7 @@ from indexer.storage.local import Local
 _busy = asyncio.Semaphore(1)
 
 
-async def compare(db, user, source, kind, fragment, query):
+async def compare(db, user, source, kind, fragment, window_ms, query):
     k, f, d = t.tracks.c, t.fragments.c, t.detections.c
     query = (
         query.join(t.fragments, f.track_id == k.id)
@@ -37,25 +37,45 @@ async def compare(db, user, source, kind, fragment, query):
         query = query.join(t.turns, t.turns.c.fragment_id == f.id).where(
             within(t.turns, user), t.turns.c.overlap_group.is_(None), f.end_ms - f.start_ms >= 1000
         )
-    anchor = (await db.execute(query.where(f.id == fragment))).first()
-    if not anchor:
-        raise HTTPException(404)
-    start = anchor.start_ms // 300000 * 300000
-    candidates = (
-        query.where(
-            f.start_ms >= start,
-            f.end_ms <= start + 300000,
-            k.id != anchor.id,
-            (f.start_ms >= anchor.end_ms) | (f.end_ms <= anchor.start_ms),
+    inputs = []
+    candidates = query
+    if fragment:
+        anchor = (await db.execute(query.where(f.id == fragment))).first()
+        if not anchor:
+            raise HTTPException(404)
+        inputs.append(anchor)
+        window_ms = anchor.start_ms
+        candidates = candidates.where(
+            k.id != anchor.id, (f.start_ms >= anchor.end_ms) | (f.end_ms <= anchor.start_ms)
         )
+    if window_ms >= source.duration_ms:
+        raise HTTPException(422)
+    start = window_ms // 300000 * 300000
+    candidates = (
+        candidates.where(f.start_ms >= start, f.end_ms <= start + 300000)
         .distinct(k.id)
         .order_by(k.id, (f.end_ms - f.start_ms).desc(), f.id)
-        .limit(512)
+        .subquery()
     )
-    others = (await db.execute(candidates)).all()
-    inputs = [anchor, *others[:511]]
-    if not others:
-        return {"items": [], "limited": False}
+    candidates = (
+        select(candidates)
+        .distinct(candidates.c.group_id)
+        .order_by(candidates.c.group_id, candidates.c.start_ms, candidates.c.id)
+        .subquery()
+    )
+    seen = {item.group_id for item in inputs}
+    for item in await db.execute(
+        select(candidates).order_by(candidates.c.start_ms, candidates.c.id).limit(513)
+    ):
+        if item.group_id not in seen:
+            seen.add(item.group_id)
+            inputs.append(item)
+            if len(inputs) > 512:
+                break
+    limited = len(inputs) > 512
+    inputs = inputs[:512]
+    if len(inputs) < 2:
+        return {"items": [], "clusters": [], "limited": limited}
     r = t.renditions.c
     row = (
         await db.execute(
@@ -78,6 +98,7 @@ async def compare(db, user, source, kind, fragment, query):
                 "tools.track_compare",
                 kind,
                 str(backend.path(row.object_ref)),
+                "anchor" if fragment else "clusters",
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
@@ -107,17 +128,26 @@ async def compare(db, user, source, kind, fragment, query):
     if indices is None:
         return {"items": [], "limited": False, "unusable": True}
     # Re-read authorized rows after inference, including names and group edits.
-    ids = [inputs[i].fragment_id for i in indices]
+    batches = [indices] if fragment else indices
+    ids = [inputs[i].fragment_id for batch in batches for i in batch]
     valid = {
         row.fragment_id: row for row in await db.execute(query.where(f.id.in_([fragment, *ids])))
     }
-    if fragment not in valid:
+    if fragment and fragment not in valid:
         raise HTTPException(404)
-    seen = {valid[fragment].group_id}
+    seen = {valid[fragment].group_id} if fragment else set()
     result = []
-    for item_id in ids:
-        item = valid.get(item_id)
-        if item and item.group_id not in seen:
-            seen.add(item.group_id)
-            result.append(dict(item._mapping, video_id=source.video_id, title=source.title))
-    return {"items": result, "limited": len(others) > 511}
+    for batch in batches:
+        matches = []
+        for i in batch:
+            item = valid.get(inputs[i].fragment_id)
+            if item and item.group_id not in seen:
+                seen.add(item.group_id)
+                matches.append(dict(item._mapping, video_id=source.video_id, title=source.title))
+        if fragment or len(matches) > 1:
+            result.append(matches)
+    return {
+        "items": result[0] if fragment else [],
+        "clusters": [] if fragment else result,
+        "limited": limited,
+    }

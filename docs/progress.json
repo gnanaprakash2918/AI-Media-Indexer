@@ -765,13 +765,13 @@
             "p29"
           ],
           "exit": 0,
-          "seconds": 12.375
+          "seconds": 11.922
         }
       ],
       "blocked_by": [
-        "Long-window virtualization, word follow, calibrated recognition, personal diaries, overlap review and track editing remain open."
+        "Group suggestions are recording-local and require confirmation. Comparisons cover at most 512 tracks per five-minute window. Personal identity and ground truth evaluation are open."
       ],
-      "revision_or_diff_id": "9acef4037d667bc928e55ffc8fb66efd949bcc1fd4fca160d1c47bed076f7354",
+      "revision_or_diff_id": "f3fbad98b177ed3e21b0996fb2773954d3e3b6151428e0976cd27bdb1ff2de45",
       "receipt": "docs/receipts/P29.md"
     },
     "P30": {

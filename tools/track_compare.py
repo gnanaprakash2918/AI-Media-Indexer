@@ -9,12 +9,43 @@ from tools.local_tracks import audio_window, detector_image
 from tools.track_models import BASE, ready
 
 
+def normalized(vec):
+    if vec is None or not np.isfinite(vec).all():
+        return None
+    norm = np.linalg.norm(vec)
+    return vec.flatten() / norm if norm > 1e-6 else None
+
+
+def clusters(rows, vectors, threshold):
+    """Greedy complete-link grouping. A bridge between dissimilar tracks never joins them."""
+    valid = {i: v for i, vec in enumerate(vectors) if (v := normalized(vec)) is not None}
+    if len(valid) < 2:
+        return []
+    order = sorted(valid, key=lambda i: (rows[i]["start_ms"], i))
+    matrix = np.stack([valid[i] for i in order])
+    similarities = matrix @ matrix.T
+    groups: list[list[int]] = []
+    for i, ref in enumerate(order):
+        candidates = []
+        for group in groups:
+            if rows[order[group[-1]]]["end_ms"] > rows[ref]["start_ms"]:
+                continue
+            score = min(float(similarities[i, j]) for j in group)
+            if score >= threshold:
+                candidates.append((score, group))
+        candidates.sort(key=lambda choice: -choice[0])
+        if candidates and (len(candidates) == 1 or candidates[0][0] - candidates[1][0] >= 0.06):
+            candidates[0][1].append(i)
+        else:
+            groups.append([i])
+    return [
+        [order[j] for j in group]
+        for group in sorted(groups, key=len, reverse=True)
+        if len(group) > 1
+    ]
+
+
 def compare(vectors, threshold):
-    def normalized(vec):
-        if vec is None or not np.isfinite(vec).all():
-            return None
-        norm = np.linalg.norm(vec)
-        return vec.flatten() / norm if norm > 1e-6 else None
 
     anchor = normalized(vectors[0])
     if anchor is None:
@@ -69,7 +100,7 @@ def faces(path, rows):
                         matches.append(face)
                 if len(matches) == 1:
                     vectors[i] = encoder.feature(encoder.alignCrop(image, matches[0])).copy()
-    return compare(vectors, 0.55)
+    return vectors, 0.55
 
 
 def voices(path, rows):
@@ -92,15 +123,20 @@ def voices(path, rows):
         stream.input_finished()
         return np.asarray(encoder.compute(stream)) if encoder.is_ready(stream) else None
 
-    return compare([vector(row) for row in rows], 0.65)
+    return [vector(row) for row in rows], 0.65
 
 
 if __name__ == "__main__":
-    kind, path = sys.argv[1:]
+    kind, path = sys.argv[1:3]
+    mode = sys.argv[3] if len(sys.argv) > 3 else "anchor"
     rows = json.load(sys.stdin)
     if (
         not 0 < len(rows) <= 512
         or max(r["end_ms"] for r in rows) - min(r["start_ms"] for r in rows) > 300000
     ):
         raise ValueError("Invalid window")
-    print(json.dumps({"face": faces, "voice": voices}[kind](path, rows)))
+    vectors, threshold = {"face": faces, "voice": voices}[kind](path, rows)
+    result = (
+        clusters(rows, vectors, threshold) if mode == "clusters" else compare(vectors, threshold)
+    )
+    print(json.dumps(result))

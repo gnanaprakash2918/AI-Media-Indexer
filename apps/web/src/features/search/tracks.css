@@ -251,3 +251,12 @@
   font-size: 14px;
   padding: 8px 0;
 }
+
+.suggest-toolbar,
+.suggestion-pager {
+  margin: 12px 0;
+}
+.suggest-toolbar select {
+  min-width: 0;
+  max-width: 100%;
+}

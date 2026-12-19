@@ -318,7 +318,11 @@ function Diary({
   kind,
   reload,
 }: ToolProps & { source: Source; kind: Kind; reload: () => void }) {
-  const [anchor, compare] = useState<Hit>();
+  const [anchor, compare] = useState<Hit | null>();
+  const windows = Array.from(
+    new Set(source.tracks.map((t) => Math.floor(t.first_ms / 300000) * 300000)),
+  );
+  const [windowMs, chooseWindow] = useState(windows[0] ?? 0);
   const groups = useGroups(api, source.video_id, kind, source.tracks, reload);
   const [track, set] = useState("");
   const [page, show] = useState<TrackPage>();
@@ -357,14 +361,48 @@ function Diary({
         move(0);
         set(id);
       })}
-      {anchor && (
+      {groups.groups.size > 1 && (
+        <div className="row suggest-toolbar">
+          <button
+            onClick={() => {
+              groups.choose([]);
+              compare(null);
+            }}
+          >
+            <ScanLine size={16} />
+            Suggest {kind} groups
+          </button>
+          {windows.length > 1 && (
+            <select
+              aria-label="Comparison window"
+              value={windowMs}
+              onChange={(e) => {
+                chooseWindow(+e.target.value);
+                compare(undefined);
+              }}
+            >
+              {windows.map((start) => (
+                <option key={start} value={start}>
+                  {formatElapsed(start)} –{" "}
+                  {formatElapsed(Math.min(source.duration_ms, start + 300000))}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+      {anchor !== undefined && (
         <Suggestions
+          key={anchor?.fragment_id ?? windowMs}
+          windowMs={windowMs}
+          video={source.video_id}
+          groups={groups.groups}
           api={api}
           kind={kind}
           anchor={anchor}
           close={() => compare(undefined)}
           choose={(ids) => {
-            compare(undefined);
+            if (anchor) compare(undefined);
             groups.choose(ids, true);
           }}
         />
@@ -564,20 +602,36 @@ function Suggestions({
   api,
   kind,
   anchor,
+  video,
+  windowMs,
+  groups,
   choose,
   close,
 }: {
   api: Client;
   kind: Kind;
-  anchor: Hit;
+  anchor: Hit | null;
+  video: string;
+  windowMs: number;
+  groups: Map<string, Track[]>;
   choose: (groups: string[]) => void;
   close: () => void;
 }) {
-  const [page, show] = useState<{
+  type Comparison = {
     items: Hit[];
+    clusters?: Hit[][];
     unusable?: boolean;
     limited: boolean;
-  }>();
+  };
+  const [page, show] = useState<Comparison>();
+  const [index, step] = useState(0);
+  const batches = anchor
+    ? [[anchor, ...(page?.items ?? [])]]
+    : (page?.clusters ?? [])
+        .map((batch) => batch.filter((hit) => groups.has(hit.group_id)))
+        .filter((batch) => batch.length >= 2);
+  const current = Math.max(0, Math.min(index, batches.length - 1));
+  const choices = batches[current] ?? [];
   const [error, fail] = useState(false);
   const [picks, select] = useState<string[]>([]);
   useEffect(() => {
@@ -585,16 +639,14 @@ function Suggestions({
     show(undefined);
     fail(false);
     select([]);
-    api<{ items: Hit[]; unusable?: boolean; limited: boolean }>(
-      "/videos/" + anchor.video_id + "/tracks/" + kind + "/similar",
-      {
-        ...post({
-          decision: "reviewed_local_nonpersonal",
-          fragment_id: anchor.fragment_id,
-        }),
-        signal: abort.signal,
-      },
-    )
+    api<Comparison>("/videos/" + video + "/tracks/" + kind + "/similar", {
+      ...post({
+        decision: "reviewed_local_nonpersonal",
+        fragment_id: anchor?.fragment_id,
+        window_ms: windowMs,
+      }),
+      signal: abort.signal,
+    })
       .then((data) => {
         if (!abort.signal.aborted) show(data);
       })
@@ -602,7 +654,7 @@ function Suggestions({
         if (!abort.signal.aborted) fail(true);
       });
     return () => abort.abort();
-  }, [api, anchor, kind]);
+  }, [api, anchor, kind, video, windowMs]);
   return (
     <section
       className="panel group-suggestions"
@@ -618,7 +670,11 @@ function Suggestions({
       tabIndex={-1}
     >
       <div className="row">
-        <h2>Similar to {anchor.label}</h2>
+        <h2>
+          {anchor
+            ? "Similar to " + anchor.label
+            : "Suggested " + kind + " groups"}
+        </h2>
         <button className="end" onClick={close}>
           Close suggestions
         </button>
@@ -639,12 +695,37 @@ function Suggestions({
         <p role="status">
           No clear sample in this clip. Try another appearance.
         </p>
-      ) : !page.items.length ? (
+      ) : choices.length < 2 ? (
         <p role="status">No similar groups found in this window.</p>
       ) : (
         <>
+          {!anchor && (
+            <div className="row suggestion-pager">
+              <strong>
+                Group {current + 1} of {batches.length}
+              </strong>
+              <button
+                disabled={!current}
+                onClick={() => {
+                  step(current - 1);
+                  select([]);
+                }}
+              >
+                Previous group
+              </button>
+              <button
+                disabled={current + 1 >= batches.length}
+                onClick={() => {
+                  step(current + 1);
+                  select([]);
+                }}
+              >
+                Next group
+              </button>
+            </div>
+          )}
           <div className="suggestion-list">
-            {[anchor, ...page.items].map((hit, i) => (
+            {choices.map((hit, i) => (
               <div className="suggested-track" key={hit.fragment_id}>
                 <Preview
                   api={api}
@@ -673,16 +754,25 @@ function Suggestions({
             ))}
           </div>
           <button
-            disabled={!picks.length}
+            disabled={
+              !choices.some((hit, i) => i > 0 && picks.includes(hit.group_id))
+            }
             className="primary"
-            onClick={() => choose([anchor.group_id, ...picks])}
+            onClick={() => {
+              choose(
+                choices
+                  .filter((hit, i) => i === 0 || picks.includes(hit.group_id))
+                  .map((hit) => hit.group_id),
+              );
+              select([]);
+            }}
           >
             Group selected tracks
           </button>
         </>
       )}
       {page?.limited && (
-        <p>Compared the first 511 eligible tracks in this window.</p>
+        <p>Compared up to 512 eligible tracks in this window.</p>
       )}
     </section>
   );

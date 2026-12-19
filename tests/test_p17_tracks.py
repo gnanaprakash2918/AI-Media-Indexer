@@ -79,3 +79,20 @@ def test_displayed_detection_pixels_follow_phone_rotation():
             return frame
 
     assert np.array_equal(detector_image(Example()), np.rot90(frame))
+
+
+def test_cluster_review_rejects_simultaneous_faces_and_transitive_bridges():
+    import numpy as np
+
+    from tools.track_compare import clusters
+
+    def angle(degrees):
+        rad = np.deg2rad(degrees)
+        return np.array([np.cos(rad), np.sin(rad)])
+
+    rows = [{"start_ms": i * 1000, "end_ms": (i + 1) * 1000} for i in range(6)]
+    vectors = [angle(0), angle(35), angle(70), angle(160), angle(158), None]
+    assert clusters(rows, vectors, 0.65) == [[0, 1], [3, 4]]
+    rows[4]["start_ms"] = 3800
+    assert clusters(rows, vectors, 0.65) == [[0, 1]]
+    assert clusters(rows, [None] * 6, 0.65) == []

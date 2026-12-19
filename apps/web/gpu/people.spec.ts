@@ -209,10 +209,15 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await suggestions
       .getByRole("checkbox", { name: "Face 2" })
       .check({ timeout: 18000 });
+    await button("Close suggestions").click();
+    await button("Suggest face groups").click();
+    await expect(suggestions).toContainText("Group 1 of 1", { timeout: 18000 });
+    await suggestions.getByRole("checkbox", { name: "Face 2" }).check();
     await button("Group selected tracks").click();
     await groupName.fill("Atlas");
     await button("Group & save").click();
     await expect(clips.locator("b")).toHaveText(["Atlas", "Atlas"]);
+    await button("Close suggestions").click();
     const lookup = async (query: string) =>
       await (
         await page.request.post(api + "/search", {
@@ -242,6 +247,12 @@ test("locate separate face appearances and returning voices, play clips, remove 
       .getByRole("button", { name: "Find similar voices" })
       .click();
     expect((await comparison).status()).toBe(200);
+    await button("Close suggestions").click();
+    const groupedVoices = page.waitForResponse((r) =>
+      r.url().endsWith("/voice/similar"),
+    );
+    await button("Suggest voice groups").click();
+    expect((await groupedVoices).status()).toBe(200);
     await button("Close suggestions").click();
     const river = await lookup("voice named River");
     expect(river.tracks.items).toHaveLength(3);
