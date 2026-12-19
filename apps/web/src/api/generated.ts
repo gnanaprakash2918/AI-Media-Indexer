@@ -629,9 +629,9 @@ export interface components {
         Review: {
             /**
              * Decision
-             * @constant
+             * @enum {string}
              */
-            decision: "reviewed_synthetic_nonpersonal";
+            decision: "reviewed_synthetic_nonpersonal" | "reviewed_local_nonpersonal";
             /** Expected Revision */
             expected_revision: number;
         };

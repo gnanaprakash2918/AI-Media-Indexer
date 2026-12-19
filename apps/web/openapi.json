@@ -257,7 +257,10 @@
       "Review": {
         "properties": {
           "decision": {
-            "const": "reviewed_synthetic_nonpersonal",
+            "enum": [
+              "reviewed_synthetic_nonpersonal",
+              "reviewed_local_nonpersonal"
+            ],
             "title": "Decision",
             "type": "string"
           },

@@ -223,13 +223,13 @@
             "tests/test_p06_upload.py"
           ],
           "exit": 0,
-          "seconds": 4.328
+          "seconds": 5.36
         }
       ],
       "blocked_by": [
         "Probe and preview variants, multi-stream selection, broader intake review"
       ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "fc3fdd8d689c2c79eed00fc838970f0d744cecf339ca48f2834f7ef6bdf645fd",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {

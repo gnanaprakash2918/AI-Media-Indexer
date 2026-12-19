@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -16,8 +17,9 @@ from sqlalchemy import func, select
 from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
+from indexer.media.intake import inspect_upload
 from indexer.policy.decide import decide
-from indexer.providers.local import enabled
+from indexer.providers.local import enabled, speech_enabled
 from indexer.storage import store
 from indexer.worker.scheduler import enqueue
 
@@ -37,7 +39,7 @@ class Complete(BaseModel):
 
 
 class Review(BaseModel):
-    decision: Literal["reviewed_synthetic_nonpersonal"]
+    decision: Literal["reviewed_synthetic_nonpersonal", "reviewed_local_nonpersonal"]
     expected_revision: int
 
 
@@ -314,20 +316,45 @@ async def review(
     ).one()
     if source.review_version != body.expected_revision:
         raise HTTPException(412)
-    # Fixture approval is bound to trusted generator digests, never the upload's name or claims.
-    manifest = json.loads(Path(".local/fixtures/manifest.json").read_text())
+    if source.state != "restricted":
+        raise HTTPException(409)
     side = await db.scalar(
-        select(u.expected_digest).where(u.revision_id == rev.id, u.kind == "subtitle")
+        select(u.expected_digest).where(
+            within(t.uploads, user), u.revision_id == rev.id, u.kind == "subtitle"
+        )
     )
-    if rev.content_digest != manifest[".mp4"] or side != manifest[".srt"]:
-        raise HTTPException(403)
+    if body.decision == "reviewed_local_nonpersonal":
+        if settings.auth_mode != "local" or not await db.scalar(
+            select(u.id).where(
+                within(t.uploads, user),
+                u.revision_id == rev.id,
+                u.kind == "media",
+                u.principal_id == user["principal_id"],
+            )
+        ):
+            raise HTTPException(403)
+        try:
+            info = await asyncio.to_thread(inspect_upload, rev)
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            raise HTTPException(422, "Unsupported or damaged recording") from None
+        duration = info["duration_ms"]
+        audio = any(s["codec_type"] == "audio" for s in info["streams"])
+        if not side and audio and not speech_enabled():
+            raise HTTPException(503, "Attach an SRT or install local speech recognition")
+    else:
+        # The synthetic test path still verifies both server-owned digests.
+        manifest = json.loads(Path(".local/fixtures/manifest.json").read_text())
+        if rev.content_digest != manifest[".mp4"] or side != manifest[".srt"]:
+            raise HTTPException(403)
+        duration = 14000
+        audio = False
     await db.execute(
         t.sources.update()
         .where(t.sources.c.id == video_id)
         .values(state="reviewed", review_version=source.review_version + 1)
     )
     await db.execute(
-        t.revisions.update().where(t.revisions.c.id == rev.id).values(duration_ms=14000)
+        t.revisions.update().where(t.revisions.c.id == rev.id).values(duration_ms=duration)
     )
     for purpose in ("process", "search", "playback"):
         await db.execute(
@@ -335,7 +362,7 @@ async def review(
                 **scope(user),
                 revision_id=rev.id,
                 start_ms=0,
-                end_ms=14000,
+                end_ms=duration,
                 modality="all",
                 decision="nonpersonal",
                 reviewer=user["principal_id"],
@@ -343,7 +370,8 @@ async def review(
                 epoch=user["epoch"],
             )
         )
-    job = await enqueue(db, user, user["epoch"], "subtitle", rev.content_digest + side, rev.id)
+    stage = "subtitle" if side else "transcribe" if audio else "playback"
+    job = await enqueue(db, user, user["epoch"], stage, rev.content_digest + (side or ""), rev.id)
     return {"video_id": video_id, "job_id": job, "state": "ready"}
 
 
@@ -373,6 +401,8 @@ async def media(
         raise HTTPException(404)
     raw = request.headers.get("range")
     start, end = byte_range(raw, row.size)
+    if raw:
+        end = min(end, start + min(8 * 1024**2, settings.max_inflight_bytes))
     if end - start > settings.max_inflight_bytes:
         raise HTTPException(413)
     data = await asyncio.to_thread(store().read_range, row.object_ref, start, end, row.version)

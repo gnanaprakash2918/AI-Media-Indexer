@@ -1,4 +1,4 @@
-"""Bounded IPC with one local CUDA owner per API process, only on reviewed fixtures."""
+"""Bounded IPC with one local CUDA owner per API process, only on reviewed media."""
 
 import asyncio
 import json
@@ -12,8 +12,37 @@ _process: asyncio.subprocess.Process | None = None
 _timer: asyncio.TimerHandle | None = None
 
 
+SPEECH_PYTHON = Path(".local/inference/Scripts/python.exe")
+
+
+def installed(channel: str):
+    try:
+        spec = json.loads(Path("profiles/weights.json").read_bytes())[channel]
+        base = Path(".local/models") / channel / spec["revision"]
+        return all(
+            (base / name).stat().st_size == entry["size"] for name, entry in spec["files"].items()
+        )
+    except (OSError, KeyError, ValueError):
+        return False
+
+
+def speech_enabled():
+    return (
+        settings.profile == "fixture"
+        and settings.auth_mode == "local"
+        and SPEECH_PYTHON.is_file()
+        and installed("speech")
+    )
+
+
 def enabled():
-    return settings.profile == "fixture" and settings.local_retrieval and PYTHON.is_file()
+    return (
+        settings.profile == "fixture"
+        and settings.local_retrieval
+        and PYTHON.is_file()
+        and installed("image")
+        and installed("text_index")
+    )
 
 
 def validate_result(row, times):
