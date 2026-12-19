@@ -97,7 +97,12 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=()):
                 "alignment": "overlap" if aligned else "single",
             }
             for channel, match in matches.items():
-                ranks[channel].append((match["score"], key))
+                # Use the same precision and stable source order as frame_candidates.
+                # Otherwise ONNX batch-size noise reverses the two result lists.
+                value = match["score"]
+                if channel == "frame" and not require_overlap:
+                    value = round(value, 4)
+                ranks[channel].append((value, key))
     rankings = {
         k: [key for _, key in sorted(hits, key=lambda h: -h[0])] for k, hits in ranks.items()
     }
@@ -116,8 +121,14 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=()):
     scores = dict(fused)
     order = {fused[0][0]: None}
     for channel in ("frame", "ocr", "keyword", "transcript"):
-        if keys := rankings.get(channel):
-            order[keys[0]] = None
+        if leaders := rankings.get(channel):
+            order[leaders[0]] = None
+    # A high-scoring frame inside a caption competes in two lists. Reserve
+    # the strongest independent visual moment too, even for near-tied frames.
+    for key in rankings.get("frame", []):
+        if len(groups[key]["matches"]) == 1:
+            order[key] = None
+            break
     # Give different recordings an opportunity before filling the page with
     # further hits from the same source. Preserve reciprocal rank within tiers.
     seen = {groups[key]["video_id"] for key in order}

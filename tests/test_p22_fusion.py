@@ -200,3 +200,16 @@ def test_dense_caption_library_cannot_crowd_out_top_silent_video():
     assert len(hits) == 8
     assert any(h["video_id"] == "silent" and h["matches"]["frame"]["at"] == 4000 for h in hits[:3])
     assert len({h["id"] for h in hits}) == 8
+
+
+def test_near_identical_blue_frames_keep_leading_silent_candidate():
+    cues = [
+        SimpleNamespace(start_ms=1000 * i, end_ms=1000 * i + 900, text="meeting") for i in range(36)
+    ]
+    scores = [(c.start_ms, 0.162101) for c in cues]
+    library = [("silent", "Video", 8000, [], [(4000, 0.1621001)], [])]
+    library.extend(
+        (str(i), "Talk", 38000, cues, [*scores, (37000, 0.162102)], scores) for i in range(12)
+    )
+    results = combine(library, limit=20)
+    assert any(r["video_id"] == "silent" for r in results[:5])
