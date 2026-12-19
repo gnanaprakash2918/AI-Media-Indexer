@@ -323,14 +323,14 @@
             "tests/test_p10_providers.py"
           ],
           "exit": 0,
-          "seconds": 2.047
+          "seconds": 1.438
         }
       ],
       "blocked_by": [
         "Approved weights and isolated model owners",
         "Load budgets, health and provider integration"
       ],
-      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "revision_or_diff_id": "ad29e2ffa2fc9fdbcabd07365dc2a24b09cc10bf2996ee0ea205c80e820c8d66",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {

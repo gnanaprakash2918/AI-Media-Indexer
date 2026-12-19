@@ -1,0 +1,99 @@
+{
+  "speech": {
+    "repo": "dropbox-dash/faster-whisper-large-v3-turbo",
+    "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+    "license": "mit",
+    "files": {
+      "model.bin": {
+        "size": 1617884929,
+        "oid": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+      },
+      "config.json": {
+        "size": 2263,
+        "oid": "0351d1d6870005e865747b781b5d7c23ea0459cd"
+      },
+      "preprocessor_config.json": {
+        "size": 340,
+        "oid": "931c77a740890c46365c7ae0c9d350ba3cca908f"
+      },
+      "tokenizer.json": {
+        "size": 2710337,
+        "oid": "17456db595adc78a973f97d69d8cb50bc87c0b1c"
+      },
+      "vocabulary.json": {
+        "size": 1068114,
+        "oid": "0adcd01e7c237205d593b707e66dd5d7bc785d2d"
+      }
+    }
+  },
+  "image": {
+    "repo": "onnx-community/siglip2-base-patch16-224-ONNX",
+    "revision": "dedd1e35000301332db9d8d769b3c0f9d5af72ad",
+    "license": "apache-2.0",
+    "files": {
+      "onnx/vision_model_fp16.onnx": {
+        "size": 186039516,
+        "oid": "a1959f7bd3993a607e48839f6d01e25b876fe76afda301b028b78eef68aabd95"
+      },
+      "onnx/text_model_fp16.onnx": {
+        "size": 564862230,
+        "oid": "711da56ada0a4aa11c7dd3320df741081a3cae4f0ae1b5e5c6d5b294738d0eb0"
+      },
+      "tokenizer.json": {
+        "size": 34363039,
+        "oid": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322"
+      },
+      "tokenizer_config.json": {
+        "size": 47240,
+        "oid": "13fe208e5d89fb8ffd88805e79b35fe37069108b"
+      },
+      "config.json": {
+        "size": 435,
+        "oid": "ac5e7dec175d4aa9b1ddb03e344867300f6a6451"
+      },
+      "preprocessor_config.json": {
+        "size": 394,
+        "oid": "2e52d8e8492b5c496ae04c37bfa09760469fb18b"
+      },
+      "special_tokens_map.json": {
+        "size": 636,
+        "oid": "8d6368f7e735fbe4781bf6e956b7c6ad0586df80"
+      }
+    }
+  },
+  "text_index": {
+    "repo": "aapot/bge-m3-onnx",
+    "revision": "76a603396f5eb9f03ed51bbab8f4893fcea7b2fe",
+    "license": "mit",
+    "files": {
+      "model.onnx": {
+        "size": 108605,
+        "oid": "138d09ae2920b7e8731f01cba6b5ad996fd64bdfe34971e2d22ecbcf322e25b1"
+      },
+      "model.onnx.data": {
+        "size": 2271088656,
+        "oid": "cfa52ffdb65db76612d6c3ad92130221822f613004113e8c0af18c5eab81a81d"
+      },
+      "Constant_685_attr__value": {
+        "size": 65552,
+        "oid": "3cdc05e5f550d8bd136f28efcea0ad5e6b4169c8"
+      },
+      "tokenizer.json": {
+        "size": 17082821,
+        "oid": "6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790"
+      },
+      "config.json": {
+        "size": 688,
+        "oid": "8635bb5f1bf362d762ef133dee269ec7fa0c2d69"
+      },
+      "tokenizer_config.json": {
+        "size": 1173,
+        "oid": "328a00a9a560aadcf2a3064f917517359eb3cc26"
+      },
+      "special_tokens_map.json": {
+        "size": 964,
+        "oid": "b1879d702821e753ffe4245048eee415d54a9385"
+      }
+    }
+  }
+}

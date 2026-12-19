@@ -22,3 +22,37 @@ async def test_lazy():
         *(pool.get("model", load, authorized=True, needed=True) for _ in range(100))
     )
     assert len(set(owners)) == len(calls) == 1
+
+
+def test_model_artifact_integrity(tmp_path):
+    import hashlib
+
+    from tools.weights import verify
+
+    asset = tmp_path / "weights"
+    asset.write_bytes(b"public")
+    for oid in (
+        hashlib.sha1(b"blob 6\0public", usedforsecurity=False).hexdigest(),
+        hashlib.sha256(b"public").hexdigest(),
+    ):
+        assert verify(asset, {"oid": oid, "size": 6})
+        assert not verify(asset, {"oid": oid, "size": 7})
+        assert not verify(asset, {"oid": "0" * len(oid), "size": 6})
+
+
+def test_public_lock_separates_code_and_weights():
+    import json
+
+    from tools.weights import LOCK
+
+    config = json.loads(LOCK.read_bytes())
+    for row in config.values():
+        assert len(row["revision"]) == 40 and row["license"] in ("apache-2.0", "mit")
+        for key, item in row["files"].items():
+            assert (
+                ".." not in key
+                and not key.startswith(("/", "\\"))
+                and not key.endswith((".py", ".dll", ".exe"))
+            )
+            if item["size"] > 100_000_000:
+                assert len(item["oid"]) == 64
