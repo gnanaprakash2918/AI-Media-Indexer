@@ -566,13 +566,13 @@
             "tests/test_p21_predicates.py"
           ],
           "exit": 0,
-          "seconds": 2.422
+          "seconds": 1.437
         }
       ],
       "blocked_by": [
         "Alias resolution and natural language integration, aggregate and fuzz tests"
       ],
-      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "revision_or_diff_id": "9c625507f7c811862559c40bb7f4efe576a5836f583cff1c467d13895e9ab890",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

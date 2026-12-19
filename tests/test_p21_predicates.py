@@ -26,3 +26,25 @@ def test_plan():
     assert evaluate(plan, data, reviews, {}) == ("insufficient_evidence", [])
     assert evaluate(plan, data, {}, coverage) == ("insufficient_evidence", [])
     assert evaluate(plan, data, reviews, coverage, budget=0) == ("partial", [])
+
+
+def test_subtitle_questions_preserve_the_entire_phrase():
+    from indexer.search.parse import parse_subtitles
+
+    result = parse_subtitles('When do the subtitles mention "  இரவு العربية  "?')
+    assert result.kind == "question" and result.text == "  இரவு العربية  "
+    assert parse_subtitles("Where is “station 4” mentioned?").text == "station 4"
+    assert parse_subtitles('"case?"').kind == "exact"
+    assert parse_subtitles("blue lantern").kind == "terms"
+    for unsupported in (
+        'Who carried "blue"?',
+        'When do the subtitles mention "hi" after "ok"?',
+        'When do the subtitles mention "ok" and not "no"?',
+        "What happened next?",
+    ):
+        assert parse_subtitles(unsupported).kind == "unsupported"
+    for invalid in ('""', '"   "', 'unmatched"', '"a" "b"', "   "):
+        import pytest
+
+        with pytest.raises(ValueError):
+            parse_subtitles(invalid)

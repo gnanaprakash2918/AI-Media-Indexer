@@ -9,6 +9,7 @@ from indexer.api.deps import library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide
+from indexer.search.parse import parse_subtitles
 
 from .review import projected_revision, projected_text
 
@@ -68,12 +69,25 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
     generation = await snapshot(db, user)
-    query = body.query.strip()
-    quoted = query.startswith('"') and query.endswith('"')
-    if quoted:
-        query = query[1:-1]
-    if not query or (not quoted and '"' in query):
-        raise HTTPException(422)
+    try:
+        lookup = parse_subtitles(body.query)
+    except ValueError:
+        raise HTTPException(422) from None
+    if lookup.kind == "unsupported":
+        return {
+            "items": [],
+            "citations": [],
+            "run_id": uuid4(),
+            "mode": body.mode,
+            "state": "insufficient_evidence",
+            "snapshot": generation,
+            "epoch": str(user["epoch"]),
+            "coverage": {"complete_for_indexed_scope": False},
+            "next_cursor": None,
+            "answer": {"state": "insufficient", "claims": [], "limitations": ["subtitle_only"]},
+        }
+    query = lookup.text
+    quoted = lookup.kind in ("exact", "question")
     config = literal_column("'simple'", type_=Text())
     test = (
         projected_text().contains(query, autoescape=True)
@@ -95,7 +109,12 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         .join(t.revisions, r.id == o.revision_id)
         .join(t.sources, v.id == r.video_id)
         .join(t.links, t.links.c.observation_id == o.id)
-        .where(within(t.observations, user), pub.generation_id == generation, test)
+        .where(
+            within(t.observations, user),
+            pub.generation_id == generation,
+            o.channel == "subtitle",
+            test,
+        )
     )
     filters = body.filters
     if filters.video_ids:
@@ -148,7 +167,18 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
                 verification_state="reviewed_edit" if row.edit_version else "supplied_text",
             )
         )
+    # Extract only from the exact, authorized result set for this request.
+    answer = None
+    if lookup.kind == "question":
+        answer = {
+            "state": "supported" if items else "insufficient",
+            "claims": [
+                {"text": hit["excerpt"], "citation_ids": hit["citation_ids"]} for hit in items[:1]
+            ],
+            "limitations": ["cue_timing", *(["partial"] if partial else [])],
+        }
     return {
+        "answer": answer,
         "items": items,
         "citations": citations,
         "run_id": uuid4(),
