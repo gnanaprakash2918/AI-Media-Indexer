@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
@@ -16,10 +16,12 @@ from indexer.domain.errors import Conflict
 from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
-from indexer.providers.local import SPEECH_PYTHON, speech_enabled
+from indexer.providers.local import SPEECH_PYTHON, enabled, speech_enabled
 from indexer.storage import store
+from indexer.storage.local import Local
 
 from ..scheduler import commit, digest, event, fenced
+from . import vision
 
 
 def preview(path, target, info):
@@ -168,11 +170,22 @@ async def index(job):
             )
         )
 
-    async def progress(topic):
+        existing = (
+            await db.execute(
+                select(t.renditions).where(
+                    within(t.renditions, job), t.renditions.c.revision_id == rev.id
+                )
+            )
+        ).one_or_none()
+
+    async def progress(topic=None):
         async with engine.begin() as db:
             if not await db.scalar(select(t.jobs.c.id).where(fenced(job))):
                 raise Conflict
-            await event(db, job, topic, job.id)
+            if not await decide(db, job, rev.id, "process", None, job.epoch):
+                raise Conflict
+            if topic:
+                await event(db, job, topic, job.id)
 
     loop = asyncio.get_running_loop()
 
@@ -180,18 +193,58 @@ async def index(job):
         asyncio.run_coroutine_threadsafe(progress(topic), loop).result()
 
     await progress("job.preparing")
-    info, language, cues, rendition = await asyncio.to_thread(
-        prepare, rev, side, original_language, report
-    )
+    backend = store()
+    rebuilding = job.stage in ("reindex", "frames")
+    if rebuilding:
+        if (
+            not existing
+            or not isinstance(backend, Local)
+            or backend.stat(existing.object_ref) != (existing.size, existing.version)
+        ):
+            raise ValueError("No current local media")
+        info: dict = {"streams": []}
+        rendition = dict(existing._mapping)
+        language = job.input_version.split(":")[0]
+        cues = []
+        if job.stage == "reindex":
+            await progress("job.analyzing")
+            language, cues = await asyncio.to_thread(
+                recognize, backend.path(existing.object_ref), language, rev.duration_ms
+            )
+            if side or not cues:
+                raise ValueError("Preserve existing transcript")
+    else:
+        info, language, cues, rendition = await asyncio.to_thread(
+            prepare, rev, side, original_language, report
+        )
     method = (
-        "srt-1" if side else "whisper-large-v3-turbo" if job.stage == "transcribe" else "playback"
+        "srt-1" if side else "playback" if job.stage == "playback" else "whisper-large-v3-turbo"
     )
-
+    vectors = []
+    if enabled() and isinstance(backend, Local) and rendition["mime"] == "video/mp4":
+        await progress("job.frames")
+        vectors = await vision.encode(
+            backend.path(rendition["object_ref"]), rev.duration_ms, progress
+        )
+    if job.stage == "frames" and not vectors:
+        raise ValueError("No visual encoder")
     await progress("job.publishing")
 
     async def publish(db, job, rows):
         source = dict(**scope(job), revision_id=rev.id)
-        await db.execute(t.renditions.insert().values(**source, **rendition))
+        if vectors:
+            await vision.save(db, job, vectors)
+        if job.stage == "frames":
+            return
+        if not rebuilding:
+            await db.execute(t.renditions.insert().values(**source, **rendition))
+        else:
+            if await db.scalar(
+                select(t.corrections.c.id)
+                .join(t.observations, t.corrections.c.target_ref == t.observations.c.id)
+                .where(t.observations.c.revision_id == rev.id)
+            ):
+                raise ValueError("Preserve manual edits")
         for stream in info["streams"]:
             num, den = map(int, stream["time_base"].split("/"))
             clock = await db.scalar(
@@ -223,11 +276,14 @@ async def index(job):
                     slope_den=1,
                 )
             )
+        ordinal = await db.scalar(
+            select(func.min(t.streams.c.ordinal)).where(t.streams.c.revision_id == rev.id)
+        )
         annotation = await db.scalar(
             t.streams.insert()
             .values(
                 **source,
-                ordinal=-1,
+                ordinal=min(0, ordinal or 0) - 1,
                 kind="subtitle",
                 codec="srt" if side else method,
                 tb_num=1,
@@ -308,7 +364,15 @@ async def index(job):
                         literal(generation),
                         pub.partition_id,
                         pub.checks,
-                    ).where(pub.generation_id == parent),
+                    ).where(
+                        pub.generation_id == parent,
+                        pub.partition_id.not_in(
+                            select(t.partitions.c.id).where(
+                                t.partitions.c.revision_id == rev.id,
+                                t.partitions.c.channel == "subtitle",
+                            )
+                        ),
+                    ),
                 )
             )
         await db.execute(

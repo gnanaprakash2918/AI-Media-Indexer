@@ -191,6 +191,22 @@
         "title": "Filters",
         "type": "object"
       },
+      "FrameQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "FrameQuery",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -252,6 +268,32 @@
           "generation"
         ],
         "title": "Library",
+        "type": "object"
+      },
+      "Reindex": {
+        "properties": {
+          "frames_only": {
+            "default": false,
+            "title": "Frames Only",
+            "type": "boolean"
+          },
+          "language": {
+            "default": "und",
+            "enum": [
+              "und",
+              "en",
+              "ta",
+              "te",
+              "hi",
+              "ar",
+              "ml",
+              "kn"
+            ],
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "title": "Reindex",
         "type": "object"
       },
       "Review": {
@@ -1139,6 +1181,54 @@
         "summary": "Search"
       }
     },
+    "/api/v1/libraries/{library_id}/search/frames": {
+      "post": {
+        "operationId": "find_frames_api_v1_libraries__library_id__search_frames_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Frames"
+      }
+    },
     "/api/v1/libraries/{library_id}/uploads": {
       "post": {
         "operationId": "start_api_v1_libraries__library_id__uploads_post",
@@ -1620,6 +1710,74 @@
         "summary": "Playback"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/reindex": {
+      "post": {
+        "operationId": "reindex_api_v1_libraries__library_id__videos__video_id__reindex_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reindex"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reindex"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/review": {
       "post": {
         "operationId": "review_api_v1_libraries__library_id__videos__video_id__review_post",
@@ -1785,9 +1943,15 @@
             "name": "end_ms",
             "required": false,
             "schema": {
-              "default": 60000,
-              "title": "End Ms",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Ms"
             }
           }
         ],

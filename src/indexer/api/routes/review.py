@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
@@ -16,16 +16,34 @@ from indexer.media.decode import frames
 from indexer.media.refine import transitions
 from indexer.policy.decide import decide
 from indexer.storage import store
+from indexer.storage.local import Local
 from indexer.worker.scheduler import digest, event
 
 
-def inspect_video(row, at_ms, direction):
-    # The sole enabled rendition is a reviewed 14-second synthetic scene.
-    if row.size > 16 * 1024**2 or row.duration_ms > 60000:
-        raise HTTPException(413)
-    with TemporaryDirectory() as scratch, ExitStack() as cleanup:
+@contextmanager
+def playback_path(row):
+    if not row.mime.startswith("video/"):
+        raise HTTPException(422, "Audio only")
+    backend = store()
+    if isinstance(backend, Local):
+        if backend.stat(row.object_ref) != (row.size, row.version):
+            raise HTTPException(409)
+        yield backend.path(row.object_ref)
+        return
+    with TemporaryDirectory() as scratch:
         path = Path(scratch) / "preview.mp4"
-        path.write_bytes(store().read_range(row.object_ref, 0, row.size, row.version))
+        with path.open("xb") as out:
+            for start in range(0, row.size, 4 * 1024**2):
+                out.write(
+                    backend.read_range(
+                        row.object_ref, start, min(row.size, start + 4 * 1024**2), row.version
+                    )
+                )
+        yield path
+
+
+def inspect_video(row, at_ms, direction):
+    with playback_path(row) as path, ExitStack() as cleanup:
         start = max(0, at_ms - 2000)
         end = min(row.duration_ms, at_ms + 2000)
         if not start <= at_ms < end:

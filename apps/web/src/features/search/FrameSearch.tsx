@@ -1,0 +1,95 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Search } from "lucide-react";
+import { post, type Client } from "../../api/client";
+import { Preview } from "../library/Preview";
+import { formatElapsed } from "../review/clock";
+
+export interface VisualResult {
+  frame_count: number;
+  items: { title: string; start_ms: number; video_id: string; score: number }[];
+}
+export function FrameSearch({ api, root }: { api: Client; root: string }) {
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState<VisualResult>();
+  const [pending, wait] = useState(false);
+  const [error, warn] = useState(false);
+  async function search() {
+    wait(true);
+    warn(false);
+    setResult(undefined);
+    try {
+      setResult(await api<VisualResult>("/search/frames", post({ query })));
+    } catch {
+      warn(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search();
+        }}
+      >
+        <div className="search-field">
+          <input
+            aria-label="Describe a scene"
+            placeholder="Describe a scene, object or setting"
+            maxLength={160}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setResult(undefined);
+            }}
+            disabled={pending}
+          />
+          <button
+            className="primary"
+            aria-label="Search frames"
+            disabled={!query.trim() || pending}
+          >
+            <Search size={20} />
+          </button>
+        </div>
+        <p>
+          SigLIP 2 compares your description with indexed frames. Open a result
+          to verify it in context.
+        </p>
+        {pending && <p role="status">Comparing visual embeddings locally…</p>}
+        {error && (
+          <p role="alert">
+            Frame search unavailable. Check the local encoder in Settings or try
+            a shorter description.
+          </p>
+        )}
+      </form>
+      {result && (
+        <>
+          <p role="status">
+            {result.frame_count
+              ? result.frame_count + " frames searched · Closest matches"
+              : "No indexed frames yet. Open a recording and select Index video frames."}
+          </p>
+          <div className="cards">
+            {result.items.map((r) => (
+              <Link
+                className="panel card"
+                key={r.video_id + ":" + r.start_ms}
+                to={root + "/video/" + r.video_id + "/review?at=" + r.start_ms}
+              >
+                <Preview api={api} video={r.video_id} at={r.start_ms} />
+                <h2 style={{ marginTop: 12 }}>{r.title}</h2>
+                <time>{formatElapsed(r.start_ms)}</time>{" "}
+                <small>· Similarity {r.score.toFixed(3)}</small>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}

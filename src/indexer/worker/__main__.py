@@ -20,7 +20,7 @@ async def renew(job):
 
 
 async def dispatch(job):
-    if job.stage in ("subtitle", "transcribe", "playback"):
+    if job.stage in ("subtitle", "transcribe", "playback", "reindex", "frames"):
         from .stages.index import index
 
         await index(job)

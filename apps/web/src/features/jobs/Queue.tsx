@@ -35,6 +35,7 @@ interface Job {
   duration_ms?: number;
   step?: string;
   cue_count?: number;
+  frame_count?: number;
   created_at: string;
   started_at?: string;
   finished_at?: string;
@@ -56,6 +57,8 @@ const filters: Record<string, string[]> = {
 };
 const labels: Record<string, string> = {
   transcribe: "Whisper transcription",
+  reindex: "Refresh transcript and frames",
+  frames: "Frame indexing",
   subtitle: "Subtitle indexing",
   playback: "Video processing",
 };
@@ -107,24 +110,42 @@ function Details({
   children: React.ReactNode;
 }) {
   const complete = j.state === "committed";
+  const vision =
+    !!j.frame_count || j.step === "job.frames" || j.stage === "frames";
   const stage = complete
-    ? 4
+    ? vision
+      ? 5
+      : 4
     : j.step === "job.publishing"
-      ? 3
-      : j.step === "job.analyzing"
-        ? 2
-        : 1;
+      ? vision
+        ? 4
+        : 3
+      : j.step === "job.frames"
+        ? 3
+        : j.step === "job.analyzing"
+          ? 2
+          : 1;
   const steps = [
     ["Upload verified", "Recording and permissions checked"],
     ["Prepare playback", "Check streams and preserve audio"],
     [
       labels[j.stage] ?? "Process recording",
-      j.stage === "transcribe"
+      j.stage === "transcribe" || j.stage === "reindex"
         ? "Detect speech and align captions"
         : j.stage === "subtitle"
           ? "Read and time supplied captions"
           : "Prepare the video for review",
     ],
+    ...(vision
+      ? [
+          [
+            "SigLIP 2 visual index",
+            j.frame_count
+              ? j.frame_count + " frames indexed"
+              : "Encoding periodic samples and scene changes",
+          ],
+        ]
+      : []),
     ["Publish to library", "Make the recording available for review"],
   ];
   const open = root + "/video/" + j.video_id + "/review";
@@ -219,6 +240,7 @@ function Details({
               ["Processing time", elapsed(j)],
               ["Attempts", String(j.attempts)],
               ["Transcript cues", String(j.cue_count ?? "—")],
+              ["Indexed frames", String(j.frame_count ?? "—")],
               ["Job ID", j.id.slice(0, 8)],
             ].map(([label, value]) => (
               <div key={label}>

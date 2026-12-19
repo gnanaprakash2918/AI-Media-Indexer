@@ -1,8 +1,11 @@
 """Bounded IPC with one local CUDA owner per API process, only on reviewed media."""
 
 import asyncio
+import base64
 import json
 from pathlib import Path
+
+import numpy as np
 
 from indexer.db.session import settings
 
@@ -83,15 +86,33 @@ async def rank(request, times):
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
-                    limit=2048,
+                    limit=128 * 1024,
                 )
             assert _process.stdin and _process.stdout
             _process.stdin.write(json.dumps(request).encode() + b"\n")
             await _process.stdin.drain()
             row = json.loads(await _process.stdout.readline())
+            if request.get("operation") in ("question", "frames"):
+                return unpack(base64.b64decode(row["vectors"], validate=True), len(times))
             return validate_result(row, times)
         except (Exception, asyncio.CancelledError):
             stop()
             raise
         finally:
             _timer = asyncio.get_running_loop().call_later(90, stop)
+
+
+def unpack(raw, count):
+    matrix = np.frombuffer(raw, dtype="<f4").reshape(count, 768)
+    if not np.isfinite(matrix).all() or not np.allclose(
+        np.linalg.norm(matrix, axis=1), 1, atol=0.002
+    ):
+        raise ValueError("Invalid frame embedding")
+    return matrix
+
+
+def image_space():
+    return (
+        "siglip2-224-normalized/"
+        + json.loads(Path("profiles/weights.json").read_bytes())["image"]["revision"]
+    )

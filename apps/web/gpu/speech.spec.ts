@@ -85,6 +85,32 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
           ),
       )
       .toBeGreaterThan(0);
+    await expect(page.getByText(/SigLIP 2 · 6 indexed frames/)).toBeVisible();
+    await page.getByRole("link", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: "Video frames" }).click();
+    await page.getByLabel("Describe a scene").fill("a plain green screen");
+    await page.getByRole("button", { name: "Search frames" }).click();
+    await expect(
+      page.locator('a[href*="/video/' + video + '/review"]').first(),
+    ).toBeVisible({ timeout: 60000 });
+    const api =
+      "/api/v1/libraries/" +
+      (await page.getByLabel("Library", { exact: true }).inputValue());
+    const session = await (await page.request.get("/api/v1/session")).json();
+    const headers = { "X-CSRF": session.csrf };
+    const query = { headers, data: { query: "a green screen" } };
+    const compare = await page.request.post(
+      api + "/videos/" + video + "/similar",
+      { headers, data: { ...query.data, channel: "image" } },
+    );
+    expect((await compare.json()).indexed).toBe(true);
+    expect(
+      (
+        await page.request.delete(api + "/videos/" + video, { headers })
+      ).status(),
+    ).toBe(204);
+    const result = await page.request.post(api + "/search/frames", query);
+    expect(JSON.stringify(await result.json())).not.toContain(video);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

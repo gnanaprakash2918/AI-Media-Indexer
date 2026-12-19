@@ -7,6 +7,7 @@ import {
   FileText,
   ListVideo,
 } from "lucide-react";
+import { Reindex } from "./Reindex";
 import { CueTrack } from "./CueTrack";
 import "./review.css";
 import { Compare } from "./Compare";
@@ -15,6 +16,7 @@ import { useParams, useSearchParams, Link } from "react-router-dom";
 import { formatElapsed, parseElapsed } from "./clock";
 import type { Client } from "../../api/client";
 interface Cue {
+  provenance?: string;
   version: number;
   id: string;
   start_ms: number;
@@ -31,6 +33,9 @@ interface Props {
 }
 interface Playback {
   local_retrieval: boolean;
+  frame_count: number;
+  speech: boolean;
+  mime: string;
   asset_id: string;
   duration_ms: number;
 }
@@ -74,6 +79,7 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
   }, [api, video, at]);
   async function step(direction: string) {
     media.current?.pause();
+    setBracket("");
     setError("");
     const token = ++frameToken.current;
     setPending(true);
@@ -106,7 +112,8 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
         );
       } else seek(result.elapsed_ms);
     } catch {
-      if (token === frameToken.current) setError("Frame unavailable");
+      if (token === frameToken.current)
+        setError("No frame available at this position.");
     } finally {
       if (token === frameToken.current) setPending(false);
     }
@@ -240,7 +247,13 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
                 <ScanLine className="accent" size={19} />
                 Evidence
               </h2>
-              <p>Supplied subtitles · Cue timing</p>
+              <p>
+                {data.cues.length === 0
+                  ? "No transcript available"
+                  : data.cues[0].provenance === "asr"
+                    ? "Whisper · Automatic transcript · Estimated timing"
+                    : "Supplied subtitles · Cue timing"}
+              </p>
               <form
                 className="jump"
                 onSubmit={(e) => {
@@ -277,6 +290,17 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
               <p role="status" className="timecode accent">
                 {bracket}
               </p>
+              {editable && video && (
+                <Reindex
+                  api={api}
+                  root={root}
+                  video={video}
+                  manifest={data.manifest}
+                  automatic={data.cues[0]?.provenance === "asr"}
+                  language={data.cues[0]?.language}
+                  corrected={data.cues.some((c) => c.version > 0)}
+                />
+              )}
               {editable && editorCue && <hr />}
               {editable && data.cues.length > 1 && (
                 <select
@@ -340,7 +364,10 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
               <button
                 key={c.id}
                 aria-pressed={active(c)}
-                onClick={() => seek(c.start_ms)}
+                onClick={() => {
+                  setSelected(c.id);
+                  seek(c.start_ms);
+                }}
               >
                 <FileText size={16} />
                 <time className="timecode">

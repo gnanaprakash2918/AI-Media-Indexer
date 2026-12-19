@@ -370,13 +370,13 @@
             "tests/test_p12_local.py"
           ],
           "exit": 0,
-          "seconds": 3.171
+          "seconds": 3.453
         }
       ],
       "blocked_by": [
         "Projection lifecycle, semantic integration, optional CLAP, language and quality gates, deployment approval"
       ],
-      "revision_or_diff_id": "f054ca001ffe280efceab4d72cc1635d937ca0486574c3a099bddb1a339c84b0",
+      "revision_or_diff_id": "eb68fcc2911a21c294dfaa29525fd091deb06b217b444ee0f4944e4993423c10",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {

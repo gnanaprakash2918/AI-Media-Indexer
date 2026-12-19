@@ -199,11 +199,11 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
 async def window(
     video_id: UUID,
     start_ms: int = 0,
-    end_ms: int = 60000,
+    end_ms: int | None = None,
     user=Depends(require("read")),
     db=Depends(transaction),
 ):
-    if start_ms < 0 or not 0 < end_ms - start_ms <= 60000:
+    if start_ms < 0 or (end_ms is not None and not 0 < end_ms - start_ms <= 60000):
         raise HTTPException(422)
     generation = await snapshot(db, user)
     rev = await db.scalar(select(r.id).where(within(t.revisions, user), r.video_id == video_id))
@@ -228,8 +228,8 @@ async def window(
             pub.generation_id == generation,
             o.revision_id == rev,
             o.end_ms > start_ms,
-            o.start_ms < end_ms,
+            o.start_ms < (end_ms if end_ms is not None else 86400000),
         )
-        .order_by(o.start_ms)
+        .order_by(o.start_ms, o.id)
     )
     return {"items": rows.mappings().all(), "snapshot": generation, "epoch": str(user["epoch"])}

@@ -4,7 +4,7 @@ interface Props {
   video: string;
   api: Client;
   epoch: string;
-  cue: { id: string; text: string; version: number };
+  cue: { id: string; text: string; version: number; provenance?: string };
   onChange: (text: string, version: number) => void;
 }
 export function CorrectionForm({ api, video, epoch, cue, onChange }: Props) {
@@ -54,7 +54,11 @@ export function CorrectionForm({ api, video, epoch, cue, onChange }: Props) {
       </label>
       <small>
         Revision {cue.version} ·{" "}
-        {cue.version ? "Review history" : "Supplied text"}
+        {cue.version
+          ? "Review history"
+          : cue.provenance === "asr"
+            ? "Automatic transcript"
+            : "Supplied text"}
       </small>
       <button
         className="primary"

@@ -260,6 +260,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/search/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find Frames */
+        post: operations["find_frames_api_v1_libraries__library_id__search_frames_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/uploads": {
         parameters: {
             query?: never;
@@ -391,6 +408,23 @@ export interface paths {
         get: operations["playback_api_v1_libraries__library_id__videos__video_id__playback_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reindex */
+        post: operations["reindex_api_v1_libraries__library_id__videos__video_id__reindex_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -636,6 +670,11 @@ export interface components {
              */
             video_ids: string[];
         };
+        /** FrameQuery */
+        FrameQuery: {
+            /** Query */
+            query: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -658,6 +697,20 @@ export interface components {
             role: string;
             /** Title */
             title: string;
+        };
+        /** Reindex */
+        Reindex: {
+            /**
+             * Frames Only
+             * @default false
+             */
+            frames_only: boolean;
+            /**
+             * Language
+             * @default und
+             * @enum {string}
+             */
+            language: "und" | "en" | "ta" | "te" | "hi" | "ar" | "ml" | "kn";
         };
         /** Review */
         Review: {
@@ -1262,6 +1315,41 @@ export interface operations {
             };
         };
     };
+    find_frames_api_v1_libraries__library_id__search_frames_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrameQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_api_v1_libraries__library_id__uploads_post: {
         parameters: {
             query?: never;
@@ -1561,6 +1649,44 @@ export interface operations {
             };
         };
     };
+    reindex_api_v1_libraries__library_id__videos__video_id__reindex_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reindex"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     review_api_v1_libraries__library_id__videos__video_id__review_post: {
         parameters: {
             query?: never;
@@ -1639,7 +1765,7 @@ export interface operations {
         parameters: {
             query?: {
                 start_ms?: number;
-                end_ms?: number;
+                end_ms?: number | null;
             };
             header?: never;
             path: {

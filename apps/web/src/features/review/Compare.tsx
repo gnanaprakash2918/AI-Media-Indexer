@@ -8,6 +8,7 @@ interface Match {
   score: number;
   unique_samples: number;
   channel: string;
+  indexed?: boolean;
 }
 export function Compare({
   api,
@@ -54,8 +55,9 @@ export function Compare({
         Find similar moments
       </h2>
       <p>
-        Compare a description with frames sampled every second or with subtitle
-        text. Processing stays on this device.
+        Search the saved frame index or compare transcript cues. Older
+        recordings without an index use up to 28 samples. Processing stays on
+        this device.
       </p>
       <form
         className="row"
@@ -105,11 +107,13 @@ export function Compare({
           </button>
           <small>
             Cosine similarity {result.score.toFixed(3)} ·{" "}
-            {result.unique_samples === 1
-              ? "Only one distinct sample"
-              : "Closest of " +
-                result.unique_samples +
-                " distinct samples"}{" "}
+            {result.indexed
+              ? "Searched " + result.unique_samples + " indexed frames"
+              : result.unique_samples === 1
+                ? "Only one distinct sample"
+                : "Closest of " +
+                  result.unique_samples +
+                  " distinct samples"}{" "}
             · Verify in playback
           </small>
         </div>

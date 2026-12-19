@@ -1,15 +1,76 @@
 """Delete one owner-selected upload and its derived data in the local workspace."""
 
+from typing import Literal
 from uuid import UUID
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
+from indexer.policy.decide import decide
+from indexer.providers.local import enabled, speech_enabled
 from indexer.storage.purge import schedule, sweep
-from indexer.worker.scheduler import event
+from indexer.worker.scheduler import enqueue, event
+
+
+class Reindex(BaseModel):
+    language: Literal["und", "en", "ta", "te", "hi", "ar", "ml", "kn"] = "und"
+    frames_only: bool = False
+
+
+@library.post("/videos/{video_id}/reindex", status_code=202)
+async def reindex(
+    video_id: UUID,
+    body: Reindex,
+    idempotency_key: UUID = Header(),
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    if settings.auth_mode != "local" or settings.object_backend != "local":
+        raise HTTPException(404)
+    rev = await db.scalar(
+        select(t.revisions.c.id)
+        .where(within(t.revisions, user), t.revisions.c.video_id == video_id)
+        .with_for_update()
+    )
+    if not rev or not await decide(db, user, rev, "process", None, user["epoch"]):
+        raise HTTPException(404)
+    if body.frames_only:
+        if not enabled():
+            raise HTTPException(503)
+    else:
+        if not speech_enabled():
+            raise HTTPException(503)
+        if not await db.scalar(
+            select(t.streams.c.id).where(
+                t.streams.c.revision_id == rev, t.streams.c.codec == "whisper-large-v3-turbo"
+            )
+        ) or await db.scalar(
+            select(t.corrections.c.id)
+            .join(t.observations, t.observations.c.id == t.corrections.c.target_ref)
+            .where(t.observations.c.revision_id == rev)
+        ):
+            raise HTTPException(409)
+    current = await db.scalar(
+        select(t.jobs.c.id).where(
+            t.jobs.c.revision_id == rev,
+            t.jobs.c.state.in_(["ready", "running", "retry_wait", "paused"]),
+        )
+    )
+    if current:
+        return {"job_id": current}
+    job = await enqueue(
+        db,
+        user,
+        user["epoch"],
+        "frames" if body.frames_only else "reindex",
+        body.language + ":" + str(idempotency_key),
+        rev,
+    )
+    return {"job_id": job}
 
 
 @library.get("/intake")
@@ -70,8 +131,8 @@ async def delete_recording(
         await db.execute(table.delete().where(within(table, user), condition))
 
     jobs = related(t.jobs)
-    state = await db.scalar(select(t.jobs.c.state).where(t.jobs.c.id.in_(jobs)).with_for_update())
-    if state in ("running", "ready", "retry_wait"):
+    states = await db.scalars(select(t.jobs.c.state).where(t.jobs.c.id.in_(jobs)).with_for_update())
+    if any(state in ("running", "ready", "retry_wait") for state in states):
         raise HTTPException(409, "Cancel the job first")
 
     uploads = related(t.uploads)
@@ -102,6 +163,7 @@ async def delete_recording(
     await erase(t.links, t.links.c.observation_id.in_(related(t.observations)))
     await erase(t.corrections, t.corrections.c.target_ref.in_(related(t.observations)))
     for table in (
+        t.frame_batches,
         t.jobs,
         t.uploads,
         t.reviews,

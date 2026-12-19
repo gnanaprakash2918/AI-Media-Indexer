@@ -416,7 +416,12 @@ async def media(
 async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(transaction)):
     row = (
         await db.execute(
-            select(t.renditions.c.id, t.revisions.c.id.label("revision"), t.revisions.c.duration_ms)
+            select(
+                t.renditions.c.id,
+                t.renditions.c.mime,
+                t.revisions.c.id.label("revision"),
+                t.revisions.c.duration_ms,
+            )
             .join(t.revisions, t.revisions.c.id == t.renditions.c.revision_id)
             .where(within(t.revisions, user), t.revisions.c.video_id == video_id)
         )
@@ -425,6 +430,13 @@ async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(tra
         raise HTTPException(404)
     return {
         "asset_id": row.id,
+        "mime": row.mime,
+        "speech": speech_enabled(),
+        "frame_count": await db.scalar(
+            select(
+                func.coalesce(func.sum(func.jsonb_array_length(t.frame_batches.c.times_ms)), 0)
+            ).where(t.frame_batches.c.revision_id == row.revision)
+        ),
         "local_retrieval": enabled(),
         "revision_id": row.revision,
         "duration_ms": row.duration_ms,

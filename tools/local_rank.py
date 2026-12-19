@@ -12,7 +12,11 @@ def compare(model, request):
     import numpy as np
     from PIL import Image
 
-    query = request["query"]
+    query = request.get("query")
+    if request.get("operation") == "question":
+        return {
+            "vectors": base64.b64encode(model.questions([query]).astype("<f4").tobytes()).decode()
+        }
     samples = request["samples"]
     if request["channel"] == "image":
         pixels = [
@@ -20,6 +24,8 @@ def compare(model, request):
             for data in samples
         ]
         matrix = model.frames(pixels)
+        if request.get("operation") == "frames":
+            return {"vectors": base64.b64encode(matrix.astype("<f4").tobytes()).decode()}
         vector = model.questions([query])[0]
     else:
         encoded = model.encode([query, *samples])
@@ -39,6 +45,7 @@ def main():
         data = json.loads(line)
         key = data["channel"]
         if key not in owners:
+            owners.clear()  # Release the previous CUDA session before loading the other tower.
             owners[key] = Siglip(check("image")) if key == "image" else BGE(check("text_index"))
         result = compare(owners[key], data)
         del data, line

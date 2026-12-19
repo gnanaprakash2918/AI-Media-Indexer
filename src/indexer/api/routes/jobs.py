@@ -29,7 +29,9 @@ def listing(user):
             select(t.outbox.c.topic)
             .where(
                 within(t.outbox, user),
-                t.outbox.c.topic.in_(["job.preparing", "job.analyzing", "job.publishing"]),
+                t.outbox.c.topic.in_(
+                    ["job.preparing", "job.analyzing", "job.frames", "job.publishing"]
+                ),
                 t.outbox.c.payload["resource"].astext == func.cast(j.id, Text),
                 t.outbox.c.created_at >= t.attempts.c.started_at,
             )
@@ -53,6 +55,11 @@ def listing(user):
                 t.attempts.c.started_at,
                 t.receipts.c.row_count,
                 latest.label("step"),
+                select(func.sum(func.jsonb_array_length(t.frame_batches.c.times_ms)))
+                .where(t.frame_batches.c.revision_id == j.revision_id)
+                .correlate(t.jobs)
+                .scalar_subquery()
+                .label("frame_count"),
             )
         )
     return query
@@ -72,6 +79,7 @@ def summary(row):
         "title": getattr(row, "title", None),
         "duration_ms": getattr(row, "duration_ms", None),
         "size": getattr(row, "size", None),
+        "frame_count": getattr(row, "frame_count", None),
         "cue_count": getattr(row, "row_count", None),
         "step": getattr(row, "step", None),
     }

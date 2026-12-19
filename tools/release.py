@@ -124,7 +124,7 @@ def package(out: Path):
         "revision": head,
         "status": state(phases),
         "local_image_ids": image_ids(),
-        "alembic_revision": "017",
+        "alembic_revision": "018",
         "processors": ["srt-1"],
         "model_weights": [],
         "optional_model_sources": json.loads(files["profiles/weights.json"]),

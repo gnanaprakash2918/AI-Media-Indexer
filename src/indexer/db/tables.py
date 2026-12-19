@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    LargeBinary,
     MetaData,
     Table,
     Text,
@@ -831,4 +832,19 @@ purge_receipts = scoped(
     col("confirmed_count", BigInteger),
     col("completed_at", DateTime(timezone=True)),
     unique("task_id"),
+)
+
+frame_batches = scoped(
+    18,
+    "frame_batches",
+    col("revision_id", Uuid),
+    ref("revision_id", "revisions"),
+    col("space"),
+    col("ordinal", BigInteger),
+    col("times_ms", JSONB),
+    col("embeddings", LargeBinary),
+    unique("revision_id", "space", "ordinal"),
+    CheckConstraint(
+        "jsonb_array_length(times_ms) between 1 and 16 and octet_length(embeddings)=jsonb_array_length(times_ms)*3072"
+    ),
 )

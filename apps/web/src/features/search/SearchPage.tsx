@@ -1,4 +1,5 @@
 import "./search.css";
+import { FrameSearch } from "./FrameSearch";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -53,6 +54,7 @@ export function SearchPage({
   root: string;
   memory: { current: SearchState | null };
 }) {
+  const [visual, showVisual] = useState(false);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -168,207 +170,234 @@ export function SearchPage({
       <h1 className="search-heading">
         Find moments <span>in your library.</span>
       </h1>
-      <p>Search indexed subtitles or ask when a phrase appears.</p>
-      <form
-        className="composer"
-        onChange={reset}
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <div className="search-field">
-          <Search size={21} />
-          <textarea
-            dir="auto"
-            role="searchbox"
-            aria-label="Search subtitles"
-            placeholder={'When do the subtitles mention "Blue Lantern"?'}
-            maxLength={4096}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                submit();
-              }
+      <p>Search transcripts and subtitles, or describe a scene.</p>
+      <div className="row search-modes">
+        <button aria-pressed={!visual} onClick={() => showVisual(false)}>
+          Transcript
+        </button>
+        <button aria-pressed={visual} onClick={() => showVisual(true)}>
+          Video frames
+        </button>
+      </div>
+      {visual ? (
+        <FrameSearch api={api} root={root} />
+      ) : (
+        <>
+          <form
+            className="composer"
+            onChange={reset}
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
             }}
-          />
-          <button
-            className="primary"
-            title="Find moments"
-            aria-label="Find moments"
-            disabled={pending || !query.trim()}
           >
-            <ArrowRight size={21} />
-          </button>
-        </div>
-        <div className="row filters">
-          <select
-            aria-label="Mode"
-            value={mode}
-            onChange={(e) => setMode(e.target.value)}
-          >
-            <option value="fast">Fast</option>
-            <option value="exhaustive">All indexed records</option>
-          </select>
-          <select
-            aria-label="Subtitle language"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-          >
-            <option value="">All languages</option>
-            <option value="und">Unspecified</option>
-            <option value="en">English</option>
-            <option value="ta">தமிழ்</option>
-            <option value="ar">العربية</option>
-          </select>
-          <small>
-            {/^".+"$/s.test(query.trim())
-              ? "Exact phrase"
-              : query.trim().endsWith("?")
-                ? "Question"
-                : "All terms"}
-          </small>
-          <button
-            className="end"
-            type="button"
-            disabled={saving || !query.trim()}
-            onClick={() => changeSaved()}
-          >
-            <Bookmark size={16} />
-            Save search
-          </button>
-        </div>
-      </form>
-      {!response && !pending && !error && (
-        <div className="row examples">
-          <span>Try searching for</span>
-          {[
-            '"Blue Lantern"',
-            'When do the subtitles mention "Blue Lantern"?',
-          ].map((sample) => (
-            <button
-              key={sample}
-              onClick={() => {
-                reset();
-                setQuery(sample);
-              }}
-            >
-              {sample}
-              <ArrowUpRight size={15} />
-            </button>
-          ))}
-        </div>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {saved.length > 0 && (
-        <div className="saved">
-          <h2>Saved searches</h2>
-          {saved.map((item) => (
-            <div key={item.id} className="row">
-              <button
-                className="definition"
+            <div className="search-field">
+              <Search size={21} />
+              <textarea
                 dir="auto"
-                aria-label={"Run saved search " + item.query}
-                onClick={() => rerun(item)}
-              >
-                {item.query}
-              </button>
-              <small>
-                {item.mode} · {item.language || "All languages"}
-              </small>
+                role="searchbox"
+                aria-label="Search subtitles"
+                placeholder={'When do the subtitles mention "Blue Lantern"?'}
+                maxLength={4096}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+              />
               <button
-                disabled={saving}
-                aria-label={"Delete saved search " + item.query}
-                onClick={() => changeSaved(item.id)}
+                className="primary"
+                title="Find moments"
+                aria-label="Find moments"
+                disabled={pending || !query.trim()}
               >
-                <Trash2 size={16} />
+                <ArrowRight size={21} />
               </button>
             </div>
-          ))}
-        </div>
-      )}
-      {pending && <p role="status">Searching…</p>}
-      {error && <p role="alert">{error}</p>}
-      {response && (
-        <>
-          {evidence && (
-            <section className="answer" aria-label="Subtitle evidence">
-              <h2 className="row">
-                <Captions size={20} />
-                Subtitle evidence
-              </h2>
-              <p>
-                The indexed subtitle reads <q dir="auto">{evidence.excerpt}</q>.
-              </p>
-              <Link className="citation" onClick={remember} to={link(evidence)}>
-                <Play size={15} /> {evidence.title}{" "}
-                <time className="timecode">
-                  {formatElapsed(evidence.start_ms)}
-                </time>
-              </Link>
+            <div className="row filters">
+              <select
+                aria-label="Mode"
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+              >
+                <option value="fast">Fast</option>
+                <option value="exhaustive">All indexed records</option>
+              </select>
+              <select
+                aria-label="Subtitle language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+              >
+                <option value="">All languages</option>
+                <option value="und">Unspecified</option>
+                <option value="en">English</option>
+                <option value="ta">தமிழ்</option>
+                <option value="ar">العربية</option>
+              </select>
               <small>
-                This is the start of the subtitle cue. Speech timing is
-                unverified.
+                {/^".+"$/s.test(query.trim())
+                  ? "Exact phrase"
+                  : query.trim().endsWith("?")
+                    ? "Question"
+                    : "All terms"}
               </small>
-            </section>
-          )}
-          <p role="status">
-            {response.items.length
-              ? response.state === "partial"
-                ? "Partial results"
-                : response.items.length +
-                  (response.items.length === 1 ? " moment" : " moments")
-              : response.state === "insufficient_evidence"
-                ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
-                : "No indexed moment matched. Try fewer terms or another language."}
-          </p>
-          <div className="matches">
-            {response.items.map((hit) => (
-              <article className="panel match-card" key={hit.id}>
-                <Link
-                  aria-label={
-                    "Play moment in " +
-                    hit.title +
-                    " at " +
-                    formatElapsed(hit.start_ms)
-                  }
-                  onClick={remember}
-                  to={link(hit)}
+              <button
+                className="end"
+                type="button"
+                disabled={saving || !query.trim()}
+                onClick={() => changeSaved()}
+              >
+                <Bookmark size={16} />
+                Save search
+              </button>
+            </div>
+          </form>
+          {!response && !pending && !error && (
+            <div className="row examples">
+              <span>Try searching for</span>
+              {[
+                '"Blue Lantern"',
+                'When do the subtitles mention "Blue Lantern"?',
+              ].map((sample) => (
+                <button
+                  key={sample}
+                  onClick={() => {
+                    reset();
+                    setQuery(sample);
+                  }}
                 >
-                  <Preview api={api} video={hit.video_id} at={hit.start_ms} />
-                  <div className="row">
-                    <Captions size={17} />
-                    <h2 dir="auto">{hit.title}</h2>
-                  </div>
-                  <time className="timecode">
-                    {formatElapsed(hit.start_ms)} – {formatElapsed(hit.end_ms)}
-                  </time>
-                </Link>
-                <p className="excerpt" dir="auto" lang={hit.language}>
-                  {hit.excerpt}
-                </p>
-                <details>
-                  <summary>Why this matched</summary>
+                  {sample}
+                  <ArrowUpRight size={15} />
+                </button>
+              ))}
+            </div>
+          )}
+          {notice && <p role="status">{notice}</p>}
+          {saved.length > 0 && (
+            <div className="saved">
+              <h2>Saved searches</h2>
+              {saved.map((item) => (
+                <div key={item.id} className="row">
+                  <button
+                    className="definition"
+                    dir="auto"
+                    aria-label={"Run saved search " + item.query}
+                    onClick={() => rerun(item)}
+                  >
+                    {item.query}
+                  </button>
+                  <small>
+                    {item.mode} · {item.language || "All languages"}
+                  </small>
+                  <button
+                    disabled={saving}
+                    aria-label={"Delete saved search " + item.query}
+                    onClick={() => changeSaved(item.id)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {pending && <p role="status">Searching…</p>}
+          {error && <p role="alert">{error}</p>}
+          {response && (
+            <>
+              {evidence && (
+                <section className="answer" aria-label="Subtitle evidence">
+                  <h2 className="row">
+                    <Captions size={20} />
+                    Subtitle evidence
+                  </h2>
                   <p>
-                    {hit.edited && "Reviewed edit of "}
-                    {response.citations
-                      .find((c) => c.id === hit.id)
-                      ?.method.startsWith("whisper")
-                      ? "Automatic transcript"
-                      : "SRT sidecar"}{" "}
-                    · {hit.language} · Cue timing ·{" "}
-                    {response.citations.find((c) => c.id === hit.id)?.method}
+                    The indexed subtitle reads{" "}
+                    <q dir="auto">{evidence.excerpt}</q>.
                   </p>
-                </details>
-              </article>
-            ))}
-          </div>
+                  <Link
+                    className="citation"
+                    onClick={remember}
+                    to={link(evidence)}
+                  >
+                    <Play size={15} /> {evidence.title}{" "}
+                    <time className="timecode">
+                      {formatElapsed(evidence.start_ms)}
+                    </time>
+                  </Link>
+                  <small>
+                    This is the start of the subtitle cue. Speech timing is
+                    unverified.
+                  </small>
+                </section>
+              )}
+              <p role="status">
+                {response.items.length
+                  ? response.state === "partial"
+                    ? "Partial results"
+                    : response.items.length +
+                      (response.items.length === 1 ? " moment" : " moments")
+                  : response.state === "insufficient_evidence"
+                    ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
+                    : "No indexed moment matched. Try fewer terms or another language."}
+              </p>
+              <div className="matches">
+                {response.items.map((hit) => (
+                  <article className="panel match-card" key={hit.id}>
+                    <Link
+                      aria-label={
+                        "Play moment in " +
+                        hit.title +
+                        " at " +
+                        formatElapsed(hit.start_ms)
+                      }
+                      onClick={remember}
+                      to={link(hit)}
+                    >
+                      <Preview
+                        api={api}
+                        video={hit.video_id}
+                        at={hit.start_ms}
+                      />
+                      <div className="row">
+                        <Captions size={17} />
+                        <h2 dir="auto">{hit.title}</h2>
+                      </div>
+                      <time className="timecode">
+                        {formatElapsed(hit.start_ms)} –{" "}
+                        {formatElapsed(hit.end_ms)}
+                      </time>
+                    </Link>
+                    <p className="excerpt" dir="auto" lang={hit.language}>
+                      {hit.excerpt}
+                    </p>
+                    <details>
+                      <summary>Why this matched</summary>
+                      <p>
+                        {hit.edited && "Reviewed edit of "}
+                        {response.citations
+                          .find((c) => c.id === hit.id)
+                          ?.method.startsWith("whisper")
+                          ? "Automatic transcript"
+                          : "SRT sidecar"}{" "}
+                        · {hit.language} · Cue timing ·{" "}
+                        {
+                          response.citations.find((c) => c.id === hit.id)
+                            ?.method
+                        }
+                      </p>
+                    </details>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

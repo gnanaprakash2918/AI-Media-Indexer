@@ -256,3 +256,13 @@
     width: 100%;
   }
 }
+.search-modes {
+  justify-content: center;
+  margin-bottom: 20px;
+}
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+}
