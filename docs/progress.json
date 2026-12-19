@@ -365,16 +365,17 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p12_spaces.py"
+            "tests/test_p12_spaces.py",
+            "tests/test_p12_local.py"
           ],
           "exit": 0,
-          "seconds": 1.469
+          "seconds": 3.171
         }
       ],
       "blocked_by": [
         "Projection lifecycle, semantic integration, optional CLAP, language and quality gates, deployment approval"
       ],
-      "revision_or_diff_id": "16f26af166880856dca41dda53ca096db777411852d20509a5e3eeba81d39365",
+      "revision_or_diff_id": "cf657aa6212115ef034c09ac02ed80b887b40372a76705b3bce9a3b235bca277",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
