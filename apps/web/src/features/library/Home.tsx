@@ -32,7 +32,9 @@ export function Home({
   canImport: boolean;
   onDelete?: () => void;
 }) {
-  const [list, setList] = useState(true);
+  const [list, setList] = useState(
+    () => localStorage.getItem("layout") !== "grid",
+  );
   const [rows, setRows] = useState<Video[]>();
   const [filter, setFilter] = useState("");
   const [failed, setFailed] = useState(false);

@@ -25,6 +25,7 @@ interface Cue {
   language: string;
 }
 interface Props {
+  recording?: string;
   epoch: string;
   editable: boolean;
   api: Client;
@@ -40,8 +41,16 @@ interface Playback {
   duration_ms: number;
 }
 import { CorrectionForm } from "./CorrectionForm";
-export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
-  const { video } = useParams();
+export function ReviewPage({
+  api,
+  root,
+  prefix,
+  editable,
+  epoch,
+  recording,
+}: Props) {
+  const paramsVideo = useParams().video;
+  const video = recording ?? paramsVideo;
   const [params] = useSearchParams();
   const graph = params.get("from") === "graph";
   const at = Number(params.get("at") ?? 0);
@@ -50,7 +59,9 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
   const [entry, setEntry] = useState("");
   const [data, setData] = useState<{ manifest: Playback; cues: Cue[] }>();
   const [error, setError] = useState("");
-  const [captions, showCaptions] = useState(true);
+  const [captions, showCaptions] = useState(
+    () => localStorage.getItem("captions") !== "off",
+  );
   const [filter, setFilter] = useState("");
   const [bracket, setBracket] = useState("");
   const [selected, setSelected] = useState<string>();
@@ -160,7 +171,7 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
   return (
     <>
       <div className="row">
-        <h1>Review moment</h1>
+        {!recording && <h1>Review moment</h1>}
         <Link
           className="end row back"
           to={root + (graph ? "/graph" : "/search")}

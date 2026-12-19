@@ -12,6 +12,9 @@ import { ReviewPage } from "../features/review/ReviewPage";
 import { Queue } from "../features/jobs/Queue";
 import { Explorer, type GraphContext } from "../features/graph/Explorer";
 import { Permissions } from "../features/privacy/Permissions";
+import { RecordingTool } from "../features/tools/RecordingTool";
+import { Ask, type Turn } from "../features/tools/Ask";
+import { Settings } from "../features/tools/Settings";
 
 export function Workspace({
   library,
@@ -28,6 +31,7 @@ export function Workspace({
     invalidate();
   }
   const graph = useRef<GraphContext | null>(null);
+  const conversation = useRef<Turn[]>([]);
   const search = useRef<SearchState | null>(null);
   const [controller] = useState(() => new AbortController());
   const prefix = "/libraries/" + library.id;
@@ -96,6 +100,35 @@ export function Workspace({
         )}
         {library.actions.includes("read") && (
           <>
+            <Route
+              path="/l/:id/agent"
+              element={<Ask api={api} root={root} memory={conversation} />}
+            />
+            <Route
+              path="/l/:id/settings"
+              element={<Settings api={api} root={root} />}
+            />
+            <Route
+              path="/l/:id/player"
+              element={
+                <RecordingTool
+                  api={api}
+                  root={root}
+                  title="Player & transcript"
+                >
+                  {(v) => (
+                    <ReviewPage
+                      api={api}
+                      root={root}
+                      prefix={prefix}
+                      editable={library.actions.includes("edit")}
+                      epoch={library.epoch}
+                      recording={v.id}
+                    />
+                  )}
+                </RecordingTool>
+              }
+            />
             <Route
               path="/l/:id/search"
               element={<SearchPage api={api} root={root} memory={search} />}

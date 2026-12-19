@@ -3,6 +3,9 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   GalleryVerticalEnd,
   LayoutDashboard,
+  MessagesSquare,
+  MonitorPlay,
+  Settings2,
   ListChecks,
   LogOut,
   Menu,
@@ -97,6 +100,18 @@ function Navigation({
               <Workflow />
               <span>Graph</span>
             </NavLink>
+            <NavLink to={root + "/agent"} title="Ask AI" aria-label="Ask AI">
+              <MessagesSquare />
+              <span>Ask AI</span>
+            </NavLink>
+            <NavLink
+              to={root + "/player"}
+              title="Player & transcript"
+              aria-label="Player & transcript"
+            >
+              <MonitorPlay />
+              <span>Player &amp; transcript</span>
+            </NavLink>
           </>
         )}
         {(ingest || readable) && <strong>Manage</strong>}
@@ -120,6 +135,16 @@ function Navigation({
           <NavLink to={root + "/privacy"} title="Privacy" aria-label="Privacy">
             <ShieldCheck />
             <span>Privacy</span>
+          </NavLink>
+        )}
+        {readable && (
+          <NavLink
+            to={root + "/settings"}
+            title="Settings"
+            aria-label="Settings"
+          >
+            <Settings2 />
+            <span>Settings</span>
           </NavLink>
         )}
       </nav>

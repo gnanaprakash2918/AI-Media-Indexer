@@ -1,0 +1,56 @@
+.tool {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.tool-heading {
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.tool-heading h1 {
+  margin: 0;
+}
+.tool-heading select {
+  max-width: min(100%, 28rem);
+}
+.tool-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+.tool small,
+.tool .setting {
+  display: block;
+}
+.tool .setting,
+.tool .evidence-link {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  padding: 1rem 0;
+}
+.tool .setting {
+  justify-content: space-between;
+}
+.tool .ready {
+  color: var(--accent);
+}
+.tool-query input {
+  flex: 1;
+  min-width: 0;
+}
+.tool.ask {
+  max-width: 52rem;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.tool.ask time {
+  font-variant-numeric: tabular-nums;
+}
+.tool.ask .row {
+  flex-wrap: wrap;
+}
+.tool.ask .tool-query {
+  flex-wrap: nowrap;
+}
