@@ -11,7 +11,7 @@ from pathlib import Path
 NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
 SUITES = {
-    **{f"P{i}": [] for i in range(24,26)},
+    **{f"P{i}": [] for i in range(24,27)},
     "P16": ["tests/test_p16_turns.py"],
     "P17": ["tests/test_p17_tracks.py"],
     "P18": ["tests/test_p18_masks.py"],
@@ -38,7 +38,7 @@ SUITES = {
     "P01": ["tests/test_p01_clock.py"],
 }
 EXTRA = {
-    **{f"P{i}":[NPM+["e2e","--",f"p{i}"]] for i in range(24,26)},
+    **{f"P{i}":[NPM+["e2e","--",f"p{i}"]] for i in range(24,27)},
     "P07": [NPM + ["e2e", "--", "p07"]],
     "P05": [NPM + ["typecheck"], NPM + ["e2e", "--", "p05"]],
     "P01": [NPM + ["test", "--", "p01", "presentation"]],
