@@ -35,7 +35,10 @@ export function Queue({ api, root }: { api: Client; root: string }) {
         const rows = job
           ? [await api<Job>("/jobs/" + job)]
           : (await api<{ items: Job[] }>("/jobs")).items;
-        if (!disposed) setItems(rows);
+        if (!disposed) {
+          setItems(rows);
+          setError("");
+        }
       } catch {
         if (!disposed) setError("Job details unavailable");
       } finally {
@@ -65,7 +68,14 @@ export function Queue({ api, root }: { api: Client; root: string }) {
   }
   return (
     <>
-      <h1>{job ? "Job details" : "Jobs"}</h1>
+      <div className="row">
+        <h1>{job ? "Job details" : "Jobs"}</h1>
+        {job && (
+          <Link className="end accent" to={root + "/jobs"}>
+            All jobs
+          </Link>
+        )}
+      </div>
       {error && <p role="alert">{error}</p>}
       {!job && (
         <div className="row">
@@ -75,17 +85,29 @@ export function Queue({ api, root }: { api: Client; root: string }) {
               aria-pressed={tab === name}
               onClick={() => setTab(name)}
             >
-              {name}
+              {name}{" "}
+              <span className="timecode">
+                {name === "All"
+                  ? items.length
+                  : items.filter((item) => sections[name].includes(item.state))
+                      .length}
+              </span>
             </button>
           ))}
         </div>
       )}
+      {items.length > 0 &&
+        !job &&
+        tab !== "All" &&
+        !items.some((item) => sections[tab].includes(item.state)) && (
+          <p>No jobs in this view</p>
+        )}
       {items
         .filter(
           (row) => job || tab === "All" || sections[tab].includes(row.state),
         )
         .map((r) => (
-          <section className="panel row card" key={r.id}>
+          <section className="row job-entry" key={r.id}>
             <Link to={root + "/jobs/" + r.id}>{r.stage}</Link>
             <strong>{r.state}</strong>
             <small>Attempts {r.attempts}</small>
