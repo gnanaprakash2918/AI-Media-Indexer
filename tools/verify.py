@@ -12,6 +12,7 @@ NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
 SUITES = {
     "P34": ["tests/test_p34_evaluation.py"],
+    "P35": ["tests/test_p35_budget.py"],
     **{f"P{i}": [] for i in range(24,34)},
     "P16": ["tests/test_p16_turns.py"],
     "P17": ["tests/test_p17_tracks.py"],
