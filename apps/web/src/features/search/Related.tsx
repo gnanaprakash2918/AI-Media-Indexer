@@ -1,6 +1,12 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { type Client, post } from "../../api/client";
+import type { VisualResult } from "./FrameSearch";
+import { ScanSearch } from "lucide-react";
+export type Results = {
+  items: Scene[];
+  missing: string[];
+  visual?: VisualResult | null;
+};
+import { type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 type Match = { at: number; score: number };
@@ -15,56 +21,82 @@ interface Scene {
 export function Related({
   api,
   root,
-  query,
+  result,
   language,
 }: {
   api: Client;
   root: string;
-  query: string;
+  result: Results;
   language: string;
 }) {
-  const [result, set] = useState<{ items: Scene[]; missing: string[] }>();
-  const [error, fail] = useState(false);
-  useEffect(() => {
-    const ac = new AbortController();
-    api<{ items: Scene[]; missing: string[] }>("/search/related", {
-      ...post({ query, language }),
-      signal: ac.signal,
-    })
-      .then(set)
-      .catch(() => {
-        if (!ac.signal.aborted) fail(true);
-      });
-    return () => ac.abort();
-  }, [api, query, language]);
-  if (error)
-    return (
-      <p role="alert">
-        Semantic results unavailable. Literal results are still shown.
-      </p>
-    );
-  if (!result)
-    return (
-      <p role="status">Checking video frames and multilingual transcripts…</p>
-    );
+  const frames = result.visual;
+  const transcripts =
+    result?.items.filter((item) => item.matches.transcript) ?? [];
   return (
     <>
+      {frames && (
+        <section className="visual-results" aria-label="Visual matches">
+          <div className="row">
+            <ScanSearch size={20} />
+            <h2>Visual matches</h2>
+            <small className="end">SigLIP 2</small>
+          </div>
+          {frames.frame_count ? (
+            <>
+              <p role="status">
+                {frames.frame_count.toLocaleString()} frames searched across{" "}
+                {frames.video_count}{" "}
+                {frames.video_count === 1 ? "recording" : "recordings"}
+                {language
+                  ? " · Filtered to the selected subtitle language"
+                  : ""}
+              </p>
+              <div className="frame-strip">
+                {frames.items.map((hit) => (
+                  <Link
+                    key={hit.video_id + "/" + hit.start_ms}
+                    className="frame-match"
+                    to={
+                      root +
+                      "/video/" +
+                      hit.video_id +
+                      "/review?at=" +
+                      hit.start_ms
+                    }
+                  >
+                    <Preview api={api} video={hit.video_id} at={hit.start_ms} />
+                    <time>{formatElapsed(hit.start_ms)}</time>
+                    <b dir="auto">{hit.title}</b>
+                    <small>Visual similarity {hit.score.toFixed(3)}</small>
+                  </Link>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p role="status">
+              {language
+                ? "No indexed frames overlap this language. Clear the filter to search all frames."
+                : "No searchable frames. Open a recording and choose Rebuild search index under Search index."}
+            </p>
+          )}
+        </section>
+      )}
       {result.missing.length > 0 && (
         <p>Unavailable channels · {result.missing.join(", ")}</p>
       )}
-      {result.items.length > 0 && (
+      {transcripts.length > 0 && (
         <>
           <h2>Related scenes</h2>
           <small>
             Ranked suggestions. Open the cited moment to check the match.
           </small>
           <div className="cards">
-            {result.items.map((item) => {
+            {transcripts.map((item) => {
               const { frame, transcript } = item.matches;
               const at = frame?.at ?? transcript!.at;
               const link = root + "/video/" + item.video_id + "/review?at=";
               return (
-                <article
+                <section
                   key={item.video_id + item.start_ms}
                   className="panel card"
                 >
@@ -93,7 +125,7 @@ export function Related({
                         </Link>
                       ),
                   )}
-                </article>
+                </section>
               );
             })}
           </div>

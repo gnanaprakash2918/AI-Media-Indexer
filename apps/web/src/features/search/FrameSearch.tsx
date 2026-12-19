@@ -7,10 +7,21 @@ import { formatElapsed } from "../review/clock";
 
 export interface VisualResult {
   frame_count: number;
+  video_count?: number;
   items: { title: string; start_ms: number; video_id: string; score: number }[];
 }
-export function FrameSearch({ api, root }: { api: Client; root: string }) {
-  const [query, setQuery] = useState("");
+export function FrameSearch({
+  api,
+  root,
+  initial = "",
+}: {
+  api: Client;
+  root: string;
+  initial?: string;
+}) {
+  const [query, setQuery] = useState(() =>
+    initial.replace(/["“”]/g, "").slice(0, 160),
+  );
   const [result, setResult] = useState<VisualResult>();
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);

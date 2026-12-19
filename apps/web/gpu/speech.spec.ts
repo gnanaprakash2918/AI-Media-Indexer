@@ -66,19 +66,19 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     await page
       .getByRole("searchbox", { name: "Search subtitles" })
       .fill("train");
-    const semantic = page.waitForResponse(
-      (r) => r.url().endsWith("/search/related"),
-      { timeout: 90000 },
-    );
+    const semantic = page.waitForResponse((r) => r.url().endsWith("/search"), {
+      timeout: 90000,
+    });
     await page.getByRole("button", { name: "Find moments" }).click();
     const related = await semantic;
     expect(related.status()).toBe(200);
-    const scenes = await related.json();
+    const scenes = (await related.json()).retrieval;
     expect(scenes.missing).toEqual([]);
     const scene = scenes.items.find(
       (item: { video_id: string }) => item.video_id === video,
     );
     expect(scene.matches.frame).toBeTruthy();
+    expect(scene.matches.keyword).toBeTruthy();
     expect(scene.matches.transcript).toBeTruthy();
     await page
       .locator('a[href*="/video/' + video + '/review"]')

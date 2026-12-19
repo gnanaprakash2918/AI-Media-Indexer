@@ -706,7 +706,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.375
+          "seconds": 4.937
         },
         {
           "command": [
@@ -719,14 +719,14 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 15.078
+          "seconds": 15.563
         }
       ],
       "blocked_by": [
         "Large result virtualization and navigation, broader grounded claims and verified context recovery",
         "Saved search deployment keys, rotation and migration outside the fixture profile"
       ],
-      "revision_or_diff_id": "aca82c5e495858dff54e65e885fe0d068309838883d94d4cde0742ffea6b2734",
+      "revision_or_diff_id": "c0c8f309869093e2efce31e0c5c9115a31ed2b4c7c36035be857032b0be99ce9",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

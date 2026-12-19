@@ -266,3 +266,62 @@
   background: transparent;
   border: 0;
 }
+.visual-results {
+  min-width: 0;
+  margin: 22px 0 30px;
+}
+.visual-results h2 {
+  margin: 0;
+}
+.visual-results .row > svg {
+  color: var(--mint);
+}
+.visual-results p {
+  color: var(--muted);
+  margin-block: 6px 16px;
+}
+.frame-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(215px, 28%, 325px);
+  gap: 14px;
+  padding: 3px 3px 14px;
+  scroll-snap-type: x proximity;
+  overflow-x: auto;
+}
+.frame-match {
+  display: grid;
+  scroll-snap-align: start;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--ink);
+  gap: 4px;
+}
+.frame-match .preview {
+  grid-area: 1/1;
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  margin: 0 0 6px;
+}
+.frame-match time {
+  grid-area: 1/1;
+  align-self: end;
+  justify-self: start;
+  margin: 0 0 16px 10px;
+  z-index: 1;
+  background: #090a0edb;
+  color: white;
+  padding: 4px 7px;
+  font-size: 12px;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.frame-match b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.frame-match:hover b {
+  color: var(--hover);
+}

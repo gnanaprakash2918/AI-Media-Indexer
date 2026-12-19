@@ -1,5 +1,5 @@
 import "./search.css";
-import { Related } from "./Related";
+import { Related, type Results } from "./Related";
 import { FrameSearch } from "./FrameSearch";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -38,6 +38,7 @@ interface Saved {
   mode: string;
 }
 interface Result {
+  retrieval?: Results;
   answer?: {
     state: "supported" | "insufficient";
     claims: { text: string; citation_ids: string[] }[];
@@ -64,6 +65,7 @@ export function SearchPage({
   const [language, setLanguage] = useState(memory.current?.language ?? "");
   const [mode, setMode] = useState(memory.current?.mode ?? "fast");
   const [response, setResponse] = useState<Result>();
+  const [lookup, setLookup] = useState<{ query: string; language: string }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(new AbortController());
@@ -111,6 +113,7 @@ export function SearchPage({
   function reset() {
     request.current.abort();
     memory.current = null;
+    setLookup(undefined);
     setResponse(undefined);
     setPending(false);
     setError("");
@@ -134,6 +137,7 @@ export function SearchPage({
     if (!submitted.trim()) return;
     request.current.abort();
     const controller = (request.current = new AbortController());
+    setLookup({ query: submitted, language: lang });
     setPending(true);
     setError("");
     setResponse(undefined);
@@ -142,7 +146,10 @@ export function SearchPage({
         ...post({
           query: submitted,
           mode: searchMode,
-          filters: lang ? { language: lang } : {},
+          filters: {
+            language: lang || null,
+            channels: onlyText ? ["subtitle"] : [],
+          },
         }),
         signal: controller.signal,
       });
@@ -172,12 +179,13 @@ export function SearchPage({
       <h1 className="search-heading">
         Find moments <span>in your library.</span>
       </h1>
-      <p>Search transcripts and subtitles, or describe a scene.</p>
+      <p>Describe what you saw or search for words you heard.</p>
       <div className="row search-modes">
         <button
           aria-pressed={!visual && !onlyText}
           onClick={() => {
             showVisual(false);
+            if (onlyText) reset();
             setOnlyText(false);
           }}
         >
@@ -187,6 +195,7 @@ export function SearchPage({
           aria-pressed={!visual && onlyText}
           onClick={() => {
             showVisual(false);
+            if (!onlyText) reset();
             setOnlyText(true);
           }}
         >
@@ -197,7 +206,7 @@ export function SearchPage({
         </button>
       </div>
       {visual ? (
-        <FrameSearch api={api} root={root} />
+        <FrameSearch api={api} root={root} initial={query} />
       ) : (
         <>
           <form
@@ -328,10 +337,33 @@ export function SearchPage({
               ))}
             </div>
           )}
-          {pending && <p role="status">Searching…</p>}
+          {lookup && !onlyText && response?.retrieval && (
+            <Related
+              api={api}
+              root={root}
+              result={response.retrieval}
+              language={lookup.language}
+            />
+          )}
+          {lookup && !onlyText && response && !response.retrieval && (
+            <p>
+              Exact quotes and long queries use transcript search.{" "}
+              <button onClick={() => showVisual(true)}>
+                Search the video frames
+              </button>
+            </p>
+          )}
+          {pending && (
+            <p role="status">
+              {onlyText || /["“”]/.test(query)
+                ? "Searching transcripts…"
+                : "Comparing indexed frames and transcript cues…"}
+            </p>
+          )}
           {error && <p role="alert">{error}</p>}
           {response && (
             <>
+              {!onlyText && <h2>Transcript matches</h2>}
               {evidence && (
                 <section className="answer" aria-label="Subtitle evidence">
                   <h2 className="row">
@@ -364,20 +396,11 @@ export function SearchPage({
                     ? "Partial results"
                     : response.items.length +
                       (response.items.length === 1 ? " moment" : " moments")
-                  : response.state === "insufficient_evidence"
+                  : (!response.retrieval || onlyText) &&
+                      response.state === "insufficient_evidence"
                     ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
                     : "No literal transcript match."}
               </p>
-              {!onlyText && memory.current &&
-                !/["“”]/.test(memory.current.query) &&
-                memory.current.query.trim().length <= 160 && (
-                  <Related
-                    api={api}
-                    query={memory.current.query}
-                    language={memory.current.language}
-                    root={root}
-                  />
-                )}
               <div className="matches">
                 {response.items.map((hit) => (
                   <article className="panel match-card" key={hit.id}>

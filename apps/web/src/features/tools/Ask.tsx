@@ -49,6 +49,7 @@ export function Ask({
           items: (Hit & { id: string })[];
           citations: { id: string }[];
           state: string;
+          retrieval?: { visual?: VisualResult };
         }>("/search", post({ query, mode: "fast", limit: 5 }));
         hits = data.items.filter((item) =>
           data.citations.some((c) => c.id === item.id),
@@ -58,6 +59,16 @@ export function Ask({
           : data.state === "insufficient_evidence"
             ? 'I can look up a phrase and its time. Try When was "Blue Lantern" mentioned?'
             : "No supporting transcript found.";
+        if (data.retrieval?.visual?.items.length) {
+          hits = [...data.retrieval.visual.items.slice(0, 3), ...hits];
+          message =
+            "Visual suggestions from " +
+            data.retrieval.visual.frame_count +
+            " indexed frames" +
+            (hits.some((h) => h.excerpt)
+              ? " and matching transcript excerpts."
+              : ".");
+        }
       }
       memory.current = [
         { question: query, visual, hits, message },
@@ -96,7 +107,7 @@ export function Ask({
             disabled={busy}
           >
             <MessagesSquare size={18} />
-            Transcript
+            All media
           </button>
           <button
             aria-pressed={visual}
@@ -110,7 +121,7 @@ export function Ask({
         <p>
           {visual
             ? "Describe a scene to find similar frames with SigLIP 2."
-            : "Ask when a phrase occurs or enter keywords. Each result links to its source."}
+            : "Describe a scene or ask when a phrase occurs. Each result links to its source."}
         </p>
         <form
           className="row tool-query"
