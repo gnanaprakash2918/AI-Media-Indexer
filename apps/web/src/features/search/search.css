@@ -387,3 +387,47 @@
 .ranking .row {
   flex-wrap: wrap;
 }
+
+.sequence {
+  display: grid;
+  gap: 16px;
+  padding-top: 10px;
+}
+.sequence-field {
+  display: grid;
+  grid-template-columns: 60px 160px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.sequence-field input,
+.sequence-field select {
+  min-width: 0;
+  width: 100%;
+}
+.sequence-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 12px;
+}
+.sequence-pair .preview {
+  width: 100%;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.sequence-pair p {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 610px) {
+  .sequence-field {
+    grid-template-columns: 60px 1fr;
+  }
+  .sequence-field input {
+    grid-column: 1/-1;
+  }
+}

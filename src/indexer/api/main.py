@@ -21,6 +21,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     review,
     saved,
     search,
+    sequence,
     similar,
     tracks,
     uploads,

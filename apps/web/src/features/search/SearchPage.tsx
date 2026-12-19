@@ -1,3 +1,4 @@
+import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
 import { TrackResults, type TrackPage } from "./Tracks";
 import { Clip } from "./Clip";
@@ -77,14 +78,27 @@ export function SearchPage({
     cues: number;
     limited: boolean;
   }>();
-  const [onlyText, setOnlyText] = useState(
-    memory.current?.transcript_only ?? false,
-  );
   const [video, setVideo] = useState(memory.current?.video_id ?? "");
   const pair = parsePair(memory.current?.query ?? "");
-  const [combined, combine] = useState(!!pair);
+  const tabs = [
+    "All media",
+    "Transcript",
+    "Video frames",
+    "Scene + speech",
+    "Sequence",
+  ] as const;
+  const [tab, selectTab] = useState<(typeof tabs)[number]>(
+    pair
+      ? "Scene + speech"
+      : memory.current?.transcript_only
+        ? "Transcript"
+        : "All media",
+  );
+  const combined = tab === "Scene + speech",
+    onlyText = tab === "Transcript",
+    visual = tab === "Video frames";
   const [scene, setScene] = useState(pair?.[1] ?? "");
-  const [visual, showVisual] = useState(false);
+
   const [saved, setSaved] = useState<Saved[]>([]);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -155,10 +169,15 @@ export function SearchPage({
   function rerun(saved: Saved) {
     reset();
     const savedPair = parsePair(saved.query);
-    showVisual(false);
-    combine(!!savedPair);
+    selectTab(
+      savedPair
+        ? "Scene + speech"
+        : saved.transcript_only
+          ? "Transcript"
+          : "All media",
+    );
     setScene(savedPair?.[1] ?? "");
-    setOnlyText(!!saved.transcript_only);
+
     setVideo(saved.video_id ?? "");
     setQuery(savedPair?.[2] ?? saved.query);
     setLanguage(saved.language);
@@ -239,50 +258,18 @@ export function SearchPage({
       </h1>
       <p>Describe what you saw or search for words you heard.</p>
       <div className="row search-modes">
-        <button
-          aria-pressed={!visual && !onlyText && !combined}
-          onClick={() => {
-            showVisual(false);
-            if (onlyText || combined || visual) reset();
-            combine(false);
-            setOnlyText(false);
-          }}
-        >
-          All media
-        </button>
-        <button
-          aria-pressed={!visual && onlyText}
-          onClick={() => {
-            showVisual(false);
-            if (!onlyText || visual) reset();
-            combine(false);
-            setOnlyText(true);
-          }}
-        >
-          Transcript
-        </button>
-        <button
-          aria-pressed={visual}
-          onClick={() => {
-            reset();
-            showVisual(true);
-            setOnlyText(false);
-            combine(false);
-          }}
-        >
-          Video frames
-        </button>
-        <button
-          aria-pressed={combined}
-          onClick={() => {
-            if (!combined) reset();
-            showVisual(false);
-            setOnlyText(false);
-            combine(true);
-          }}
-        >
-          Scene + speech
-        </button>
+        {tabs.map((t) => (
+          <button
+            key={t}
+            aria-pressed={t === tab}
+            onClick={() => {
+              if (t !== tab) reset();
+              selectTab(t);
+            }}
+          >
+            {t}
+          </button>
+        ))}
         <Link className="track-link" to={root + "/people"}>
           Faces &amp; voices <ArrowUpRight size={15} />
         </Link>
@@ -323,7 +310,9 @@ export function SearchPage({
           </Link>
         </p>
       )}
-      {visual ? (
+      {tab === "Sequence" ? (
+        <SequenceSearch key={video} video={video} api={api} root={root} />
+      ) : visual ? (
         <FrameSearch
           key={video}
           api={api}
@@ -513,7 +502,7 @@ export function SearchPage({
             !response.retrieval && (
               <p>
                 No visual results were returned.{" "}
-                <button onClick={() => showVisual(true)}>
+                <button onClick={() => selectTab("Video frames")}>
                   Search the video frames
                 </button>
               </p>

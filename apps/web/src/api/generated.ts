@@ -294,6 +294,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/search/sequence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sequence */
+        post: operations["sequence_api_v1_libraries__library_id__search_sequence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/tracks/{kind}": {
         parameters: {
             query?: never;
@@ -927,6 +944,18 @@ export interface components {
             /** Query */
             query: string;
         };
+        /** Sequence */
+        Sequence: {
+            first: components["schemas"]["Step"];
+            /**
+             * Gap Ms
+             * @default 15000
+             */
+            gap_ms: number;
+            then: components["schemas"]["Step"];
+            /** Video Id */
+            video_id?: string | null;
+        };
         /** Session */
         Session: {
             /** Csrf */
@@ -945,6 +974,16 @@ export interface components {
             principal_id: string;
             /** Profile */
             profile: string;
+        };
+        /** Step */
+        Step: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "frame" | "subtitle" | "ocr" | "mask" | "face" | "voice";
+            /** Query */
+            query: string;
         };
         /** Upload */
         Upload: {
@@ -1539,6 +1578,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Related"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sequence_api_v1_libraries__library_id__search_sequence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sequence"];
             };
         };
         responses: {

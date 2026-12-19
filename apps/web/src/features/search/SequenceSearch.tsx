@@ -1,0 +1,207 @@
+import { useState, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { post, type Client } from "../../api/client";
+import { Preview } from "../library/Preview";
+import { formatElapsed } from "../review/clock";
+import { Clip } from "./Clip";
+
+const channels = {
+  frame: "Video frame",
+  subtitle: "Transcript",
+  ocr: "Screen text",
+  mask: "Tracked object",
+  face: "Face number",
+  voice: "Voice number",
+};
+type Step = { channel: keyof typeof channels; query: string };
+type Point = { at: number; label: string };
+interface Hit {
+  video_id: string;
+  title: string;
+  start_ms: number;
+  end_ms: number;
+  first: Point;
+  then: Point;
+}
+interface Result {
+  items: Hit[];
+  partial: boolean;
+  visual: boolean;
+}
+
+function Field({
+  label,
+  step,
+  change,
+}: {
+  label: string;
+  step: Step;
+  change: (s: Step) => void;
+}) {
+  const numeric = step.channel === "voice" || step.channel === "face";
+  return (
+    <label className="sequence-field">
+      <b>{label}</b>
+      <select
+        aria-label={label + " channel"}
+        value={step.channel}
+        onChange={(e) =>
+          change({ channel: e.target.value as Step["channel"], query: "" })
+        }
+      >
+        {Object.entries(channels).map(([id, title]) => (
+          <option key={id} value={id}>
+            {title}
+          </option>
+        ))}
+      </select>
+      <input
+        required
+        aria-label={label + " description"}
+        maxLength={numeric ? 6 : 160}
+        dir="auto"
+        pattern={numeric ? "[1-9][0-9]*" : undefined}
+        inputMode={numeric ? "numeric" : undefined}
+        placeholder={
+          numeric
+            ? "Track number"
+            : step.channel === "frame"
+              ? "Describe a scene"
+              : "Words to find"
+        }
+        value={step.query}
+        onChange={(e) => change({ ...step, query: e.target.value })}
+      />
+    </label>
+  );
+}
+
+export function SequenceSearch({
+  api,
+  root,
+  video,
+}: {
+  api: Client;
+  root: string;
+  video: string;
+}) {
+  const [first, start] = useState<Step>({ channel: "frame", query: "" });
+  const [then, finish] = useState<Step>({ channel: "frame", query: "" });
+  const [gap, delay] = useState(15000);
+  const [result, show] = useState<Result>();
+  const [pending, wait] = useState(false);
+  const [error, warn] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  function reset() {
+    controller.current?.abort();
+    wait(false);
+    show(undefined);
+    warn(false);
+  }
+  async function submit() {
+    reset();
+    const request = (controller.current = new AbortController());
+    wait(true);
+    try {
+      const data = await api<Result>("/search/sequence", {
+        ...post({ first, then, gap_ms: gap, video_id: video || null }),
+        signal: request.signal,
+      });
+      if (!request.signal.aborted) show(data);
+    } catch {
+      if (!request.signal.aborted) warn(true);
+    } finally {
+      if (!request.signal.aborted) wait(false);
+    }
+  }
+  return (
+    <>
+      <form
+        className="composer sequence"
+        onChange={reset}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <Field label="First" step={first} change={start} />
+        <Field label="Then" step={then} change={finish} />
+        <div className="row">
+          <label>
+            Within{" "}
+            <select
+              aria-label="Maximum gap"
+              value={gap}
+              onChange={(e) => delay(+e.target.value)}
+            >
+              {[5, 15, 30, 60].map((s) => (
+                <option key={s} value={s * 1000}>
+                  {s} seconds
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="primary end"
+            disabled={pending || !first.query.trim() || !then.query.trim()}
+          >
+            Find sequences <ArrowRight size={16} />
+          </button>
+        </div>
+        <small>
+          Both steps must occur in order in one recording. Face and voice
+          numbers are local to that recording. Track numbers do not identify
+          people.
+        </small>
+        {pending && <p role="status">Comparing events…</p>}
+        {error && (
+          <p role="alert">
+            Check the selected channels and use distinct scene descriptions.
+          </p>
+        )}
+      </form>
+      {result && (
+        <section aria-label="Sequence matches">
+          <p role="status">
+            {result.items.length
+              ? result.items.length + " suggested sequences"
+              : "No ordered matches in the available index."}{" "}
+            {result.partial &&
+              "Coverage is partial. Some indexes are missing or the track limit was reached."}{" "}
+            {result.visual && "Review visual suggestions in the clip."}
+          </p>
+          <div className="cards">
+            {result.items.map((hit) => (
+              <article key={hit.video_id + hit.start_ms} className="panel card">
+                <h2 dir="auto">{hit.title}</h2>
+                <div className="sequence-pair">
+                  {[hit.first, hit.then].map((point, i) => (
+                    <Link
+                      key={i}
+                      to={
+                        root +
+                        "/video/" +
+                        hit.video_id +
+                        "/review?at=" +
+                        point.at
+                      }
+                    >
+                      <Preview api={api} video={hit.video_id} at={point.at} />
+                      <small>
+                        {i ? "Then" : "First"} · {formatElapsed(point.at)}
+                      </small>
+                      <p dir="auto">{point.label}</p>
+                    </Link>
+                  ))}
+                </div>
+                <Clip api={api} hit={hit} />
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

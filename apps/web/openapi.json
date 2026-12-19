@@ -555,6 +555,42 @@
         "title": "Search",
         "type": "object"
       },
+      "Sequence": {
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/Step"
+          },
+          "gap_ms": {
+            "default": 15000,
+            "maximum": 60000.0,
+            "minimum": 0.0,
+            "title": "Gap Ms",
+            "type": "integer"
+          },
+          "then": {
+            "$ref": "#/components/schemas/Step"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "first",
+          "then"
+        ],
+        "title": "Sequence",
+        "type": "object"
+      },
       "Session": {
         "properties": {
           "csrf": {
@@ -591,6 +627,35 @@
           "profile"
         ],
         "title": "Session",
+        "type": "object"
+      },
+      "Step": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "frame",
+              "subtitle",
+              "ocr",
+              "mask",
+              "face",
+              "voice"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "query"
+        ],
+        "title": "Step",
         "type": "object"
       },
       "Upload": {
@@ -1468,6 +1533,54 @@
           }
         },
         "summary": "Related"
+      }
+    },
+    "/api/v1/libraries/{library_id}/search/sequence": {
+      "post": {
+        "operationId": "sequence_api_v1_libraries__library_id__search_sequence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sequence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sequence"
       }
     },
     "/api/v1/libraries/{library_id}/tracks/{kind}": {

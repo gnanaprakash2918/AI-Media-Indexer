@@ -119,6 +119,23 @@ test("silent upload retrieves blue at four seconds without text or audio", async
     await page.screenshot({
       path: "../../.local/screens/silent-frame-search.png",
     });
+    await page.getByRole("button", { name: "Sequence", exact: true }).click();
+    await page.getByLabel("Recording", { exact: true }).selectOption(id);
+    const first = page.getByLabel("First description"),
+      then = page.getByLabel("Then description");
+    await first.fill("a solid red screen");
+    await then.fill("a solid blue screen");
+    const find = page.getByRole("button", { name: "Find sequences" });
+    await find.click();
+    const pairs = page.getByRole("region", { name: "Sequence matches" });
+    await expect(pairs).toContainText("00:00:04.000", { timeout: 60000 });
+    await expect(
+      pairs.getByRole("button", { name: /Play clip/ }).first(),
+    ).toBeVisible();
+    await first.fill("a solid blue screen");
+    await then.fill("a solid red screen");
+    await find.click();
+    await expect(pairs).toContainText("No ordered matches", { timeout: 60000 });
     await page
       .getByRole("button", { name: "Video frames", exact: true })
       .click();

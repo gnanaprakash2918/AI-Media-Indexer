@@ -6,13 +6,21 @@ Open [the studio](http://localhost:5173/). Local mode opens as a single owner. C
 
 1. On the dashboard, check the frame and cue counts beside the recording. A restricted upload has no search results until it is reviewed and indexed. Only approve material that meets the local non-personal review requirements.
 2. Open **Player & transcript** and choose the recording. **Indexed frames** shows the actual sampling times in batches. Select a thumbnail to seek there. **Rebuild video frames** reruns SigLIP 2 alone without replacing the transcript, its corrections or the text vectors. Older videos retain their original sampling until you rebuild. **Rebuild search index** runs the video and text encoders for a video with captions.
-3. **Search ? All media** shows the size of the current index before you type. Describe a scene. **Visual matches** shows the number of frames actually compared and returns playable clips independently of the transcript. Use **Video frames** to search only by image similarity. **Transcript** restricts search to words.
+3. **Search → All media** shows the size of the current index before you type. Describe a scene. **Visual matches** shows the number of frames actually compared and returns playable clips independently of the transcript. Use **Video frames** to search only by image similarity. **Transcript** restricts search to words.
 4. In **All media**, quotes request exact transcript wording while keeping visual suggestions separate from citations. For a quoted search, face, voice and object overlaps are drawn only from the matching subtitle intervals. A subtitle-language filter only limits text. Silent video and intervals without speech stay in the visual search. Similarity uses up to the first 160 characters of a description. Literal lookup uses the full query.
 5. **Jobs** displays the current visual frame count for completed video indexing. A single combined job can include speech transcription, caption embeddings and visual embeddings. The time shown for a visual result is the sampled frame. Play the clip for surrounding context.
 
 For new and rebuilt indexes, the worker checks each decoded picture at low resolution. It embeds the first frame in each observed second and up to four more at abrupt visual changes within that second. Smooth motion, small details and rapid changes can still be missed. Visual similarity ranks suggestions and does not provide calibrated probabilities.
 
 ![Visual search on synthetic media with a silent clip at four seconds](silent-frame-search.png)
+
+## Find two things in the same recording
+
+Choose a recording in **Search** to keep results in one video. **All recordings** clears this filter. The chooser lists up to 100 recent recordings. Saved text and combined searches retain the selected source. A restricted or removed recording cannot silently expand a saved search to other sources.
+
+- **Scene + speech** takes a visual description and the exact words from a caption. For example, enter `a green screen` and `train`. Only indexed frames inside those caption intervals compete. A cue ending at 4 seconds excludes the frame at 4 seconds. **Why this ranked** shows channel positions and links to the evidence.
+- **Sequence** accepts two events in order. Choose video frames, transcript phrases, on-screen words, object labels or local track numbers. Try a red screen followed by a blue screen within five seconds. Both observations must come from one recording. For two visual descriptions each frame must favor its assigned description. A similarity score is a suggestion. Indistinguishable frames provide no directional evidence.
+- Use **Play clip** for a bounded preview or select an individual observation to open the original player. Sequence returns up to five nonoverlapping suggestions per recording and 24 overall. Individual track scans report incomplete coverage beyond 1,000 intervals. Gaps in the index can hide real events.
 
 ## Play clips and find faces or voices
 

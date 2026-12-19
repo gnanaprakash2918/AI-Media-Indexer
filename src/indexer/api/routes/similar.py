@@ -64,18 +64,23 @@ async def reviewed(db, user, video):
     return row
 
 
-async def visual_matches(db, user, revision, question):
+async def visual_scores(db, user, revision, question):
     table = t.frame_batches
     query = (
         select(table.c.times_ms, table.c.embeddings)
         .where(within(table, user), table.c.revision_id == revision, table.c.space == image_space())
         .order_by(table.c.ordinal)
     )
-    hits: list[tuple[int, float]] = []
+    hits: list = []
     async for batch in await db.stream(query):
         vectors = unpack(batch.embeddings, len(batch.times_ms))
         scores = vectors @ question
         hits.extend(zip(batch.times_ms, scores.tolist(), strict=True))
+    return hits
+
+
+async def visual_matches(db, user, revision, question):
+    hits = await visual_scores(db, user, revision, question)
     return sorted(hits, key=lambda h: -h[1])
 
 

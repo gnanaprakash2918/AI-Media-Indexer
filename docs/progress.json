@@ -567,13 +567,13 @@
             "tests/test_p21_predicates.py"
           ],
           "exit": 0,
-          "seconds": 1.437
+          "seconds": 2.313
         }
       ],
       "blocked_by": [
-        "Alias resolution and natural language integration, aggregate and fuzz tests"
+        "Free-form planning, longer event chains and independently validated relevance are open."
       ],
-      "revision_or_diff_id": "9c625507f7c811862559c40bb7f4efe576a5836f583cff1c467d13895e9ab890",
+      "revision_or_diff_id": "2be616a3d4348204208c454cd06ef0a32f4139375ef32d3fd996283b54b331c6",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

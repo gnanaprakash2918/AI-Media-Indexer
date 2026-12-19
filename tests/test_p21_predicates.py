@@ -48,3 +48,26 @@ def test_subtitle_questions_preserve_the_entire_phrase():
 
         with pytest.raises(ValueError):
             parse_subtitles(invalid)
+
+
+def test_bounded_sequence_requires_same_revision_and_nonoverlap():
+    from indexer.search.sequence import Event, ordered_pairs
+
+    first = [Event(0, 900, 1, "a"), Event(1500, 2500, 0.8, "a"), Event(3000, 3100, 0.6, "b")]
+    second = [
+        Event(899, 910, 1, "a"),
+        Event(900, 1200, 1, "a"),
+        Event(2700, 2800, 0.9, "a"),
+        Event(3100, 3800, 1, "a"),
+    ]
+    pairs = list(ordered_pairs(first, second, 200))
+    assert [(a.start, b.start) for a, b in pairs] == [(0, 900), (1500, 2700)]
+    assert list(ordered_pairs(first, second[2:], 199)) == []
+
+
+def test_reversed_and_ambiguous_frame_pairs_abstain():
+    from indexer.search.sequence import frame_events, ordered_pairs
+
+    left, right = frame_events("r", [(0, [0.2, 0.9]), (10, [0.5, 0.5]), (20, [0.75, 0.4])])
+    assert not list(ordered_pairs(left, right, 5000))
+    assert len(list(ordered_pairs(right, left, 5000))) == 1
