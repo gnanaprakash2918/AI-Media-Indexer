@@ -3,8 +3,32 @@ import { enter } from "./studio";
 test("Present results, explanations and grounded answers", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search" }).click();
-  await page.getByRole("searchbox").fill('"Blue Lantern"');
+  await page
+    .getByRole("searchbox", { name: "Search subtitles" })
+    .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   await page.getByText("Why this matched").first().click();
   await expect(page.getByText(/SRT sidecar/).first()).toBeVisible();
+});
+
+test("answer only questions supported by authorized cues", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search" }).click();
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill('When do the subtitles mention "Blue Lantern"?');
+  await box.press("Enter");
+  const answer = page.getByRole("region", { name: "Subtitle evidence" });
+  await expect(answer).toContainText("00:00:04.000");
+  await page.screenshot({
+    path: "../../.local/screens/search.png",
+    fullPage: true,
+  });
+  await answer.getByRole("link").click();
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+  await page.getByRole("link", { name: "Back to search" }).click();
+  await expect(answer).toBeVisible();
+  await box.fill('Who carried "Blue Lantern"?');
+  await box.press("Enter");
+  await expect(answer).toHaveCount(0);
+  await expect(page.getByText(/cannot establish/)).toBeVisible();
 });

@@ -3,7 +3,7 @@ import { enter } from "./studio";
 test("Build a multilingual search composer", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search" }).click();
-  const field = page.getByRole("searchbox");
+  const field = page.getByRole("searchbox", { name: "Search subtitles" });
   await field.fill("மீரா العربية");
   await field.press("Shift+Enter");
   await expect(field).toHaveValue(/\n/);

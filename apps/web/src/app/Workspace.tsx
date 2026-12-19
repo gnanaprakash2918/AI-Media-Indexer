@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import {
   Library,
   Search,
@@ -15,7 +15,7 @@ import {
 } from "../api/client";
 import { Home } from "../features/library/Home";
 import { ImportWizard } from "../features/ingest/ImportWizard";
-import { SearchPage } from "../features/search/SearchPage";
+import { SearchPage, type SearchState } from "../features/search/SearchPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { Queue } from "../features/jobs/Queue";
 import { Explorer } from "../features/graph/Explorer";
@@ -30,6 +30,7 @@ export function Workspace({
   session: Session;
   invalidate: () => void;
 }) {
+  const search = useRef<SearchState | null>(null);
   const [controller] = useState(() => new AbortController());
   const prefix = "/libraries/" + library.id;
   const root = "/l/" + library.id;
@@ -120,7 +121,7 @@ export function Workspace({
           <>
             <Route
               path="/l/:id/search"
-              element={<SearchPage api={api} root={root} />}
+              element={<SearchPage api={api} root={root} memory={search} />}
             />
             <Route
               path="/l/:id/video/:video/review"

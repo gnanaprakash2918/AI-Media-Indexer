@@ -22,7 +22,9 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
     timeout: 30000,
   });
   await page.getByRole("link", { name: "Search" }).click();
-  await page.getByRole("searchbox").fill('"Blue Lantern"');
+  await page
+    .getByRole("searchbox", { name: "Search subtitles" })
+    .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   await page.locator('a[href*="/video/' + videoId + '/review"]').click();
   await expect
