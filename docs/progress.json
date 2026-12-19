@@ -963,11 +963,26 @@
       "receipt": "docs/receipts/P37.md"
     },
     "P38": {
-      "state": "pending",
+      "state": "blocked",
       "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p38_rehearsal.py"
+          ],
+          "exit": 0,
+          "seconds": 2.922
+        }
+      ],
+      "blocked_by": [
+        "Authorized continuous 120-hour recording, short corpus, operator-signed measurements and replay",
+        "Approved real inference, OIDC, isolated hardware, live stream and full acceptance matrix"
+      ],
+      "revision_or_diff_id": "77c606c5fa03cdf709b884acc67147bbc089205a5d17ae97fa95053df8aa77be",
       "receipt": "docs/receipts/P38.md"
     },
     "P39": {

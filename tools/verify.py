@@ -15,6 +15,7 @@ SUITES = {
     "P35": ["tests/test_p35_budget.py"],
     "P36": ["tests/test_p36_restore.py"],
     "P37": ["tests/test_p37_telemetry.py"],
+    "P38": ["tests/test_p38_rehearsal.py"],
     **{f"P{i}": [] for i in range(24, 34)},
     "P16": ["tests/test_p16_turns.py"],
     "P17": ["tests/test_p17_tracks.py"],
@@ -55,7 +56,10 @@ EXTRA = {
         NPM + ["e2e", "--", "p00"],
     ],
 }
-LIVE = {}
+LIVE = {
+    "P10": [PY + ["tools.models", "check", "--profile", "base"]],
+    "P38": [PY + ["tools.rehearse", "--profile", profile] for profile in ("base", "plus", "live")],
+}
 
 
 def gates(phase: str, live: bool = False):
@@ -64,9 +68,7 @@ def gates(phase: str, live: bool = False):
     checks = [PY + ["pytest", "-q", *SUITES[phase]]] if SUITES[phase] else []
     checks.extend(EXTRA.get(phase, []))
     if live:
-        if phase not in LIVE:
-            raise ValueError(f"Live gate unavailable for {phase}")
-        checks.extend(LIVE[phase])
+        checks.extend(LIVE.get(phase, []))
     return checks
 
 
@@ -130,6 +132,10 @@ def main():
                 log["checks"].append(check)
                 if check["exit"]:
                     return check["exit"]
+            if args.profile == "live":
+                progress = json.loads(Path("docs/progress.json").read_text())
+                if progress["phases"][key]["state"] != "verified":
+                    raise ValueError(f"{key} still has open acceptance criteria")
             log["passed"] = True
         except ValueError as exc:
             log["error"] = str(exc)
