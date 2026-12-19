@@ -105,3 +105,23 @@ def test_high_rate_window_and_display_rotation(tmp_path):
         assert np.allclose(
             np.asarray(frame).ravel(), np.frombuffer(reference, dtype=np.uint8), atol=2
         )
+
+
+def test_face_anchor_uses_recorded_timebase_and_prompt_provenance():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from indexer.api.routes.masks import Prompt, measured_ms
+
+    sample = SimpleNamespace(pts=9009, box={"tb": [1, 90000]})
+    detection = uuid4()
+    prompt = Prompt(
+        at_ms=measured_ms(sample),
+        duration_ms=250,
+        box=(0.1, 0.2, 0.6, 0.8),
+        label="Atlas",
+        decision="reviewed_local_nonpersonal",
+        detection_id=detection,
+    )
+    assert prompt.at_ms == 100
+    assert prompt.model_dump(mode="json")["detection_id"] == str(detection)

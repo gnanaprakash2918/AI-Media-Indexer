@@ -243,3 +243,11 @@
   overflow: hidden;
   border-radius: 8px;
 }
+
+.track-result a.track-face {
+  display: flex;
+  align-items: center;
+  color: var(--mint);
+  font-size: 14px;
+  padding: 8px 0;
+}

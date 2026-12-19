@@ -529,6 +529,23 @@ export function TrackResults({
               {hit.excerpt}
             </p>
           )}
+          {hit.kind === "face" && hit.box && (
+            <Link
+              className="track-face"
+              to={
+                root +
+                "/tracking?source=" +
+                hit.video_id +
+                "&face=" +
+                hit.fragment_id +
+                "&at=" +
+                hit.start_ms
+              }
+            >
+              <ScanFace size={16} />
+              Track this face
+            </Link>
+          )}
           {compare && hit.state !== "uncertain" && (
             <button className="match-appearances" onClick={() => compare(hit)}>
               <Search size={15} /> Find similar{" "}

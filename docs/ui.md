@@ -35,7 +35,11 @@ Choose **Play clip** on a search result to watch it without leaving search. Capt
 1. Open [Faces & voices](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/people) from the sidebar or player. Choose a reviewed, non-personal recording. Each analysis needs separate approval. Use these controls for existing uploads if you skipped an option during ingest.
 2. Under **Faces**, choose **Index faces**. Green outlines on thumbnails show the first detection. A cut, gap or ambiguous crossing can create a new track. Face numbers describe appearances and carry no identity.
 3. Under **Voices**, choose **Separate voices**. Select a track to play its intervals. Overlapping and short turns can be unassigned. **Filter** matches overlapping caption text, including corrections. This cannot prove which person said a particular word.
-4. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording and comparison restarts every five minutes.
+4. Use **Name face** or **Name voice** on a clip. Enter a local alias for the reviewed non-personal material. A name applies to every clip in that group. **Find a group** filters the track buttons by alias or original number.
+5. Choose **Find similar faces** or **Find similar voices** to compare up to 512 eligible tracks from one five-minute window. The local comparison uses SFace for clear face samples and ERes2Net for speech. Review the suggestions, check the matches and choose **Group selected tracks**. You can also check **Group** on individual cards across pages. Enter a name and choose **Group & save**. Similarity is a suggestion. Only your selection changes the groups.
+6. Use **Edit group** and **Review original tracks** to detach one track. **Ungroup all** restores the original labels. Running the analysis again replaces the reviewed groups. Face and voice groups stay separate.
+7. In **Search**, enter the alias on its own in **All media** to find exact name matches, or try `voice named River`, `face named Atlas`, and `object named Backpack`. Quoting the whole query searches spoken or supplied text. Entering an original number still finds its individual clips.
+8. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording and comparison restarts every five minutes.
 
 **All media** also returns playable face, voice and tracked object clips that overlap exact captions and the sampled instant of a visual match. These suggestions are limited to three clips per channel. Open **Faces & voices** to see all intervals.
 
@@ -45,7 +49,7 @@ Track analysis runs locally on the CPU. The face detector samples about five fra
 
 ### Optional model setup on Windows
 
-The following explicit installation verifies SHA-256 hashes. Inspect the [segmentation model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models), [speaker encoder](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) and [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) terms for your intended use. Runtime loads only local files.
+The following explicit installation verifies SHA-256 hashes. Inspect the [segmentation model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models), [speaker encoder](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models), [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) and [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) terms for your intended use. Runtime loads only local files.
 
 ```powershell
 uv venv --python 3.12 .local/people
@@ -60,10 +64,10 @@ uv run python -m tools.track_models install
 Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/tracking) or follow **Tracking & masks** in the player to work at the current playhead. Only use reviewed non-personal video.
 
 1. Choose **Detect scenes** to measure hard cuts locally. Each scene is playable. Select a scene number to position the playhead. Long shots split into clips of up to 30 seconds.
-2. Pause on the object. Drag a box or use **Center box** and **Adjust box in pixels**. Select **Include** or **Exclude** to refine the prompt with up to 16 points. Click the picture or use **Enter a point in pixels**.
+2. For a face, use **Track this face** on its clip. Or pause the video, choose **Select a face**, then click an outline or a face name. The editor seeks to the measured frame and fills in the box and label. If there are no detections, check the Faces index. For any other object, pause on it. Drag a box or use **Center box** and **Adjust box in pixels**. Select **Include** or **Exclude** to refine the prompt with up to 16 points. Click the picture or use **Enter a point in pixels**.
 3. Give the object a name. Choose direction and duration, review the selection and choose **Track & mask**. The worker processes up to 120 native frames or five seconds. Start with 0.25 s to check the selection. CPU inference can take several seconds per frame.
 4. Use **Highlight**, **Outline**, **Blur**, **Cover** or **Off**. The outline shows the mask bounds. The other effects follow the segmented pixels. Frames without a result have no overlay. Watch for errors at occlusions, fast motion and cuts.
-5. **Edit as new** restores the original prompt for another run. The previous result stays available until removed. Delete individual previews using the trash button. **Search** accepts `objects`, `masks`, `object named backpack` and `scenes`. Open a tracked object's title to see its overlay.
+5. Use **Rename** to change a saved mask name without rerunning SAM. This changes the mask label independently of the face or voice groups. **Edit as new** restores the prompt with the current name for another run. The previous result stays available until removed. Delete individual previews using the trash button. **Search** accepts `objects`, `masks`, `object named backpack` and `scenes`. Open a tracked object's title to see its overlay.
 
 These are local previews. The original video and audio stay intact. Preview blur and cover are unsuitable for sharing or redaction. There is no protective export.
 

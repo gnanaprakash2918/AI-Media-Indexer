@@ -2,6 +2,7 @@ import "./tracking.css";
 import { useState, useRef, useEffect, type PointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
+  ScanFace,
   BoxSelect,
   CirclePlus,
   CircleMinus,
@@ -15,7 +16,8 @@ import {
   Undo2,
   Layers3,
 } from "lucide-react";
-import { post } from "../../api/client";
+import { post, RequestError } from "../../api/client";
+import { RenameMask, maskFailure } from "./MaskControls";
 import { type Selected, type Manifest, useLoad } from "../tools/RecordingTool";
 import { formatElapsed } from "./clock";
 import { Clip } from "../search/Clip";
@@ -30,7 +32,15 @@ interface Prompt {
   reverse: boolean;
   duration_ms: number;
 }
+type FaceAnchor = {
+  detection_id: string;
+  box: Box;
+  label: string;
+  at_ms: number;
+};
+type Anchors = { items: FaceAnchor[]; available: boolean };
 interface MaskRun {
+  revision: number;
   id: string;
   label: string;
   prompt: Prompt;
@@ -230,7 +240,15 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [scrubbing, scrub] = useState(false);
   const [catalog, update] = useState<Catalog>();
   const [retry, refresh] = useState(0);
+  const [catalogError, catalogFail] = useState("");
   const [problem, warn] = useState("");
+  const fragment = params.get("face");
+  const faceUrl = "/videos/" + video.id + "/face-anchors";
+  const [picking, pick] = useState(false);
+  const [anchors, found] = useState<Anchors>();
+  const [detection, bind] = useState<string>();
+  const [faceError, faceFail] = useState("");
+  const [loadingFace, loading] = useState(!!fragment);
   const [busy, lock] = useState(false);
   const [label, name] = useState("Object 1");
   const [box, draw] = useState<Box>();
@@ -259,19 +277,27 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   useEffect(() => {
     const ac = new AbortController();
     let timer: number;
+    let retries = 0;
     async function read() {
       try {
         const list = await api<Catalog>(base, { signal: ac.signal });
         if (ac.signal.aborted) return;
         update(list);
+        catalogFail("");
+        retries = 0;
         if (list.items.some((item) => pending.includes(item.state)))
           timer = window.setTimeout(read, 1500);
-      } catch {
-        if (!ac.signal.aborted) {
-          update(undefined);
-          display(undefined);
-          warn("Could not load permitted mask tracks.");
-        }
+      } catch (e) {
+        if (ac.signal.aborted) return;
+        update(undefined);
+        display(undefined);
+        const retryable =
+          !(e instanceof RequestError) || e.status >= 500 || e.status === 429;
+        if (retryable && retries < 2) {
+          retries++;
+          catalogFail("Reconnecting to mask tracks…");
+          timer = window.setTimeout(read, 650 * retries);
+        } else catalogFail(maskFailure(e));
       }
     }
     read();
@@ -338,7 +364,66 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
         warn("No frame available in this direction.");
     }
   }
+  useEffect(() => {
+    if (!fragment || !size[0]) return;
+    const ac = new AbortController();
+    const position = ticket.current;
+    api<Anchors>(faceUrl + "?fragment_id=" + encodeURIComponent(fragment), {
+      signal: ac.signal,
+    })
+      .then((data) => {
+        if (ac.signal.aborted || position !== ticket.current) return;
+        if (data.items[0]) selectFace(data.items[0]);
+        else
+          faceFail(
+            "This face is no longer available. Choose a current detection.",
+          );
+      })
+      .catch(() => {
+        if (!ac.signal.aborted)
+          faceFail(
+            "Face selection unavailable. Check face indexing and permissions.",
+          );
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) loading(false);
+      });
+    return () => ac.abort();
+  }, [api, faceUrl, fragment, size[0]]);
+  useEffect(() => {
+    found(undefined);
+    if (!picking || scrubbing || playing) return;
+    const ac = new AbortController();
+    faceFail("");
+    const timer = window.setTimeout(() => {
+      api<Anchors>(faceUrl + "?at_ms=" + at, { signal: ac.signal })
+        .then((data) => {
+          if (!ac.signal.aborted) found(data);
+        })
+        .catch(() => {
+          if (!ac.signal.aborted)
+            faceFail(
+              "Could not fetch face detections. Try selecting faces again.",
+            );
+        });
+    }, 120);
+    return () => {
+      ac.abort();
+      clearTimeout(timer);
+    };
+  }, [api, faceUrl, at, picking, playing, scrubbing]);
+  function selectFace(face: FaceAnchor) {
+    reset();
+    seek(face.at_ms);
+    anchorAt(face.at_ms);
+    draw(face.box);
+    bind(face.detection_id);
+    name(face.label);
+  }
   function reset() {
+    pick(false);
+    bind(undefined);
+    faceFail("");
     ticket.current++;
     select("");
     display(undefined);
@@ -362,7 +447,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     seek(p.at_ms);
     draw(p.box);
     mark(p.points);
-    name(p.label);
+    name(run.label);
     setDuration(p.duration_ms);
     backwards(p.reverse);
   }
@@ -374,7 +459,16 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     ];
   }
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (!size[0] || playing || busy || scrubbing || e.button !== 0) return;
+    if (
+      !size[0] ||
+      playing ||
+      busy ||
+      scrubbing ||
+      picking ||
+      loadingFace ||
+      e.button !== 0
+    )
+      return;
     const [x, y] = coords(e);
     if (tool !== "box" && box && anchor === at && !result) {
       if (points.length < 16)
@@ -408,6 +502,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
           reverse,
           duration_ms: duration,
           at_ms: anchor,
+          detection_id: detection,
         }),
       );
       reset();
@@ -529,6 +624,26 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                   style={{ maskImage: mask, WebkitMaskImage: mask }}
                 />
               )}
+              {picking &&
+                !playing &&
+                !scrubbing &&
+                anchors?.items.map((face) => (
+                  <button
+                    key={face.detection_id}
+                    type="button"
+                    className="face-target"
+                    aria-label={"Select " + face.label}
+                    style={{
+                      left: face.box[0] * 100 + "%",
+                      top: face.box[1] * 100 + "%",
+                      width: (face.box[2] - face.box[0]) * 100 + "%",
+                      height: (face.box[3] - face.box[1]) * 100 + "%",
+                    }}
+                    onClick={() => selectFace(face)}
+                  >
+                    <span>{face.label}</span>
+                  </button>
+                ))}
               {visibleBox && (
                 <div
                   className="selection-rect"
@@ -618,8 +733,68 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
             <ScanLine size={20} /> Object tracking
           </h2>
           <small>SAM 2.1 Tiny · Local video segmentation</small>
+          <button
+            disabled={!size[0] || busy || loadingFace}
+            aria-pressed={picking}
+            onClick={() => {
+              movie.current?.pause();
+              reset();
+              pick(!picking);
+            }}
+          >
+            <ScanFace size={16} />
+            Select a face
+          </button>
+          {loadingFace && <small role="status">Loading face selection…</small>}
+          {picking && (
+            <div className="face-picks">
+              {anchors?.items.length ? (
+                <>
+                  <small>Choose a face to snap to its measured frame.</small>
+                  <div className="row">
+                    {anchors.items.map((face) => (
+                      <button
+                        key={face.detection_id}
+                        onClick={() => selectFace(face)}
+                      >
+                        {face.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                !faceError && (
+                  <small>
+                    {playing
+                      ? "Pause to see detections."
+                      : !anchors
+                        ? "Looking for faces…"
+                        : anchors.available
+                          ? "No measured face here. Move to another frame."
+                          : "Index faces for this recording first."}
+                  </small>
+                )
+              )}
+              <Link to={root + "/people?kind=face&source=" + video.id}>
+                Browse indexed faces
+              </Link>
+            </div>
+          )}
+          {faceError && <p role="alert">{faceError}</p>}
+          {detection && (
+            <small role="status">
+              Face selected at {formatElapsed(anchor)}. Adjust the box and track
+              name before masking.
+            </small>
+          )}
           <div className="row prompt-tools">
-            <button aria-pressed={tool === "box"} onClick={() => change("box")}>
+            <button
+              aria-pressed={tool === "box" && !picking}
+              onClick={() => {
+                pick(false);
+                change("box");
+              }}
+            >
               <BoxSelect size={15} /> Box
             </button>
             <button
@@ -681,7 +856,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 anchorAt(at);
                 draw([0.25, 0.25, 0.75, 0.75]);
               }}
-              disabled={!size[0] || playing}
+              disabled={!size[0] || playing || loadingFace}
             >
               Center box
             </button>
@@ -800,6 +975,12 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
               </button>
             </div>
           )}
+          {catalogError && (
+            <p role="alert">
+              {catalogError}{" "}
+              <button onClick={() => refresh((i) => i + 1)}>Retry masks</button>
+            </p>
+          )}
           {problem && <p role="alert">{problem}</p>}
         </aside>
       </div>
@@ -811,7 +992,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
             Refresh
           </button>
         </div>
-        {!catalog?.items.length && (
+        {catalog && !catalog.items.length && (
           <p>
             Tracked objects will appear here. The original video stays
             unchanged.
@@ -837,7 +1018,19 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
             {run.state === "failed" && (
               <span>Try a tighter box or shorter clip.</span>
             )}
-            <button className="end" onClick={() => edit(run)}>
+            {run.state === "committed" && (
+              <RenameMask
+                key={run.id + run.revision}
+                run={run}
+                video={video.id}
+                api={api}
+                refresh={() => refresh((i) => i + 1)}
+              />
+            )}
+            <button
+              className={run.state === "committed" ? "" : "end"}
+              onClick={() => edit(run)}
+            >
               Edit as new
             </button>
             {!pending.includes(run.state) &&

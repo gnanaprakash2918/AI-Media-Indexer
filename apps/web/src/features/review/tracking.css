@@ -193,3 +193,40 @@
     margin-left: 0;
   }
 }
+
+.face-target {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 4px;
+  padding: 0;
+  background: #36f9c71a;
+  border: 2px solid #68ffd2;
+  box-shadow: 0 0 0 1px #1119;
+}
+.face-target span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #10241f;
+  background: #68ffd2;
+  padding: 2px 5px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: max(60px, 100%);
+  text-overflow: ellipsis;
+}
+.face-target:is(:hover, :focus-visible) {
+  background: #66ffce33;
+  border-color: white;
+}
+.face-picks {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.mask-rename input {
+  width: min(100%, 240px);
+  min-width: 0;
+}

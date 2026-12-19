@@ -51,10 +51,21 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await expect(page.getByText("committed", { exact: true })).toBeVisible({
       timeout: 90000,
     });
+    let failMasks = true;
+    await page.route("**/videos/" + video + "/masks", (route) =>
+      failMasks ? route.fulfill({ status: 503 }) : route.continue(),
+    );
     await page
       .getByRole("link", { name: "Tracking & masks", exact: true })
       .click();
     await expect(page.getByLabel("Source recording")).toHaveValue(video);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "HTTP 503" }),
+    ).toBeVisible({ timeout: 12000 });
+    failMasks = false;
+    await button("Retry masks").click();
+    await expect(page.getByText(/Tracked objects will appear/)).toBeVisible();
+    await expect(page.getByText(/HTTP 503/)).toHaveCount(0);
     await button("Detect scenes").click();
     await expect(button("Scene 2")).toBeVisible({ timeout: 15000 });
     await expect(page.locator(".shot-row").nth(1)).toContainText(
@@ -110,7 +121,13 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await expect(pixels).toHaveCount(0);
     await button("Go to mask").click();
     await expect(pixels).toBeVisible();
+    await button("Rename").click();
+    await page.getByLabel("Mask name").fill("Blue avatar");
+    await button("Save mask name").click();
+    await expect(button("Blue avatar")).toBeVisible();
+    await expect(pixels).toBeVisible();
     await button("Edit as new").click();
+    await expect(page.getByLabel("Track name")).toHaveValue("Blue avatar");
     await expect(page.locator(".selection-rect")).toBeVisible();
     await expect(pixels).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -151,7 +168,7 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await expect(pixels).toHaveCount(0);
     await button("Go to mask").click();
     await expect(pixels).toBeVisible();
-    await button("Remove Moving avatar").click();
+    await button("Remove Blue avatar").click();
     await button("Delete mask").click();
     await expect(pixels).toHaveCount(0);
     expect(

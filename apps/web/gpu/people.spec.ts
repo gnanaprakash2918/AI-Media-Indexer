@@ -280,6 +280,40 @@ test("locate separate face appearances and returning voices, play clips, remove 
         .getByRole("region", { name: "Named tracks" })
         .locator(".track-result"),
     ).toHaveCount(1, { timeout: 45000 });
+    await page
+      .getByRole("region", { name: "Named tracks" })
+      .getByRole("link", { name: "Track this face" })
+      .click();
+    await expect(page.getByLabel("Track name")).toHaveValue("Atlas");
+    await expect(page.locator(".selection-rect")).toBeVisible();
+    await expect(button("Track & mask")).toBeDisabled();
+    await button("Clear").click();
+    await button("Select a face").click();
+    await button("Select Atlas").click();
+    await expect(page.locator(".selection-rect")).toBeVisible();
+    await page.getByLabel("Length").selectOption("250");
+    await page.getByRole("checkbox", { name: /approve local masking/ }).check();
+    const start = page.waitForResponse(
+      (r) => r.url().endsWith("/masks") && r.request().method() === "POST",
+    );
+    await button("Track & mask").click();
+    const maskResponse = await start;
+    expect(maskResponse.status()).toBe(202);
+    const prompt = maskResponse.request().postDataJSON();
+    expect(prompt.detection_id).toBeTruthy();
+    expect(prompt.box).toEqual(atlas[0].box.xyxy);
+    expect(
+      (
+        await page.request.post(api + "/videos/" + video + "/masks", {
+          headers: { "X-CSRF": csrf, "Idempotency-Key": crypto.randomUUID() },
+          data: { ...prompt, at_ms: prompt.at_ms + 1 },
+        })
+      ).status(),
+    ).toBe(409);
+    await expect(page.getByTestId("tracked-pixels")).toBeVisible({
+      timeout: 150000,
+    });
+    expect((await lookup("object named Atlas")).tracks.items).toHaveLength(1);
     expect(
       (
         await page.request.delete(api + "/videos/" + video, {

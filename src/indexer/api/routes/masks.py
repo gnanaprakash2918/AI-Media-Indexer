@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException
 from pydantic import Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import BigInteger, cast, select
 
 from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
@@ -19,7 +19,7 @@ from indexer.worker.scheduler import enqueue
 from indexer.worker.stages.mask import MAX_BYTES
 
 from .track_labels import revision
-from .tracks import recordings
+from .tracks import published, recordings
 
 k = t.tracks.c
 p = t.mask_prompts.c
@@ -31,6 +31,7 @@ class Prompt(Contract):
     at_ms: int = Field(strict=True, ge=0)
     duration_ms: int = Field(strict=True, ge=100, le=5000)
     reverse: bool = False
+    detection_id: UUID | None = None
     box: tuple[float, float, float, float]
     points: tuple[tuple[float, float, Literal[0, 1]], ...] = Field(default=(), max_length=16)
     label: str = Field(min_length=1, max_length=64)
@@ -59,6 +60,72 @@ async def source(db, user, video, lock=False):
     return row
 
 
+def measurements(user, rev):
+    f, d = t.fragments.c, t.detections.c
+    return (
+        published(user, rev, "face")
+        .join(t.fragments, f.track_id == k.id)
+        .join(t.detections, d.fragment_id == f.id)
+        .where(
+            within(t.fragments, user),
+            within(t.detections, user),
+            d.status == "observed",
+            d["class"] == "face",
+            k.state == "estimated",
+        )
+        .add_columns(d.id.label("detection_id"), f.id.label("fragment_id"), d.box, d.pts)
+    )
+
+
+def measured_ms(row):
+    num, den = row.box["tb"]
+    return round(row.pts * num * 1000 / den)
+
+
+@library.get("/videos/{video_id}/face-anchors")
+async def anchors(
+    video_id: UUID,
+    at_ms: int = 0,
+    fragment_id: UUID | None = None,
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    row = await source(db, user, video_id)
+    if not 0 <= at_ms < row.duration_ms:
+        raise HTTPException(422)
+    if not await permitted(db, user, row.id, "face"):
+        return {"items": [], "available": False}
+    query = measurements(user, row.id)
+    f, d = t.fragments.c, t.detections.c
+    if fragment_id:
+        query = query.where(f.id == fragment_id).order_by(d.pts).limit(1)
+    else:
+        # Show measured faces only within this fragment. Selecting one snaps to its sample.
+        ms = (
+            d.pts
+            * cast(d.box["tb"][0].astext, BigInteger)
+            * 1000
+            / cast(d.box["tb"][1].astext, BigInteger)
+        )
+        query = query.where(
+            f.start_ms <= at_ms, f.end_ms > at_ms, ms.between(at_ms - 201, at_ms + 1)
+        ).order_by(d.pts.desc(), k.id)
+    faces: dict[UUID, dict] = {}
+    for item in await db.execute(query):
+        at = measured_ms(item)
+        if fragment_id or 0 <= at_ms - at <= 200:
+            faces.setdefault(
+                item.id,
+                {
+                    "detection_id": item.detection_id,
+                    "at_ms": at,
+                    "box": item.box["xyxy"],
+                    "label": item.label,
+                },
+            )
+    return {"items": list(faces.values()), "available": True}
+
+
 @library.post("/videos/{video_id}/masks", status_code=202)
 async def start(
     video_id: UUID,
@@ -70,6 +137,16 @@ async def start(
     row = await source(db, user, video_id, True)
     if body.at_ms >= row.duration_ms:
         raise HTTPException(422)
+    if body.detection_id:
+        if not await permitted(db, user, row.id, "face"):
+            raise HTTPException(404)
+        detection = (
+            await db.execute(
+                measurements(user, row.id).where(t.detections.c.id == body.detection_id)
+            )
+        ).first()
+        if not detection or measured_ms(detection) != body.at_ms:
+            raise HTTPException(409)
     if not installed():
         raise HTTPException(503)
     if not await permitted(db, user, row.id, "mask"):
@@ -87,7 +164,7 @@ async def start(
             )
         )
     job = await enqueue(db, user, user["epoch"], "mask", str(idempotency_key), row.id)
-    args = body.model_dump(mode="json")
+    args = body.model_dump(mode="json", exclude_none=True)
     old = await db.scalar(select(p.points).where(within(t.mask_prompts, user), p.track_id == job))
     if old is not None:
         if old != args:
