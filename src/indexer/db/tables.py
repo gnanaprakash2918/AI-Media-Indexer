@@ -486,3 +486,41 @@ translations = scoped(
     col("alignment_ref"),
     col("model_key"),
 )
+postings = scoped(
+    8,
+    "postings",
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    col("analyzer"),
+    col("original_offsets", JSONB),
+    col("terms", JSONB),
+)
+vectors = scoped(
+    8,
+    "vectors",
+    col("space"),
+    col("point_id", Uuid),
+    col("input_key"),
+    col("vector_version"),
+    unique("space", "point_id"),
+)
+occurrences = scoped(
+    8,
+    "occurrences",
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    col("vector_id", Uuid),
+    ref("vector_id", "vectors"),
+    col("ordinal", BigInteger),
+    unique("observation_id", "vector_id", "ordinal"),
+)
+projections = scoped(
+    8,
+    "projections",
+    col("partition_id", Uuid),
+    ref("partition_id", "partitions"),
+    col("space"),
+    col("expected", BigInteger),
+    col("acknowledged", BigInteger),
+    col("digest"),
+)

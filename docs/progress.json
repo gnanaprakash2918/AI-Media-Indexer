@@ -358,11 +358,25 @@
       "receipt": "docs/receipts/P11.md"
     },
     "P12": {
-      "state": "pending",
-      "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "state": "blocked",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p12_spaces.py"
+          ],
+          "exit": 0,
+          "seconds": 2.093
+        }
+      ],
+      "blocked_by": [
+        "Approved BGE, CLAP and SigLIP models, projection pipeline and language retrieval"
+      ],
+      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
