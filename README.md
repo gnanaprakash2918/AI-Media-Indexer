@@ -5,7 +5,7 @@
 Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
 Install Chromium with `npx playwright install chromium` in apps/web.
 Run `uv run python -m tools.verify P00` for the wheel, server and browser gate.
-See [BUILD.md](BUILD.md) for the phase contracts.
+See [BUILD.md](BUILD.md) for phase contracts. The [branch comparison](docs/branch-comparison.md) maps shared features and open differences across all pinned revisions. See the [studio guide](docs/ui.md) for optional analysis during upload, combined search, sequence search and the graph.
 
 ## Local fixture workflow
 

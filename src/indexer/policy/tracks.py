@@ -1,14 +1,16 @@
 """Anonymous tracks are limited to reviewed, non-personal local fixtures."""
 
 from pathlib import Path
+from typing import Literal
 
 from sqlalchemy import select
 
-from indexer.api.deps import within
+from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
 
+Kind = Literal["voice", "face", "scene", "ocr"]
 OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
 PYTHON = Path(".local/people/Scripts/python.exe")
 MODELS = {
@@ -70,3 +72,19 @@ async def permitted(db, user, revision, kind=None):
         if not await decide(db, user, revision, purpose, None, user["epoch"]):
             return False
     return True
+
+
+async def approve_track(db, user, revision, duration, kind: Kind):
+    await db.execute(
+        t.reviews.insert().values(
+            **scope(user),
+            revision_id=revision,
+            reviewer=user["principal_id"],
+            purpose=kind,
+            modality=kind,
+            decision="nonpersonal",
+            start_ms=0,
+            end_ms=duration,
+            epoch=user["epoch"],
+        )
+    )

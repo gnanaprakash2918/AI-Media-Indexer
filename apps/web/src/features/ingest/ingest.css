@@ -96,3 +96,37 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.additional-analysis {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.additional-analysis legend {
+  color: var(--ink);
+  font-weight: 600;
+  padding-inline: 6px;
+}
+.additional-analysis label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+  font-size: 14px;
+}
+.additional-analysis input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  margin: 0;
+}
+.additional-analysis small {
+  line-height: 1.5;
+  color: var(--muted);
+}

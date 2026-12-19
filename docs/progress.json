@@ -232,8 +232,8 @@
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {
-      "state": "local_pass",
-      "last_step": 5,
+      "state": "working",
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -244,7 +244,7 @@
             "tests/test_p07_subtitles.py"
           ],
           "exit": 0,
-          "seconds": 2.172
+          "seconds": 3.968
         },
         {
           "command": [
@@ -257,13 +257,13 @@
             "p07"
           ],
           "exit": 0,
-          "seconds": 17.297
+          "seconds": 21.891
         }
       ],
       "blocked_by": [
-        "Isolated negative recording, embedded subtitle path, replay and clean restart"
+        "Long input and live recovery, production approvals and provider quality remain open."
       ],
-      "revision_or_diff_id": "beed6dbd14a71003d11d68544b89de6ba6defd7bc4caab8936e82940edbf20f2",
+      "revision_or_diff_id": "69287c1f064120a0c7859bbd08043e21fda091ee35d2cc027bd403b4a7559596",
       "receipt": "docs/receipts/P07.md"
     },
     "P08": {

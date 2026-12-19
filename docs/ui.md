@@ -2,6 +2,12 @@
 
 Open [the studio](http://localhost:5173/). Local mode opens as a single owner. Choose the current library in the top bar. On narrow screens use the menu button to open navigation.
 
+## Choose what to index
+
+After **Start upload**, review the recording under **Permissions**. In local owner mode, **Optional analysis** lists installed providers. Each selection applies to this upload alone. Face and voice analysis require separate selections. They remain anonymous and are limited to reviewed non-personal material. **Read on-screen text** runs sampled OCR. **Detect scenes** measures cuts. Leave a box unchecked to skip that job.
+
+Choose **Approve and index**. The primary job prepares playback and publishes the available frame and text indexes. Additional jobs start only once it succeeds. Return to its job details for the **Additional analysis** links and current states. An unavailable stream or model prevents approval of a selected job. Adjust the selection and retry. Rebuilding search later leaves optional analyses alone. Masks require an object prompt in **Tracking & masks**.
+
 ## Check a video index
 
 1. On the dashboard, check the frame and cue counts beside the recording. A restricted upload has no search results until it is reviewed and indexed. Only approve material that meets the local non-personal review requirements.
@@ -26,7 +32,7 @@ Choose a recording in **Search** to keep results in one video. **All recordings*
 
 Choose **Play clip** on a search result to watch it without leaving search. Caption and scene results use their displayed interval. A visual match plays up to two seconds before and four seconds after the sample. Choose **Open recording** for the full context.
 
-1. Open [Faces & voices](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/people) from the sidebar or player. Choose a reviewed, non-personal recording. Each analysis needs separate approval. Existing uploads have no track index until this step.
+1. Open [Faces & voices](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/people) from the sidebar or player. Choose a reviewed, non-personal recording. Each analysis needs separate approval. Use these controls for existing uploads if you skipped an option during ingest.
 2. Under **Faces**, choose **Index faces**. Green outlines on thumbnails show the first detection. A cut, gap or ambiguous crossing can create a new track. Face numbers describe appearances and carry no identity.
 3. Under **Voices**, choose **Separate voices**. Select a track to play its intervals. Overlapping and short turns can be unassigned. **Filter** matches overlapping caption text, including corrections. This cannot prove which person said a particular word.
 4. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording and comparison restarts every five minutes.

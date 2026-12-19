@@ -24,6 +24,7 @@ import { Preview } from "../library/Preview";
 import "./jobs.css";
 
 interface Job {
+  analyses?: { id: string; stage: string; state: string }[];
   id: string;
   revision: number;
   state: string;
@@ -58,6 +59,7 @@ const filters: Record<string, string[]> = {
 const labels: Record<string, string> = {
   mask: "SAM 2.1 object tracking",
   scene: "Scene segmentation",
+  ocr: "On-screen text recognition",
   face: "Face tracking",
   voice: "Speaker diarization",
   transcribe: "Whisper transcription",
@@ -138,7 +140,7 @@ function Details({
   children: React.ReactNode;
 }) {
   const complete = j.state === "committed";
-  const tracking = ["voice", "face", "mask", "scene"].includes(j.stage);
+  const tracking = ["voice", "face", "mask", "scene", "ocr"].includes(j.stage);
   const vision =
     !tracking &&
     (!!j.frame_count || j.step === "job.frames" || j.stage === "frames");
@@ -164,19 +166,21 @@ function Details({
         : (labels[j.stage] ?? "Process recording"),
       j.stage === "mask"
         ? "Segment selected pixels on each measured frame"
-        : j.stage === "scene"
-          ? "Measure cuts in the reviewed video"
-          : tracking
-            ? j.stage === "face"
-              ? "Locate visible faces and separate observations at cuts"
-              : "Separate local voices and mark uncertain turns"
-            : j.step === "job.embedding"
-              ? "Encoding transcript cues for multilingual search"
-              : j.stage === "transcribe" || j.stage === "reindex"
-                ? "Detect speech and align captions"
-                : j.stage === "subtitle"
-                  ? "Read and time supplied captions"
-                  : "Prepare the video for review",
+        : j.stage === "ocr"
+          ? "Read visible text in sampled video frames"
+          : j.stage === "scene"
+            ? "Measure cuts in the reviewed video"
+            : tracking
+              ? j.stage === "face"
+                ? "Locate visible faces and separate observations at cuts"
+                : "Separate local voices and mark uncertain turns"
+              : j.step === "job.embedding"
+                ? "Encoding transcript cues for multilingual search"
+                : j.stage === "transcribe" || j.stage === "reindex"
+                  ? "Detect speech and align captions"
+                  : j.stage === "subtitle"
+                    ? "Read and time supplied captions"
+                    : "Prepare the video for review",
     ],
     ...(vision
       ? [
@@ -191,7 +195,7 @@ function Details({
     ["Publish to library", "Make the recording available for review"],
   ];
   const open =
-    j.stage === "mask" || j.stage === "scene"
+    j.stage === "mask" || j.stage === "scene" || j.stage === "ocr"
       ? root +
         "/tracking?source=" +
         j.video_id +
@@ -275,6 +279,26 @@ function Details({
               );
             })}
           </ol>
+          {!!j.analyses?.length && (
+            <div className="analysis-jobs">
+              <h3>Additional analysis</h3>
+              {j.analyses.map((child) => (
+                <Link
+                  className="row"
+                  key={child.id}
+                  to={root + "/jobs/" + child.id}
+                >
+                  {labels[child.stage] ?? child.stage}
+                  <small className="end">
+                    {child.state === "committed"
+                      ? "Complete"
+                      : child.state.replace("_", " ")}{" "}
+                    →
+                  </small>
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
         <aside className="panel card">
           <h2 className="row">

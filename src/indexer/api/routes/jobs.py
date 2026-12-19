@@ -113,7 +113,24 @@ async def job_info(job_id: UUID, user=Depends(require("import")), db=Depends(tra
     row = (await db.execute(listing(user).where(j.id == job_id))).first()
     if not row:
         raise HTTPException(404)
-    return summary(row)
+    result = summary(row)
+    if (
+        row.state == "committed"
+        and row.stage in ("subtitle", "transcribe", "playback")
+        and result["video_id"]
+    ):
+        children = await db.execute(
+            select(j.id, j.stage, j.state)
+            .where(
+                within(t.jobs, user),
+                j.epoch == user["epoch"],
+                j.revision_id == row.revision_id,
+                j.input_version == "analysis/" + str(row.id),
+            )
+            .order_by(j.stage)
+        )
+        result["analyses"] = list(children.mappings())
+    return result
 
 
 @library.post("/jobs/{job_id}/actions")

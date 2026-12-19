@@ -8,16 +8,15 @@ from uuid import UUID
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy import and_, func, or_, select
 
-from indexer.api.deps import latest_revision, library, require, scope, transaction, within
+from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
-from indexer.policy.tracks import STREAMS, installed, permitted
+from indexer.policy.tracks import STREAMS, Kind, approve_track, installed, permitted
 from indexer.worker.scheduler import enqueue
 
 from .review import projected_text
 from .search import snapshot
 
-Kind = Literal["voice", "face", "scene", "ocr"]
 r = t.revisions.c
 v = t.sources.c
 k = t.tracks.c
@@ -80,19 +79,7 @@ async def schedule_tracks(
     if job:
         return {"job_id": job}
     if not await permitted(db, user, row.id, kind):
-        await db.execute(
-            t.reviews.insert().values(
-                **scope(user),
-                revision_id=row.id,
-                reviewer=user["principal_id"],
-                purpose=kind,
-                modality=kind,
-                decision="nonpersonal",
-                start_ms=0,
-                end_ms=row.duration_ms,
-                epoch=user["epoch"],
-            )
-        )
+        await approve_track(db, user, row.id, row.duration_ms, kind)
     return {"job_id": await enqueue(db, user, user["epoch"], kind, str(idempotency_key), row.id)}
 
 

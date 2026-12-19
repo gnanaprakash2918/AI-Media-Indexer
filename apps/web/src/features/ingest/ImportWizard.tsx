@@ -18,6 +18,12 @@ interface Transfer {
   size_bytes: string;
   state: string;
 }
+const enrichments = {
+  scene: "Detect scenes",
+  ocr: "Read on-screen text",
+  face: "Track face appearances",
+  voice: "Separate voices",
+};
 interface Props {
   api: Client;
   root: string;
@@ -30,6 +36,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     local_import: boolean;
     speech: boolean;
     local_retrieval: boolean;
+    channels?: string[];
   }>();
   const [pending, setPending] = useState<
     { id: string; title: string; job_id?: string }[]
@@ -55,6 +62,16 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   const [error, setError] = useState("");
   const [active, setActive] = useState(false);
   const [video, setVideo] = useState("");
+  const [selection, chooseAnalysis] = useState<{
+    video: string;
+    items: string[];
+  }>({ video: "", items: [] });
+  const selected = selection.video === video ? selection.items : [];
+  const available = Object.entries(enrichments).filter(
+    ([kind]) =>
+      access?.channels?.includes(kind) &&
+      (kind === "voice" || !media?.type.startsWith("audio/")),
+  );
   useEffect(() => {
     if (!access?.local_import || !reviewer || video) return;
     const ac = new AbortController();
@@ -189,6 +206,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
         post({
           decision: "reviewed_local_nonpersonal",
           expected_revision: 0,
+          ...(id === video && selected.length ? { analyses: selected } : {}),
         }),
       );
       navigate(root + "/jobs/" + result.job_id);
@@ -196,9 +214,13 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
       setStatus("Upload restricted");
       setError(
         e instanceof RequestError && e.status === 503
-          ? "Whisper is unavailable. Start again with an SRT file."
+          ? selected.length
+            ? "A local model is unavailable. Check Settings and review the selected analyses."
+            : "Whisper is unavailable. Start again with an SRT file."
           : e instanceof RequestError && e.status === 422
-            ? "This recording could not be decoded. Check its format and duration."
+            ? selected.length
+              ? "Check the file or deselect options that need a missing stream. Voice separation requires an audio track."
+              : "This recording could not be decoded. Check its format and duration."
             : "Could not start indexing. Retry or check Jobs.",
       );
     } finally {
@@ -331,6 +353,39 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               ? "By choosing Approve and index, you confirm you reviewed the full recording and any subtitles, they contain no personal data, and you authorize local indexing, search and playback."
               : "Upload one recording, then review it before indexing. No separate sign-in is needed."}
           </p>
+          {video &&
+            reviewer &&
+            access?.local_import &&
+            available.length > 0 && (
+              <fieldset className="additional-analysis" disabled={active}>
+                <legend>Optional analysis</legend>
+                <small>
+                  Approve each task for this non-personal recording only.
+                  Selected tasks start after indexing and appear in Jobs.
+                </small>
+                {available.map(([kind, label]) => (
+                  <label key={kind}>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(kind)}
+                      onChange={(event) => {
+                        chooseAnalysis({
+                          video,
+                          items: event.target.checked
+                            ? [...selected, kind]
+                            : selected.filter((item) => item !== kind),
+                        });
+                      }}
+                    />
+                    {label}
+                  </label>
+                ))}
+                <small>
+                  Face and voice numbers stay separate. They do not identify
+                  people.
+                </small>
+              </fieldset>
+            )}
           {access && (!access.local_import || !reviewer) && (
             <p role="alert">Local ingestion requires the local owner.</p>
           )}

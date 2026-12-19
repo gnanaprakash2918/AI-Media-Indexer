@@ -485,6 +485,21 @@
       },
       "Review": {
         "properties": {
+          "analyses": {
+            "default": [],
+            "items": {
+              "enum": [
+                "voice",
+                "face",
+                "scene",
+                "ocr"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Analyses",
+            "type": "array"
+          },
           "decision": {
             "enum": [
               "reviewed_synthetic_nonpersonal",

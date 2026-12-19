@@ -21,7 +21,7 @@ from indexer.search.coverage import active_cues
 from indexer.storage import store
 from indexer.storage.local import Local
 
-from ..scheduler import commit, digest, event, fenced
+from ..scheduler import commit, digest, enqueue, event, fenced
 from . import text as captions
 from . import vision
 
@@ -423,5 +423,22 @@ async def index(job):
             .values(active_generation_id=generation)
         )
         await event(db, job, "generation.published", generation)
+        if not rebuilding:
+            # Queue only explicit, still permitted selections. The source,
+            # rendition and dependent jobs become visible atomically.
+            from indexer.policy.tracks import METHODS, permitted
+
+            review = t.reviews.c
+            selected = await db.scalars(
+                select(review.purpose).where(
+                    within(t.reviews, job),
+                    review.revision_id == rev.id,
+                    review.epoch == job.epoch,
+                    review.purpose.in_(list(METHODS)),
+                )
+            )
+            for kind in sorted(set(selected)):
+                if await permitted(db, job, rev.id, kind):
+                    await enqueue(db, job, job.epoch, kind, "analysis/" + str(job.id), rev.id)
 
     await commit(job, [(c.id, c.version) for c in projected] if projected else cues, publish)

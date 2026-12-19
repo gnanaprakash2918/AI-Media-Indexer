@@ -18,6 +18,7 @@ from indexer.api.deps import latest_revision, library, require, scope, transacti
 from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.media.intake import inspect_upload
+from indexer.policy import tracks
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, speech_enabled
 from indexer.search.coverage import coverage
@@ -42,6 +43,21 @@ class Complete(BaseModel):
 class Review(BaseModel):
     decision: Literal["reviewed_synthetic_nonpersonal", "reviewed_local_nonpersonal"]
     expected_revision: int
+    analyses: tuple[tracks.Kind, ...] = Field(default=(), max_length=4)
+
+
+def approved_analyses(body: Review, streams: set[str]):
+    requested = body.analyses
+    if requested and body.decision != "reviewed_local_nonpersonal":
+        raise HTTPException(403)
+    if len(set(requested)) != len(requested):
+        raise HTTPException(422)
+    for kind in requested:
+        if tracks.STREAMS[kind] not in streams:
+            raise HTTPException(422, "Selected analysis requires a missing media stream")
+        if not tracks.installed(kind):
+            raise HTTPException(503, "Selected local provider unavailable")
+    return requested
 
 
 u = t.uploads.c
@@ -324,6 +340,7 @@ async def review(
             within(t.uploads, user), u.revision_id == rev.id, u.kind == "subtitle"
         )
     )
+    streams: set[str] = set()
     if body.decision == "reviewed_local_nonpersonal":
         if settings.auth_mode != "local" or not await db.scalar(
             select(u.id).where(
@@ -339,7 +356,8 @@ async def review(
         except (ValueError, OSError, subprocess.TimeoutExpired):
             raise HTTPException(422, "Unsupported or damaged recording") from None
         duration = info["duration_ms"]
-        audio = any(s["codec_type"] == "audio" for s in info["streams"])
+        streams = {s["codec_type"] for s in info["streams"]}
+        audio = "audio" in streams
         if not side and audio and not speech_enabled():
             raise HTTPException(503, "Attach an SRT or install local speech recognition")
     else:
@@ -371,6 +389,11 @@ async def review(
                 epoch=user["epoch"],
             )
         )
+    analyses = approved_analyses(body, streams)
+    if analyses and not await tracks.permitted(db, user, rev.id):
+        raise HTTPException(403)
+    for kind in analyses:
+        await tracks.approve_track(db, user, rev.id, duration, kind)
     stage = "subtitle" if side else "transcribe" if audio else "playback"
     job = await enqueue(db, user, user["epoch"], stage, rev.content_digest + (side or ""), rev.id)
     return {"video_id": video_id, "job_id": job, "state": "ready"}

@@ -205,3 +205,16 @@
     }
   }
 }
+
+.analysis-jobs {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 18px;
+}
+.analysis-jobs a {
+  color: var(--accent);
+  padding-block: 8px;
+}
+.analysis-jobs small {
+  color: var(--muted);
+}

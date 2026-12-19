@@ -904,6 +904,11 @@ export interface components {
         /** Review */
         Review: {
             /**
+             * Analyses
+             * @default []
+             */
+            analyses: ("voice" | "face" | "scene" | "ocr")[];
+            /**
              * Decision
              * @enum {string}
              */
