@@ -322,3 +322,36 @@
     min-height: 40px;
   }
 }
+
+.graph-page .voice,
+.graph-page .face,
+.graph-page .mask,
+.graph-page .scene,
+.graph-page .ocr,
+.graph-page .frame,
+.graph-page .track-legend {
+  color: var(--accent);
+}
+.wire.overlaps line:first-of-type {
+  stroke-dasharray: 3 5;
+  stroke: var(--accent);
+  opacity: 0.68;
+}
+.graph-recording {
+  min-width: 0;
+  max-width: min(220px, 100%);
+  text-overflow: ellipsis;
+}
+.context .overlap-link {
+  display: block;
+  margin: 6px 0;
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+@media (max-width: 530px) {
+  .graph-scene .legend .track-legend {
+    display: none;
+  }
+}

@@ -1176,7 +1176,9 @@ export interface operations {
     };
     evidence_api_v1_libraries__library_id__graph_evidence_get: {
         parameters: {
-            query?: never;
+            query?: {
+                video_id?: string | null;
+            };
             header?: never;
             path: {
                 library_id: string;

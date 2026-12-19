@@ -48,3 +48,45 @@ it("keeps a stable layout, terminates on cycles and handles no evidence", () => 
   expect(JSON.stringify(first)).toBe(before);
   expect(buildGraph([])).toEqual({ nodes: [], links: [] });
 });
+
+it("joins overlapping tracks in one recording without assigning identity", () => {
+  const face = {
+    ...sample,
+    id: "f",
+    channel: "face" as const,
+    text: "Face 1",
+    track_id: "1",
+  };
+  const voice = {
+    ...sample,
+    id: "v",
+    channel: "voice" as const,
+    text: "Voice 1",
+    track_id: "1",
+  };
+  const graph = buildGraph([
+    sample,
+    face,
+    voice,
+    { ...face, id: "elsewhere", video_id: "two" },
+    { ...voice, id: "later", start_ms: sample.end_ms, end_ms: 6000 },
+    { ...sample, id: "sign", channel: "ocr", track_id: "sign" },
+  ]);
+  expect(graph.nodes.filter((n) => n.kind === "face")).toHaveLength(2);
+  expect(graph.nodes.filter((n) => n.kind === "voice")).toHaveLength(1);
+  expect(graph.nodes.find((n) => n.kind === "voice")?.rows).toHaveLength(2);
+  expect(graph.nodes.filter((n) => n.kind === "phrase")).toHaveLength(1);
+  const edges = graph.links.filter((l) => l.relation === "overlaps");
+  expect(
+    edges.some(
+      (l) => [l.source.id, l.target.id].sort().join(",") === "cue:f,cue:v",
+    ),
+  ).toBe(true);
+  expect(
+    edges.every((l) =>
+      [l.source.id, l.target.id].every(
+        (id) => !["cue:elsewhere", "cue:later"].includes(id),
+      ),
+    ),
+  ).toBe(true);
+});

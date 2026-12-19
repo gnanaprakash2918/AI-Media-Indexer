@@ -168,8 +168,8 @@ export function Network({
           const lit = l.source.id === highlight || l.target.id === highlight;
           return (
             <g
-              className={"wire" + (lit ? " lit" : "")}
-              key={l.relation + l.row.id}
+              className={"wire " + l.relation + (lit ? " lit" : "")}
+              key={l.relation + "/" + l.source.id + "/" + l.target.id}
               onClick={() => {
                 if (!moved.current) edge(l.row.id);
               }}

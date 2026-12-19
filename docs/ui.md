@@ -91,7 +91,7 @@ Every UI phase from P24 to P33 is partially implemented. A working control does 
 
 ## Graph controls
 
-The graph reads up to 100 subtitle observations from the current library. A recording contains a timed moment. A moment quotes a subtitle. Identical original text in the same language shares a subtitle node. Names alone never establish a person's identity, presence or speech. Repeated uploads appear as distinct recording IDs, even when their titles match.
+Choose a recording or explore the current library. The graph reads up to 100 caption observations, 16 intervals per track type and a first indexed frame for up to 16 recordings. Select **Tracking & masks** to approve screen text or detect scenes and **Faces & voices** for the corresponding optional tracks. Dotted lines connect time intervals that overlap in the same recording. Select a moment to inspect its linked tracks. The display limits overlaps to a nearby example of each other type. A link describes timing only. A recording contains a timed moment. A moment quotes a subtitle. Identical original text in the same language shares a subtitle node. Names alone never establish a person's identity, presence or speech. Repeated uploads appear as distinct recording IDs, even when their titles match.
 
 - Click a node or focus it and press Enter. Select a line to inspect its cue. The right panel groups linked evidence by source.
 - Set **1 hop** for direct neighbors or **2 hops** for the next layer. **All** returns to the full filtered graph. The search box matches text, file names, short recording IDs and timestamps.

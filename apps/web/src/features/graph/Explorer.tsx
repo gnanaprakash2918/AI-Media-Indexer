@@ -18,6 +18,7 @@ import { Network } from "./Network";
 import "./graph.css";
 
 export interface GraphContext {
+  recording?: string;
   focus: string;
   query: string;
   depth: number;
@@ -36,7 +37,20 @@ export function Explorer({
   const [state, setState] = useState<GraphContext>(
     memory.current ?? { focus: "", query: "", depth: 0, table: false },
   );
+  const [limited, limit] = useState(false);
+  const [recordings, options] = useState<{ id: string; title: string }[]>([]);
   const [error, setError] = useState(false);
+  useEffect(() => {
+    const ac = new AbortController();
+    api<{ items: { id: string; title: string }[] }>("/videos", {
+      signal: ac.signal,
+    })
+      .then((r) => {
+        if (!ac.signal.aborted) options(r.items);
+      })
+      .catch(() => {});
+    return () => ac.abort();
+  }, [api]);
   const [attempt, retry] = useState(0);
   const { query, depth, table } = state;
   function update(changes: Partial<GraphContext>) {
@@ -48,21 +62,30 @@ export function Explorer({
   useEffect(() => {
     const cancel = new AbortController();
     setError(false);
-    api<{ items: Evidence[] }>("/graph/evidence", { signal: cancel.signal })
+    const scope = state.recording
+      ? "?video_id=" + encodeURIComponent(state.recording)
+      : "";
+    api<{ items: Evidence[]; limited?: boolean }>("/graph/evidence" + scope, {
+      signal: cancel.signal,
+    })
       .then((data) => {
-        if (!cancel.signal.aborted) setRows(data.items);
+        if (!cancel.signal.aborted) {
+          setRows(data.items);
+          limit(!!data.limited);
+        }
       })
       .catch(() => {
         if (!cancel.signal.aborted) setError(true);
       });
     return () => cancel.abort();
-  }, [api, attempt]);
+  }, [api, attempt, state.recording]);
   const graph = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
     return buildGraph(
       (rows ?? []).filter((r) =>
         [
           r.text,
+          r.channel ? kinds[r.channel] : "Subtitle",
           r.title,
           r.video_id.slice(0, 8),
           formatElapsed(r.start_ms),
@@ -74,7 +97,8 @@ export function Explorer({
     graph.nodes.find((n) => n.id === state.focus) ??
     graph.nodes
       .filter((n) => n.kind === "phrase")
-      .sort((a, b) => b.rows.length - a.rows.length)[0];
+      .sort((a, b) => b.rows.length - a.rows.length)[0] ??
+    graph.nodes.find((n) => n.kind !== "cue" && n.kind !== "video");
   const id = selected?.id ?? "";
   const center = depth ? id : "";
   const shown = useMemo(
@@ -128,10 +152,35 @@ export function Explorer({
             type="search"
             aria-label="Filter evidence"
             value={query}
-            placeholder="Find a subtitle or recording"
+            placeholder="Find words, tracks or recordings"
             onChange={(e) => update({ query: e.target.value, focus: "" })}
           />
         </label>
+        <select
+          className="graph-recording"
+          aria-label="Graph recording"
+          value={state.recording ?? ""}
+          onChange={(event) => {
+            setRows(undefined);
+            update({
+              recording: event.target.value,
+              focus: "",
+              depth: 0,
+              query: "",
+            });
+          }}
+        >
+          <option value="">All recordings</option>
+          {state.recording &&
+            !recordings.some((r) => r.id === state.recording) && (
+              <option value={state.recording}>Selected recording</option>
+            )}
+          {recordings.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.title}
+            </option>
+          ))}
+        </select>
         <div className="scope row" role="group" aria-label="Graph depth">
           {["All", "1 hop", "2 hops"].map((label, i) => (
             <button
@@ -173,12 +222,12 @@ export function Explorer({
             {table ? (
               <div className="table-scroll">
                 <table>
-                  <caption>Recording, moment and supplied text</caption>
+                  <caption>Recording, moment and evidence</caption>
                   <thead>
                     <tr>
                       <th>Recording</th>
                       <th>Moment</th>
-                      <th>Subtitle</th>
+                      <th>Evidence</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -209,7 +258,8 @@ export function Explorer({
                                 graph.links.find(
                                   (l) =>
                                     l.row.id === r.id &&
-                                    l.relation === "quotes",
+                                    (l.relation === "quotes" ||
+                                      l.relation === "observed"),
                                 )!.target.id,
                               )
                             }
@@ -229,6 +279,9 @@ export function Explorer({
                   <span className="video">Recording</span>
                   <span className="cue">Moment</span>
                   <span className="phrase">Subtitle</span>
+                  {rows.some((r) => r.channel) && (
+                    <span className="track-legend">Tracks</span>
+                  )}
                 </div>
               </>
             )}
@@ -245,6 +298,27 @@ export function Explorer({
               {backlinks.size}{" "}
               {backlinks.size === 1 ? "recording" : "recordings"}
             </p>
+            {selected.kind === "cue" &&
+              graph.links
+                .filter(
+                  (l) =>
+                    l.relation === "overlaps" &&
+                    (l.source.id === id || l.target.id === id),
+                )
+                .map((l) => {
+                  const target = l.source.id === id ? l.target : l.source;
+                  const row = target.rows[0];
+                  return (
+                    <button
+                      className="overlap-link"
+                      key={target.id}
+                      onClick={() => pick(target.id)}
+                    >
+                      Overlaps {row.channel ? kinds[row.channel] : "subtitle"} ·{" "}
+                      {row.text}
+                    </button>
+                  );
+                })}
             <h3>Linked evidence</h3>
             {Array.from(backlinks, ([video, cues]) => (
               <section key={video}>
@@ -268,7 +342,14 @@ export function Explorer({
                       {r.text}
                     </button>
                     <small>
-                      {r.version ? "Reviewed edit" : "Supplied subtitle"} ·{" "}
+                      {r.channel
+                        ? kinds[r.channel]
+                        : r.version
+                          ? "Reviewed edit"
+                          : r.provenance === "asr"
+                            ? "Automatic transcript"
+                            : "Supplied subtitle"}{" "}
+                      ·{" "}
                       {!r.language || r.language === "und"
                         ? "Unspecified"
                         : r.language}
@@ -298,11 +379,13 @@ export function Explorer({
       {selected && (
         <small className="graph-help">
           {grouped.size} {grouped.size === 1 ? "recording" : "recordings"} in
-          view. Matching subtitle text connects moments.{" "}
+          view. Shared subtitles connect recordings. Dotted links show
+          overlapping time only. Faces and voices remain separate.{" "}
           {table
             ? "Choose any cell to inspect it."
             : "Drag nodes to reposition. Drag the canvas to pan. Scroll to zoom."}{" "}
-          {rows?.length === 100 && "Showing up to 100 cues."}
+          {limited &&
+            "Showing up to 100 captions, 16 intervals of each track type and the first frame of 16 videos. Filter by recording to explore."}
         </small>
       )}
     </section>

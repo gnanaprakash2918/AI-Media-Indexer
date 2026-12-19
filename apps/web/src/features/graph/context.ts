@@ -11,6 +11,9 @@ import {
 import { formatElapsed } from "../review/clock";
 
 export interface Evidence {
+  channel?: Exclude<Kind, "video" | "cue" | "phrase">;
+  track_id?: string;
+  provenance?: string;
   id: string;
   video_id: string;
   title: string;
@@ -24,6 +27,12 @@ export const kinds = {
   phrase: "Subtitle",
   cue: "Moment",
   video: "Recording",
+  face: "Face track",
+  voice: "Voice track",
+  mask: "Object",
+  scene: "Scene",
+  ocr: "Screen text",
+  frame: "Frame",
 } as const;
 export type Kind = keyof typeof kinds;
 export interface Vertex extends SimulationNodeDatum {
@@ -38,7 +47,7 @@ export interface Connection {
   source: Vertex;
   target: Vertex;
   row: Evidence;
-  relation: "contains" | "quotes";
+  relation: "contains" | "quotes" | "observed" | "overlaps";
 }
 export interface Graph {
   nodes: Vertex[];
@@ -71,6 +80,19 @@ export function buildGraph(rows: Evidence[]): Graph {
     }
     const video = node("video", "video:" + row.video_id, row.title, 240);
     const cue = node("cue", "cue:" + row.id, formatElapsed(row.start_ms), 130);
+    if (row.channel) {
+      const ref = JSON.stringify([
+        row.video_id,
+        row.channel,
+        row.track_id ?? row.id,
+      ]);
+      const observation = node(row.channel, ref, row.text, 60);
+      links.push(
+        { source: video, target: cue, row, relation: "contains" },
+        { source: cue, target: observation, row, relation: "observed" },
+      );
+      continue;
+    }
     const key = JSON.stringify([row.language, row.text.normalize("NFC")]);
     const group = quotes.get(key) ?? "phrase:" + row.id;
     quotes.set(key, group);
@@ -79,6 +101,30 @@ export function buildGraph(rows: Evidence[]): Graph {
       { source: video, target: cue, row, relation: "contains" },
       { source: cue, target: phrase, row, relation: "quotes" },
     );
+  }
+  // One nearby overlap per other channel limits visual clutter. The edge is
+  // symmetric in time and has no implication about speaker identity.
+  const byTime = [...unique].sort((a, b) => a.start_ms - b.start_ms);
+  for (const [i, row] of byTime.entries()) {
+    const linked = new Set<string>();
+    for (let j = i - 1; j >= 0; j--) {
+      const other = byTime[j];
+      const type = other.channel ?? "subtitle";
+      if (
+        linked.has(type) ||
+        other.channel === row.channel ||
+        other.video_id !== row.video_id ||
+        other.end_ms <= row.start_ms
+      )
+        continue;
+      linked.add(type);
+      links.push({
+        source: all.get("cue:" + other.id)!,
+        target: all.get("cue:" + row.id)!,
+        row,
+        relation: "overlaps",
+      });
+    }
   }
   return { nodes: Array.from(all.values()), links };
 }

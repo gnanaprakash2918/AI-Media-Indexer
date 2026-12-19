@@ -214,8 +214,13 @@ async def edit(
 
 
 @library.get("/graph/evidence")
-async def evidence(user=Depends(require("read")), db=Depends(transaction)):
+async def evidence(
+    video_id: UUID | None = None, user=Depends(require("read")), db=Depends(transaction)
+):
+    from indexer.providers.local import image_space
+
     from .search import snapshot
+    from .tracks import matches
 
     generation = await snapshot(db, user)
     rows = await db.execute(
@@ -225,6 +230,7 @@ async def evidence(user=Depends(require("read")), db=Depends(transaction)):
             o.start_ms,
             o.end_ms,
             o.language,
+            o.provenance,
             projected_revision().label("version"),
             t.sources.c.title,
             t.sources.c.id.label("video_id"),
@@ -240,12 +246,83 @@ async def evidence(user=Depends(require("read")), db=Depends(transaction)):
             within(t.publications, user),
             t.publications.c.generation_id == generation,
             o.channel == "subtitle",
+            t.sources.c.state == "published",
+            *([t.sources.c.id == video_id] if video_id else []),
         )
-        .order_by(o.id)
-        .limit(100)
+        .order_by(t.sources.c.created_at.desc(), o.start_ms, o.id)
+        .limit(101)
     )
     items = []
     for row in rows.mappings():
         if await decide(db, user, row.revision_id, "search", generation, user["epoch"]):
             items.append(dict(row))
-    return {"items": items, "epoch": str(user["epoch"])}
+    limited = len(items) > 100
+    items = items[:100]
+    if not generation:
+        return {"items": [], "limited": False, "epoch": str(user["epoch"])}
+    # Graph labels and intervals use the same current approvals as clip search.
+    # None of the track keys represent identity across recordings.
+    for channel in ("face", "voice", "mask", "scene", "ocr"):
+        page = await matches(db, user, channel, video_ids=[video_id] if video_id else [], limit=16)
+        limited |= page["more"]
+        for hit in page["items"]:
+            items.append(
+                {
+                    "id": hit["fragment_id"],
+                    "track_id": hit["id"],
+                    "channel": channel,
+                    "title": hit["title"],
+                    "video_id": hit["video_id"],
+                    "text": hit["label"],
+                    "language": "und",
+                    "version": 0,
+                    "start_ms": hit["start_ms"],
+                    "end_ms": hit["end_ms"],
+                }
+            )
+
+    # Supply an entry point for silent videos even before optional track jobs.
+    f, r, v = t.frame_batches.c, t.revisions.c, t.sources.c
+    first = (
+        select(f.revision_id, f.times_ms, v.title, v.id.label("video_id"), r.duration_ms)
+        .join(t.revisions, r.id == f.revision_id)
+        .join(t.sources, v.id == r.video_id)
+        .where(
+            within(t.frame_batches, user),
+            within(t.revisions, user),
+            within(t.sources, user),
+            v.state == "published",
+            f.ordinal == 0,
+            f.space == image_space(),
+            *([v.id == video_id] if video_id else []),
+        )
+        .order_by(v.created_at.desc(), v.id)
+    )
+    frame_count = 0
+    for row in await db.execute(first):
+        if (
+            not row.times_ms
+            or not await decide(db, user, row.revision_id, "search", generation, user["epoch"])
+            or not await decide(db, user, row.revision_id, "playback", None, user["epoch"])
+        ):
+            continue
+        if frame_count == 16:
+            limited = True
+            break
+        ms = row.times_ms[0]
+        if 0 <= ms < row.duration_ms:
+            items.append(
+                {
+                    "id": f"frame/{row.revision_id}",
+                    "channel": "frame",
+                    "title": row.title,
+                    "video_id": row.video_id,
+                    "text": "First indexed frame",
+                    "language": "und",
+                    "version": 0,
+                    "start_ms": ms,
+                    "end_ms": ms + 1,
+                }
+            )
+            frame_count += 1
+    return {"items": items, "limited": limited, "epoch": str(user["epoch"])}

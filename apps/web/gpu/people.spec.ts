@@ -168,6 +168,28 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await button("Find moments").click();
     await expect(page.locator(".match-card").first()).toBeVisible();
     await expect(nearby).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 830 });
+    await page.getByRole("link", { name: "Graph", exact: true }).click();
+    await page.getByLabel("Graph recording").selectOption(video);
+    const network = page.getByRole("group", { name: "Context network" });
+    await expect(
+      network.getByRole("button", { name: /Face track Face 1/ }),
+    ).toBeVisible();
+    await expect(
+      network.getByRole("button", { name: /Voice track Voice 1/ }),
+    ).toBeVisible();
+    await expect(
+      network.getByRole("button", { name: /Frame First indexed frame/ }),
+    ).toBeVisible();
+    await expect(network.locator(".wire.overlaps").first()).toBeAttached();
+    await network
+      .getByRole("button", { name: /Voice track Voice 1/ })
+      .press("Enter");
+    await expect(
+      page
+        .getByLabel("Selected context")
+        .getByRole("heading", { name: "Voice 1" }),
+    ).toBeVisible();
     const { csrf } = await (await page.request.get("/api/v1/session")).json();
     expect(
       (
@@ -181,6 +203,13 @@ test("locate separate face appearances and returning voices, play clips, remove 
       headers: { "X-CSRF": csrf },
     });
     expect((await after.json()).tracks.items).toEqual([]);
+    expect(
+      (
+        await (
+          await page.request.get(api + "/graph/evidence?video_id=" + video)
+        ).json()
+      ).items,
+    ).toEqual([]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

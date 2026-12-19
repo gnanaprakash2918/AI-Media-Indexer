@@ -825,7 +825,7 @@
     },
     "P32": {
       "state": "working",
-      "last_step": 0,
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -838,7 +838,7 @@
             "context"
           ],
           "exit": 0,
-          "seconds": 34.312
+          "seconds": 2.312
         },
         {
           "command": [
@@ -851,14 +851,13 @@
             "p32"
           ],
           "exit": 0,
-          "seconds": 14.86
+          "seconds": 15.391
         }
       ],
       "blocked_by": [
-        "Entity resolution, reviewer alias and link decisions, private diary authorization and full graph coverage",
-        "Screen reader and large-graph interaction review beyond the bounded local sample"
+        "Bounded graph coverage, identity consent, verified person links and production diaries remain open."
       ],
-      "revision_or_diff_id": "aca82c5e495858dff54e65e885fe0d068309838883d94d4cde0742ffea6b2734",
+      "revision_or_diff_id": "794da2eab3e42368040027afcc2ec58d6ffd3f4cc7c177a6abe2c7f438d4eae2",
       "receipt": "docs/receipts/P32.md"
     },
     "P33": {
