@@ -375,7 +375,7 @@
       "blocked_by": [
         "Projection lifecycle, semantic integration, optional CLAP, language and quality gates, deployment approval"
       ],
-      "revision_or_diff_id": "cf657aa6212115ef034c09ac02ed80b887b40372a76705b3bce9a3b235bca277",
+      "revision_or_diff_id": "f054ca001ffe280efceab4d72cc1635d937ca0486574c3a099bddb1a339c84b0",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {

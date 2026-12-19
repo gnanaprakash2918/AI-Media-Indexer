@@ -20,8 +20,9 @@ export default defineConfig({
       timeout: 90000,
     },
     {
-      command: "npm run dev -- --host 127.0.0.1 --port 15173 --strictPort",
-      env: { API_URL: "http://127.0.0.1:18000" },
+      command:
+        "npm run dev -- --host 127.0.0.1 --port 15173 --strictPort --bypass-lock",
+      env: { API_URL: "http://127.0.0.1:18000", INDEXER_BROWSER_TEST: "1" },
       url: "http://127.0.0.1:15173",
       timeout: 90000,
     },

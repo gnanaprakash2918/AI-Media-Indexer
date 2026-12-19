@@ -91,7 +91,7 @@ async def similar(
 
     async with engine.begin() as fresh:
         session = await current(request, fresh)
-        actor = await require("read")(user["library_id"], session, fresh)
+        actor = await require("read")(library_id=user["library_id"], session=session, db=fresh)
         if actor != user or (await reviewed(fresh, actor, video_id)).id != row.id:
             raise HTTPException(404)
         if (
