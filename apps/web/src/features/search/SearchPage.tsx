@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 interface Hit {
-  edited:boolean
+  edited: boolean;
   id: string;
   title: string;
   excerpt: string;
@@ -19,7 +19,7 @@ interface Result {
 }
 export function SearchPage({ api, root }: { api: Client; root: string }) {
   const [query, setQuery] = useState("");
-  const [language,setLanguage]=useState("")
+  const [language, setLanguage] = useState("");
   const [mode, setMode] = useState("fast");
   const [response, setResponse] = useState<Result>();
   const [pending, setPending] = useState(false);
@@ -35,7 +35,7 @@ export function SearchPage({ api, root }: { api: Client; root: string }) {
     setResponse(undefined);
     try {
       const data = await api<Result>("/search", {
-        ...post({ query, mode,filters:language?{language}:{} }),
+        ...post({ query, mode, filters: language ? { language } : {} }),
         signal: controller.signal,
       });
       if (!controller.signal.aborted) setResponse(data);
@@ -82,11 +82,20 @@ export function SearchPage({ api, root }: { api: Client; root: string }) {
             <option value="fast">Fast</option>
             <option value="exhaustive">All indexed records</option>
           </select>
-          <select aria-label="Subtitle language" value={language} onChange={e=>setLanguage(e.target.value)}>
-          <option value="">All languages</option><option value="und">Unspecified</option>
-          <option value="en">English</option><option value="ta">தமிழ்</option><option value="ar">العربية</option>
+          <select
+            aria-label="Subtitle language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+          >
+            <option value="">All languages</option>
+            <option value="und">Unspecified</option>
+            <option value="en">English</option>
+            <option value="ta">தமிழ்</option>
+            <option value="ar">العربية</option>
           </select>
-          <small>{/^".+"$/s.test(query.trim())?"Exact phrase":"All terms"}</small>
+          <small>
+            {/^".+"$/s.test(query.trim()) ? "Exact phrase" : "All terms"}
+          </small>
           <button className="primary end" disabled={!query.trim()}>
             <Search size={16} />
             Find moments
@@ -129,7 +138,10 @@ export function SearchPage({ api, root }: { api: Client; root: string }) {
               </p>
               <details>
                 <summary>Why this matched</summary>
-                <p>{hit.edited?"Reviewed edit of SRT sidecar":"SRT sidecar"} · {hit.language} · Cue timing</p>
+                <p>
+                  {hit.edited ? "Reviewed edit of SRT sidecar" : "SRT sidecar"}{" "}
+                  · {hit.language} · Cue timing
+                </p>
               </details>
             </article>
           ))}

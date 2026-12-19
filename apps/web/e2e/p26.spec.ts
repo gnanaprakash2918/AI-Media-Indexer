@@ -1,14 +1,14 @@
-import {test, expect} from "@playwright/test"
-import {enter} from "./studio"
-test("Build a multilingual search composer",async({page})=>{
-await enter(page)
-await page.getByRole("link",{name:"Search"}).click()
-const field=page.getByRole('searchbox')
-await field.fill("மீரா العربية")
-await field.press("Shift+Enter")
-await expect(field).toHaveValue(/\n/)
-await field.fill('"Blue Lantern"')
-await expect(page.getByText("Exact phrase",{exact:true})).toBeVisible()
-await field.press("Enter")
-await expect(page.getByRole("article").first()).toBeVisible()
-})
+import { test, expect } from "@playwright/test";
+import { enter } from "./studio";
+test("Build a multilingual search composer", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search" }).click();
+  const field = page.getByRole("searchbox");
+  await field.fill("மீரா العربية");
+  await field.press("Shift+Enter");
+  await expect(field).toHaveValue(/\n/);
+  await field.fill('"Blue Lantern"');
+  await expect(page.getByText("Exact phrase", { exact: true })).toBeVisible();
+  await field.press("Enter");
+  await expect(page.getByRole("article").first()).toBeVisible();
+});

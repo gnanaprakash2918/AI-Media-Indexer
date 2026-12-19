@@ -17,8 +17,13 @@ const controls: Record<string, string[]> = {
 };
 export function Queue({ api, root }: { api: Client; root: string }) {
   const { job } = useParams();
-  const [tab,setTab]=useState("All")
-  const sections:Record<string,string[]>={Active:["ready","running","retry_wait"],Paused:["paused"],"Needs attention":["failed"],Finished:["committed","cancelled"]}
+  const [tab, setTab] = useState("All");
+  const sections: Record<string, string[]> = {
+    Active: ["ready", "running", "retry_wait"],
+    Paused: ["paused"],
+    "Needs attention": ["failed"],
+    Finished: ["committed", "cancelled"],
+  };
   const [items, setItems] = useState<Job[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -62,19 +67,39 @@ export function Queue({ api, root }: { api: Client; root: string }) {
     <>
       <h1>{job ? "Job details" : "Jobs"}</h1>
       {error && <p role="alert">{error}</p>}
-      {!job&&<div className="row">{["All",...Object.keys(sections)].map(name=><button key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}</div>}
-      {items.filter(row=>job||tab==="All"||sections[tab].includes(row.state)).map((r) => (
-        <section className="panel row card" key={r.id}>
-          <Link to={root + "/jobs/" + r.id}>{r.stage}</Link>
-          <strong>{r.state}</strong>
-          <small>Attempts {r.attempts}</small>
-          {controls[r.state]?.map((name) => (
-            <button key={name} disabled={busy} onClick={() => action(r, name)}>
+      {!job && (
+        <div className="row">
+          {["All", ...Object.keys(sections)].map((name) => (
+            <button
+              key={name}
+              aria-pressed={tab === name}
+              onClick={() => setTab(name)}
+            >
               {name}
             </button>
           ))}
-        </section>
-      ))}
+        </div>
+      )}
+      {items
+        .filter(
+          (row) => job || tab === "All" || sections[tab].includes(row.state),
+        )
+        .map((r) => (
+          <section className="panel row card" key={r.id}>
+            <Link to={root + "/jobs/" + r.id}>{r.stage}</Link>
+            <strong>{r.state}</strong>
+            <small>Attempts {r.attempts}</small>
+            {controls[r.state]?.map((name) => (
+              <button
+                key={name}
+                disabled={busy}
+                onClick={() => action(r, name)}
+              >
+                {name}
+              </button>
+            ))}
+          </section>
+        ))}
     </>
   );
 }

@@ -1,9 +1,11 @@
 import asyncio
+import json
 import logging
 from contextlib import suppress
 from uuid import uuid4
 
 from indexer.domain.errors import Conflict
+from indexer.telemetry import record
 
 from .scheduler import claim, commit, failure, heartbeat
 
@@ -32,10 +34,11 @@ async def execute(job):
     pulse = asyncio.create_task(renew(job))
     try:
         await dispatch(job)
+        logger.info(json.dumps(record(job_id=job.id, stage=job.stage, outcome="success")))
     except Conflict:
         logger.info("Lease invalidated")
     except Exception as exc:  # noqa: BLE001 - isolate each job at the worker boundary
-        logger.error("Stage failed %s", type(exc).__name__)
+        logger.error(json.dumps(record(job_id=job.id, stage=job.stage, outcome="failed")))
         with suppress(Conflict):
             await failure(job, not isinstance(exc, ValueError))
     finally:

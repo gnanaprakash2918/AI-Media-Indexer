@@ -28,7 +28,7 @@ export function Workspace({
   useEffect(() => {
     const events = new EventSource("/api/v1" + prefix + "/events");
     events.addEventListener("policy.changed", (message) => {
-      if(JSON.parse(message.data).epoch!==library.epoch) invalidate()
+      if (JSON.parse(message.data).epoch !== library.epoch) invalidate();
     });
     return () => {
       events.close();
@@ -40,9 +40,11 @@ export function Workspace({
       <nav>
         <Link to={root}>{library.title}</Link>
         {library.actions.includes("read") && (
-          <><Link to={root + "/search"}>Search</Link>
-          <Link to={root + "/graph"}>Graph</Link>
-          <Link to={root + "/privacy"}>Privacy</Link></>
+          <>
+            <Link to={root + "/search"}>Search</Link>
+            <Link to={root + "/graph"}>Graph</Link>
+            <Link to={root + "/privacy"}>Privacy</Link>
+          </>
         )}
         {library.actions.includes("import") && (
           <>
@@ -94,10 +96,24 @@ export function Workspace({
             />
             <Route
               path="/l/:id/video/:video/review"
-              element={<ReviewPage api={api} root={root} prefix={prefix} editable={library.actions.includes("edit")} epoch={library.epoch}/>}
+              element={
+                <ReviewPage
+                  api={api}
+                  root={root}
+                  prefix={prefix}
+                  editable={library.actions.includes("edit")}
+                  epoch={library.epoch}
+                />
+              }
             />
-            <Route path="/l/:id/graph" element={<Explorer api={api} root={root}/>}/>
-            <Route path="/l/:id/privacy" element={<Permissions api={api} invalidate={invalidate}/>}/>
+            <Route
+              path="/l/:id/graph"
+              element={<Explorer api={api} root={root} />}
+            />
+            <Route
+              path="/l/:id/privacy"
+              element={<Permissions api={api} invalidate={invalidate} />}
+            />
           </>
         )}
         <Route

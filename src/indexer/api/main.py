@@ -1,4 +1,7 @@
 import asyncio
+import json
+import logging
+from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -6,6 +9,7 @@ from sqlalchemy import text
 
 from indexer.db.session import engine, settings
 from indexer.storage.s3 import S3
+from indexer.telemetry import record
 
 from .deps import library, router
 from .routes import jobs, privacy, review, search, uploads  # noqa: F401 - register library endpoints
@@ -21,7 +25,19 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def private(request, call_next):
+        request_id = str(uuid4())
         response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        outcome = (
+            "success"
+            if response.status_code < 400
+            else "denied"
+            if response.status_code in (401, 403, 404)
+            else "failed"
+        )
+        logging.getLogger("indexer.api").info(
+            json.dumps(record(request_id=request_id, outcome=outcome))
+        )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response

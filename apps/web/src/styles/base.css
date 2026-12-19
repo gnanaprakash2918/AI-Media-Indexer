@@ -226,9 +226,28 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-.poster{aspect-ratio:16/9;display:grid;place-items:center;color:var(--muted);background:var(--stage);border-radius:7px}
-hr{border:0;border-top:1px solid var(--line);margin-block:16px}
-input[type=search]+button{margin-block:12px}
-.panel.card{min-width:0}
-.panel.card .row{overflow-wrap:anywhere}
-nav+.row{margin-bottom:10px}
+.poster {
+  aspect-ratio: 16/9;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--stage);
+  border-radius: 7px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin-block: 16px;
+}
+input[type="search"] + button {
+  margin-block: 12px;
+}
+.panel.card {
+  min-width: 0;
+}
+.panel.card .row {
+  overflow-wrap: anywhere;
+}
+nav + .row {
+  margin-bottom: 10px;
+}

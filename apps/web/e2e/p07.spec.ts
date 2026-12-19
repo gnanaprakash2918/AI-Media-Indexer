@@ -31,6 +31,6 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
     )
     .toBeCloseTo(4, 2);
   await expect(page.locator("video")).toHaveJSProperty("paused", true);
-  await page.reload()
-  await expect(page.locator("video")).toHaveJSProperty("currentTime",4)
+  await page.reload();
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
 });

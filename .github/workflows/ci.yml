@@ -1,0 +1,53 @@
+name: Candidate verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.13.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y ffmpeg
+      - run: uv sync --locked
+      - run: npm --prefix apps/web ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src/indexer
+      - run: uv run python -m tools.dev init
+      - run: docker compose --env-file .env -f infra/compose.yaml up -d --wait
+      - run: docker compose --env-file .env -f infra/compose.yaml wait bucket
+      - run: uv run alembic upgrade head
+      - run: uv run alembic upgrade head
+      - run: uv run python -m tools.dev seed
+      - run: uv run python -m tools.make_fixture --out .local/fixtures
+      - run: uv run python -m tools.openapi
+      - run: npm --prefix apps/web run schema
+      - run: git diff --exit-code -- apps/web/openapi.json apps/web/src/api/generated.ts
+      - run: uv run pytest -q
+      - run: uv run python -m tools.wheel
+      - run: npm --prefix apps/web test
+      - run: npm --prefix apps/web run build
+      - run: npm --prefix apps/web run e2e
+      - run: docker build -f infra/api.Dockerfile -t indexer-api:ci .
+      - run: docker build -f infra/worker.Dockerfile -t indexer-worker:ci .
+      - run: docker build -f infra/web.Dockerfile -t indexer-web:ci .
+      - run: docker run --rm --read-only indexer-api:ci python -c "from indexer.api.main import app"
+      - run: docker run --rm --read-only indexer-worker:ci ffmpeg -version
+      - run: docker run --rm --read-only --tmpfs /tmp --add-host api:127.0.0.1 indexer-web:ci nginx -t
+  qualification:
+    if: github.event_name == 'workflow_dispatch'
+    needs: local
+    runs-on: [self-hosted, approved-media]
+    steps:
+      - uses: actions/checkout@v4
+      - run: uv run python -m tools.verify --through P39 --profile live

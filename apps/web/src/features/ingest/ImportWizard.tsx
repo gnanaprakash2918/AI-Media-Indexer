@@ -181,7 +181,9 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           />
         </label>
         <h2>Indexing profile</h2>
-        <p>Fixture · Supplied text only. Language recognition is unavailable.</p>
+        <p>
+          Fixture · Supplied text only. Language recognition is unavailable.
+        </p>
         <label>
           Source language
           <input
@@ -191,12 +193,16 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           />
         </label>
         <h2>Permissions</h2>
-        <p>Reviewers can approve the locally generated synthetic clip after upload.</p>
+        <p>
+          Reviewers can approve the locally generated synthetic clip after
+          upload.
+        </p>
         {size > 0 && (
           <>
             <progress aria-label="Uploaded bytes" value={progress} max={size} />
             <small>
-              {media?.name} · {progress} of {size} bytes · At least {size} bytes of storage
+              {media?.name} · {progress} of {size} bytes · At least {size} bytes
+              of storage
             </small>
           </>
         )}

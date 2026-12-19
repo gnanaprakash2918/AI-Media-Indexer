@@ -14,7 +14,8 @@ SUITES = {
     "P34": ["tests/test_p34_evaluation.py"],
     "P35": ["tests/test_p35_budget.py"],
     "P36": ["tests/test_p36_restore.py"],
-    **{f"P{i}": [] for i in range(24,34)},
+    "P37": ["tests/test_p37_telemetry.py"],
+    **{f"P{i}": [] for i in range(24, 34)},
     "P16": ["tests/test_p16_turns.py"],
     "P17": ["tests/test_p17_tracks.py"],
     "P18": ["tests/test_p18_masks.py"],
@@ -41,7 +42,8 @@ SUITES = {
     "P01": ["tests/test_p01_clock.py"],
 }
 EXTRA = {
-    **{f"P{i}":[NPM+["e2e","--",f"p{i}"]] for i in range(24,34)},
+    "P37": [NPM + ["e2e", "--", "p37"]],
+    **{f"P{i}": [NPM + ["e2e", "--", f"p{i}"]] for i in range(24, 34)},
     "P07": [NPM + ["e2e", "--", "p07"]],
     "P05": [NPM + ["typecheck"], NPM + ["e2e", "--", "p05"]],
     "P01": [NPM + ["test", "--", "p01", "presentation"]],
@@ -107,14 +109,16 @@ def main():
     selected = ids[: ids.index(args.through) + 1] if args.through else [args.phase]
     if args.resume:
         progress = json.loads(Path("docs/progress.json").read_text())
-        index = next((i for i,key in enumerate(ids)
-                      if progress["phases"][key]["state"] != "verified"), len(ids))
-        selected = ids[max(0,index-1):index+1]
+        index = next(
+            (i for i, key in enumerate(ids) if progress["phases"][key]["state"] != "verified"),
+            len(ids),
+        )
+        selected = ids[max(0, index - 1) : index + 1]
         if index < len(ids):
             phase = progress["phases"][ids[index]]
             print("Resuming", ids[index], "after step", phase["last_step"], flush=True)
             for blocker in phase["blocked_by"]:
-                print("Open:",blocker)
+                print("Open:", blocker)
     env = versions()
     out = Path(".local/checks")
     out.mkdir(parents=True, exist_ok=True)

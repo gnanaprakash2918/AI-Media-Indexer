@@ -3,7 +3,7 @@ import { useParams, useSearchParams, Link } from "react-router-dom";
 import { formatElapsed, parseElapsed } from "./clock";
 import type { Client } from "../../api/client";
 interface Cue {
-  version:number;
+  version: number;
   id: string;
   start_ms: number;
   end_ms: number;
@@ -11,8 +11,8 @@ interface Cue {
   language: string;
 }
 interface Props {
-  epoch:string;
-  editable:boolean;
+  epoch: string;
+  editable: boolean;
   api: Client;
   root: string;
   prefix: string;
@@ -21,8 +21,8 @@ interface Playback {
   asset_id: string;
   duration_ms: number;
 }
-import { CorrectionForm } from "./CorrectionForm"
-export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
+import { CorrectionForm } from "./CorrectionForm";
+export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
   const { video } = useParams();
   const [params] = useSearchParams();
   const at = Number(params.get("at") ?? 0);
@@ -32,10 +32,10 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
   const [data, setData] = useState<{ manifest: Playback; cues: Cue[] }>();
   const [error, setError] = useState("");
   const [captions, showCaptions] = useState(true);
-  const [filter,setFilter]=useState("")
-  const [bracket,setBracket]=useState("")
-  const [pending,setPending]=useState(false)
-  const frameToken=useRef(0)
+  const [filter, setFilter] = useState("");
+  const [bracket, setBracket] = useState("");
+  const [pending, setPending] = useState(false);
+  const frameToken = useRef(0);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -55,23 +55,47 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
       });
     return () => controller.abort();
   }, [api, video, at]);
-  async function step(direction:string){
-    media.current?.pause()
-    const token=++frameToken.current
-    setPending(true)
-    try{
-      const result=await api<{elapsed_ms:number;brackets?:{lower:number|null;upper:number;present:boolean}[]}>('/videos/'+video+'/frame?at_ms='+clock+'&direction='+direction)
-      if(token!==frameToken.current)return
-      if(result.brackets){
-        const change=result.brackets.find(b=>b.present&&b.lower!==null)
-        setBracket(change&&change.lower!==null?formatElapsed(change.lower)+' – '+formatElapsed(change.upper)+' · '+(change.upper-change.lower)+' ms':'No measured onset in this window')
-      }else seek(result.elapsed_ms)
-    }catch{if(token===frameToken.current)setError("Frame unavailable")}
-    finally{setPending(false)}
+  async function step(direction: string) {
+    media.current?.pause();
+    const token = ++frameToken.current;
+    setPending(true);
+    try {
+      const result = await api<{
+        elapsed_ms: number;
+        brackets?: { lower: number | null; upper: number; present: boolean }[];
+      }>(
+        "/videos/" +
+          video +
+          "/frame?at_ms=" +
+          clock +
+          "&direction=" +
+          direction,
+      );
+      if (token !== frameToken.current) return;
+      if (result.brackets) {
+        const change = result.brackets.find(
+          (b) => b.present && b.lower !== null,
+        );
+        setBracket(
+          change && change.lower !== null
+            ? formatElapsed(change.lower) +
+                " – " +
+                formatElapsed(change.upper) +
+                " · " +
+                (change.upper - change.lower) +
+                " ms"
+            : "No measured onset in this window",
+        );
+      } else seek(result.elapsed_ms);
+    } catch {
+      if (token === frameToken.current) setError("Frame unavailable");
+    } finally {
+      setPending(false);
+    }
   }
   function seek(ms: number) {
-    frameToken.current++
-    setBracket("")
+    frameToken.current++;
+    setBracket("");
     if (!media.current || !data || ms < 0 || ms >= data.manifest.duration_ms)
       return;
     media.current.currentTime = ms / 1000;
@@ -115,8 +139,15 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
               </div>
               <div className="card row">
                 <time className="timecode">{formatElapsed(clock)}</time>
-                <button disabled={pending||clock===0} onClick={()=>step("previous")}>Previous frame</button>
-                <button disabled={pending} onClick={()=>step("next")}>Next frame</button>
+                <button
+                  disabled={pending || clock === 0}
+                  onClick={() => step("previous")}
+                >
+                  Previous frame
+                </button>
+                <button disabled={pending} onClick={() => step("next")}>
+                  Next frame
+                </button>
                 <button onClick={() => seek(Math.max(clock - 5000, 0))}>
                   −5 s
                 </button>
@@ -162,10 +193,30 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
                 />
                 <button>Go to time</button>
               </form>
-              <hr/>
-              <button disabled={pending} onClick={()=>step("refine")}>Refine color change</button>
+              <hr />
+              <button disabled={pending} onClick={() => step("refine")}>
+                Refine color change
+              </button>
               <p role="status">{bracket}</p>
-              {editable&&data.cues.slice(0,1).map(c=><CorrectionForm key={c.id+":"+c.version} api={api} cue={c} epoch={epoch} onChange={(text,version)=>setData({...data,cues:data.cues.map(row=>row===c?{...c,text,version}:row)})}/>)}
+              {editable &&
+                data.cues
+                  .slice(0, 1)
+                  .map((c) => (
+                    <CorrectionForm
+                      key={c.id + ":" + c.version}
+                      api={api}
+                      cue={c}
+                      epoch={epoch}
+                      onChange={(text, version) =>
+                        setData({
+                          ...data,
+                          cues: data.cues.map((row) =>
+                            row === c ? { ...c, text, version } : row,
+                          ),
+                        })
+                      }
+                    />
+                  ))}
             </aside>
           </div>
           <section className="panel card">
@@ -180,19 +231,29 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
               onChange={(e) => seek(+e.target.value)}
             />
             <h2>Transcript</h2>
-            <input type="search" aria-label="Filter transcript" value={filter} placeholder="Filter transcript" onChange={e=>setFilter(e.target.value)}/>
-            {data.cues.filter(c=>c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase())).map((c) => (
-              <button
-                key={c.id}
-                aria-pressed={active(c)}
-                onClick={() => seek(c.start_ms)}
-              >
-                <time>{formatElapsed(c.start_ms)}</time>
-                <span dir="auto" lang={c.language}>
-                  {c.text}
-                </span>
-              </button>
-            ))}
+            <input
+              type="search"
+              aria-label="Filter transcript"
+              value={filter}
+              placeholder="Filter transcript"
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            {data.cues
+              .filter((c) =>
+                c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()),
+              )
+              .map((c) => (
+                <button
+                  key={c.id}
+                  aria-pressed={active(c)}
+                  onClick={() => seek(c.start_ms)}
+                >
+                  <time>{formatElapsed(c.start_ms)}</time>
+                  <span dir="auto" lang={c.language}>
+                    {c.text}
+                  </span>
+                </button>
+              ))}
           </section>
         </>
       )}
