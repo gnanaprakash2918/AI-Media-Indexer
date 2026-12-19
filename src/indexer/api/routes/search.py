@@ -19,6 +19,7 @@ class Filters(Contract):
     video_ids: tuple[UUID, ...] = ()
     channels: tuple[str, ...] = ()
     track_id: UUID | None = None
+    group_id: UUID | None = None
     language: str | None = None
 
 
@@ -111,7 +112,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
-    from .tracks import matches, overlap_clips, track_query
+    from .tracks import matches, name_clips, overlap_clips, track_query
 
     parsed = track_query(body.query)
     filters = body.filters
@@ -123,6 +124,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
             kind,
             video_ids=filters.video_ids,
             track_id=filters.track_id,
+            group_id=filters.group_id,
             selector=selector,
             words=words,
             language=filters.language,
@@ -139,7 +141,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
             "run_id": uuid4(),
             "answer": None,
         }
-    if filters.track_id or body.offset:
+    if filters.track_id or filters.group_id or body.offset:
         raise HTTPException(422)
     try:
         lookup = parse_subtitles(body.query)
@@ -178,6 +180,8 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
     ranked["query_shortened"] = len(description) > 160
     result["retrieval"] = ranked
     if not filters.channels:
+        if lookup.kind == "terms" and not lookup.visual:
+            await name_clips(db, user, result, lookup.text, filters)
         await overlap_clips(db, user, result, filters.language, include_visual=not exact)
     if ranked["missing"] or (ranked["visual"] or {}).get("unindexed_video_count"):
         result["coverage"]["complete_for_indexed_scope"] = False

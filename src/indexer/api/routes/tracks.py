@@ -14,6 +14,7 @@ from indexer.domain.types import Contract
 from indexer.policy.tracks import STREAMS, Kind, approve_track, installed, permitted
 from indexer.worker.scheduler import enqueue
 
+from . import track_labels as labels
 from .review import projected_text
 from .search import snapshot
 
@@ -100,6 +101,25 @@ def published(user, revision, kind):
     )
 
 
+@library.post("/videos/{video_id}/tracks/{kind}/labels")
+async def edit_tracks(
+    video_id: UUID,
+    kind: labels.Editable,
+    body: labels.Edit,
+    idempotency_key: UUID = Header(),
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    row = (
+        await db.execute(
+            recordings(user, kind).where(v.id == video_id).with_for_update(of=t.revisions)
+        )
+    ).first()
+    if not row or not await permitted(db, user, row.id, kind):
+        raise HTTPException(404)
+    return await labels.apply(db, user, published(user, row.id, kind), kind, body, idempotency_key)
+
+
 @library.get("/tracks/{kind}")
 async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transaction)):
     results = []
@@ -131,9 +151,14 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
                     await db.execute(
                         published(user, row.id, kind)
                         .add_columns(
-                            func.count(f.id).label("count"), func.min(f.start_ms).label("first_ms")
+                            func.count(f.id).label("count"),
+                            func.min(f.start_ms).label("first_ms"),
+                            labels.original(user),
+                            labels.revision(user),
+                            labels.group_id(user),
                         )
                         .join(t.fragments, f.track_id == k.id)
+                        .where(within(t.fragments, user))
                         .group_by(k.id)
                         .order_by(func.min(f.start_ms), k.id)
                     )
@@ -163,11 +188,14 @@ def track_query(query):
         label = unicodedata.normalize("NFKC", screen[1].strip('" '))
         return ("ocr", label, "") if label else None
     named = re.fullmatch(
-        r"(?:show\s+)?(?:objects?|masks?)\s+named\s+(.{1,66})", query.strip(), re.IGNORECASE
+        r"(?:show\s+)?(objects?|masks?|faces?|voices?|speakers?)\s+named\s+(.{1,66})",
+        query.strip(),
+        re.IGNORECASE,
     )
     if named:
-        label = named[1].strip('" ')
-        return ("mask", label, "") if 0 < len(label) <= 64 else None
+        label = named[2].strip('" ')
+        name_kind = {"f": "face", "v": "voice", "s": "voice"}.get(named[1][0].lower(), "mask")
+        return (name_kind, label, "") if 0 < len(label) <= 64 else None
     parsed = re.fullmatch(
         r"(?:show\s+)?(voices?|speakers?|faces?|scenes?|objects?|masks?)(?:\s+(\d{1,6}))?(?:\s+(saying|with)\s+(.{1,160}))?",
         query.strip(),
@@ -194,6 +222,8 @@ async def matches(
     *,
     video_ids=(),
     track_id=None,
+    group_id=None,
+    exact_name=False,
     selector=None,
     words="",
     language=None,
@@ -209,6 +239,17 @@ async def matches(
     )
     if video_ids:
         sources = sources.where(v.id.in_(video_ids))
+    if exact_name:
+        sources = sources.where(
+            r.id.in_(
+                select(k.revision_id).where(
+                    within(t.tracks, user),
+                    k.kind == kind,
+                    func.lower(k.label) == func.lower(selector),
+                    k.state != "uncertain",
+                )
+            )
+        )
     items: list[dict] = []
     for source in await db.execute(sources):
         if not await permitted(db, user, source.id, kind):
@@ -239,6 +280,7 @@ async def matches(
             .outerjoin(t.turns, t.turns.c.fragment_id == f.id)
             .add_columns(
                 f.id.label("fragment_id"),
+                labels.group_id(user),
                 f.start_ms,
                 f.end_ms,
                 f.method,
@@ -262,10 +304,14 @@ async def matches(
             )
         if track_id:
             query = query.where(k.id == track_id)
-        if isinstance(selector, str):
+        if group_id:
+            query = query.where(labels.group_id(user) == str(group_id))
+        if exact_name:
+            query = query.where(func.lower(k.label) == func.lower(selector), k.state != "uncertain")
+        elif isinstance(selector, str):
             query = query.where(func.lower(k.label).contains(selector.lower(), autoescape=True))
         elif selector is not None:
-            query = query.where(k.label == f"{kind.title()} {selector}")
+            query = query.where(labels.original(user) == f"{kind.title()} {selector}")
         if (words or language) and kind != "ocr":
             query = query.where(cue.exists())
         if offset:
@@ -284,6 +330,28 @@ async def matches(
     return {"items": items, "more": False}
 
 
+async def name_clips(db, user, result, name, filters):
+    if not 1 <= len(name) <= 64:
+        return
+    clips: list[dict] = []
+    more = False
+    for kind in ("face", "voice", "mask"):
+        page = await matches(
+            db,
+            user,
+            kind,
+            video_ids=filters.video_ids,
+            selector=name,
+            exact_name=True,
+            language=filters.language,
+            limit=6,
+        )
+        clips.extend(page["items"])
+        more |= page["more"]
+    if clips:
+        result["named_clips"] = {"items": clips, "more": more}
+
+
 async def overlap_clips(db, user, result, language, *, include_visual=True):
     # Join only cited subtitle intervals and the actual point of each suggested frame.
     # A surrounding preview window or an entire scene would create spurious links.
@@ -298,13 +366,14 @@ async def overlap_clips(db, user, result, language, *, include_visual=True):
             spans.setdefault(hit["video_id"], []).append((ms, ms + 1))
     if not spans:
         return
-    clips = []
+    clips: list[dict] = []
     more = False
     for kind in ("face", "voice", "mask"):
         page = await matches(
             db, user, kind, video_ids=list(spans), spans=spans, language=language, limit=3
         )
         more = more or page["more"]
-        clips.extend(page["items"])
+        named = {item["fragment_id"] for item in result.get("named_clips", {}).get("items", [])}
+        clips.extend(row for row in page["items"] if row["fragment_id"] not in named)
     if clips:
         result["overlap_clips"] = {"items": clips, "more": more}

@@ -99,6 +99,13 @@ async def erase(db, user, rev, kind=None):
             table.delete().where(within(table, user), table.c.fragment_id.in_(fragments))
         )
     await db.execute(t.fragments.delete().where(t.fragments.c.id.in_(fragments)))
+    await db.execute(
+        t.corrections.delete().where(
+            within(t.corrections, user),
+            t.corrections.c.action == "label_track",
+            t.corrections.c.target_ref.in_(tracks),
+        )
+    )
     await db.execute(t.tracks.delete().where(t.tracks.c.id.in_(tracks)))
 
 

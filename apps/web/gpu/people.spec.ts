@@ -98,10 +98,12 @@ test("locate separate face appearances and returning voices, play clips, remove 
     const clips = page.locator(".track-result");
     await expect(clips).toHaveCount(2, { timeout: 45000 });
     await expect(clips.nth(1)).toContainText("00:00:04.000");
+    await clips.first().scrollIntoViewIfNeeded();
     await expect(clips.first().locator("canvas")).toHaveAttribute(
       "data-ready",
       "true",
     );
+    await clips.last().scrollIntoViewIfNeeded();
     await expect(clips.last().locator("canvas")).toHaveAttribute(
       "data-ready",
       "true",
@@ -118,6 +120,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await page.getByRole("button", { name: /Voice 1/ }).click();
     await expect(clips).toHaveCount(3);
     await expect(clips.last()).toContainText("00:00:13.");
+    await clips.last().scrollIntoViewIfNeeded();
     await expect(clips.last().locator("canvas")).toHaveAttribute(
       "data-ready",
       "true",
@@ -191,6 +194,76 @@ test("locate separate face appearances and returning voices, play clips, remove 
         .getByRole("heading", { name: "Voice 1" }),
     ).toBeVisible();
     const { csrf } = await (await page.request.get("/api/v1/session")).json();
+    await page
+      .getByRole("link", { name: "Faces & voices", exact: true })
+      .click();
+    await expect(clips).toHaveCount(2);
+    const groupName = page.getByLabel("Group name", { exact: true });
+    await clips.first().getByLabel("Group").check();
+    await clips.last().getByLabel("Group").check();
+    await groupName.fill("Atlas");
+    await button("Group & save").click();
+    await expect(clips.locator("b")).toHaveText(["Atlas", "Atlas"]);
+    const lookup = async (query: string) =>
+      await (
+        await page.request.post(api + "/search", {
+          headers: { "X-CSRF": csrf },
+          data: { query, filters: { video_ids: [video] } },
+        })
+      ).json();
+    const atlas = (await lookup("face named atlas")).tracks.items;
+    expect(atlas).toHaveLength(2);
+    expect(atlas[0].group_id).toEqual(atlas[1].group_id);
+    expect((await lookup("Face 2")).tracks.items).toHaveLength(1);
+    await clips.first().getByRole("button", { name: "Edit group" }).click();
+    await page.getByText("Review original tracks").click();
+    await button("Detach Face 2").click();
+    await expect(clips.locator("b")).toHaveText(["Atlas", "Face 2"]);
+    await button("Voices").click();
+    await page.getByRole("button", { name: /Voice 1/ }).click();
+    await clips.first().getByRole("button", { name: "Name voice" }).click();
+    await groupName.fill("River");
+    await button("Save name").click();
+    await expect(clips.locator("b")).toHaveText(["River", "River", "River"]);
+    const river = await lookup("voice named River");
+    expect(river.tracks.items).toHaveLength(3);
+    const edit = api + "/videos/" + video + "/tracks/voice/labels";
+    const headers = { "X-CSRF": csrf, "Idempotency-Key": crypto.randomUUID() };
+    const data = {
+      members: [{ id: river.tracks.items[0].id, revision: 0 }],
+      label: "Stale",
+    };
+    expect((await page.request.post(edit, { headers, data })).status()).toBe(
+      409,
+    );
+    data.members[0].revision = 1;
+    expect((await page.request.post(edit, { headers, data })).status()).toBe(
+      200,
+    );
+    expect((await page.request.post(edit, { headers, data })).status()).toBe(
+      200,
+    );
+    expect(
+      (
+        await page.request.post(edit, {
+          headers,
+          data: { ...data, label: "Change" },
+        })
+      ).status(),
+    ).toBe(409);
+    data.members[0].id = atlas[0].id;
+    expect((await page.request.post(edit, { headers, data })).status()).toBe(
+      404,
+    );
+    await page.getByRole("link", { name: "Search", exact: true }).click();
+    await button("All media").click();
+    await box.fill("Atlas");
+    await button("Find moments").click();
+    await expect(
+      page
+        .getByRole("region", { name: "Named tracks" })
+        .locator(".track-result"),
+    ).toHaveCount(1, { timeout: 45000 });
     expect(
       (
         await page.request.delete(api + "/videos/" + video, {

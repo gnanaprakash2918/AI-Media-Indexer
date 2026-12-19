@@ -138,56 +138,6 @@
         "title": "Definition",
         "type": "object"
       },
-      "Edit": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "enum": [
-              "subtitle",
-              "undo"
-            ],
-            "title": "Action",
-            "type": "string"
-          },
-          "expected_epoch": {
-            "title": "Expected Epoch",
-            "type": "string"
-          },
-          "expected_revision": {
-            "minimum": 0.0,
-            "title": "Expected Revision",
-            "type": "integer"
-          },
-          "reason_code": {
-            "enum": [
-              "reviewed_text",
-              "revert"
-            ],
-            "title": "Reason Code",
-            "type": "string"
-          },
-          "target_id": {
-            "format": "uuid",
-            "title": "Target Id",
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 1000,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "target_id",
-          "expected_epoch",
-          "expected_revision",
-          "action",
-          "reason_code",
-          "text"
-        ],
-        "title": "Edit",
-        "type": "object"
-      },
       "Filters": {
         "additionalProperties": false,
         "properties": {
@@ -198,6 +148,18 @@
             },
             "title": "Channels",
             "type": "array"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
           },
           "language": {
             "anyOf": [
@@ -324,6 +286,27 @@
           "generation"
         ],
         "title": "Library",
+        "type": "object"
+      },
+      "Member": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "title": "Member",
         "type": "object"
       },
       "Prompt": {
@@ -767,6 +750,87 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "indexer__api__routes__review__Edit": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "subtitle",
+              "undo"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_epoch": {
+            "title": "Expected Epoch",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "reason_code": {
+            "enum": [
+              "reviewed_text",
+              "revert"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "expected_epoch",
+          "expected_revision",
+          "action",
+          "reason_code",
+          "text"
+        ],
+        "title": "Edit",
+        "type": "object"
+      },
+      "indexer__api__routes__track_labels__Edit": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "members"
+        ],
+        "title": "Edit",
+        "type": "object"
       }
     }
   },
@@ -896,7 +960,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Edit"
+                "$ref": "#/components/schemas/indexer__api__routes__review__Edit"
               }
             }
           },
@@ -2705,6 +2769,88 @@
           }
         },
         "summary": "Schedule Tracks"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/labels": {
+      "post": {
+        "operationId": "edit_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__labels_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice",
+                "mask"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/indexer__api__routes__track_labels__Edit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Tracks"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/window": {

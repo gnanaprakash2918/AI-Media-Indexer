@@ -43,3 +43,27 @@ def test_invalid_times_and_literal_quotes():
     for a, b in [(100, 100), (101, 99), (-2, 50), (100, 1001)]:
         with pytest.raises(ValueError):
             unpack("voice", [["1", a, b, False]], 0, 1000)
+
+
+def test_group_labels_are_scoped_and_unambiguous():
+    from uuid import uuid4
+
+    import pytest
+    from pydantic import ValidationError
+
+    from indexer.api.routes.track_labels import Edit
+    from indexer.api.routes.tracks import track_query
+
+    member = {"id": uuid4(), "revision": 0}
+    assert track_query('speaker named "River"') == ("voice", "River", "")
+    assert track_query("voices named नदी") == ("voice", "नदी", "")
+    assert track_query("face named Atlas") == ("face", "Atlas", "")
+    assert track_query('"voice named River"') is None
+    assert track_query("object named Green apple") == ("mask", "Green apple", "")
+    assert Edit(members=[member]).label is None
+    for label in ("  ", "bad\nlabel", "a" * 65):
+        with pytest.raises(ValidationError):
+            Edit(members=[member], label=label)
+    for members in ([], [member, member], [dict(member, revision=-1)]):
+        with pytest.raises(ValidationError):
+            Edit(members=members, label="River")

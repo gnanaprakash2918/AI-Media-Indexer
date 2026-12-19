@@ -16,7 +16,7 @@ import { Clip } from "./Clip";
 import type { ToolProps } from "../tools/RecordingTool";
 
 type Kind = "voice" | "face";
-type Track = { id: string; label: string; count: number; first_ms: number };
+import { useGroups, type Track } from "./TrackGroups";
 type Source = {
   video_id: string;
   title: string;
@@ -28,6 +28,7 @@ type Catalog = { available: boolean; items: Source[] };
 type Hit = {
   id: string;
   fragment_id: string;
+  group_id: string;
   video_id: string;
   title: string;
   start_ms: number;
@@ -190,13 +191,15 @@ function Collection({
           api={api}
           root={root}
           source={selected}
+          reload={() => refresh((n) => n + 1)}
           kind={kind}
         />
       )}
       <p className="track-note">
         <ShieldCheck size={17} /> Local analysis is limited to reviewed
-        non-personal media. Labels reset every five minutes. Face visibility and
-        voice similarity cannot establish who is speaking on screen.
+        non-personal media. Automatic groups reset every five minutes. Use local
+        aliases only. Face visibility and voice similarity cannot establish who
+        is speaking on screen.
       </p>
     </>
   );
@@ -283,7 +286,9 @@ function IndexControl({
             {kind === "face"
               ? "face positions and clip intervals"
               : "voice labels and speech intervals"}{" "}
-            for local search.
+            for local search.{" "}
+            {source.tracks.length > 0 &&
+              "Running again replaces these tracks and clears their names and groups."}
           </p>
           <div className="row">
             <button disabled={busy} className="primary" onClick={run}>
@@ -310,7 +315,9 @@ function Diary({
   root,
   source,
   kind,
-}: ToolProps & { source: Source; kind: Kind }) {
+  reload,
+}: ToolProps & { source: Source; kind: Kind; reload: () => void }) {
+  const groups = useGroups(api, source.video_id, kind, source.tracks, reload);
   const [track, set] = useState("");
   const [page, show] = useState<TrackPage>();
   const [text, write] = useState("");
@@ -327,7 +334,7 @@ function Diary({
         limit: 12,
         offset,
         filters: {
-          track_id: track || null,
+          group_id: track || null,
           video_ids: [source.video_id],
           channels: [kind],
         },
@@ -341,40 +348,13 @@ function Diary({
         if (!abort.signal.aborted) fail(true);
       });
     return () => abort.abort();
-  }, [api, source.video_id, kind, offset, track, words]);
+  }, [api, source.video_id, source.tracks, kind, offset, track, words]);
   return (
     <section>
-      <div className="track-choices" aria-label="Track filter">
-        <button
-          aria-pressed={!track}
-          onClick={() => {
-            move(0);
-            set("");
-          }}
-        >
-          All clips
-        </button>
-        {source.tracks.map((t) => (
-          <button
-            key={t.id}
-            aria-pressed={track === t.id}
-            onClick={() => {
-              move(0);
-              set(t.id);
-            }}
-          >
-            {kind === "face" ? (
-              <ScanFace size={16} />
-            ) : (
-              <AudioLines size={16} />
-            )}
-            {t.label}
-            <small>
-              {t.count} {t.count === 1 ? "clip" : "clips"}
-            </small>
-          </button>
-        ))}
-      </div>
+      {groups.panel(track, (id) => {
+        move(0);
+        set(id);
+      })}
       {page && page.items.length > 0 && (
         <div className="clip-scale" aria-label="Position of clips on this page">
           <div>
@@ -434,7 +414,12 @@ function Diary({
       {error ? (
         <p role="alert">Unable to load clips.</p>
       ) : page ? (
-        <TrackResults api={api} root={root} page={page} />
+        <TrackResults
+          api={api}
+          root={root}
+          page={page}
+          controls={groups.controls}
+        />
       ) : (
         <p role="status">Loading clips…</p>
       )}
@@ -457,7 +442,11 @@ export function TrackResults({
   api,
   root,
   page,
-}: ToolProps & { page: TrackPage }) {
+  controls,
+}: ToolProps & {
+  page: TrackPage;
+  controls?: (id: string) => React.ReactNode;
+}) {
   if (!page.items.length)
     return (
       <p role="status">
@@ -520,6 +509,7 @@ export function TrackResults({
               {hit.excerpt}
             </p>
           )}
+          {controls?.(hit.group_id)}
           <Clip api={api} hit={hit} />
         </article>
       ))}

@@ -586,6 +586,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Tracks */
+        post: operations["edit_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__labels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/window": {
         parameters: {
             query?: never;
@@ -767,30 +784,6 @@ export interface components {
             /** Video Id */
             video_id?: string | null;
         };
-        /** Edit */
-        Edit: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "subtitle" | "undo";
-            /** Expected Epoch */
-            expected_epoch: string;
-            /** Expected Revision */
-            expected_revision: number;
-            /**
-             * Reason Code
-             * @enum {string}
-             */
-            reason_code: "reviewed_text" | "revert";
-            /**
-             * Target Id
-             * Format: uuid
-             */
-            target_id: string;
-            /** Text */
-            text: string;
-        };
         /** Filters */
         Filters: {
             /**
@@ -798,6 +791,8 @@ export interface components {
              * @default []
              */
             channels: string[];
+            /** Group Id */
+            group_id?: string | null;
             /** Language */
             language?: string | null;
             /** Track Id */
@@ -837,6 +832,16 @@ export interface components {
             role: string;
             /** Title */
             title: string;
+        };
+        /** Member */
+        Member: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
         };
         /** Prompt */
         Prompt: {
@@ -1028,6 +1033,37 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** Edit */
+        indexer__api__routes__review__Edit: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "subtitle" | "undo";
+            /** Expected Epoch */
+            expected_epoch: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Reason Code
+             * @enum {string}
+             */
+            reason_code: "reviewed_text" | "revert";
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /** Text */
+            text: string;
+        };
+        /** Edit */
+        indexer__api__routes__track_labels__Edit: {
+            /** Label */
+            label?: string | null;
+            /** Members */
+            members: components["schemas"]["Member"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -1124,7 +1160,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Edit"];
+                "application/json": components["schemas"]["indexer__api__routes__review__Edit"];
             };
         };
         responses: {
@@ -2275,6 +2311,45 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__labels_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                video_id: string;
+                kind: "face" | "voice" | "mask";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["indexer__api__routes__track_labels__Edit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

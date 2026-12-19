@@ -147,3 +147,66 @@
   padding-left: 6px;
   border-left: 1px solid var(--outline);
 }
+
+.group-heading {
+  margin: 22px 0 0;
+  justify-content: space-between;
+}
+.group-heading h2 {
+  font-size: 18px;
+}
+.group-heading input {
+  width: min(100%, 280px);
+  min-width: 0;
+}
+.track-choices {
+  max-height: 144px;
+  overflow: auto;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+.track-choices button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.group-actions {
+  padding: 8px 0 14px;
+}
+.group-actions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.group-actions input {
+  accent-color: var(--mint);
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+.group-editor {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  border-color: var(--mint);
+  margin: 14px 0;
+  padding: 12px 16px;
+  background: var(--raised);
+  display: grid;
+  gap: 8px;
+  max-height: 48vh;
+  overflow: auto;
+}
+.group-editor input {
+  flex: 1;
+  min-width: min(100%, 155px);
+}
+.group-editor summary {
+  cursor: pointer;
+}
+.track-result b {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

@@ -18,6 +18,7 @@ from indexer.storage.purge import schedule, sweep
 from indexer.worker.scheduler import enqueue
 from indexer.worker.stages.mask import MAX_BYTES
 
+from .track_labels import revision
 from .tracks import recordings
 
 k = t.tracks.c
@@ -122,6 +123,7 @@ def query(user, rev):
         select(
             k.id,
             k.label,
+            revision(user),
             j.state,
             k.state.label("reason"),
             p.points.label("prompt"),
@@ -154,9 +156,11 @@ async def listing(video_id: UUID, user=Depends(require("review")), db=Depends(tr
         for item in (
             await db.execute(query(user, row.id).order_by(k.created_at.desc()))
         ).mappings():
-            items.append(
-                {key: value for key, value in item.items() if key not in ("object_ref", "codec")}
-            )
+            record = {
+                key: value for key, value in item.items() if key not in ("object_ref", "codec")
+            }
+            record["prompt"] = dict(item["prompt"], label=item["label"])
+            items.append(record)
     return {"available": installed(), "items": items}
 
 
@@ -198,6 +202,13 @@ async def remove(
     await purge_masks(db, user, row.id, track)
     await db.execute(
         t.fragments.delete().where(within(t.fragments, user), t.fragments.c.track_id == track)
+    )
+    await db.execute(
+        t.corrections.delete().where(
+            within(t.corrections, user),
+            t.corrections.c.action == "label_track",
+            t.corrections.c.target_ref == track,
+        )
     )
     await db.execute(t.tracks.delete().where(within(t.tracks, user), k.id == track))
     await db.execute(

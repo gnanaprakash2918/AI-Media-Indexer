@@ -53,6 +53,7 @@ interface Saved extends Scope {
 interface Result {
   tracks?: TrackPage;
   overlap_clips?: TrackPage;
+  named_clips?: TrackPage;
   track_kind?: string;
   retrieval?: Results;
   answer?: {
@@ -256,7 +257,10 @@ export function SearchPage({
       <h1 className="search-heading">
         Find moments <span>in your library.</span>
       </h1>
-      <p>Describe what you saw or search for words you heard.</p>
+      <p>
+        Describe a scene, enter a saved track name or try “face named Atlas” or
+        “voice named River”.
+      </p>
       <div className="row search-modes">
         {tabs.map((t) => (
           <button
@@ -486,6 +490,18 @@ export function SearchPage({
                 </div>
               ))}
             </div>
+          )}
+          {response?.named_clips && (
+            <section aria-label="Named tracks">
+              <h2>Clips named {lookup?.query}</h2>
+              <TrackResults api={api} root={root} page={response.named_clips} />
+              {response.named_clips.more && (
+                <p>
+                  For more clips, search for “face named”, “voice named” or
+                  “object named” followed by the name.
+                </p>
+              )}
+            </section>
           )}
           {lookup && !onlyText && response?.retrieval && (
             <Related

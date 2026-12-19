@@ -445,7 +445,7 @@
     },
     "P16": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 5,
       "checks": [
         {
           "command": [
@@ -456,13 +456,13 @@
             "tests/test_p16_turns.py"
           ],
           "exit": 0,
-          "seconds": 3.141
+          "seconds": 4.75
         }
       ],
       "blocked_by": [
-        "Personal intake and per-participant opt-in, seam review, word assignment, calibration, real multilingual diarization error and long-window evaluation remain open."
+        "No personal identity support. Reanalysis resets labels. Window alignment, arbitrary turn splits and real language and overlap benchmarks remain open."
       ],
-      "revision_or_diff_id": "2b1b3cb769e209f7ec1d392f69ffe35e0e6ab6aad05c88df5728ac1f01b46cd6",
+      "revision_or_diff_id": "6cb4cb5cfbc33d95573a2199b2038d186bd89285722d297707523c3efcf99593",
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {

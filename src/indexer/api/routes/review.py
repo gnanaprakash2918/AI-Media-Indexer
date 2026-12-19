@@ -273,7 +273,7 @@ async def evidence(
             items.append(
                 {
                     "id": hit["fragment_id"],
-                    "track_id": hit["id"],
+                    "track_id": hit["group_id"],
                     "channel": channel,
                     "title": hit["title"],
                     "video_id": hit["video_id"],
