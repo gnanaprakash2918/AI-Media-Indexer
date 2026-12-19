@@ -646,11 +646,27 @@
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {
-      "state": "pending",
-      "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p25"
+          ],
+          "exit": 0,
+          "seconds": 11.906
+        }
+      ],
+      "blocked_by": [
+        "Live connector, lag and retention, stage ranges and reconnect replay"
+      ],
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {
