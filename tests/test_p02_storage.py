@@ -10,6 +10,10 @@ from indexer.storage.s3 import S3
 
 
 def test_storage(tmp_path):
+    with pytest.raises(ValueError):
+        Local(tmp_path).stat("../outside")
+    with pytest.raises(ValueError):
+        Local(tmp_path).delete_derivative("source/" + "a" * 32)
     for store in [Local(tmp_path), S3(settings)]:
         key = store.put_staged(io.BytesIO(b"abcdef"))
         final = store.promote(key)
