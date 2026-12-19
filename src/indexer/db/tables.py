@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -453,4 +454,35 @@ features = scoped(
     col("blob_ref"),
     col("format"),
     col("shape", JSONB),
+)
+utterances = scoped(
+    7,
+    "utterances",
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    col("language"),
+    col("language_score", Float),
+    CheckConstraint("language_score between 0 and 1"),
+    col("alternatives", JSONB),
+)
+word_blocks = scoped(
+    7,
+    "word_blocks",
+    col("utterance_id", Uuid),
+    ref("utterance_id", "utterances"),
+    col("first_ordinal", BigInteger),
+    col("count", BigInteger),
+    col("clock_ref", Uuid),
+    ref("clock_ref", "streams"),
+    col("packed_words", JSONB),
+)
+translations = scoped(
+    7,
+    "translations",
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    col("language"),
+    col("text"),
+    col("alignment_ref"),
+    col("model_key"),
 )

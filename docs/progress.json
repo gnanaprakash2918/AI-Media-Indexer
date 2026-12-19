@@ -336,11 +336,25 @@
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {
-      "state": "pending",
+      "state": "blocked",
       "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p11_speech.py"
+          ],
+          "exit": 0,
+          "seconds": 1.922
+        }
+      ],
+      "blocked_by": [
+        "Real speech, alignment, locale tests, all quality metrics and worker path"
+      ],
+      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
       "receipt": "docs/receipts/P11.md"
     },
     "P12": {
