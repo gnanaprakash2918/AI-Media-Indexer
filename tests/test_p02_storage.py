@@ -43,3 +43,69 @@ def test_wrong_dimension():
         assert client.count(name).count == 1
     finally:
         client.delete_collection(name)
+
+
+def test_readiness(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from indexer.api.main import app
+
+    with TestClient(app) as client:
+        ready = client.get("/health/ready")
+        assert ready.status_code == 200 and ready.json()["channels"] == ["subtitle"]
+        monkeypatch.setattr(settings, "media_root", tmp_path / "missing")
+        assert client.get("/health/ready").status_code == 503
+
+
+def test_capabilities(tmp_path):
+    from indexer.providers.capabilities import capabilities
+    from indexer.providers.registry import Manifest
+    import hashlib
+
+    config = {"required_if_present": ["speech"], "optional": ["image"]}
+    with pytest.raises(ValueError, match="speech"):
+        capabilities(config, tmp_path, {})
+    blob = b"synthetic weights"
+    (tmp_path / "weights").write_bytes(blob)
+    manifest = Manifest(
+        provider="speech-test",
+        immutable_revision="v1",
+        tokenizer_revision="v1",
+        processor_revision="v1",
+        repo_or_local_id="weights",
+        artifact_digest=hashlib.sha256(blob).hexdigest(),
+        dtype="float32",
+        dimensions=None,
+        metric=None,
+        sample_rate=16000,
+        language_tasks=("en",),
+        license_ref="test-only",
+        supported_devices=("cpu",),
+        batch_cap=1,
+        memory_limit=128,
+        max_latency_ms=1000,
+        calibration_id="test-only",
+    )
+    (tmp_path / "speech.json").write_text(manifest.model_dump_json())
+    with pytest.raises(ValueError, match="speech"):
+        capabilities(config, tmp_path, {})
+    installed = {"speech": manifest}
+    assert capabilities(config, tmp_path, installed) == (["speech"], ["image"])
+    (tmp_path / "weights").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="speech"):
+        capabilities(config, tmp_path, installed)
+
+
+def test_spanned_object(tmp_path):
+    data = bytes(range(256)) * 40961
+    for store in (Local(tmp_path), S3(settings)):
+        key = store.promote(store.put_staged(io.BytesIO(data)))
+        try:
+            size, version = store.stat(key)
+            boundary = 8 * 1024**2
+            assert size == len(data)
+            assert (
+                store.read_range(key, boundary - 19, boundary + 51, version)
+                == data[boundary - 19 : boundary + 51]
+            )
+        finally:
+            store.delete_derivative(key)

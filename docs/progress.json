@@ -111,7 +111,7 @@
       "receipt": "docs/receipts/P01.md"
     },
     "P02": {
-      "state": "local_pass",
+      "state": "verified",
       "last_step": 5,
       "checks": [
         {
@@ -123,13 +123,11 @@
             "tests/test_p02_storage.py"
           ],
           "exit": 0,
-          "seconds": 5.875
+          "seconds": 6.657
         }
       ],
-      "blocked_by": [
-        "Required provider manifest integration and lifecycle checks"
-      ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "blocked_by": [],
+      "revision_or_diff_id": "78f3366875ad46ec39638d35a61391ad9d96d9efad75266981671b56f48da786",
       "receipt": "docs/receipts/P02.md"
     },
     "P03": {
@@ -981,5 +979,5 @@
       "receipt": "docs/receipts/P39.md"
     }
   },
-  "next": "P02"
+  "next": "P03"
 }

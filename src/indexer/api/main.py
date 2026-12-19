@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 
 from indexer.db.session import engine, settings
+from indexer.providers.capabilities import inspect_profile
 from indexer.storage.s3 import S3
 from indexer.telemetry import record
 
@@ -60,11 +61,17 @@ def create_app() -> FastAPI:
                     raise OSError
                 async with httpx.AsyncClient(timeout=2) as client:
                     (await client.get(settings.qdrant_url + "/readyz")).raise_for_status()
-                if settings.profile != "fixture":
-                    raise ValueError("Unqualified manifest")
+                channels, unavailable = await asyncio.to_thread(
+                    inspect_profile, settings.profile, settings.model_root
+                )
         except Exception:  # noqa: BLE001 - sanitize all dependency errors
             raise HTTPException(503, "Dependencies unavailable") from None
-        return {"status": "ready", "profile": settings.profile, "channels": ["subtitle"]}
+        return {
+            "status": "ready",
+            "profile": settings.profile,
+            "channels": channels,
+            "unavailable": unavailable,
+        }
 
     return app
 

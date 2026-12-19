@@ -24,7 +24,15 @@ dependencies = [
  "prometheus-client",
 ]
 [dependency-groups]
-dev = ["pytest", "pytest-asyncio", "ruff", "mypy", "types-pyyaml", "types-regex"]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "mypy",
+    "types-pyyaml",
+    "types-regex",
+    "httpx2>=2.18.1",
+]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
