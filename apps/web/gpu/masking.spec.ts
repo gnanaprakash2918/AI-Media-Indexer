@@ -168,14 +168,6 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await expect(pixels).toHaveCount(0);
     await button("Go to mask").click();
     await expect(pixels).toBeVisible();
-    await button("Remove Blue avatar").click();
-    await button("Delete mask").click();
-    await expect(pixels).toHaveCount(0);
-    expect(
-      (
-        await page.request.get(api + "/videos/" + video + "/masks/" + job)
-      ).status(),
-    ).toBe(404);
     // A cancelled run must never publish even if the model is already busy.
     await button("Center box").click();
     await page.getByLabel("Track name").fill("Interrupted");
@@ -200,6 +192,18 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
       ).status(),
     ).toBe(404);
     await expect(pixels).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator(".saved-mask")).toHaveCount(2);
+    await button("Blue avatar").click();
+    await expect(pixels).toBeVisible();
+    await button("Remove Blue avatar").click();
+    await button("Delete mask").click();
+    await expect(pixels).toHaveCount(0);
+    expect(
+      (
+        await page.request.get(api + "/videos/" + video + "/masks/" + job)
+      ).status(),
+    ).toBe(404);
     const { csrf } = await (await page.request.get("/api/v1/session")).json();
     expect(
       (

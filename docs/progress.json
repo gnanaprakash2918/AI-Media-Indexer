@@ -789,13 +789,13 @@
             "p30"
           ],
           "exit": 0,
-          "seconds": 12.829
+          "seconds": 12.953
         }
       ],
       "blocked_by": [
-        "Active-speaker association, per-frame manual repair and holes, full-screen and multi-DPI verification, real footage and protective rendering remain open."
+        "Tested synthetic media and simulated service failures. Private media and the original server error were not inspected. Preview masks do not qualify as redacted exports."
       ],
-      "revision_or_diff_id": "4ffa42134a172f8f046bbdcfabdc6532970b9662e8881bd922ccf376678586f1",
+      "revision_or_diff_id": "f3fbad98b177ed3e21b0996fb2773954d3e3b6151428e0976cd27bdb1ff2de45",
       "receipt": "docs/receipts/P30.md"
     },
     "P31": {

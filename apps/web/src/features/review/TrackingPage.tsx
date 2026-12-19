@@ -259,6 +259,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [mode, style] = useState<Style>("Highlight");
   const [selection, select] = useState(params.get("track") ?? "");
   const [result, display] = useState<Result>();
+  const [previewAttempt, retryPreview] = useState(0);
   const [remove, confirm] = useState("");
   const drag = useRef<number[]>([]);
   const [anchor, anchorAt] = useState(start);
@@ -323,7 +324,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
         });
     }
     return () => ac.abort();
-  }, [api, base, selected?.id, selected?.state]);
+  }, [api, base, selected?.id, selected?.state, previewAttempt]);
   useEffect(() => {
     const v = movie.current!;
     if (!v.requestVideoFrameCallback) return;
@@ -435,6 +436,14 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     approve(false);
   }
   function choose(run: MaskRun) {
+    if (run.id === selection && run.state === "committed") {
+      confirm("");
+      warn("");
+      style("Highlight");
+      if (result) seek(result.frames[0].at);
+      else retryPreview((n) => n + 1);
+      return;
+    }
     reset();
     select(run.id);
     style("Highlight");
