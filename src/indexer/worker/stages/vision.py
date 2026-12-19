@@ -13,20 +13,31 @@ from indexer.providers.local import image_space, rank, stop
 
 def batches(path, duration):
     prior = None
-    check_at = guard = 0
+    second = -1
+    changes = 0
     times = []
     pixels = []
     for elapsed, frame in frames(path, 0, duration, allowed=(0, duration)):
-        if elapsed < check_at:
-            continue
-        check_at = (elapsed // 250 + 1) * 250
-        image = frame.reformat(width=320, height=180, format="rgb24").to_ndarray()
-        grid = image[::6, ::6].astype(np.int16)
+        # Test every decoded picture, including flashes between periodic samples.
+        # Cap extra embeddings on rapidly changing footage and always keep the
+        # first picture of each second. Never store the low-resolution probes.
+        grid = frame.reformat(width=64, height=36, format="rgb24").to_ndarray().astype(np.int16)
         cut = prior is not None and np.abs(grid - prior).mean() > 28
         prior = grid
-        if elapsed < guard and not cut:
+        if elapsed // 1000 != second:
+            second = elapsed // 1000
+            changes = 0
+        elif cut and changes < 4:
+            changes += 1
+        else:
             continue
-        guard = (elapsed // 1000 + 1) * 1000
+        if frame.rotation % 90:
+            raise ValueError("Unsupported frame rotation")
+        turns = frame.rotation // 90
+        w, h = (180, 320) if turns % 2 else (320, 180)
+        image = frame.reformat(width=w, height=h, format="rgb24").to_ndarray()
+        if turns:
+            image = np.rot90(image, turns)
         times.append(int(elapsed))
         pixels.append(base64.b64encode(image.tobytes()).decode())
         if len(times) == 12:

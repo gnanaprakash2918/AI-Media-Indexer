@@ -357,7 +357,7 @@
     },
     "P12": {
       "state": "working",
-      "last_step": 3,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -369,13 +369,13 @@
             "tests/test_p12_local.py"
           ],
           "exit": 0,
-          "seconds": 3.453
+          "seconds": 4.329
         }
       ],
       "blocked_by": [
-        "Projection lifecycle, semantic integration, optional CLAP, language and quality gates, deployment approval"
+        "Real-world visual recall, continuous-motion and gradual transitions, long-duration budgets, production manifests and language evaluation remain open."
       ],
-      "revision_or_diff_id": "eb68fcc2911a21c294dfaa29525fd091deb06b217b444ee0f4944e4993423c10",
+      "revision_or_diff_id": "c83fe27f46c54450a6a8e1ce0a506d4254240d687395382663dfd93be8d6c3ee",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
