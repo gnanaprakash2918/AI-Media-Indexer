@@ -13,6 +13,7 @@ PY = [sys.executable, "-m"]
 SUITES = {
     "P08": ["tests/test_p08_decode.py"],
     "P09": ["tests/test_p09_sampler.py"],
+    "P10": ["tests/test_p10_providers.py"],
     "P06": ["tests/test_p06_upload.py"],
     "P07": ["tests/test_p07_subtitles.py"],
     "P05": [],
