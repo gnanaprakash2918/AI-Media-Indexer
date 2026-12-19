@@ -6,11 +6,12 @@ import {
   Captions,
   ArrowUpRight,
   Play,
-  FileText,
+  ArrowRight,
   Bookmark,
   Trash2,
 } from "lucide-react";
 import { post, type Client } from "../../api/client";
+import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 interface Hit {
   edited: boolean;
@@ -161,36 +162,51 @@ export function SearchPage({
     }
   }
   return (
-    <div className="search-page">
-      <h1>Search moments</h1>
+    <div
+      className={response || pending ? "search-page showing" : "search-page"}
+    >
+      <h1 className="search-heading">
+        Find moments <span>in your library.</span>
+      </h1>
       <p>Search indexed subtitles or ask when a phrase appears.</p>
       <form
-        className="panel stack composer"
+        className="composer"
         onChange={reset}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <textarea
-          dir="auto"
-          role="searchbox"
-          aria-label="Search subtitles"
-          placeholder={'When do the subtitles mention "Blue Lantern"?'}
-          maxLength={4096}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-        />
+        <div className="search-field">
+          <Search size={21} />
+          <textarea
+            dir="auto"
+            role="searchbox"
+            aria-label="Search subtitles"
+            placeholder={'When do the subtitles mention "Blue Lantern"?'}
+            maxLength={4096}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          <button
+            className="primary"
+            title="Find moments"
+            aria-label="Find moments"
+            disabled={pending || !query.trim()}
+          >
+            <ArrowRight size={21} />
+          </button>
+        </div>
         <div className="row filters">
           <select
             aria-label="Mode"
@@ -227,15 +243,11 @@ export function SearchPage({
             <Bookmark size={16} />
             Save search
           </button>
-          <button className="primary" disabled={pending || !query.trim()}>
-            <Search size={16} />
-            Find moments
-          </button>
         </div>
       </form>
       {!response && !pending && !error && (
         <div className="row examples">
-          <span>Try</span>
+          <span>Try searching for</span>
           {[
             '"Blue Lantern"',
             'When do the subtitles mention "Blue Lantern"?',
@@ -316,32 +328,44 @@ export function SearchPage({
                 ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
                 : "No indexed moment matched. Try fewer terms or another language."}
           </p>
-          {response.items.map((hit) => (
-            <article className="panel card" key={hit.id}>
-              <div className="row">
-                <FileText size={18} />
-                <h2 dir="auto">{hit.title}</h2>
-                <time className="timecode">
-                  {formatElapsed(hit.start_ms)} – {formatElapsed(hit.end_ms)}
-                </time>
-                <Link className="primary end" onClick={remember} to={link(hit)}>
-                  <Play size={15} />
-                  Play moment
+          <div className="matches">
+            {response.items.map((hit) => (
+              <article className="panel match-card" key={hit.id}>
+                <Link
+                  aria-label={
+                    "Play moment in " +
+                    hit.title +
+                    " at " +
+                    formatElapsed(hit.start_ms)
+                  }
+                  onClick={remember}
+                  to={link(hit)}
+                >
+                  <Preview api={api} video={hit.video_id} at={hit.start_ms} />
+                  <div className="row">
+                    <Captions size={17} />
+                    <h2 dir="auto">{hit.title}</h2>
+                  </div>
+                  <time className="timecode">
+                    {formatElapsed(hit.start_ms)} – {formatElapsed(hit.end_ms)}
+                  </time>
                 </Link>
-              </div>
-              <p className="excerpt" dir="auto" lang={hit.language}>
-                {hit.excerpt}
-              </p>
-              <details>
-                <summary>Why this matched</summary>
-                <p>
-                  {hit.edited ? "Reviewed edit of SRT sidecar" : "SRT sidecar"}{" "}
-                  · {hit.language} · Cue timing ·{" "}
-                  {response.citations.find((c) => c.id === hit.id)?.method}
+                <p className="excerpt" dir="auto" lang={hit.language}>
+                  {hit.excerpt}
                 </p>
-              </details>
-            </article>
-          ))}
+                <details>
+                  <summary>Why this matched</summary>
+                  <p>
+                    {hit.edited
+                      ? "Reviewed edit of SRT sidecar"
+                      : "SRT sidecar"}{" "}
+                    · {hit.language} · Cue timing ·{" "}
+                    {response.citations.find((c) => c.id === hit.id)?.method}
+                  </p>
+                </details>
+              </article>
+            ))}
+          </div>
         </>
       )}
     </div>

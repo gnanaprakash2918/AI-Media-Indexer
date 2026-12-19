@@ -683,13 +683,13 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 10.734
+          "seconds": 17.688
         }
       ],
       "blocked_by": [
         "IME and stale requests, complete clause editor, reference images"
       ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "f1635ab1122c1bd824259e1f99b517232dda2d19009a785b9737fa0c3256f8c6",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {

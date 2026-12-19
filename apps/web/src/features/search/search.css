@@ -1,60 +1,145 @@
 .search-page {
-  max-width: 900px;
-  margin: clamp(24px, 6vh, 74px) auto;
+  max-width: 1180px;
+  margin: clamp(54px, 12vh, 170px) auto 24px;
 }
-.search-page h1 {
-  font-size: 30px;
-  margin-bottom: 8px;
+.search-page .search-heading {
+  text-align: center;
+  font-size: clamp(32px, 3.55vw, 52px);
 }
-.search-page h1 + p {
+.search-heading + p {
   font-size: 16px;
-  margin: 0 0 22px;
+  margin: 18px 0 38px;
+  text-align: center;
+  text-wrap: balance;
 }
-.search-page .composer {
-  max-width: none;
-  gap: 0;
-  padding: 16px 20px;
+.search-page.showing {
+  margin-top: 10px;
 }
-.composer:focus-within {
+.search-page.showing h1,
+.search-page.showing h1 + p {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  margin: 0;
+}
+.composer,
+.examples,
+.saved {
+  max-width: 730px;
+  margin-inline: auto;
+}
+.search-field {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 8px 9px 8px 22px;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  color: var(--muted);
+  border-radius: 30px;
+}
+.search-field:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
 }
-.composer textarea {
+.search-field textarea {
+  border: none;
+  outline: none;
   background: transparent;
-  border: 0;
-  font-size: 18px;
-  line-height: 1.5;
-  padding: 8px 4px;
-  min-height: 88px;
-  width: 100%;
+  color: var(--ink);
+  padding: 6px 0;
+  min-height: 36px;
+  max-height: 200px;
+  max-width: 100%;
+  flex: 1;
+  font-size: 16px;
+  resize: none;
+  line-height: 24px;
 }
-.composer .filters {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+.search-field .primary {
+  border-radius: 50%;
+  min-height: 44px;
+  width: 44px;
+  padding: 0;
 }
-.filters select {
+.filters {
+  margin-top: 14px;
+  gap: 10px;
+}
+.filters select,
+.filters button {
+  background: transparent;
   font-size: 13px;
   min-height: 38px;
+  border-color: var(--line);
+  padding: 8px 12px;
+}
+.filters option {
+  background: var(--panel);
+}
+.filters small {
+  margin-left: 8px;
+  color: var(--accent);
 }
 .examples {
-  margin-top: 14px;
+  margin-top: 58px;
+  justify-content: center;
+  gap: 10px;
   color: var(--muted);
 }
-.examples button {
-  background: none;
-  border: 0;
-  color: var(--blue);
-  font-size: 13px;
-  padding: 6px;
-  text-align: start;
-  display: inline;
-  overflow-wrap: anywhere;
+.examples span {
+  width: 100%;
+  text-align: center;
+  font-weight: 560;
+  margin-bottom: 4px;
 }
-.examples svg {
-  vertical-align: middle;
-  margin-left: 6px;
+.examples button {
+  background: transparent;
+  border-radius: 28px;
+  min-height: 36px;
+  padding: 8px 14px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .examples button:hover {
-  text-decoration: underline;
+  color: var(--ink);
+}
+.matches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 272px), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.match-card {
+  overflow-wrap: anywhere;
+  padding: 14px;
+  font-size: 13px;
+}
+.match-card:has(a:hover) {
+  border-color: var(--accent);
+}
+.match-card a {
+  display: block;
+}
+.match-card .row {
+  gap: 8px;
+  margin: 15px 0 6px;
+}
+.match-card .row svg {
+  color: var(--mint);
+}
+.match-card .timecode {
+  font-size: 12px;
+}
+.match-card .excerpt {
+  margin: 12px 0;
+  font-size: 15px;
+}
+.match-card details {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
 }
 .answer {
   margin: 24px 0;
@@ -90,26 +175,50 @@
 .search-page article h2 {
   margin: 0;
 }
-@media (max-width: 600px) {
-  .filters .primary,
-  .search-page article .primary {
-    width: 100%;
-    min-height: 44px;
+@media (max-width: 700px) {
+  .search-page {
+    margin-block: 24px;
   }
-  .composer .filters {
-    gap: 8px;
+  .search-heading + p {
+    font-size: 14px;
+    margin-bottom: 24px;
   }
-  .search-page .composer {
-    padding: 12px;
+  .search-field {
+    gap: 10px;
+    padding-inline: 12px 6px;
   }
-  .examples {
-    gap: 4px;
+  .search-field textarea {
+    font-size: 14px;
+    line-height: 22px;
   }
-  .examples span {
+  .search-field > svg {
     display: none;
   }
+  .examples {
+    margin-top: 28px;
+  }
+  .examples button {
+    display: block;
+    border-radius: 16px;
+  }
+  .examples button svg {
+    display: none;
+  }
+  .filters select {
+    min-width: 0;
+    flex: 1;
+    padding: 8px 4px;
+    min-height: 44px;
+  }
+  .filters small {
+    text-align: center;
+    width: 100%;
+    margin: 0;
+  }
+  .filters button {
+    min-height: 44px;
+  }
 }
-
 .saved {
   margin-block: 18px;
   max-height: 260px;
