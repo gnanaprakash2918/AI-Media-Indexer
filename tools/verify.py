@@ -15,6 +15,7 @@ SUITES = {
     "P17": ["tests/test_p17_tracks.py"],
     "P18": ["tests/test_p18_masks.py"],
     "P19": ["tests/test_p19_attribution.py"],
+    "P20": ["tests/test_p20_graph.py"],
     "P08": ["tests/test_p08_decode.py"],
     "P09": ["tests/test_p09_sampler.py"],
     "P10": ["tests/test_p10_providers.py"],

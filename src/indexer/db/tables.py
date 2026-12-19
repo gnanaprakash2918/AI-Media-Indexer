@@ -665,3 +665,60 @@ av_decisions = scoped(
     col("evidence_ids", JSONB),
     col("calibration"),
 )
+entities = scoped(
+    13,
+    "entities",
+    col("kind"),
+    col("display"),
+    col("state"),
+    optional("participant_id", Uuid),
+    ref("participant_id", "participants"),
+)
+mentions = scoped(
+    13,
+    "mentions",
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    col("cp_start", BigInteger),
+    col("cp_end", BigInteger),
+    col("raw"),
+    col("kind"),
+    col("language"),
+    col("score", Float),
+    CheckConstraint("score between 0 and 1"),
+)
+aliases = scoped(
+    13,
+    "aliases",
+    col("entity_id", Uuid),
+    ref("entity_id", "entities"),
+    col("surface"),
+    col("normalized"),
+    col("language"),
+    col("review_id", Uuid),
+)
+nodes = scoped(13, "nodes", col("kind"), col("source_key", Uuid))
+edges = scoped(
+    13,
+    "edges",
+    col("from_node", Uuid),
+    ref("from_node", "nodes"),
+    col("predicate"),
+    col("to_node", Uuid),
+    ref("to_node", "nodes"),
+    col("state"),
+    col("score", Float),
+    CheckConstraint("score between 0 and 1"),
+    optional("reviewer", Uuid),
+    col("revision", BigInteger),
+    unique("from_node", "predicate", "to_node", "revision"),
+)
+edge_evidence = scoped(
+    13,
+    "edge_evidence",
+    col("edge_id", Uuid),
+    ref("edge_id", "edges"),
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    optional("review_ref", Uuid),
+)

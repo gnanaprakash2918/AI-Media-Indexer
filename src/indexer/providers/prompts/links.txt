@@ -1,0 +1,8 @@
+Compare the supplied mention with the allowed candidates. Return
+{"state":"propose","candidate_id":"...","predicate":"...",
+"evidence_ids":["..."],"reason":"short evidence-based explanation"}
+or {"state":"unresolved","candidate_id":null,"predicate":null,
+"evidence_ids":[],"reason":"short explanation"}.
+Distinguish assertions from facts. A matching name, nearby face, pronoun
+or voice is insufficient to establish identity. Do not add a candidate.
+Never grant permission, approve an identity or merge existing records.
