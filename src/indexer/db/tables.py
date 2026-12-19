@@ -2,6 +2,7 @@
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -616,4 +617,32 @@ tracker_snapshots = scoped(
     col("birth_counter", BigInteger),
     col("state_ref"),
     unique("core_id", "sequence"),
+)
+mask_prompts = scoped(
+    11,
+    "mask_prompts",
+    col("track_id", Uuid),
+    ref("track_id", "tracks"),
+    col("anchor_pts", BigInteger),
+    col("points", JSONB),
+    col("box", JSONB),
+    col("revision", BigInteger),
+)
+mask_chunks = scoped(
+    11,
+    "mask_chunks",
+    col("prompt_id", Uuid),
+    ref("prompt_id", "mask_prompts"),
+    *span(),
+    col("codec"),
+    col("object_ref"),
+    col("complete", Boolean),
+)
+mask_reviews = scoped(
+    11,
+    "mask_reviews",
+    col("chunk_id", Uuid),
+    ref("chunk_id", "mask_chunks"),
+    col("state"),
+    col("reviewer", Uuid),
 )

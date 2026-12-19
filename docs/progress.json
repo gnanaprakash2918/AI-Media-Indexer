@@ -490,11 +490,25 @@
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
-      "state": "pending",
+      "state": "blocked",
       "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p18_masks.py"
+          ],
+          "exit": 0,
+          "seconds": 1.984
+        }
+      ],
+      "blocked_by": [
+        "SAM 2 integration, editing and per-frame review"
+      ],
+      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {
