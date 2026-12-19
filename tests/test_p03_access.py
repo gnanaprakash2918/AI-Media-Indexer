@@ -22,6 +22,15 @@ def test_access():
     viewer = login("viewer")
     assert len(viewer["memberships"]) == 1
     assert client.get(f"/api/v1/libraries/{other}/capabilities").status_code == 404
+    assert client.get(f"/api/v1/libraries/{other}/videos").status_code == 404
+    assert (
+        client.post(
+            f"/api/v1/libraries/{other}/search",
+            json={"query": "unrelated"},
+            headers={"X-CSRF": viewer["csrf"]},
+        ).status_code
+        == 404
+    )
     assert client.post("/api/v1/session/logout").status_code == 403
     assert (
         client.post("/api/v1/session/logout", headers={"X-CSRF": viewer["csrf"]}).status_code == 204

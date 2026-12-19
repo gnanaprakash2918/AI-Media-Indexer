@@ -145,14 +145,13 @@
             "tests/test_p03_access.py"
           ],
           "exit": 0,
-          "seconds": 4.563
+          "seconds": 4.359
         }
       ],
       "blocked_by": [
-        "OIDC credentials and live identity tests",
-        "End-to-end withdrawal, expiry and dependency tests"
+        "Live OIDC, expiry, principal binding and withdrawal matrix"
       ],
-      "revision_or_diff_id": "542cb4864417416b222441c47a86ad30af6a1eb51db58502dbd8c0b272ab2002",
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {
