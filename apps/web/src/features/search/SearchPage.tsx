@@ -356,8 +356,11 @@ export function SearchPage({
                 <details>
                   <summary>Why this matched</summary>
                   <p>
-                    {hit.edited
-                      ? "Reviewed edit of SRT sidecar"
+                    {hit.edited && "Reviewed edit of "}
+                    {response.citations
+                      .find((c) => c.id === hit.id)
+                      ?.method.startsWith("whisper")
+                      ? "Automatic transcript"
                       : "SRT sidecar"}{" "}
                     · {hit.language} · Cue timing ·{" "}
                     {response.citations.find((c) => c.id === hit.id)?.method}

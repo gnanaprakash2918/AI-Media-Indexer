@@ -18,7 +18,7 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
   const reviewed = page.waitForResponse(
     (r) => r.url().endsWith("/review") && r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Approve synthetic fixture" }).click();
+  await page.getByRole("button", { name: "Approve and index" }).click();
   const videoId = (await (await reviewed).json()).video_id;
   await expect(page.getByText("committed", { exact: true })).toBeVisible({
     timeout: 30000,

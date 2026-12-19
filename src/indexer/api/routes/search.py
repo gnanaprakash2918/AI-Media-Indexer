@@ -164,7 +164,11 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
                 uncertainty_ms=row.uncertainty,
                 method=row.provider_key,
                 channel=row.channel,
-                verification_state="reviewed_edit" if row.edit_version else "supplied_text",
+                verification_state="reviewed_edit"
+                if row.edit_version
+                else "automatic_transcript"
+                if row.provenance == "asr"
+                else "supplied_text",
             )
         )
     # Extract only from the exact, authorized result set for this request.
@@ -217,6 +221,7 @@ async def window(
             projected_text().label("text"),
             projected_revision().label("version"),
             o.language,
+            o.provenance,
         )
         .join(t.publications, pub.partition_id == o.partition_id)
         .where(

@@ -1,6 +1,6 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { post, type Client } from "../../api/client";
+import { post, RequestError, type Client } from "../../api/client";
 import {
   Captions,
   CheckCircle2,
@@ -25,6 +25,25 @@ interface Props {
 }
 
 export function ImportWizard({ api, root, reviewer, user }: Props) {
+  const [access, setAccess] = useState<{
+    local_import: boolean;
+    speech: boolean;
+    local_retrieval: boolean;
+  }>();
+  const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ local_import: boolean; speech: boolean; local_retrieval: boolean }>(
+      "/capabilities",
+      { signal: controller.signal },
+    )
+      .then(setAccess)
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError("Unable to check local indexing. Reload to retry.");
+      });
+    return () => controller.abort();
+  }, [api]);
   const [media, pick] = useState<File>();
   const [subtitle, attach] = useState<File>();
   const [language, setLanguage] = useState("und");
@@ -37,7 +56,14 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   const navigate = useNavigate();
   const key = "pending/" + user + root;
   async function start() {
-    if (!media || !subtitle) return;
+    if (!media) {
+      picker.current?.click();
+      return;
+    }
+    if (!media.size || subtitle?.size === 0) {
+      setError("Empty files cannot be uploaded.");
+      return;
+    }
     setActive(true);
     setError("");
     paused.current = false;
@@ -101,19 +127,24 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     try {
       setStatus("Transferring media");
       const movie = await transfer(media, "media");
-      const text = await transfer(subtitle, "subtitle", movie.id);
-      await api(
-        "/uploads/" + text.id + "/complete",
-        post({ digests: text.digests }),
-      );
+      const sidecars: string[] = [];
+      if (subtitle) {
+        const text = await transfer(subtitle, "subtitle", movie.id);
+        await api(
+          "/uploads/" + text.id + "/complete",
+          post({ digests: text.digests }),
+        );
+        sidecars.push(text.id);
+      }
+      setStatus("Checking the recording");
       const result = await api<{ video_id: string }>(
         "/uploads/" + movie.id + "/complete",
-        post({ digests: movie.digests, sidecar_ids: [text.id] }),
+        post({ digests: movie.digests, sidecar_ids: sidecars }),
       );
       setVideo(result.video_id);
       sessionStorage.removeItem(key + "media");
       sessionStorage.removeItem(key + "subtitle");
-      setStatus("Restricted · Awaiting intake review");
+      setStatus("Upload complete. Approve this recording to begin indexing.");
     } catch (e) {
       setError((e as Error).message);
       setStatus("Transfer interrupted");
@@ -134,20 +165,27 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
       setError((e as Error).message);
     }
   }
-  async function approve() {
+  async function approve(id: string) {
+    setError("");
+    setStatus("Preparing the indexing job");
     setActive(true);
     try {
       const result = await api<{ job_id: string }>(
-        "/videos/" + video + "/review",
+        "/videos/" + id + "/review",
         post({
-          decision: "reviewed_synthetic_nonpersonal",
+          decision: "reviewed_local_nonpersonal",
           expected_revision: 0,
         }),
       );
       navigate(root + "/jobs/" + result.job_id);
-    } catch {
+    } catch (e) {
+      setStatus("Upload restricted");
       setError(
-        "Approval unavailable. Only the locally generated fixture pair is eligible.",
+        e instanceof RequestError && e.status === 503
+          ? "Whisper is unavailable. Start again with an SRT file."
+          : e instanceof RequestError && e.status === 422
+            ? "This recording could not be decoded. Check its format and duration."
+            : "Could not start indexing. Retry or check Jobs.",
       );
     } finally {
       setActive(false);
@@ -159,17 +197,18 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     if (!files?.length || locked) return;
     setError("");
     for (const file of Array.from(files)) {
-      if (file.name.toLowerCase().endsWith(".mp4")) pick(file);
+      if (/\.(mp4|m4v|mov|mkv|webm|mp3|m4a|wav)$/i.test(file.name)) pick(file);
       else if (file.name.toLowerCase().endsWith(".srt")) attach(file);
-      else setError("Select the generated MP4 and SRT files.");
+      else
+        setError("Choose a supported audio or video file and an optional SRT.");
     }
   }
   return (
     <section className="ingest">
       <h1>Ingest media</h1>
       <p>
-        This local demo can index only the generated <code>lantern.mp4</code>{" "}
-        and <code>lantern.srt</code> pair in <code>.local/fixtures</code>.
+        Add a recording to your library. Uploads and indexing stay on this
+        computer.
       </p>
       <div
         className="ingest-form"
@@ -186,27 +225,28 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           </h2>
           <label className={"file-field" + (media ? " attached" : "")}>
             {media ? <CheckCircle2 size={27} /> : <UploadCloud size={30} />}
-            <b>{media?.name ?? "Browse or drop an MP4 here"}</b>
+            <b>{media?.name ?? "Choose or drop a recording"}</b>
             <small>
               {media
                 ? media.size.toLocaleString() + " bytes"
-                : "You can drop both files together."}
+                : "MP4, MOV, M4V, MKV, WebM, MP3, M4A or WAV"}
             </small>
             <input
               disabled={locked}
               type="file"
+              ref={picker}
               aria-label="Media file"
-              accept=".mp4"
+              accept=".mp4,.m4v,.mov,.mkv,.webm,.mp3,.m4a,.wav"
               onChange={(e) => choose(e.target.files)}
             />
           </label>
           <h2>
             <Captions size={19} />
-            Subtitle file
+            Subtitles · Optional
           </h2>
           <label className={"file-field" + (subtitle ? " attached" : "")}>
             {subtitle ? <CheckCircle2 size={27} /> : <Captions size={28} />}
-            <b>{subtitle?.name ?? "Browse or drop an SRT here"}</b>
+            <b>{subtitle?.name ?? "Choose or drop an SRT file"}</b>
             <small>
               {media
                 ? "For " + media.name
@@ -220,13 +260,35 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               onChange={(e) => choose(e.target.files)}
             />
           </label>
+          {subtitle && (
+            <button
+              disabled={locked}
+              onClick={() => {
+                attach(undefined);
+              }}
+            >
+              Remove subtitles
+            </button>
+          )}
         </section>
         <section className="panel card">
           <h2>
             <Settings2 size={19} />
-            Indexing profile
+            Local indexing
           </h2>
-          <p>Search supplied subtitles. The demo skips speech recognition.</p>
+          <p>
+            {subtitle
+              ? "Index the supplied subtitles and preserve the original audio."
+              : access?.speech
+                ? "Whisper large-v3-turbo transcribes speech automatically. Silent video is available for playback."
+                : "For recordings with audio, attach an SRT. Local speech recognition is unavailable."}
+          </p>
+          {access?.local_retrieval && (
+            <p>
+              Use SigLIP 2 and BGE-M3 to compare frames and captions after
+              indexing.
+            </p>
+          )}
           <label>
             Source language
             <select
@@ -234,7 +296,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
             >
-              <option value="und">Unspecified</option>
+              <option value="und">Detect automatically</option>
               <option value="en">English</option>
               <option value="ta">தமிழ்</option>
               <option value="ar">العربية</option>
@@ -246,9 +308,13 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             Permissions
           </h2>
           <p>
-            Files stay restricted until a reviewer approves the synthetic
-            recording.
+            {video
+              ? "By choosing Approve and index, you confirm you reviewed the full recording and any subtitles, they contain no personal data, and you authorize local indexing, search and playback."
+              : "Upload one recording, then review it before indexing. No separate sign-in is needed."}
           </p>
+          {access && (!access.local_import || !reviewer) && (
+            <p role="alert">Local ingestion requires the local owner.</p>
+          )}
           {size > 0 && (
             <>
               <progress
@@ -265,12 +331,8 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           <div className="row actions">
             {!video && (
               <>
-                <button
-                  disabled={active || !media?.size || !subtitle?.size}
-                  className="primary"
-                  onClick={start}
-                >
-                  Start upload
+                <button disabled={active} className="primary" onClick={start}>
+                  {media ? "Start upload" : "Choose recording"}
                 </button>
                 {active ? (
                   <button
@@ -281,14 +343,33 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
                     Pause
                   </button>
                 ) : (
-                  <button onClick={cancel}>Cancel transfer</button>
+                  sessionStorage.getItem(key + "media") && (
+                    <button onClick={cancel}>Cancel transfer</button>
+                  )
                 )}
               </>
             )}
-            {video && reviewer && (
-              <button className="primary" onClick={approve} disabled={active}>
-                Approve synthetic fixture
-              </button>
+            {video && reviewer && access?.local_import && (
+              <>
+                <button
+                  className="primary"
+                  onClick={() => approve(video)}
+                  disabled={active}
+                >
+                  Approve and index
+                </button>
+                <button
+                  disabled={active}
+                  onClick={() => {
+                    setVideo("");
+                    setStatus("");
+                    setError("");
+                    setProgress(0);
+                  }}
+                >
+                  Start again
+                </button>
+              </>
             )}
           </div>
           <span role="status">{status}</span>

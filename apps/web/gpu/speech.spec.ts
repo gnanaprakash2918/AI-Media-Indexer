@@ -1,0 +1,91 @@
+import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+test("upload video alone, transcribe speech on CUDA, search and play audio", async ({
+  page,
+}) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "indexer-speech-"));
+  try {
+    execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `
+ Add-Type -AssemblyName System.Speech
+ $voice=New-Object System.Speech.Synthesis.SpeechSynthesizer
+ $voice.SetOutputToWaveFile((Join-Path $PWD 'sample.wav'))
+ $voice.Speak('The blue lantern is on the table. The train leaves at noon.')
+ $voice.Dispose()`,
+      ],
+      { cwd: dir },
+    );
+    execFileSync(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=green:size=640x360:rate=25:duration=6",
+        "-i",
+        "sample.wav",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        "spoken.mp4",
+      ],
+      { cwd: dir },
+    );
+    await page.goto("/ingest");
+    await expect(
+      page.getByRole("button", { name: "Choose recording" }),
+    ).toBeEnabled();
+    await page
+      .getByLabel("Media file")
+      .setInputFiles(path.join(dir, "spoken.mp4"));
+    await page.getByRole("button", { name: "Start upload" }).click();
+    const done = page.waitForResponse(
+      (r) => r.url().endsWith("/review") && r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Approve and index" }).click();
+    const approved = await done;
+    expect(approved.status()).toBe(202);
+    const video = (await approved.json()).video_id;
+    await expect(page.getByText("committed", { exact: true })).toBeVisible({
+      timeout: 90000,
+    });
+    await page.getByRole("link", { name: "Search", exact: true }).click();
+    await page
+      .getByRole("searchbox", { name: "Search subtitles" })
+      .fill("train");
+    await page.getByRole("button", { name: "Find moments" }).click();
+    await page
+      .locator('a[href*="/video/' + video + '/review"]')
+      .first()
+      .click();
+    await expect(page.locator("video")).toHaveJSProperty("videoWidth", 640);
+    await page.locator("video").evaluate(async (v: HTMLVideoElement) => {
+      v.muted = true;
+      await v.play();
+    });
+    await expect
+      .poll(() =>
+        page
+          .locator("video")
+          .evaluate((v) =>
+            Number(Reflect.get(v, "webkitAudioDecodedByteCount")),
+          ),
+      )
+      .toBeGreaterThan(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

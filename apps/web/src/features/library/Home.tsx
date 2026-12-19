@@ -131,8 +131,8 @@ export function Home({
           ) : canImport ? (
             <>
               <p>
-                Import your generated MP4 and SRT, then review the recording to
-                make it searchable.
+                Add an audio or video recording to start your library. Subtitles
+                are optional.
               </p>
               <small>Choose Ingest media to start.</small>
             </>

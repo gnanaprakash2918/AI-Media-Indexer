@@ -245,7 +245,7 @@
             "tests/test_p07_subtitles.py"
           ],
           "exit": 0,
-          "seconds": 1.391
+          "seconds": 2.172
         },
         {
           "command": [
@@ -258,13 +258,13 @@
             "p07"
           ],
           "exit": 0,
-          "seconds": 17.375
+          "seconds": 17.297
         }
       ],
       "blocked_by": [
         "Isolated negative recording, embedded subtitle path, replay and clean restart"
       ],
-      "revision_or_diff_id": "57d72b4ee2c6b4c935dcd92210b3e65b13c156f1321158c7164d310e4abcd45f",
+      "revision_or_diff_id": "beed6dbd14a71003d11d68544b89de6ba6defd7bc4caab8936e82940edbf20f2",
       "receipt": "docs/receipts/P07.md"
     },
     "P08": {

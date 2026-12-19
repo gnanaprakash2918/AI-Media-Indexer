@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
+import json
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -10,70 +12,119 @@ from sqlalchemy import select
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import engine
-from indexer.media.probe import probe
+from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
+from indexer.providers.local import SPEECH_PYTHON, speech_enabled
 from indexer.storage import store
 
 from ..scheduler import commit, digest, event
 
 
-def prepare(rev, side):
+def preview(path, target, info):
+    video = next((s for s in info["streams"] if s["codec_type"] == "video"), None)
+    audio = next((s for s in info["streams"] if s["codec_type"] == "audio"), None)
+    options = []
+    if video:
+        options += ["-map", f"0:{video['index']}"]
+        if video["codec_name"] == "h264" and video.get("pix_fmt") == "yuv420p":
+            options += ["-c:v", "copy"]
+        else:
+            options += [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            ]
+    if audio:
+        options += ["-map", f"0:{audio['index']}", "-c:a", "aac", "-ac", "2", "-b:a", "160k"]
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-n",
+            "-protocol_whitelist",
+            "file",
+            "-format_whitelist",
+            "mov,matroska,wav,mp3",
+            "-i",
+            str(path),
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            *options,
+            "-movflags",
+            "+faststart",
+            str(target),
+        ],
+        timeout=18000,
+        check=True,
+        stderr=subprocess.DEVNULL,
+    )
+    return bool(video), bool(audio)
+
+
+def recognize(target, language, duration):
+    if not speech_enabled():
+        raise ValueError("Local speech unavailable")
+    result = subprocess.run(
+        [str(SPEECH_PYTHON.resolve()), "-m", "tools.local_speech", str(target), language],
+        timeout=18000,
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    data = json.loads(result.stdout)
+    cues = [
+        (start, min(end, duration), text)
+        for start, end, text in data["cues"]
+        if 0 <= start < min(end, duration) and text.strip()
+    ]
+    return data["language"], cues
+
+
+def prepare(rev, side, language):
     backend = store()
     with TemporaryDirectory() as scratch:
-        path = Path(scratch) / "input.mp4"
-        checksum = hashlib.sha256()
-        with path.open("xb") as out:
-            for offset in range(0, rev.size, 1024**2):
-                chunk = backend.read_range(
-                    rev.object_ref, offset, min(rev.size, offset + 1024**2), rev.object_version
-                )
-                checksum.update(chunk)
-                out.write(chunk)
-        if checksum.hexdigest() != rev.content_digest:
-            raise ValueError("Changed media")
-        info = probe(path)
+        path = Path(scratch) / "source"
+        info = materialize(rev, path)
         if info["duration_ms"] != rev.duration_ms:
             raise ValueError("Review duration mismatch")
-        data = backend.read_range(side.object_ref, 0, side.size, backend.stat(side.object_ref)[1])
-        if hashlib.sha256(data).hexdigest() != side.expected_digest:
-            raise ValueError("Changed subtitle")
-        cues = list(parse(data.decode("utf-8-sig")))
-        if not cues or any(end > rev.duration_ms for _, end, _ in cues):
-            raise ValueError("Invalid source time")
         target = Path(scratch) / "preview.mp4"
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-nostdin",
-                "-v",
-                "error",
-                "-n",
-                "-i",
-                str(path),
-                "-map",
-                "0:v:0",
-                "-map_metadata",
-                "-1",
-                "-map_chapters",
-                "-1",
-                "-c:v",
-                "copy",
-                "-an",
-                "-movflags",
-                "+faststart",
-                str(target),
-            ],
-            timeout=30,
-            check=True,
-        )
+        video, audio = preview(path, target, info)
+        cues = []
+        if side:
+            data = backend.read_range(
+                side.object_ref, 0, side.size, backend.stat(side.object_ref)[1]
+            )
+            if hashlib.sha256(data).hexdigest() != side.expected_digest:
+                raise ValueError("Changed subtitle")
+            cues = list(parse(data.decode("utf-8-sig")))
+            language = side.language
+            if not cues or any(end > rev.duration_ms for _, end, _ in cues):
+                raise ValueError("Invalid source time")
+        elif audio:
+            language, cues = recognize(target, language, rev.duration_ms)
         with target.open("rb") as stream:
             key = backend.promote(backend.put_staged(stream))
         size, version = backend.stat(key)
         return (
             info,
+            language,
             cues,
-            {"object_ref": key, "size": size, "version": version, "mime": "video/mp4"},
+            {
+                "object_ref": key,
+                "size": size,
+                "version": version,
+                "mime": "video/mp4" if video else "audio/mp4",
+            },
         )
 
 
@@ -106,8 +157,18 @@ async def index(job):
                     t.uploads.c.kind == "subtitle",
                 )
             )
-        ).one()
-    info, cues, rendition = await asyncio.to_thread(prepare, rev, side)
+        ).one_or_none()
+        original_language = await db.scalar(
+            select(t.uploads.c.language).where(
+                within(t.uploads, job),
+                t.uploads.c.revision_id == rev.id,
+                t.uploads.c.kind == "media",
+            )
+        )
+    info, language, cues, rendition = await asyncio.to_thread(prepare, rev, side, original_language)
+    method = (
+        "srt-1" if side else "whisper-large-v3-turbo" if job.stage == "transcribe" else "playback"
+    )
 
     async def publish(db, job, rows):
         source = dict(**scope(job), revision_id=rev.id)
@@ -134,7 +195,10 @@ async def index(job):
                     stream_id=clock,
                     continuity_id="0",
                     src_start=stream.get("start_pts", 0),
-                    src_end=stream.get("start_pts", 0) + stream["duration_ts"],
+                    src_end=stream.get("start_pts", 0)
+                    + stream.get(
+                        "duration_ts", max(1, round(Fraction(rev.duration_ms * den, 1000 * num)))
+                    ),
                     output_end=rev.duration_ms,
                     slope_num=1,
                     slope_den=1,
@@ -146,10 +210,10 @@ async def index(job):
                 **source,
                 ordinal=-1,
                 kind="subtitle",
-                codec="srt",
+                codec="srt" if side else method,
                 tb_num=1,
                 tb_den=1000,
-                language=side.language,
+                language=language,
                 details={},
             )
             .returning(t.streams.c.id)
@@ -170,7 +234,7 @@ async def index(job):
             segment, observation = uuid4(), uuid4()
             await db.execute(
                 t.segments.insert().values(
-                    **source, **bounds, id=segment, level="cue", segmentation_version="srt-1"
+                    **source, **bounds, id=segment, level="cue", segmentation_version=method
                 )
             )
             await db.execute(
@@ -181,11 +245,13 @@ async def index(job):
                     partition_id=partition,
                     stream_id=annotation,
                     text=text,
-                    language=side.language,
+                    language=language,
                     channel="subtitle",
-                    provider_key="srt-1",
-                    provenance="sidecar",
-                    uncertainty={"start": [0, 0], "end": [0, 0]},
+                    provider_key=method,
+                    provenance="sidecar" if side else "asr",
+                    uncertainty={"start": [0, 0], "end": [0, 0]}
+                    if side
+                    else {"timing": "estimated"},
                 )
             )
             await db.execute(
@@ -198,16 +264,16 @@ async def index(job):
                 **source,
                 **span(0, rev.duration_ms),
                 channel="subtitle",
-                predicate_class="supplied_text",
-                state="observed",
-                method="srt-1",
+                predicate_class="supplied_text" if side else "speech",
+                state="observed" if rows else "unavailable",
+                method=method,
             )
         )
         lib = t.libraries.c
         parent = await db.scalar(select(lib.active_generation_id).where(lib.id == job.library_id))
         generation = await db.scalar(
             t.generations.insert()
-            .values(**scope(job), parent_id=parent, state="published", model_set="fixture")
+            .values(**scope(job), parent_id=parent, state="published", model_set=method)
             .returning(t.generations.c.id)
         )
         pub = t.publications.c

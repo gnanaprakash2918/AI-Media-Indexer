@@ -1,5 +1,5 @@
 import { useEffect, useRef, useMemo, useState } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Navigate, Routes, Route } from "react-router-dom";
 import {
   client,
   type Library as LibraryInfo,
@@ -60,6 +60,10 @@ export function Workspace({
         />
         {library.actions.includes("import") && (
           <>
+            <Route
+              path="/l/:id/ingest"
+              element={<Navigate replace to={root + "/import"} />}
+            />
             <Route
               path="/l/:id/import"
               element={
