@@ -38,3 +38,44 @@ def test_bad_detection_fails_closed():
     for row in [[0, 40, 1, 1, 10, False, []], [0, 40, 0, 1, 10, False, [[[0, 0, 2, 2], 0.9]]]]:
         with pytest.raises(ValueError):
             face_spans([row], 0, 1200)
+
+
+def test_suggestions_abstain_for_weak_or_invalid_vectors():
+    import numpy as np
+
+    from tools.track_compare import compare
+
+    ref = np.array([[1, 0]])
+    vectors = [
+        ref,
+        np.array([0.8, 0.6]),
+        None,
+        np.array([0, 1]),
+        ref,
+        np.zeros(2),
+        np.array([np.nan, 0]),
+    ]
+    assert compare(vectors, 0.55) == [4, 1]
+    assert compare([None, ref], 0.55) is None
+    assert compare([np.zeros(2)], 0.55) is None
+
+
+def test_displayed_detection_pixels_follow_phone_rotation():
+    import numpy as np
+
+    from tools.local_tracks import detector_image
+
+    frame = np.arange(18).reshape(2, 3, 3)
+
+    class Example:
+        rotation = 90
+        width = 3
+        height = 2
+
+        def reformat(self, **kwargs):
+            return self
+
+        def to_ndarray(self):
+            return frame
+
+    assert np.array_equal(detector_image(Example()), np.rot90(frame))

@@ -9,9 +9,7 @@ import numpy as np
 from tools.track_models import BASE, SEG, ready
 
 
-def voices(path, start, end):
-    import sherpa_onnx as s
-
+def audio_window(path, start, end):
     # Preserve stream offsets and silence. Never concatenate speech islands.
     audio = subprocess.run(
         [
@@ -41,7 +39,13 @@ def voices(path, start, end):
         stdout=subprocess.PIPE,
         timeout=120,
     ).stdout
-    samples = np.frombuffer(audio, dtype="<f4")
+    return np.frombuffer(audio, dtype="<f4")
+
+
+def voices(path, start, end):
+    import sherpa_onnx as s
+
+    samples = audio_window(path, start, end)
     if len(samples) < 1600 or not np.any(samples):
         return []
     config = s.OfflineSpeakerDiarizationConfig(
@@ -114,6 +118,15 @@ def cluster(spans, encode):
     return output
 
 
+def detector_image(frame):
+    if frame.rotation % 90:
+        raise ValueError("Unsupported display rotation")
+    scale = min(1, 640 / max(frame.width, frame.height))
+    w, h = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
+    image = frame.reformat(width=w, height=h, format="bgr24").to_ndarray()
+    return np.ascontiguousarray(np.rot90(image, frame.rotation // 90))
+
+
 def faces(path, start, end):
     import av
     import cv2
@@ -138,9 +151,8 @@ def faces(path, start, end):
             next_at += 200
             if next_at <= ms:
                 next_at = ms + 200
-            scale = min(1, 640 / max(frame.width, frame.height))
-            w, h = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
-            image = frame.reformat(width=w, height=h, format="bgr24").to_ndarray()
+            image = detector_image(frame)
+            h, w = image.shape[:2]
             small = cv2.resize(image, (32, 18)).astype(np.float32)
             cut = previous is None or bool(np.mean(np.abs(small - previous)) > 42)
             previous = small

@@ -467,7 +467,7 @@
     },
     "P17": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -478,13 +478,13 @@
             "tests/test_p17_tracks.py"
           ],
           "exit": 0,
-          "seconds": 3.063
+          "seconds": 3.516
         }
       ],
       "blocked_by": [
-        "Reviewed personal intake, full-rate tracking, motion prediction, restart benchmarks, ID-switch metrics and validated active-speaker links remain open."
+        "Comparison is bounded to 512 samples in a five-minute window. No biometric vectors are persisted. No benchmark of real identity accuracy or long occlusions. General object detection and tracking recovery are open."
       ],
-      "revision_or_diff_id": "19b233f69b31f5a8744f628cf545b9fefefb6b560aa134e79c7ce9d12b502427",
+      "revision_or_diff_id": "325de45b5579b68f02f78dab679d78969105bf8f6430f1ebb6fec0337fb546cc",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

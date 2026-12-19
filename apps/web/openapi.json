@@ -40,31 +40,6 @@
         "title": "Approval",
         "type": "object"
       },
-      "Comparison": {
-        "additionalProperties": false,
-        "properties": {
-          "channel": {
-            "enum": [
-              "image",
-              "subtitle"
-            ],
-            "title": "Channel",
-            "type": "string"
-          },
-          "query": {
-            "maxLength": 160,
-            "minLength": 1,
-            "title": "Query",
-            "type": "string"
-          }
-        },
-        "required": [
-          "query",
-          "channel"
-        ],
-        "title": "Comparison",
-        "type": "object"
-      },
       "Complete": {
         "properties": {
           "digests": {
@@ -801,6 +776,31 @@
         "title": "Edit",
         "type": "object"
       },
+      "indexer__api__routes__similar__Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "image",
+              "subtitle"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "channel"
+        ],
+        "title": "Comparison",
+        "type": "object"
+      },
       "indexer__api__routes__track_labels__Edit": {
         "additionalProperties": false,
         "properties": {
@@ -830,6 +830,27 @@
           "members"
         ],
         "title": "Edit",
+        "type": "object"
+      },
+      "indexer__api__routes__tracks__Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "const": "reviewed_local_nonpersonal",
+            "title": "Decision",
+            "type": "string"
+          },
+          "fragment_id": {
+            "format": "uuid",
+            "title": "Fragment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "fragment_id"
+        ],
+        "title": "Comparison",
         "type": "object"
       }
     }
@@ -2659,7 +2680,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Comparison"
+                "$ref": "#/components/schemas/indexer__api__routes__similar__Comparison"
               }
             }
           },
@@ -2851,6 +2872,77 @@
           }
         },
         "summary": "Edit Tracks"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/similar": {
+      "post": {
+        "operationId": "similar_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__similar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/indexer__api__routes__tracks__Comparison"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Similar Tracks"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/window": {

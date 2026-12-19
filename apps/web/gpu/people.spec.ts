@@ -199,8 +199,15 @@ test("locate separate face appearances and returning voices, play clips, remove 
       .click();
     await expect(clips).toHaveCount(2);
     const groupName = page.getByLabel("Group name", { exact: true });
-    await clips.first().getByLabel("Group").check();
-    await clips.last().getByLabel("Group").check();
+    await clips
+      .first()
+      .getByRole("button", { name: "Find similar faces" })
+      .click();
+    const suggestions = page.getByRole("region", { name: "Similar tracks" });
+    await suggestions
+      .getByRole("checkbox", { name: "Face 2" })
+      .check({ timeout: 18000 });
+    await button("Group selected tracks").click();
     await groupName.fill("Atlas");
     await button("Group & save").click();
     await expect(clips.locator("b")).toHaveText(["Atlas", "Atlas"]);
@@ -225,6 +232,15 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await groupName.fill("River");
     await button("Save name").click();
     await expect(clips.locator("b")).toHaveText(["River", "River", "River"]);
+    const comparison = page.waitForResponse((r) =>
+      r.url().endsWith("/voice/similar"),
+    );
+    await clips
+      .first()
+      .getByRole("button", { name: "Find similar voices" })
+      .click();
+    expect((await comparison).status()).toBe(200);
+    await button("Close suggestions").click();
     const river = await lookup("voice named River");
     expect(river.tracks.items).toHaveLength(3);
     const edit = api + "/videos/" + video + "/tracks/voice/labels";

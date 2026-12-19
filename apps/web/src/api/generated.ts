@@ -603,6 +603,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Similar Tracks */
+        post: operations["similar_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__similar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/window": {
         parameters: {
             query?: never;
@@ -743,16 +760,6 @@ export interface components {
              * @constant
              */
             decision: "reviewed_local_nonpersonal";
-        };
-        /** Comparison */
-        Comparison: {
-            /**
-             * Channel
-             * @enum {string}
-             */
-            channel: "image" | "subtitle";
-            /** Query */
-            query: string;
         };
         /** Complete */
         Complete: {
@@ -1057,12 +1064,35 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Comparison */
+        indexer__api__routes__similar__Comparison: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "image" | "subtitle";
+            /** Query */
+            query: string;
+        };
         /** Edit */
         indexer__api__routes__track_labels__Edit: {
             /** Label */
             label?: string | null;
             /** Members */
             members: components["schemas"]["Member"][];
+        };
+        /** Comparison */
+        indexer__api__routes__tracks__Comparison: {
+            /**
+             * Decision
+             * @constant
+             */
+            decision: "reviewed_local_nonpersonal";
+            /**
+             * Fragment Id
+             * Format: uuid
+             */
+            fragment_id: string;
         };
     };
     responses: never;
@@ -2266,7 +2296,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Comparison"];
+                "application/json": components["schemas"]["indexer__api__routes__similar__Comparison"];
             };
         };
         responses: {
@@ -2345,6 +2375,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["indexer__api__routes__track_labels__Edit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    similar_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__similar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["indexer__api__routes__tracks__Comparison"];
             };
         };
         responses: {

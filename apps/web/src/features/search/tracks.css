@@ -210,3 +210,36 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
+
+.group-suggestions {
+  padding: 18px;
+  margin: 16px 0;
+}
+.group-suggestions h2 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.suggestion-list {
+  display: flex;
+  gap: 14px;
+  padding: 14px 0;
+  overflow-x: auto;
+}
+.suggested-track {
+  display: grid;
+  flex: 0 0 196px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.suggested-track label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.suggested-track .preview {
+  width: 100%;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 8px;
+}

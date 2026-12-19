@@ -101,6 +101,33 @@ def published(user, revision, kind):
     )
 
 
+class Comparison(Approval):
+    fragment_id: UUID
+
+
+@library.post("/videos/{video_id}/tracks/{kind}/similar")
+async def similar_tracks(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    body: Comparison,
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    from .track_compare import compare
+
+    source = (await db.execute(recordings(user, kind).where(v.id == video_id))).first()
+    if not source or not await permitted(db, user, source.id, kind):
+        raise HTTPException(404)
+    return await compare(
+        db,
+        user,
+        source,
+        kind,
+        body.fragment_id,
+        published(user, source.id, kind).add_columns(labels.group_id(user)),
+    )
+
+
 @library.post("/videos/{video_id}/tracks/{kind}/labels")
 async def edit_tracks(
     video_id: UUID,

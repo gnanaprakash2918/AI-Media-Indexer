@@ -28,6 +28,7 @@ type Catalog = { available: boolean; items: Source[] };
 type Hit = {
   id: string;
   fragment_id: string;
+  state: string;
   group_id: string;
   video_id: string;
   title: string;
@@ -317,6 +318,7 @@ function Diary({
   kind,
   reload,
 }: ToolProps & { source: Source; kind: Kind; reload: () => void }) {
+  const [anchor, compare] = useState<Hit>();
   const groups = useGroups(api, source.video_id, kind, source.tracks, reload);
   const [track, set] = useState("");
   const [page, show] = useState<TrackPage>();
@@ -355,6 +357,18 @@ function Diary({
         move(0);
         set(id);
       })}
+      {anchor && (
+        <Suggestions
+          api={api}
+          kind={kind}
+          anchor={anchor}
+          close={() => compare(undefined)}
+          choose={(ids) => {
+            compare(undefined);
+            groups.choose(ids, true);
+          }}
+        />
+      )}
       {page && page.items.length > 0 && (
         <div className="clip-scale" aria-label="Position of clips on this page">
           <div>
@@ -419,6 +433,10 @@ function Diary({
           root={root}
           page={page}
           controls={groups.controls}
+          compare={(hit) => {
+            groups.choose([]);
+            compare(hit);
+          }}
         />
       ) : (
         <p role="status">Loading clips…</p>
@@ -443,9 +461,11 @@ export function TrackResults({
   root,
   page,
   controls,
+  compare,
 }: ToolProps & {
   page: TrackPage;
   controls?: (id: string) => React.ReactNode;
+  compare?: (hit: Hit) => void;
 }) {
   if (!page.items.length)
     return (
@@ -509,10 +529,144 @@ export function TrackResults({
               {hit.excerpt}
             </p>
           )}
+          {compare && hit.state !== "uncertain" && (
+            <button className="match-appearances" onClick={() => compare(hit)}>
+              <Search size={15} /> Find similar{" "}
+              {hit.kind === "voice" ? "voices" : "faces"}
+            </button>
+          )}
           {controls?.(hit.group_id)}
           <Clip api={api} hit={hit} />
         </article>
       ))}
     </div>
+  );
+}
+
+function Suggestions({
+  api,
+  kind,
+  anchor,
+  choose,
+  close,
+}: {
+  api: Client;
+  kind: Kind;
+  anchor: Hit;
+  choose: (groups: string[]) => void;
+  close: () => void;
+}) {
+  const [page, show] = useState<{
+    items: Hit[];
+    unusable?: boolean;
+    limited: boolean;
+  }>();
+  const [error, fail] = useState(false);
+  const [picks, select] = useState<string[]>([]);
+  useEffect(() => {
+    const abort = new AbortController();
+    show(undefined);
+    fail(false);
+    select([]);
+    api<{ items: Hit[]; unusable?: boolean; limited: boolean }>(
+      "/videos/" + anchor.video_id + "/tracks/" + kind + "/similar",
+      {
+        ...post({
+          decision: "reviewed_local_nonpersonal",
+          fragment_id: anchor.fragment_id,
+        }),
+        signal: abort.signal,
+      },
+    )
+      .then((data) => {
+        if (!abort.signal.aborted) show(data);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) fail(true);
+      });
+    return () => abort.abort();
+  }, [api, anchor, kind]);
+  return (
+    <section
+      className="panel group-suggestions"
+      aria-label="Similar tracks"
+      ref={(el) => {
+        if (
+          el &&
+          document.activeElement?.classList.contains("match-appearances")
+        ) {
+          el.focus();
+        }
+      }}
+      tabIndex={-1}
+    >
+      <div className="row">
+        <h2>Similar to {anchor.label}</h2>
+        <button className="end" onClick={close}>
+          Close suggestions
+        </button>
+      </div>
+      <small>
+        {kind === "face" ? "SFace · Appearance" : "3D-Speaker · Sound"}{" "}
+        similarity in the same five-minute window. Review each match before
+        grouping. No reference vectors are saved.
+      </small>
+      {error ? (
+        <p role="alert">
+          Comparison unavailable. Check the local model or retry after other
+          comparisons finish.
+        </p>
+      ) : !page ? (
+        <p role="status">Comparing tracks on this device…</p>
+      ) : page.unusable ? (
+        <p role="status">
+          No clear sample in this clip. Try another appearance.
+        </p>
+      ) : !page.items.length ? (
+        <p role="status">No similar groups found in this window.</p>
+      ) : (
+        <>
+          <div className="suggestion-list">
+            {[anchor, ...page.items].map((hit, i) => (
+              <div className="suggested-track" key={hit.fragment_id}>
+                <Preview
+                  api={api}
+                  video={hit.video_id}
+                  at={hit.start_ms}
+                  box={hit.box?.xyxy}
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!i}
+                    checked={!i || picks.includes(hit.group_id)}
+                    onChange={(e) =>
+                      select(
+                        e.target.checked
+                          ? [...picks, hit.group_id]
+                          : picks.filter((id) => id !== hit.group_id),
+                      )
+                    }
+                  />
+                  {hit.label}
+                </label>
+                <small>{formatElapsed(hit.start_ms)}</small>
+                <Clip api={api} hit={hit} />
+              </div>
+            ))}
+          </div>
+          <button
+            disabled={!picks.length}
+            className="primary"
+            onClick={() => choose([anchor.group_id, ...picks])}
+          >
+            Group selected tracks
+          </button>
+        </>
+      )}
+      {page?.limited && (
+        <p>Compared the first 511 eligible tracks in this window.</p>
+      )}
+    </section>
   );
 }

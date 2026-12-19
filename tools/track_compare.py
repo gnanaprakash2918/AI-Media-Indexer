@@ -1,0 +1,106 @@
+"""Run one comparison in isolation. Only candidate indices leave this process."""
+
+import json
+import sys
+
+import numpy as np
+
+from tools.local_tracks import audio_window, detector_image
+from tools.track_models import BASE, ready
+
+
+def compare(vectors, threshold):
+    def normalized(vec):
+        if vec is None or not np.isfinite(vec).all():
+            return None
+        norm = np.linalg.norm(vec)
+        return vec.flatten() / norm if norm > 1e-6 else None
+
+    anchor = normalized(vectors[0])
+    if anchor is None:
+        return None
+    scores = []
+    for i, vec in enumerate(vectors[1:], 1):
+        other = normalized(vec)
+        if other is not None and (score := float(anchor @ other)) >= threshold:
+            scores.append((score, i))
+    return [i for _, i in sorted(scores, reverse=True)]
+
+
+def faces(path, rows):
+    import av
+    import cv2
+
+    if not ready("comparison"):
+        raise ValueError("Missing weights")
+    cv2.setNumThreads(2)
+    detector = cv2.FaceDetectorYN.create(str(BASE / "yunet.onnx"), "", (320, 320), 0.8, 0.3, 100)
+    encoder = cv2.FaceRecognizerSF.create(str(BASE / "sface.onnx"), "")
+    times: dict[int, list[int]] = {}
+    for i, row in enumerate(rows):
+        times.setdefault(row["start_ms"], []).append(i)
+    vectors = [None] * len(rows)
+    with av.open(path, options={"protocol_whitelist": "file"}) as source:
+        video = source.streams.video[0]
+        source.seek(int(min(times) / (1000 * video.time_base)), stream=video, backward=True)
+        until = max(times)
+        for frame in source.decode(video):
+            ms = round(frame.pts * video.time_base * 1000)
+            if ms > until:
+                break
+            if ms not in times:
+                continue
+            image = detector_image(frame)
+            h, w = image.shape[:2]
+            detector.setInputSize((w, h))
+            _, found = detector.detect(image)
+            if found is None:
+                continue
+            for i in times[ms]:
+                # Reacquire the same measured box and landmarks. Abstain on ambiguous matches.
+                matches = []
+                for face in found:
+                    x, y, a, b = face[:4]
+                    observed = np.clip([x / w, y / h, (x + a) / w, (y + b) / h], 0, 1)
+                    if (
+                        min(a, b) >= 24
+                        and np.max(np.abs(observed - rows[i]["box"]["xyxy"])) < 0.003
+                    ):
+                        matches.append(face)
+                if len(matches) == 1:
+                    vectors[i] = encoder.feature(encoder.alignCrop(image, matches[0])).copy()
+    return compare(vectors, 0.55)
+
+
+def voices(path, rows):
+    import sherpa_onnx as s
+
+    if not ready("voice"):
+        raise ValueError("Missing weights")
+    start = min(r["start_ms"] for r in rows)
+    end = max(r["end_ms"] for r in rows)
+    config = s.SpeakerEmbeddingExtractorConfig(model=str(BASE / "speaker.onnx"), num_threads=2)
+    encoder = s.SpeakerEmbeddingExtractor(config)
+    samples = audio_window(path, start, end)
+
+    def vector(row):
+        a, b = row["start_ms"] - start, row["end_ms"] - start
+        if b - a < 1000:
+            return None
+        stream = encoder.create_stream()
+        stream.accept_waveform(16000, samples[a * 16 : min(b, a + 10000) * 16])
+        stream.input_finished()
+        return np.asarray(encoder.compute(stream)) if encoder.is_ready(stream) else None
+
+    return compare([vector(row) for row in rows], 0.65)
+
+
+if __name__ == "__main__":
+    kind, path = sys.argv[1:]
+    rows = json.load(sys.stdin)
+    if (
+        not 0 < len(rows) <= 512
+        or max(r["end_ms"] for r in rows) - min(r["start_ms"] for r in rows) > 300000
+    ):
+        raise ValueError("Invalid window")
+    print(json.dumps({"face": faces, "voice": voices}[kind](path, rows)))
