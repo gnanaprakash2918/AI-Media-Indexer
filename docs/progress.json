@@ -837,7 +837,7 @@
             "context"
           ],
           "exit": 0,
-          "seconds": 2.312
+          "seconds": 2.047
         },
         {
           "command": [
@@ -850,13 +850,13 @@
             "p32"
           ],
           "exit": 0,
-          "seconds": 15.391
+          "seconds": 16.609
         }
       ],
       "blocked_by": [
-        "Bounded graph coverage, identity consent, verified person links and production diaries remain open."
+        "Graph sample sizes are bounded. Full accessibility qualification, identity consent and production timeline validation remain open."
       ],
-      "revision_or_diff_id": "794da2eab3e42368040027afcc2ec58d6ffd3f4cc7c177a6abe2c7f438d4eae2",
+      "revision_or_diff_id": "0d11051b72616eda17f700804f80d6a4cd09ea63d9930962d4296a96c5c38423",
       "receipt": "docs/receipts/P32.md"
     },
     "P33": {

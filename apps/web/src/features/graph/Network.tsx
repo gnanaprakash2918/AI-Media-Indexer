@@ -80,6 +80,21 @@ export function Network({
       y: size.h / 2 + camera.y + p.y * scale,
     };
   };
+  // Bound invisible targets by the nearest neighbor in layout coordinates.
+  // Panning, hovering and zooming can reuse the same separation calculation.
+  const clearance = useMemo(() => {
+    const nearest = nodes.map(() => Infinity);
+    for (let i = 0; i < nodes.length; i++) {
+      const a = pins[nodes[i].id] ?? nodes[i];
+      for (let j = 0; j < i; j++) {
+        const b = pins[nodes[j].id] ?? nodes[j];
+        const squared = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+        nearest[i] = Math.min(nearest[i], squared);
+        nearest[j] = Math.min(nearest[j], squared);
+      }
+    }
+    return nearest.map((d) => Math.sqrt(d) / 2);
+  }, [nodes, pins]);
   const highlight = over || focus;
   const adjacent = new Set([highlight]);
   for (const { source, target } of links) {
@@ -182,18 +197,22 @@ export function Network({
             </g>
           );
         })}
-        {nodes.map((n) => {
+        {nodes.map((n, index) => {
           const p = position(n);
           const active = n.id === focus;
-          const radius = Math.max(
-            3,
-            Math.min(
-              17,
-              (n.kind === "cue"
-                ? 5
-                : n.kind === "video"
-                  ? 8
-                  : 9 + Math.sqrt(n.rows.length) * 1.4) * Math.sqrt(scale),
+          const space = Math.max(1, clearance[index] * scale);
+          const radius = Math.min(
+            space,
+            Math.max(
+              3,
+              Math.min(
+                17,
+                (n.kind === "cue"
+                  ? 5
+                  : n.kind === "video"
+                    ? 8
+                    : 9 + Math.sqrt(n.rows.length) * 1.4) * Math.sqrt(scale),
+              ),
             ),
           );
           const label = n.kind === "cue" ? n.label.slice(3, 8) : short(n.label);
@@ -250,9 +269,12 @@ export function Network({
               <title>
                 {kinds[n.kind]} · {n.label}
               </title>
-              <circle fill="transparent" r={Math.max(radius + 9, 15)} />
+              <circle
+                fill="transparent"
+                r={Math.min(space, Math.max(radius + 9, 15))}
+              />
               {(active || n.id === over) && (
-                <circle className="halo" r={radius + 5} />
+                <circle className="halo" pointerEvents="none" r={radius + 5} />
               )}
               <circle className="dot" r={radius} />
               {visible.has(n.id) && (

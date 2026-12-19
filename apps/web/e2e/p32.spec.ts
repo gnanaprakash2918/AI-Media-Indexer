@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { enter } from "./studio";
 test("Inspect graph paths, relationships and personal diaries", async ({
   page,
@@ -26,6 +26,7 @@ test("explore approved context, move nodes and return from a timed link", async 
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(page.getByLabel("Zoom", { exact: true })).toHaveText("130%");
   await page.getByRole("button", { name: "Reset layout" }).click();
+  await checkCenters(svg);
   const dot = quote.locator(".dot");
   const box = await dot.boundingBox();
   const original = await quote.getAttribute("transform");
@@ -74,4 +75,54 @@ test("explore approved context, move nodes and return from a timed link", async 
     "aria-pressed",
     "true",
   );
+});
+
+async function checkCenters(svg: Locator) {
+  // A dot's center must hit that dot even when its neighbors are very close.
+  await svg.scrollIntoViewIfNeeded();
+  const intercepted = await svg.locator(".dot").evaluateAll(
+    (nodes) =>
+      nodes.filter((dot) => {
+        const box = dot.getBoundingClientRect();
+        const x = box.left + box.width / 2,
+          y = box.top + box.height / 2;
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+        const target = document.elementFromPoint(x, y);
+        return (
+          target?.closest("[data-vertex]") !== dot.closest("[data-vertex]")
+        );
+      }).length,
+  );
+  expect(intercepted).toBe(0);
+}
+
+test("dense evidence nodes retain independent pointer targets", async ({
+  page,
+}) => {
+  await enter(page);
+  const items = Array.from({ length: 132 }, (_, i) => ({
+    video_id: "synthetic-video-" + (i % 31),
+    id: "synthetic-" + i,
+    title: "Generated video " + (i % 31),
+    start_ms: i * 300,
+    end_ms: i * 300 + 1000,
+    language: "en",
+    version: 0,
+    text: "Example label " + (i % 12),
+    channel: i > 100 ? "scene" : undefined,
+  }));
+  await page.route("**/graph/evidence*", (r) => r.fulfill({ json: { items } }));
+  await page.getByRole("link", { name: "Graph", exact: true }).click();
+  const svg = page.getByRole("group", { name: "Context network" });
+  await expect(svg.locator(".dot")).toHaveCount(206);
+  for (const width of [1280, 1024, 768, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    await svg.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await checkCenters(svg);
+  }
 });
