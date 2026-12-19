@@ -15,20 +15,20 @@ def boundaries(duration, cues):
     return [*edges, duration]
 
 
-def combine(sources, limit=12):
+def combine(sources, limit=12, *, literal=()):
     groups: dict[str, dict] = {}
-    ranks: dict[str, list] = {"frame": [], "transcript": []}
+    ranks: dict[str, list] = {"frame": [], "transcript": [], "keyword": []}
     for video, title, duration, cues, frames, texts in sources:
         edges = boundaries(duration, cues)
-        for channel, hits in (("frame", frames), ("transcript", texts)):
+        keywords = [(hit["start_ms"], hit["score"]) for hit in literal if hit["video_id"] == video]
+        for channel, hits in (("frame", frames), ("transcript", texts), ("keyword", keywords)):
             for ms, score in hits:
                 i = bisect_right(edges, ms) - 1
                 if not 0 <= i < len(edges) - 1:
                     continue
                 key = f"{video}/{edges[i]}"
-                group = groups.setdefault(
-                    key,
-                    {
+                if key not in groups:
+                    groups[key] = {
                         "video_id": video,
                         "title": title,
                         "start_ms": edges[i],
@@ -39,8 +39,8 @@ def combine(sources, limit=12):
                             for c in cues
                             if c.end_ms > edges[i] and c.start_ms < edges[i + 1]
                         ],
-                    },
-                )
+                    }
+                group = groups[key]
                 previous = group["matches"].get(channel)
                 if previous is None or previous["score"] < score:
                     group["matches"][channel] = {"at": ms, "score": score}
@@ -49,10 +49,11 @@ def combine(sources, limit=12):
             ranks[channel].append((match["score"], key))
     rankings = {k: [key for _, key in sorted(hits, reverse=True)] for k, hits in ranks.items()}
     result = []
-    for key, _ in rrf(rankings)[:limit]:
+    for key, rank_score in rrf(rankings)[:limit]:
         group = groups[key]
+        group["rank_score"] = rank_score
         matches = group["matches"]
-        ms = matches.get("transcript", matches.get("frame"))["at"]
+        ms = (matches.get("keyword") or matches.get("transcript") or matches["frame"])["at"]
         closest = sorted(group.pop("cues"), key=lambda c: abs(c["at"] - ms))
         group["excerpt"] = closest[0]["text"] if closest else None
         result.append(group)

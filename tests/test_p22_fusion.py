@@ -28,3 +28,18 @@ def test_caption_boundary_and_source_isolation():
     assert results[0]["matches"]["frame"]["at"] == 31599
     assert results[0]["excerpt"] == "காலை"
     assert all(hit["excerpt"] is None for hit in results[1:])
+
+
+def test_three_rankings_preserve_channel_times_and_keyword_scope():
+    cue = SimpleNamespace(start_ms=3200, end_ms=5800, text="Blue lantern")
+    results = combine(
+        [
+            ("a", "A", 8000, [cue], [(4000, 0.3)], [(3200, 0.6)]),
+            ("b", "B", 8000, [], [(5000, 0.35)], []),
+        ],
+        literal=[{"video_id": "a", "start_ms": 3200, "score": 1}],
+    )
+    assert results[0]["video_id"] == "a"
+    assert results[0]["matches"]["keyword"]["at"] == 3200
+    assert results[0]["matches"]["frame"]["at"] == 4000
+    assert results[1]["matches"].keys() == {"frame"}

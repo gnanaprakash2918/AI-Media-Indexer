@@ -590,13 +590,13 @@
             "tests/test_p22_fusion.py"
           ],
           "exit": 0,
-          "seconds": 2.266
+          "seconds": 2.188
         }
       ],
       "blocked_by": [
         "Durable exhaustive scan, real channels, verified answers and API integration"
       ],
-      "revision_or_diff_id": "22971a7111dfa082cb0a550218cbeb5d48e9cdeddd8ae717fd55606d81540b1e",
+      "revision_or_diff_id": "c0c8f309869093e2efce31e0c5c9115a31ed2b4c7c36035be857032b0be99ce9",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

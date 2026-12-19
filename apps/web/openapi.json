@@ -1742,6 +1742,64 @@
         "summary": "Frame"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/indexed-frames": {
+      "get": {
+        "operationId": "indexed_frames_api_v1_libraries__library_id__videos__video_id__indexed_frames_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Batch",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Indexed Frames"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/playback": {
       "get": {
         "operationId": "playback_api_v1_libraries__library_id__videos__video_id__playback_get",

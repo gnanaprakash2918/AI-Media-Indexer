@@ -97,19 +97,44 @@ class Related(FrameQuery):
     language: str | None = None
 
 
+def frame_candidates(video, title, hits):
+    """Keep visually distinct times independent of transcript segmentation."""
+    taken: list[int] = []
+    for ms, score in hits:
+        if all(abs(ms - prev) >= 4000 for prev in taken):
+            taken.append(ms)
+            yield {
+                "video_id": video,
+                "start_ms": ms,
+                "title": title,
+                "score": round(score, 4),
+            }
+            if len(taken) == 5:
+                return
+
+
 @library.post("/search/related")
 async def related(body: Related, user=Depends(require("read")), db=Depends(transaction)):
+    return await multimodal(body, user, db)
+
+
+async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), limit=12):
+    visual_requested = not channels or "frame" in channels
+    text_requested = not channels or "subtitle" in channels
     if not enabled():
-        return {"items": [], "missing": ["visual", "multilingual"]}
+        return {"items": [], "missing": ["visual", "multilingual"], "visual": None}
     if not body.query.strip():
         raise HTTPException(422)
     sources = []
+    frame_count = 0
+    video_count = 0
+    visual_results = []
     missing = set()
     # Score only the authorized active projection. Never persist changes at query time.
     visual = None
     text_query = None
     try:
-        if not body.language:
+        if visual_requested:
             visual = await question_vector(body.query)
     except HTTPException:
         missing.add("visual")
@@ -121,7 +146,8 @@ async def related(body: Related, user=Depends(require("read")), db=Depends(trans
             raise HTTPException(409)
 
     try:
-        text_query = unpack((await captions.encode([body.query], check))[0], 1, 1024)[0]
+        if text_requested:
+            text_query = unpack((await captions.encode([body.query], check))[0], 1, 1024)[0]
     except (RuntimeError, ValueError, OSError, KeyError, TypeError):
         missing.add("multilingual")
     candidates = (
@@ -135,15 +161,25 @@ async def related(body: Related, user=Depends(require("read")), db=Depends(trans
         .where(within(t.revisions, user), t.sources.c.state == "published")
         .order_by(t.sources.c.created_at.desc())
     )
+    if video_ids:
+        candidates = candidates.where(t.sources.c.id.in_(video_ids))
     for row in (await db.execute(candidates)).all():
         if not await decide(db, user, row.id, "search", None, user["epoch"]) or not await decide(
             db, user, row.id, "playback", None, user["epoch"]
         ):
             continue
-        hits = await visual_matches(db, user, row.id, visual) if visual is not None else []
         cues = (await window(row.video, 0, None, user, db))["items"]
         if body.language:
             cues = [c for c in cues if c.language == body.language]
+        hits = await visual_matches(db, user, row.id, visual) if visual is not None else []
+        if body.language:
+            hits = [
+                (ms, score) for ms, score in hits if any(c.start_ms <= ms < c.end_ms for c in cues)
+            ]
+        if hits:
+            frame_count += len(hits)
+            video_count += 1
+            visual_results.extend(frame_candidates(row.video, row.title, hits))
         texts = []
         if cues and text_query is not None:
             table = t.cue_vectors
@@ -174,7 +210,17 @@ async def related(body: Related, user=Depends(require("read")), db=Depends(trans
                     texts.append((cue.start_ms, float(unpack(vector, 1, 1024)[0] @ text_query)))
         if hits or texts:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
-    return {"items": combine(sources), "missing": sorted(missing)}
+    return {
+        "items": combine(sources, limit=limit, literal=literal),
+        "missing": sorted(missing),
+        "visual": {
+            "frame_count": frame_count,
+            "video_count": video_count,
+            "items": sorted(visual_results, key=lambda item: -item["score"])[:24],
+        }
+        if visual is not None
+        else None,
+    }
 
 
 @library.post("/search/frames")
@@ -200,21 +246,35 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
             continue
         hits = await visual_matches(db, user, row.id, query)
         count += len(hits)
-        taken: list[int] = []
-        for ms, score in hits:
-            if all(abs(ms - prev) >= 4000 for prev in taken):
-                taken.append(ms)
-                items.append(
-                    {
-                        "video_id": row.video,
-                        "start_ms": ms,
-                        "title": row.title,
-                        "score": round(score, 4),
-                    }
-                )
-                if len(taken) == 5:
-                    break
+        items.extend(frame_candidates(row.video, row.title, hits))
     return {"items": sorted(items, key=lambda item: -item["score"])[:24], "frame_count": count}
+
+
+@library.get("/videos/{video_id}/indexed-frames")
+async def indexed_frames(
+    video_id: UUID, batch: int = 0, user=Depends(require("read")), db=Depends(transaction)
+):
+    if batch < 0 or batch > 2**31 - 1:
+        raise HTTPException(422)
+    row = await reviewed(db, user, video_id)
+    f = t.frame_batches.c
+    times = (
+        (
+            await db.execute(
+                select(f.times_ms)
+                .where(
+                    within(t.frame_batches, user),
+                    f.space == image_space(),
+                    f.revision_id == row.revision_id,
+                    f.ordinal.in_([batch, batch + 1]),
+                )
+                .order_by(f.ordinal)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {"times_ms": times[0] if times else [], "has_next": len(times) > 1}
 
 
 @library.post("/videos/{video_id}/similar")

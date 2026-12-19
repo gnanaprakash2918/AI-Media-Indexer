@@ -414,6 +414,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/indexed-frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Indexed Frames */
+        get: operations["indexed_frames_api_v1_libraries__library_id__videos__video_id__indexed_frames_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/playback": {
         parameters: {
             query?: never;
@@ -1651,6 +1668,40 @@ export interface operations {
             query: {
                 at_ms: number;
                 direction: "previous" | "next" | "at-or-after" | "refine";
+            };
+            header?: never;
+            path: {
+                video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    indexed_frames_api_v1_libraries__library_id__videos__video_id__indexed_frames_get: {
+        parameters: {
+            query?: {
+                batch?: number;
             };
             header?: never;
             path: {

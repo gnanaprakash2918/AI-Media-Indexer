@@ -9,6 +9,7 @@ from indexer.api.deps import library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide
+from indexer.providers.local import image_space
 from indexer.search.parse import parse_subtitles
 
 from .review import projected_revision, projected_text
@@ -57,7 +58,45 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
     items = []
     for row in rows:
         if generation and await decide(db, user, row.revision, "search", generation, user["epoch"]):
-            items.append({"id": row.id, "title": row.title, "duration_ms": row.duration_ms})
+            items.append(
+                {
+                    "id": row.id,
+                    "title": row.title,
+                    "duration_ms": row.duration_ms,
+                    "frame_count": 0,
+                    "cue_count": 0,
+                }
+            )
+    if items:
+        # Aggregate only the same reviewed set that the search and player can open.
+        ids = {item["id"]: item for item in items}
+        frames = t.frame_batches.c
+        counts = await db.execute(
+            select(r.video_id, func.sum(func.jsonb_array_length(frames.times_ms)))
+            .join(t.frame_batches, frames.revision_id == r.id)
+            .where(
+                within(t.frame_batches, user),
+                r.video_id.in_(list(ids)),
+                frames.space == image_space(),
+            )
+            .group_by(r.video_id)
+        )
+        for video, count in counts:
+            ids[video]["frame_count"] = count
+        counts = await db.execute(
+            select(r.video_id, func.count(o.id))
+            .join(t.observations, o.revision_id == r.id)
+            .join(t.publications, pub.partition_id == o.partition_id)
+            .where(
+                within(t.observations, user),
+                r.video_id.in_(list(ids)),
+                pub.generation_id == generation,
+                o.channel == "subtitle",
+            )
+            .group_by(r.video_id)
+        )
+        for video, count in counts:
+            ids[video]["cue_count"] = count
     return {
         "items": items,
         "next_cursor": None,
@@ -68,6 +107,35 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
+    # Keep exact citations independent of similarity. A frame is not a spoken quote.
+    result = await transcript_matches(body, user, db)
+    filters = body.filters
+    if (
+        (filters.channels and "frame" not in filters.channels)
+        or any(quote in body.query for quote in '"“”')
+        or len(body.query.strip()) > 160
+    ):
+        return result
+    from .similar import Related, multimodal
+
+    ranked = await multimodal(
+        Related(query=body.query.strip(), language=filters.language),
+        user,
+        db,
+        video_ids=filters.video_ids,
+        channels=filters.channels,
+        literal=result["items"],
+        limit=body.limit,
+    )
+    result["retrieval"] = ranked
+    if ranked["missing"]:
+        result["coverage"]["complete_for_indexed_scope"] = False
+        if result["state"] == "complete":
+            result["state"] = "partial"
+    return result
+
+
+async def transcript_matches(body, user, db):
     generation = await snapshot(db, user)
     try:
         lookup = parse_subtitles(body.query)
