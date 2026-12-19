@@ -11,3 +11,16 @@ test("Render timeline, transcript and diaries", async ({ page }) => {
   await page.getByRole("button", { name: /Blue Lantern/ }).click();
   await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
 });
+
+test("navigate a timed cue with the source clock", async ({ page }) => {
+  await enter(page);
+  await review(page);
+  await page
+    .getByRole("button", { name: "Jump to cue 1" })
+    .click({ timeout: 4000 });
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+  await page.keyboard.press(".");
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 4.04);
+  await page.keyboard.press(",");
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+});

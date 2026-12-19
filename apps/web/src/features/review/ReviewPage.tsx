@@ -1,3 +1,14 @@
+import {
+  ArrowLeft,
+  Captions,
+  StepBack,
+  StepForward,
+  ScanLine,
+  FileText,
+  ListVideo,
+} from "lucide-react";
+import { CueTrack } from "./CueTrack";
+import "./review.css";
 import { useState, useRef, useEffect } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { formatElapsed, parseElapsed } from "./clock";
@@ -34,12 +45,15 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
   const [captions, showCaptions] = useState(true);
   const [filter, setFilter] = useState("");
   const [bracket, setBracket] = useState("");
+  const [selected, setSelected] = useState<string>();
   const [pending, setPending] = useState(false);
   const frameToken = useRef(0);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
     setData(undefined);
+    setSelected(undefined);
+    setError("");
     Promise.all([
       api<Playback>("/videos/" + video + "/playback", options),
       api<{ items: Cue[] }>("/videos/" + video + "/window", options),
@@ -57,6 +71,7 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
   }, [api, video, at]);
   async function step(direction: string) {
     media.current?.pause();
+    setError("");
     const token = ++frameToken.current;
     setPending(true);
     try {
@@ -90,31 +105,61 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
     } catch {
       if (token === frameToken.current) setError("Frame unavailable");
     } finally {
-      setPending(false);
+      if (token === frameToken.current) setPending(false);
     }
   }
   function seek(ms: number) {
     frameToken.current++;
+    setPending(false);
     setBracket("");
     if (!media.current || !data || ms < 0 || ms >= data.manifest.duration_ms)
       return;
     media.current.currentTime = ms / 1000;
     setClock(ms);
   }
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (
+        !data ||
+        pending ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.isComposing
+      )
+        return;
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest("input,textarea,select,[contenteditable],video")
+      )
+        return;
+      if (e.key === "," || e.key === ".") {
+        e.preventDefault();
+        void step(e.key === "," ? "previous" : "next");
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const editorCue = data?.cues.find((c) => c.id === selected) ?? data?.cues[0];
+  const visibleCues =
+    data?.cues.filter((c) =>
+      c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()),
+    ) ?? [];
   const active = (cue: Cue) => cue.start_ms <= clock && clock < cue.end_ms;
   return (
     <>
       <div className="row">
         <h1>Review moment</h1>
-        <Link className="end" to={root + "/search"}>
-          Back to search
+        <Link className="end row back" to={root + "/search"}>
+          <ArrowLeft size={16} /> Back to search
         </Link>
       </div>
       {error && <p role="alert">{error}</p>}
       {data && (
         <>
           <div className="review">
-            <section className="panel">
+            <section className="panel monitor" aria-label="Source player">
               <div className="stage">
                 <video
                   controls
@@ -137,16 +182,28 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
                     </span>
                   ))}
               </div>
-              <div className="card row">
-                <time className="timecode">{formatElapsed(clock)}</time>
+              <div className="transport row">
+                <div className="times timecode">
+                  <time>{formatElapsed(clock)}</time>{" "}
+                  <small>/ {formatElapsed(data.manifest.duration_ms)}</small>
+                </div>
                 <button
+                  aria-label="Previous frame"
+                  title="Previous frame (,)"
                   disabled={pending || clock === 0}
                   onClick={() => step("previous")}
                 >
-                  Previous frame
+                  <StepBack size={16} />
+                  <span>Previous frame</span>
                 </button>
-                <button disabled={pending} onClick={() => step("next")}>
-                  Next frame
+                <button
+                  aria-label="Next frame"
+                  title="Next frame (.)"
+                  disabled={pending}
+                  onClick={() => step("next")}
+                >
+                  <StepForward size={16} />
+                  <span>Next frame</span>
                 </button>
                 <button onClick={() => seek(Math.max(clock - 5000, 0))}>
                   −5 s
@@ -162,15 +219,24 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
                   aria-pressed={captions}
                   onClick={() => showCaptions(!captions)}
                 >
-                  Captions
+                  <Captions size={18} /> Captions
                 </button>
               </div>
+              <CueTrack
+                duration={data.manifest.duration_ms}
+                clock={clock}
+                cues={data.cues}
+                seek={seek}
+              />
             </section>
             <aside className="panel card">
-              <h2>Evidence</h2>
+              <h2 className="row">
+                <ScanLine className="accent" size={19} />
+                Evidence
+              </h2>
               <p>Supplied subtitles · Cue timing</p>
               <form
-                className="stack"
+                className="jump"
                 onSubmit={(e) => {
                   e.preventDefault();
                   try {
@@ -194,17 +260,39 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
                 <button>Go to time</button>
               </form>
               <hr />
+              <h2>Visual change</h2>
+              <p>
+                Inspect the two seconds on either side of the playhead for a
+                change to blue.
+              </p>
               <button disabled={pending} onClick={() => step("refine")}>
                 Refine color change
               </button>
-              <p role="status">{bracket}</p>
+              <p role="status" className="timecode accent">
+                {bracket}
+              </p>
+              {editable && editorCue && <hr />}
+              {editable && data.cues.length > 1 && (
+                <select
+                  aria-label="Subtitle to correct"
+                  value={editorCue?.id}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  {data.cues.map((c, i) => (
+                    <option key={c.id} value={c.id}>
+                      {i + 1} · {formatElapsed(c.start_ms)}
+                    </option>
+                  ))}
+                </select>
+              )}
               {editable &&
                 data.cues
-                  .slice(0, 1)
+                  .filter((c) => c.id === editorCue?.id)
                   .map((c) => (
                     <CorrectionForm
                       key={c.id + ":" + c.version}
                       api={api}
+                      video={video!}
                       cue={c}
                       epoch={epoch}
                       onChange={(text, version) =>
@@ -219,41 +307,36 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
                   ))}
             </aside>
           </div>
-          <section className="panel card">
-            <h2>Timeline</h2>
-            <input
-              type="range"
-              min="0"
-              max={data.manifest.duration_ms - 1}
-              step="1"
-              value={clock}
-              aria-label="Elapsed time"
-              onChange={(e) => seek(+e.target.value)}
-            />
-            <h2>Transcript</h2>
-            <input
-              type="search"
-              aria-label="Filter transcript"
-              value={filter}
-              placeholder="Filter transcript"
-              onChange={(e) => setFilter(e.target.value)}
-            />
-            {data.cues
-              .filter((c) =>
-                c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()),
-              )
-              .map((c) => (
-                <button
-                  key={c.id}
-                  aria-pressed={active(c)}
-                  onClick={() => seek(c.start_ms)}
-                >
-                  <time>{formatElapsed(c.start_ms)}</time>
-                  <span dir="auto" lang={c.language}>
-                    {c.text}
-                  </span>
-                </button>
-              ))}
+          <section className="panel card transcript">
+            <div className="row">
+              <h2 className="row">
+                <ListVideo size={19} />
+                Transcript
+              </h2>
+              <input
+                type="search"
+                aria-label="Filter transcript"
+                value={filter}
+                placeholder="Filter transcript"
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </div>
+            {!visibleCues.length && <p>No matching subtitles in this window</p>}
+            {visibleCues.map((c) => (
+              <button
+                key={c.id}
+                aria-pressed={active(c)}
+                onClick={() => seek(c.start_ms)}
+              >
+                <FileText size={16} />
+                <time className="timecode">
+                  {formatElapsed(c.start_ms)} – {formatElapsed(c.end_ms)}
+                </time>
+                <span dir="auto" lang={c.language}>
+                  {c.text}
+                </span>
+              </button>
+            ))}
           </section>
         </>
       )}

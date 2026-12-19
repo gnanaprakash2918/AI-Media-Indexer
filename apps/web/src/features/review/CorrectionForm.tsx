@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { post, RequestError, type Client } from "../../api/client";
 interface Props {
+  video: string;
   api: Client;
   epoch: string;
   cue: { id: string; text: string; version: number };
   onChange: (text: string, version: number) => void;
 }
-export function CorrectionForm({ api, epoch, cue, onChange }: Props) {
+export function CorrectionForm({ api, video, epoch, cue, onChange }: Props) {
   const [draft, setDraft] = useState(cue.text);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +28,7 @@ export function CorrectionForm({ api, epoch, cue, onChange }: Props) {
       });
       const current = await api<{
         items: { id: string; text: string; version: number }[];
-      }>("/videos/" + location.pathname.split("/").at(-2) + "/window");
+      }>("/videos/" + video + "/window");
       const row = current.items.find((r) => r.id === cue.id);
       if (!row) throw Error();
       onChange(row.text, row.version);
@@ -51,7 +52,10 @@ export function CorrectionForm({ api, epoch, cue, onChange }: Props) {
           onChange={(e) => setDraft(e.target.value)}
         />
       </label>
-      <small>Revision {cue.version} · Reviewed text</small>
+      <small>
+        Revision {cue.version} ·{" "}
+        {cue.version ? "Review history" : "Supplied text"}
+      </small>
       <button
         className="primary"
         disabled={pending || draft === cue.text || !draft.trim()}
