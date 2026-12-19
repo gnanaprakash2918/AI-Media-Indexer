@@ -67,6 +67,29 @@ const labels: Record<string, string> = {
   subtitle: "Subtitle indexing",
   playback: "Video processing",
 };
+function jobLabel(job: Job) {
+  if (
+    [
+      "transcribe",
+      "playback",
+      "subtitle",
+      "reindex",
+      "embeddings",
+      "frames",
+    ].includes(job.stage)
+  ) {
+    if (job.state === "running" && job.step === "job.frames")
+      return "Indexing video frames with SigLIP 2";
+    if (job.state === "committed" && job.frame_count) {
+      const title =
+        job.stage === "frames" || !job.cue_count
+          ? "Video index"
+          : "Video and transcript index";
+      return title + " · " + job.frame_count.toLocaleString() + " frames";
+    }
+  }
+  return labels[job.stage] ?? job.stage;
+}
 function elapsed(j: Job) {
   if (!j.started_at || (!j.finished_at && j.state !== "running")) return "—";
   const ms = Math.max(
@@ -200,7 +223,7 @@ function Details({
               ? formatElapsed(j.duration_ms).slice(0, -4) + " · "
               : ""}
             {j.size ? (j.size / 1048576).toFixed(1) + " MB · " : ""}
-            {labels[j.stage]}
+            {jobLabel(j)}
           </small>
         </div>
         <div className="row">
@@ -397,11 +420,13 @@ export function Queue({ api, root }: { api: Client; root: string }) {
             )}
             {filtered(tab).map((row) => {
               const Icon =
-                row.stage === "transcribe"
-                  ? AudioLines
-                  : row.stage === "subtitle"
-                    ? FileText
-                    : Film;
+                row.frame_count || row.step === "job.frames"
+                  ? Film
+                  : row.stage === "transcribe"
+                    ? AudioLines
+                    : row.stage === "subtitle"
+                      ? FileText
+                      : Film;
               return (
                 <article key={row.id}>
                   <Link to={root + "/jobs/" + row.id}>
@@ -411,7 +436,7 @@ export function Queue({ api, root }: { api: Client; root: string }) {
                     <div>
                       <b>{row.title ?? row.stage}</b>
                       <small>
-                        {labels[row.stage]} · {when(row.created_at)}
+                        {jobLabel(row)} · {when(row.created_at)}
                       </small>
                     </div>
                     <Badge state={row.state} />

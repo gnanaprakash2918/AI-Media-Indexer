@@ -11,6 +11,7 @@ from sqlalchemy import Text, func, select
 from indexer.api.deps import current, library, membership_rows, require, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import engine, settings
+from indexer.providers.local import image_space
 from indexer.storage.purge import TOPIC
 from indexer.worker.scheduler import event, j
 
@@ -62,7 +63,11 @@ def listing(user):
                 t.receipts.c.row_count,
                 latest.label("step"),
                 select(func.sum(func.jsonb_array_length(t.frame_batches.c.times_ms)))
-                .where(t.frame_batches.c.revision_id == j.revision_id)
+                .where(
+                    within(t.frame_batches, user),
+                    t.frame_batches.c.revision_id == j.revision_id,
+                    t.frame_batches.c.space == image_space(),
+                )
                 .correlate(t.jobs)
                 .scalar_subquery()
                 .label("frame_count"),

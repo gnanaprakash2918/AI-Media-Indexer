@@ -294,13 +294,14 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             {subtitle
               ? "Index the supplied subtitles and preserve the original audio."
               : access?.speech
-                ? "Whisper large-v3-turbo transcribes speech automatically. Silent video is available for playback."
+                ? "Whisper large-v3-turbo transcribes speech automatically."
                 : "For recordings with audio, attach an SRT. Local speech recognition is unavailable."}
           </p>
-          {access?.local_retrieval && (
+          {access && (
             <p>
-              Use SigLIP 2 and BGE-M3 to compare frames and captions after
-              indexing.
+              {access.local_retrieval
+                ? "SigLIP 2 indexes video even without speech or subtitles. It samples each second and adds frames at visual changes."
+                : "Visual indexing is unavailable. Video frames will not be searchable."}
             </p>
           )}
           <label>

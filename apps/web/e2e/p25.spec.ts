@@ -24,6 +24,8 @@ test("detail refresh recovers and never pairs a stale running badge with a failu
             revision: 2,
             attempts: 1,
             step: "job.analyzing",
+            frame_count: mode === "committed" ? 12 : null,
+            cue_count: mode === "committed" ? 3 : null,
             created_at: "2026-12-19T12:00:00Z",
             started_at: "2026-12-19T12:00:01Z",
             duration_ms: 71000,
@@ -44,6 +46,9 @@ test("detail refresh recovers and never pairs a stale running badge with a failu
     page.getByRole("link", { name: "Open recording" }),
   ).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByText("Video and transcript index · 12 frames", { exact: false }),
+  ).toBeVisible();
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 850 });
     await expect
