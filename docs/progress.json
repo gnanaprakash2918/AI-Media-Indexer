@@ -356,8 +356,8 @@
       "receipt": "docs/receipts/P11.md"
     },
     "P12": {
-      "state": "blocked",
-      "last_step": 1,
+      "state": "working",
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -368,13 +368,13 @@
             "tests/test_p12_spaces.py"
           ],
           "exit": 0,
-          "seconds": 2.093
+          "seconds": 1.469
         }
       ],
       "blocked_by": [
-        "Approved BGE, CLAP and SigLIP models, projection pipeline and language retrieval"
+        "Projection lifecycle, semantic integration, optional CLAP, language and quality gates, deployment approval"
       ],
-      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "revision_or_diff_id": "16f26af166880856dca41dda53ca096db777411852d20509a5e3eeba81d39365",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
