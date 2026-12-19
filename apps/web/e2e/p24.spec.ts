@@ -10,3 +10,24 @@ test("Complete the library and intake screens", async ({ page }) => {
   await page.getByRole("button", { name: "Cancel transfer" }).click();
   await expect(page.getByText("Transfer cancelled")).toBeVisible();
 });
+
+test("recording layout, filters and grouped navigation", async ({ page }) => {
+  await enter(page);
+  const navigation = page.getByRole("navigation");
+  await expect(navigation.getByText("Explore")).toBeVisible();
+  await page.getByRole("button", { name: "List view" }).click();
+  await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByLabel("Filter recordings").fill("nothing like this");
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await page.screenshot({ path: "../../.local/screens/library.png" });
+  for (const width of [320, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+  }
+});

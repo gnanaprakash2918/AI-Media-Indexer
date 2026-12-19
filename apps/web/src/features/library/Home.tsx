@@ -2,13 +2,29 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
-import { Film } from "lucide-react";
+import {
+  Film,
+  LayoutGrid,
+  List,
+  ArrowUpRight,
+  Plus,
+  Subtitles,
+} from "lucide-react";
 interface Video {
   id: string;
   title: string;
   duration_ms: number;
 }
-export function Home({ api, root }: { api: Client; root: string }) {
+export function Home({
+  api,
+  root,
+  canImport,
+}: {
+  api: Client;
+  root: string;
+  canImport: boolean;
+}) {
+  const [list, setList] = useState(false);
   const [rows, setRows] = useState<Video[]>();
   const [filter, setFilter] = useState("");
   const [failed, setFailed] = useState(false);
@@ -28,7 +44,7 @@ export function Home({ api, root }: { api: Client; root: string }) {
   );
   return (
     <>
-      <div className="row">
+      <div className="row library-tools">
         <h1>Recordings</h1>
         <input
           type="search"
@@ -38,6 +54,22 @@ export function Home({ api, root }: { api: Client; root: string }) {
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Filter recordings"
         />
+        <div className="views" role="group" aria-label="Recording layout">
+          <button
+            aria-label="Grid view"
+            aria-pressed={!list}
+            onClick={() => setList(false)}
+          >
+            <LayoutGrid size={17} />
+          </button>
+          <button
+            aria-label="List view"
+            aria-pressed={list}
+            onClick={() => setList(true)}
+          >
+            <List size={17} />
+          </button>
+        </div>
       </div>
       {failed ? (
         <p role="alert">
@@ -47,26 +79,54 @@ export function Home({ api, root }: { api: Client; root: string }) {
       ) : !filtered ? (
         <p>Loading recordings…</p>
       ) : filtered.length === 0 ? (
-        <p>No recordings found</p>
-      ) : (
-        <div className="cards">
-          {filtered.map((v) => (
-            <Link
-              className="panel card"
-              key={v.id}
-              to={root + "/video/" + v.id + "/review"}
-            >
-              <div className="poster">
-                <Film size={42} />
-              </div>
-              <h2 dir="auto">{v.title}</h2>
-              <small>{formatElapsed(v.duration_ms)} · Subtitles</small>
-              <div>
-                <small>Searchable through {formatElapsed(v.duration_ms)}</small>
-              </div>
-            </Link>
-          ))}
+        <div className="empty-library">
+          <Film size={40} />
+          <h2>{filter ? "No matching recordings" : "No recordings yet"}</h2>
+          {filter ? (
+            <button onClick={() => setFilter("")}>Clear filter</button>
+          ) : canImport ? (
+            <>
+              <p>
+                Import your generated MP4 and SRT, then review the recording to
+                make it searchable.
+              </p>
+              <Link className="primary" to={root + "/import"}>
+                <Plus size={17} />
+                Add a recording
+              </Link>
+            </>
+          ) : (
+            <p>Reviewed recordings will appear here.</p>
+          )}
         </div>
+      ) : (
+        <>
+          <p role="status">{filtered.length} shown · Supplied subtitles</p>
+          <div className={list ? "recordings rows" : "recordings cards"}>
+            {filtered.map((v) => (
+              <Link
+                className="recording"
+                key={v.id}
+                to={root + "/video/" + v.id + "/review"}
+              >
+                <div className="poster">
+                  <Film size={32} />
+                  <small className="timecode">
+                    {formatElapsed(v.duration_ms)}
+                  </small>
+                </div>
+                <div className="info">
+                  <h2 dir="auto">{v.title}</h2>
+                  <small>
+                    <Subtitles size={15} /> Searchable through{" "}
+                    {formatElapsed(v.duration_ms)}
+                  </small>
+                </div>
+                <ArrowUpRight size={18} />
+              </Link>
+            ))}
+          </div>
+        </>
       )}
     </>
   );
