@@ -89,7 +89,7 @@
             "tests/test_p01_clock.py"
           ],
           "exit": 0,
-          "seconds": 1.938
+          "seconds": 1.625
         },
         {
           "command": [
@@ -103,11 +103,11 @@
             "presentation"
           ],
           "exit": 0,
-          "seconds": 3.016
+          "seconds": 2.422
         }
       ],
       "blocked_by": [],
-      "revision_or_diff_id": "542cb4864417416b222441c47a86ad30af6a1eb51db58502dbd8c0b272ab2002",
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P01.md"
     },
     "P02": {

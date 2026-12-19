@@ -17,6 +17,10 @@ from indexer.domain.types import Span, StreamClock
 
 
 def test_clock():
+    source = Span(start_pts=1, end_pts=2, origin_pts=0, tb_num=1, tb_den=90000, continuity_id="c")
+    assert Span.model_validate_json(source.model_dump_json()) == source
+    with pytest.raises(ValueError):
+        Span.model_validate({**source.model_dump(), "end_ms": 12})
     for origin, num, den, ms, expected in json.loads(Path("tests/gold/clocks.json").read_text()):
         clock = StreamClock(origin_pts=origin, tb_num=num, tb_den=den)
         assert first_tick_at_or_after(ms, clock) == int(expected)

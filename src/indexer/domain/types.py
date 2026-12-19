@@ -46,6 +46,18 @@ class Span(StreamClock):
     start_pts: Tick
     end_pts: Tick
 
+    @model_validator(mode="wrap")
+    @classmethod
+    def validate_display_bounds(cls, data, handler):
+        if not isinstance(data, dict):
+            return handler(data)
+        values = data.copy()
+        supplied = {key: values.pop(key) for key in ("start_ms", "end_ms") if key in values}
+        result = handler(values)
+        if any(value != getattr(result, key) for key, value in supplied.items()):
+            raise ValueError("Display bounds disagree with source ticks")
+        return result
+
     @model_validator(mode="after")
     def bounds(self) -> Self:
         if self.end_pts <= self.start_pts:
