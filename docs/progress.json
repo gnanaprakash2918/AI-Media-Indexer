@@ -446,11 +446,25 @@
       "receipt": "docs/receipts/P15.md"
     },
     "P16": {
-      "state": "pending",
+      "state": "blocked",
       "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p16_turns.py"
+          ],
+          "exit": 0,
+          "seconds": 1.735
+        }
+      ],
+      "blocked_by": [
+        "Diarization weights, seam review, identity grants and diary integration"
+      ],
+      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {

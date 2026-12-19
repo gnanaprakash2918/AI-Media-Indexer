@@ -524,3 +524,61 @@ projections = scoped(
     col("acknowledged", BigInteger),
     col("digest"),
 )
+
+tracks = scoped(
+    9,
+    "tracks",
+    col("revision_id", Uuid),
+    ref("revision_id", "revisions"),
+    col("kind"),
+    col("session_id", Uuid),
+    col("birth_key"),
+    col("label"),
+    col("state"),
+    unique("session_id", "birth_key"),
+)
+fragments = scoped(
+    9,
+    "fragments",
+    col("track_id", Uuid),
+    ref("track_id", "tracks"),
+    *span(),
+    col("confidence", Float),
+    CheckConstraint("confidence between 0 and 1"),
+    col("method"),
+)
+turns = scoped(
+    9,
+    "turns",
+    col("fragment_id", Uuid),
+    ref("fragment_id", "fragments"),
+    optional("overlap_group", Uuid),
+    col("language"),
+)
+corrections = scoped(
+    9,
+    "corrections",
+    col("target_ref", Uuid),
+    col("expected_revision", BigInteger),
+    col("new_revision", BigInteger),
+    col("action"),
+    col("patch", JSONB),
+    col("actor", Uuid),
+    col("reason_code"),
+    optional("supersedes", Uuid),
+    ref("supersedes", "corrections"),
+    col("idempotency_key"),
+    unique("actor", "idempotency_key"),
+    unique("target_ref", "new_revision"),
+)
+word_links = scoped(
+    9,
+    "word_links",
+    col("turn_id", Uuid),
+    ref("turn_id", "turns"),
+    col("word_block_id", Uuid),
+    ref("word_block_id", "word_blocks"),
+    col("word_index", BigInteger),
+    col("score", Float),
+    CheckConstraint("score between 0 and 1"),
+)
