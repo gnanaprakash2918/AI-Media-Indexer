@@ -14,12 +14,14 @@ import {
   Search,
   Clock3,
   FileVideo,
-  Subtitles,
+  ScanSearch,
 } from "lucide-react";
 interface Video {
   id: string;
   title: string;
   duration_ms: number;
+  frame_count: number;
+  cue_count: number;
 }
 export function Home({
   api,
@@ -83,10 +85,14 @@ export function Home({
             </div>
           </div>
           <div>
-            <Subtitles />
+            <ScanSearch />
             <div>
-              <small>Searchable text</small>
-              <b>Transcripts</b>
+              <small>Indexed video frames</small>
+              <b>
+                {rows
+                  .reduce((sum, r) => sum + (r.frame_count ?? 0), 0)
+                  .toLocaleString()}
+              </b>
             </div>
           </div>
         </section>
@@ -164,15 +170,19 @@ export function Home({
                     <h2 dir="auto">{v.title}</h2>
                     <small>
                       {v.title.split(".").pop()?.toUpperCase()} ·{" "}
-                      {v.id.slice(0, 8)}
+                      {v.frame_count ?? 0} frames · {v.cue_count ?? 0} cues
                     </small>
                   </div>
                   <small className="timecode">
                     {formatElapsed(v.duration_ms).slice(0, -4)}
                   </small>
                   <span className="indexed">
-                    <Subtitles size={15} />
-                    Indexed
+                    <ScanSearch size={15} />
+                    {v.frame_count
+                      ? "Visual search"
+                      : v.cue_count
+                        ? "Transcript"
+                        : "Playback"}
                   </span>
                   <ChevronRight size={17} />
                 </Link>

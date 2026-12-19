@@ -636,13 +636,13 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 22.516
+          "seconds": 34.968
         }
       ],
       "blocked_by": [
         "Four-step wizard, intake ranges, profiles, thumbnail policy and long input"
       ],
-      "revision_or_diff_id": "73e4edc6aea13639eafefeca404ea1efaebd0888f5a8ed417f119abcfafebc28",
+      "revision_or_diff_id": "c0c8f309869093e2efce31e0c5c9115a31ed2b4c7c36035be857032b0be99ce9",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {
