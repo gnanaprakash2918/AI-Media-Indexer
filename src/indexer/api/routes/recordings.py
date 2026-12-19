@@ -7,7 +7,7 @@ from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from indexer.api.deps import library, require, scope, transaction, within
+from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
@@ -34,7 +34,7 @@ async def reindex(
         raise HTTPException(404)
     rev = await db.scalar(
         select(t.revisions.c.id)
-        .where(within(t.revisions, user), t.revisions.c.video_id == video_id)
+        .where(latest_revision(user), t.revisions.c.video_id == video_id)
         .with_for_update()
     )
     if not rev or not await decide(db, user, rev, "process", None, user["epoch"]):

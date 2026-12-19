@@ -272,3 +272,41 @@ def test_withdrawal_invalidates_context_and_schedules_purge_once():
             await db.rollback()
 
     asyncio.run(exercise())
+
+
+async def test_latest_revision_only_never_reuses_an_older_approval():
+    from indexer.api.deps import latest_revision
+
+    await seed()
+    actor = {"tenant_id": identity("tenantStudio"), "library_id": identity("Studio")}
+    video = uuid4()
+    async with engine.connect() as db:
+        await db.execute(
+            t.sources.insert().values(
+                **actor, id=video, title="Generated", kind="video", state="published"
+            )
+        )
+        revisions = [uuid4(), uuid4()]
+        for version, key in enumerate(revisions, 1):
+            await db.execute(
+                t.revisions.insert().values(
+                    **actor,
+                    id=key,
+                    video_id=video,
+                    version=version,
+                    object_ref=str(key),
+                    object_version=str(version),
+                    size=1,
+                    content_digest="0" * 64,
+                    duration_ms=4000,
+                )
+            )
+            query = select(t.revisions.c.id).where(
+                latest_revision(actor), t.revisions.c.video_id == video
+            )
+            assert (await db.execute(query)).scalars().all() == [key]
+        other = dict(actor, library_id=identity("Workshop"))
+        assert not await db.scalar(
+            select(t.revisions.c.id).where(latest_revision(other), t.revisions.c.video_id == video)
+        )
+        await db.rollback()

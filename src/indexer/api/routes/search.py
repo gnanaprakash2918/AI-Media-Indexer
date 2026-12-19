@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException
 from pydantic import Field
 from sqlalchemy import Text, func, literal_column, select, true
 
-from indexer.api.deps import library, require, transaction, within
+from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide
@@ -52,7 +52,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
         await db.execute(
             select(v.id, v.title, r.id.label("revision"), r.duration_ms)
             .join(t.revisions, r.video_id == v.id)
-            .where(within(t.sources, user), v.state == "published")
+            .where(latest_revision(user), within(t.sources, user), v.state == "published")
             .order_by(t.sources.c.created_at.desc())
             .limit(100)
         )
@@ -78,6 +78,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
             .join(t.frame_batches, frames.revision_id == r.id)
             .where(
                 within(t.frame_batches, user),
+                latest_revision(user),
                 r.video_id.in_(list(ids)),
                 frames.space == image_space(),
             )
@@ -91,6 +92,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
             .join(t.publications, pub.partition_id == o.partition_id)
             .where(
                 within(t.observations, user),
+                latest_revision(user),
                 r.video_id.in_(list(ids)),
                 pub.generation_id == generation,
                 o.channel == "subtitle",
@@ -224,6 +226,7 @@ async def transcript_matches(body, user, db, lookup):
         .join(t.sources, v.id == r.video_id)
         .join(t.links, t.links.c.observation_id == o.id)
         .where(
+            latest_revision(user),
             within(t.observations, user),
             pub.generation_id == generation,
             o.channel == "subtitle",
@@ -320,7 +323,7 @@ async def window(
     if start_ms < 0 or (end_ms is not None and not 0 < end_ms - start_ms <= 60000):
         raise HTTPException(422)
     generation = await snapshot(db, user)
-    rev = await db.scalar(select(r.id).where(within(t.revisions, user), r.video_id == video_id))
+    rev = await db.scalar(select(r.id).where(latest_revision(user), r.video_id == video_id))
     if (
         not rev
         or not generation

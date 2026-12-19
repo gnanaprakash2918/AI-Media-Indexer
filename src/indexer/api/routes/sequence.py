@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException
 from pydantic import Field, model_validator
 from sqlalchemy import select
 
-from indexer.api.deps import library, require, transaction, within
+from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import ID, Contract
 from indexer.policy.decide import decide
@@ -75,7 +75,7 @@ async def sequence(body: Sequence, user=Depends(require("read")), db=Depends(tra
     query = (
         select(r.id, v.id.label("video"), v.title, r.duration_ms)
         .join(t.sources, v.id == r.video_id)
-        .where(within(t.revisions, user), within(t.sources, user), v.state == "published")
+        .where(latest_revision(user), within(t.sources, user), v.state == "published")
         .order_by(v.created_at.desc(), v.id)
     )
     if body.video_id:

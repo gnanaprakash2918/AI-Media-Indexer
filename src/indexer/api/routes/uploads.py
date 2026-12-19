@@ -14,7 +14,7 @@ from fastapi import Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from indexer.api.deps import library, require, scope, transaction, within
+from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.media.intake import inspect_upload
@@ -312,7 +312,7 @@ async def review(
         raise HTTPException(404)
     rev = (
         await db.execute(
-            select(t.revisions).where(within(t.revisions, user), t.revisions.c.video_id == video_id)
+            select(t.revisions).where(latest_revision(user), t.revisions.c.video_id == video_id)
         )
     ).one()
     if source.review_version != body.expected_revision:
@@ -424,7 +424,7 @@ async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(tra
                 t.revisions.c.duration_ms,
             )
             .join(t.revisions, t.revisions.c.id == t.renditions.c.revision_id)
-            .where(within(t.revisions, user), t.revisions.c.video_id == video_id)
+            .where(latest_revision(user), t.revisions.c.video_id == video_id)
         )
     ).first()
     if not row or not await decide(db, user, row.revision, "playback", None, user["epoch"]):

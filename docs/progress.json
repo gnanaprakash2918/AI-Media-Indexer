@@ -131,8 +131,8 @@
       "receipt": "docs/receipts/P02.md"
     },
     "P03": {
-      "state": "local_pass",
-      "last_step": 2,
+      "state": "working",
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -143,14 +143,13 @@
             "tests/test_p03_access.py"
           ],
           "exit": 0,
-          "seconds": 6.454
+          "seconds": 6.484
         }
       ],
       "blocked_by": [
-        "External OIDC integration with a configured issuer and provider outage checks",
-        "End-to-end withdrawal propagation, dependency invalidation and role matrix across all providers"
+        "Production identity, interval-level consent, expiry and complete withdrawal qualification remain open."
       ],
-      "revision_or_diff_id": "349ca474469075d52179b5c231b6e1d2a0b2934f604ee0a2fa57fbf89aa3d54e",
+      "revision_or_diff_id": "fe62b4778154b7e74feeb90b350f130241e5ba472088d13128c3a9ea595897cc",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {

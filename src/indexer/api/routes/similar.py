@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import Field
 from sqlalchemy import select
 
-from indexer.api.deps import current, library, require, transaction, within
+from indexer.api.deps import current, latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
@@ -53,7 +53,9 @@ async def reviewed(db, user, video):
         await db.execute(
             select(t.renditions, t.revisions.c.duration_ms)
             .join(t.revisions, t.revisions.c.id == t.renditions.c.revision_id)
-            .where(within(t.renditions, user), t.revisions.c.video_id == video)
+            .where(
+                latest_revision(user), within(t.renditions, user), t.revisions.c.video_id == video
+            )
         )
     ).one_or_none()
     if not row:
@@ -207,7 +209,7 @@ async def multimodal(
             t.revisions.c.duration_ms,
         )
         .join(t.sources, t.revisions.c.video_id == t.sources.c.id)
-        .where(within(t.revisions, user), t.sources.c.state == "published")
+        .where(latest_revision(user), t.sources.c.state == "published")
         .order_by(t.sources.c.created_at.desc())
     )
     if video_ids:
@@ -309,7 +311,7 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
         )
         .join(t.sources, t.revisions.c.video_id == t.sources.c.id)
         .where(
-            within(t.revisions, user),
+            latest_revision(user),
             t.sources.c.state == "published",
             t.revisions.c.id.in_(select(t.frame_batches.c.revision_id)),
         )

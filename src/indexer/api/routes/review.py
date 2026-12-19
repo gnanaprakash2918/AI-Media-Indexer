@@ -9,7 +9,7 @@ from fastapi import Depends, Header, HTTPException, Response
 from pydantic import Field
 from sqlalchemy import func, select
 
-from indexer.api.deps import library, require, scope, transaction, within
+from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
@@ -96,7 +96,11 @@ async def frame(
         await db.execute(
             select(t.renditions, t.revisions.c.duration_ms)
             .join(t.revisions, t.revisions.c.id == t.renditions.c.revision_id)
-            .where(within(t.renditions, user), t.revisions.c.video_id == video_id)
+            .where(
+                latest_revision(user),
+                within(t.renditions, user),
+                t.revisions.c.video_id == video_id,
+            )
         )
     ).first()
     if not row or not await decide(db, user, row.revision_id, "playback", None, user["epoch"]):
@@ -241,7 +245,7 @@ async def evidence(
         .join(t.publications, t.publications.c.partition_id == o.partition_id)
         .where(
             within(t.observations, user),
-            within(t.revisions, user),
+            latest_revision(user),
             within(t.sources, user),
             within(t.publications, user),
             t.publications.c.generation_id == generation,
@@ -289,7 +293,7 @@ async def evidence(
         .join(t.sources, v.id == r.video_id)
         .where(
             within(t.frame_batches, user),
-            within(t.revisions, user),
+            latest_revision(user),
             within(t.sources, user),
             v.state == "published",
             f.ordinal == 0,

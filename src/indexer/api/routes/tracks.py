@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy import and_, func, or_, select
 
-from indexer.api.deps import library, require, scope, transaction, within
+from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.tracks import STREAMS, installed, permitted
@@ -35,7 +35,7 @@ def recordings(user, kind):
         .join(t.sources, v.id == r.video_id)
         .where(
             within(t.sources, user),
-            within(t.revisions, user),
+            latest_revision(user),
             v.state == "published",
             r.id.in_(select(t.streams.c.revision_id).where(t.streams.c.kind == STREAMS[kind])),
             r.id.in_(
