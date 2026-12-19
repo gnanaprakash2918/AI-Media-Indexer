@@ -67,7 +67,7 @@ async def test_local_capabilities_are_current_and_scoped(monkeypatch):
 
     monkeypatch.setattr(settings, "auth_mode", "local")
     monkeypatch.setattr(settings, "object_backend", "local")
-    monkeypatch.setattr(local, "enabled", lambda: True)
+    monkeypatch.setattr(local, "enabled", lambda channel: True)
     monkeypatch.setattr(local, "speech_enabled", lambda: True)
     monkeypatch.setattr(mask, "installed", lambda: True)
     monkeypatch.setattr(tracks, "installed", lambda kind: kind == "face")
@@ -75,5 +75,14 @@ async def test_local_capabilities_are_current_and_scoped(monkeypatch):
     channels = (await capabilities(actor))["channels"]
     assert channels == ["subtitle", "speech", "frame", "text_index", "face", "scene", "mask"]
     assert inspect_profile("fixture", settings.model_root)[0] == channels
+    monkeypatch.setattr(local, "enabled", lambda channel: channel == "image")
+    assert (await capabilities(actor))["channels"] == [
+        "subtitle",
+        "speech",
+        "frame",
+        "face",
+        "scene",
+        "mask",
+    ]
     monkeypatch.setattr(settings, "auth_mode", "fixture")
     assert (await capabilities(actor))["channels"] == ["subtitle"]

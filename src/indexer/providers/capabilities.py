@@ -54,8 +54,10 @@ def local_channels():
     channels = []
     if speech_enabled():
         channels.append("speech")
-    if enabled():
-        channels.extend(["frame", "text_index"])
+    if enabled("image"):
+        channels.append("frame")
+    if enabled("text_index"):
+        channels.append("text_index")
     if settings.object_backend == "local":
         channels.extend(kind for kind in ("face", "voice") if installed(kind))
         channels.append("scene")

@@ -123,15 +123,21 @@ async def related(body: Related, user=Depends(require("read")), db=Depends(trans
 async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), limit=12):
     visual_requested = not channels or "frame" in channels
     text_requested = not channels or "subtitle" in channels
-    if not enabled():
-        return {"items": [], "missing": ["visual", "multilingual"], "visual": None}
+    missing = set()
+    if visual_requested and not enabled():
+        missing.add("visual")
+        visual_requested = False
+    if text_requested and not enabled("text_index"):
+        missing.add("multilingual")
+        text_requested = False
+    if not visual_requested and not text_requested:
+        return {"items": [], "missing": sorted(missing), "visual": None}
     if not body.query.strip():
         raise HTTPException(422)
     sources = []
     frame_count = 0
     video_count = 0
     visual_results = []
-    missing = set()
     # Score only the authorized active projection. Never persist changes at query time.
     visual = None
     text_query = None
@@ -292,7 +298,7 @@ async def similar(
     user=Depends(require("read")),
     db=Depends(transaction),
 ):
-    if not enabled() or not body.query.strip():
+    if not enabled("image" if body.channel == "image" else "text_index") or not body.query.strip():
         raise HTTPException(404)
     row = await reviewed(db, user, video_id)
     if body.channel == "image":

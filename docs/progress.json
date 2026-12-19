@@ -313,7 +313,7 @@
     },
     "P10": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 2,
       "checks": [
         {
           "command": [
@@ -324,13 +324,13 @@
             "tests/test_p10_providers.py"
           ],
           "exit": 0,
-          "seconds": 3.094
+          "seconds": 4.047
         }
       ],
       "blocked_by": [
-        "Deployment licenses and signed manifests, load budgets, provider outage trials and production model validation are open."
+        "Deployment licenses and signed manifests, load budgets, provider outage trials and production model validation remain open."
       ],
-      "revision_or_diff_id": "0020625208eec5015cc7ea2f103ad06cede37a01279ee49c662af0abd0264ef2",
+      "revision_or_diff_id": "a51d31284e5b415b83afe308376fd4384d4f52f12c7cf20d1cd52961076387f2",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {

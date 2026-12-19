@@ -38,13 +38,13 @@ def speech_enabled():
     )
 
 
-def enabled():
+def enabled(channel: str = "image"):
     return (
         settings.profile == "fixture"
         and settings.local_retrieval
         and PYTHON.is_file()
-        and installed("image")
-        and installed("text_index")
+        and channel in ("image", "text_index")
+        and installed(channel)
     )
 
 
@@ -72,7 +72,7 @@ def stop():
 
 async def rank(request, times):
     global _process, _timer
-    if not enabled():
+    if not enabled("image" if request["channel"] == "image" else "text_index"):
         raise ValueError
     async with asyncio.timeout(70), _lock:
         if _timer:

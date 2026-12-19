@@ -210,7 +210,7 @@ async def index(job):
         language = job.input_version.split(":")[0]
         cues = []
         if job.stage == "embeddings":
-            if not enabled():
+            if not enabled("text_index") and not enabled():
                 raise RuntimeError("Missing encoders")
             async with engine.begin() as db:
                 if not await decide(db, job, rev.id, "process", None, job.epoch):
@@ -231,7 +231,7 @@ async def index(job):
         "srt-1" if side else "playback" if job.stage == "playback" else "whisper-large-v3-turbo"
     )
     caption_vectors = []
-    if enabled() and (cues or projected):
+    if enabled("text_index") and (cues or projected):
         await progress("job.embedding")
         try:
             caption_vectors = await captions.encode(

@@ -42,7 +42,7 @@ async def reindex(
     if body.frames_only and body.embeddings_only:
         raise HTTPException(422)
     if body.frames_only or body.embeddings_only:
-        if not enabled():
+        if not enabled() and (body.frames_only or not enabled("text_index")):
             raise HTTPException(503)
     else:
         if not speech_enabled():
