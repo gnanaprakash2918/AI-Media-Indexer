@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-const target = process.env.API_URL ?? "http://127.0.0.1:8000";
+// Keep the interactive API separate from the browser-test server and common dev ports.
+const target = process.env.API_URL ?? "http://127.0.0.1:18001";
 export default defineConfig({
   cacheDir: process.env.INDEXER_BROWSER_TEST
     ? "node_modules/.vite-testing"

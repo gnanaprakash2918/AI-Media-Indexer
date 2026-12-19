@@ -49,3 +49,23 @@ test("sign-in and library controls fit narrow screens and match configured acces
   await page.getByRole("button", { name: "Clear filter" }).click();
   await expect(page.getByRole("link", { name: /Studio/ })).toBeVisible();
 });
+
+test("the health indicator and login recover when the API returns", async ({
+  page,
+}) => {
+  let offline = true;
+  for (const path of ["**/health/live", "**/api/v1/auth/config"]) {
+    await page.route(path, (route) =>
+      offline ? route.fulfill({ status: 502, body: "" }) : route.continue(),
+    );
+  }
+  await page.goto("/");
+  await expect(page.getByText("API unavailable")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  offline = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("API online")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Enter studio" }),
+  ).toBeVisible();
+});

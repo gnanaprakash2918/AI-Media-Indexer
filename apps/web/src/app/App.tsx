@@ -95,7 +95,7 @@ export function App() {
           </Link>
         )}
         <div className="row end">
-          <Health />
+          <Health key={error ? "offline" : "connected"} />
           {session && (
             <button onClick={() => authorize("logout")} aria-label="Sign out">
               <LogOut size={16} />

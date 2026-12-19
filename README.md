@@ -24,13 +24,15 @@ uv run python -m tools.verify --through P07
 The browser tests start their own API, worker and Vite on loopback ports 18000 and 15173. For interactive use, run these in separate terminals.
 
 ```sh
-uv run uvicorn indexer.api.main:app --no-proxy-headers --host 127.0.0.1 --port 8000
+uv run uvicorn indexer.api.main:app --no-proxy-headers --host 127.0.0.1 --port 18001 --no-access-log
 uv run python -m indexer.worker
-npm --prefix apps/web run dev -- --host 127.0.0.1 --port 5173 --strictPort
+npm --prefix apps/web run dev -- --host localhost --port 5173 --strictPort
 ```
 
-For busy ports change 8000 to 18000 and 5173 to 15173 and set `$env:API_URL='http://127.0.0.1:18000'` in the PowerShell Vite terminal before launch. Run `uv run python -m tools.dev smoke --base http://127.0.0.1:18000` using the chosen API port.
+Open [localhost:5173](http://localhost:5173/) when `/health/ready` returns ready. The interactive API uses loopback port 18001. Leave 18000 and 15173 free for Playwright. To use another API port, change the uvicorn command and set `$env:API_URL` to the matching loopback URL in the Vite terminal before launch. `uv run python -m tools.dev smoke` checks the default interactive port.
 
 Open the Vite URL, enter as reviewer, choose Studio and Import. Select lantern.mp4 and lantern.srt from .local/fixtures. Start upload, approve the synthetic fixture and wait for committed. In Search enter "Blue Lantern" including the quotes. Play moment opens the paused video at 4 seconds. The fixture has no audio. Only the exact generated file pair qualifies for approval. Use synthetic inputs only.
+
+Explicitly save a search with **Save search**. The saved definition is encrypted for your account and library. Keep `.local/query.key` private and backed up. Rerunning uses current access checks. The trash icon removes your definition.
 
 Stop the three foreground processes and run `docker compose --env-file .env -f infra/compose.yaml stop`. Keep the volumes, .local and .env together. On restart bring Compose up and upgrade migrations before starting the services. See [progress](docs/progress.json) for remaining acceptance work.
