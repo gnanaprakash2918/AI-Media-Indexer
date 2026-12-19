@@ -11,7 +11,7 @@ from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.domain.errors import Conflict
 from indexer.media.tracking import Tracker, validate_box
-from indexer.policy.tracks import METHODS, PYTHON, installed, permitted
+from indexer.policy.tracks import METHODS, OCR_PYTHON, PYTHON, installed, permitted
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.worker.scheduler import commit, event, fenced
@@ -58,6 +58,10 @@ def face_spans(data, start, end):
 
 
 def unpack(kind, data, start, end):
+    if kind == "ocr":
+        from indexer.providers.ocr import screen_spans
+
+        return screen_spans(data, start, end)
     if kind == "face":
         return face_spans(data, start, end)
     rows = []
@@ -126,7 +130,9 @@ async def publish(db, job, rows):
                     kind=kind,
                     session_id=job.id,
                     birth_key=key,
-                    label="Unassigned" if row["uncertain"] else f"{kind.title()} {number}",
+                    label=row.get(
+                        "label", "Unassigned" if row["uncertain"] else f"{kind.title()} {number}"
+                    ),
                     state="uncertain" if row["uncertain"] else "estimated",
                 )
             )
@@ -147,7 +153,7 @@ async def publish(db, job, rows):
         )
         if kind == "scene":
             continue
-        if kind == "face":
+        if kind in ("face", "ocr"):
             detections.extend(
                 dict(**scope(job), fragment_id=fragment, **d) for d in row["detections"]
             )
@@ -222,9 +228,9 @@ async def analyze(job):
         if backend.stat(row.object_ref) != (row.size, row.version):
             raise ValueError("Rendition changed")
         proc = await asyncio.create_subprocess_exec(
-            str(PYTHON.resolve()),
+            str((OCR_PYTHON if job.stage == "ocr" else PYTHON).resolve()),
             "-m",
-            "tools.local_tracks",
+            "tools.local_ocr" if job.stage == "ocr" else "tools.local_tracks",
             job.stage,
             str(backend.path(row.object_ref)),
             str(start),

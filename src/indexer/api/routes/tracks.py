@@ -1,6 +1,7 @@
 """Source-local anonymous tracks, scoped separately from transcript search."""
 
 import re
+import unicodedata
 from typing import Literal
 from uuid import UUID
 
@@ -16,7 +17,7 @@ from indexer.worker.scheduler import enqueue
 from .review import projected_text
 from .search import snapshot
 
-Kind = Literal["voice", "face", "scene"]
+Kind = Literal["voice", "face", "scene", "ocr"]
 r = t.revisions.c
 v = t.sources.c
 k = t.tracks.c
@@ -166,6 +167,14 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
 
 
 def track_query(query):
+    screen = re.fullmatch(
+        r"(?:show\s+)?screen text(?:\s+with\s+(.{1,160}))?", query.strip(), re.IGNORECASE
+    )
+    if screen:
+        if not screen[1]:
+            return ("ocr", None, "")
+        label = unicodedata.normalize("NFKC", screen[1].strip('" '))
+        return ("ocr", label, "") if label else None
     named = re.fullmatch(
         r"(?:show\s+)?(?:objects?|masks?)\s+named\s+(.{1,66})", query.strip(), re.IGNORECASE
     )
@@ -246,6 +255,7 @@ async def matches(
                 f.start_ms,
                 f.end_ms,
                 f.method,
+                f.confidence,
                 select(t.detections.c.box)
                 .where(within(t.detections, user), t.detections.c.fragment_id == f.id)
                 .order_by(t.detections.c.pts)
@@ -269,7 +279,7 @@ async def matches(
             query = query.where(func.lower(k.label).contains(selector.lower(), autoescape=True))
         elif selector is not None:
             query = query.where(k.label == f"{kind.title()} {selector}")
-        if words or language:
+        if (words or language) and kind != "ocr":
             query = query.where(cue.exists())
         if offset:
             count = await db.scalar(

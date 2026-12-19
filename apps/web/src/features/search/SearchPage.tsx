@@ -447,7 +447,9 @@ export function SearchPage({
               <span>Try searching for</span>
               {[
                 '"Blue Lantern"',
-                ...(!onlyText ? ["Voice 1", "Faces", "Objects", "Scenes"] : []),
+                ...(!onlyText
+                  ? ["Voice 1", "Faces", "Objects", "Scenes", "Screen text"]
+                  : []),
                 'When do the subtitles mention "Blue Lantern"?',
               ].map((sample) => (
                 <button
@@ -550,17 +552,20 @@ export function SearchPage({
             <section>
               <div className="row">
                 <h2>
-                  {response.track_kind === "scene"
-                    ? "Video scenes"
-                    : response.track_kind === "mask"
-                      ? "Tracked objects"
-                      : response.track_kind === "voice"
-                        ? "Speech turns"
-                        : "Face appearances"}
+                  {response.track_kind === "ocr"
+                    ? "On-screen text"
+                    : response.track_kind === "scene"
+                      ? "Video scenes"
+                      : response.track_kind === "mask"
+                        ? "Tracked objects"
+                        : response.track_kind === "voice"
+                          ? "Speech turns"
+                          : "Face appearances"}
                 </h2>
                 <Link
                   className="end"
                   to={
+                    response.track_kind === "ocr" ||
                     response.track_kind === "scene" ||
                     response.track_kind === "mask"
                       ? root + "/tracking"
@@ -573,6 +578,12 @@ export function SearchPage({
               <small>
                 Labels are local to a recording. Overlapping captions are
                 context only.{" "}
+                {response.track_kind === "ocr" && (
+                  <>
+                    Sampled frames can miss text. Filter with{" "}
+                    <b>screen text with STOP</b>.
+                  </>
+                )}
                 {response.track_kind === "mask" && (
                   <>
                     Filter by name with a query like{" "}
@@ -584,6 +595,7 @@ export function SearchPage({
               {response.tracks.more && (
                 <Link
                   to={
+                    response.track_kind === "ocr" ||
                     response.track_kind === "scene" ||
                     response.track_kind === "mask"
                       ? root + "/tracking"

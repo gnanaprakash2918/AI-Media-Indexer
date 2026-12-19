@@ -8,6 +8,7 @@ export type Results = {
   query_shortened?: boolean;
   constrained?: boolean;
   has_more?: boolean;
+  more_screen_text?: boolean;
   visual?: VisualResult | null;
 };
 import { type Client } from "../../api/client";
@@ -19,7 +20,12 @@ interface Scene {
   title: string;
   start_ms: number;
   end_ms: number;
-  matches: { frame?: Match; transcript?: Match; keyword?: Match };
+  matches: {
+    frame?: Match;
+    transcript?: Match;
+    keyword?: Match;
+    ocr?: Match & { text: string };
+  };
   id?: string;
   rank_score: number;
   alignment?: "overlap" | "single";
@@ -38,10 +44,16 @@ export function Related({
 }) {
   const frames = result.visual;
   const scenes = result.items.filter(
-    ({ matches: m }) => m.transcript || (m.keyword && m.frame),
+    ({ matches: m }) => m.ocr || m.transcript || (m.keyword && m.frame),
   );
   return (
     <>
+      {result.more_screen_text && (
+        <p>
+          Screen text ranking uses the first 100 matching intervals. Narrow the
+          search to a recording to see more.
+        </p>
+      )}
       {result.query_shortened && (
         <p>
           Similarity search used the first 160 characters. Transcript lookup
@@ -133,8 +145,8 @@ export function Related({
           </small>
           <div className="cards">
             {scenes.map((item) => {
-              const { frame, transcript, keyword } = item.matches;
-              const at = frame?.at ?? transcript!.at;
+              const { frame, transcript, keyword, ocr } = item.matches;
+              const at = ocr?.at ?? frame?.at ?? transcript!.at;
               const link = root + "/video/" + item.video_id + "/review?at=";
               return (
                 <section
@@ -150,7 +162,16 @@ export function Related({
                     {formatElapsed(item.end_ms).slice(0, -4)}
                   </small>
                   {item.alignment === "overlap" && (
-                    <span className="alignment">Frame inside caption</span>
+                    <span className="alignment">
+                      {ocr ? "Frame + on-screen text" : "Frame inside caption"}
+                    </span>
+                  )}
+                  {ocr && (
+                    <p dir="auto">
+                      <small>On-screen text · OCR</small>
+                      <br />
+                      {ocr.text}
+                    </p>
                   )}
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
                   <Clip api={api} hit={item} />
@@ -161,7 +182,7 @@ export function Related({
                         ? "Ordered by frame similarity within the exact phrase."
                         : "Combined rank uses each channel’s position. Scores use different scales."}
                     </small>
-                    {[frame, transcript, keyword].map(
+                    {[frame, transcript, keyword, ocr].map(
                       (match, i) =>
                         match && (
                           <Link
@@ -171,7 +192,14 @@ export function Related({
                           >
                             <time>{formatElapsed(match.at)}</time>
                             <small>
-                              {["SigLIP 2", "BGE-M3", "Exact terms"][i]}
+                              {
+                                [
+                                  "SigLIP 2",
+                                  "BGE-M3",
+                                  "Exact terms",
+                                  "PP-OCRv4",
+                                ][i]
+                              }
                               {i !== 2 && " · " + match.score.toFixed(3)}
                               {match.rank && " · #" + match.rank}
                             </small>

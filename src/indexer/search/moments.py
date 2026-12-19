@@ -6,7 +6,7 @@ from collections import defaultdict
 from indexer.search.fuse import rrf
 
 
-def moments(cues, frames, texts, keywords, duration):
+def moments(cues, frames, texts, keywords, duration, screen):
     """Retain each cue's identity, including simultaneous translated captions."""
     by_id = {getattr(c, "id", c.start_ms): c for c in cues}
     spans = {}
@@ -40,6 +40,16 @@ def moments(cues, frames, texts, keywords, duration):
             used[left:right] = bytes([1]) * (right - left)
         yield f"cue/{key}", start, end, excerpt, matches
 
+    # Only a sampled observation at the same tick can corroborate screen text.
+    for hit in screen:
+        start = hit["start_ms"]
+        idx = bisect_left(times, start)
+        evidence = {"ocr": {"at": start, "score": hit["confidence"], "text": hit["label"]}}
+        if idx < len(times) and times[idx] == start:
+            used[idx] = 1
+            evidence["frame"] = {"at": start, "score": ordered[idx][1]}
+        yield f"ocr/{hit['fragment_id']}", start, hit["end_ms"], None, evidence
+
     # Preserve silent footage and gaps independently, bounding preview duration.
     best: dict[int, tuple[int, float]] = {}
     for i, (at, value) in enumerate(ordered):
@@ -58,15 +68,18 @@ def moments(cues, frames, texts, keywords, duration):
         )
 
 
-def combine(sources, limit=12, *, literal=(), require_overlap=False):
+def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=()):
     groups: dict[str, dict] = {}
     ranks: dict[str, list] = defaultdict(list)
     keywords: dict[object, list] = defaultdict(list)
     for hit in literal:
         keywords[hit["video_id"]].append(hit)
+    visible: dict[object, list] = defaultdict(list)
+    for row in screen:
+        visible[row["video_id"]].append(row)
     for video, title, duration, cues, frames, texts in sources:
         for uid, start, end, excerpt, matches in moments(
-            cues, frames, texts, keywords[video], duration
+            cues, frames, texts, keywords[video], duration, visible[video]
         ):
             aligned = "frame" in matches and len(matches) > 1
             if require_overlap and not aligned:

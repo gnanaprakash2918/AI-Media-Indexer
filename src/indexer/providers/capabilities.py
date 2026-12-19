@@ -59,7 +59,7 @@ def local_channels():
     if enabled("text_index"):
         channels.append("text_index")
     if settings.object_backend == "local":
-        channels.extend(kind for kind in ("face", "voice") if installed(kind))
+        channels.extend(kind for kind in ("face", "voice", "ocr") if installed(kind))
         channels.append("scene")
         if masks_installed():
             channels.append("mask")

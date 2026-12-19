@@ -86,12 +86,15 @@ type Scene = {
   end_ms: number;
   video_id: string;
 };
-function Scenes({
+function RecordingAnalysis({
+  kind,
   api,
   root,
   video,
   seek,
-}: Selected & { seek: (ms: number) => void }) {
+}: Selected & { kind: "scene" | "ocr"; seek: (ms: number) => void }) {
+  const screen = kind === "ocr";
+  const [finished, finish] = useState(false);
   const [page, set] = useState<{ items: Scene[]; more: boolean }>();
   const [offset, move] = useState(0);
   const [job, watch] = useState<string>();
@@ -112,16 +115,17 @@ function Scenes({
           }
           watch(undefined);
           fail(current.state !== "committed");
+          finish(current.state === "committed");
           return;
         }
         const result = await api<{ tracks: { items: Scene[]; more: boolean } }>(
           "/search",
           {
             ...post({
-              query: "scenes",
+              query: screen ? "screen text" : "scenes",
               limit: 10,
               offset,
-              filters: { video_ids: [video.id], channels: ["scene"] },
+              filters: { video_ids: [video.id], channels: [kind] },
             }),
             signal: ac.signal,
           },
@@ -139,13 +143,14 @@ function Scenes({
       ac.abort();
       clearTimeout(timer);
     };
-  }, [api, video.id, job, offset]);
+  }, [api, video.id, job, offset, kind, screen]);
   async function segment() {
+    finish(false);
     wait(true);
     fail(false);
     try {
       const result = await api<{ job_id: string }>(
-        "/videos/" + video.id + "/tracks/scene",
+        "/videos/" + video.id + "/tracks/" + kind,
         post({ decision: "reviewed_local_nonpersonal" }),
       );
       move(0);
@@ -159,26 +164,32 @@ function Scenes({
   return (
     <section className="panel card">
       <div className="row">
-        <Scissors size={19} />
-        <h2>Scene segmentation</h2>
+        {screen ? <ScanLine size={19} /> : <Scissors size={19} />}
+        <h2>{screen ? "On-screen text" : "Scene segmentation"}</h2>
         {job ? (
           <Link className="end" to={root + "/jobs/" + job}>
-            Detecting scenes…
+            {screen ? "Reading frames…" : "Detecting scenes…"}
           </Link>
         ) : (
           <button className="end" disabled={busy} onClick={segment}>
-            Detect scenes
+            {screen ? "Index screen text" : "Detect scenes"}
           </button>
         )}
       </div>
       <p>
-        Detect abrupt cuts in this reviewed video and split longer shots into
-        clips of up to 30 seconds.
+        {screen
+          ? "Approve local text recognition on this reviewed, non-personal video. Sampled frames may miss brief text. Search with “screen text with” followed by the words you saw."
+          : "Detect abrupt cuts in this reviewed video and split longer shots into clips of up to 30 seconds."}
       </p>
       {error && (
         <p role="alert">
-          Scene detection unavailable. Check the job and retry.
+          {screen
+            ? "Screen text recognition unavailable. Check the OCR installation and job."
+            : "Scene detection unavailable. Check the job and retry."}
         </p>
+      )}
+      {screen && finished && page && !page.items.length && offset === 0 && (
+        <p role="status">No text recognized in the sampled frames.</p>
       )}
       {page?.items.map((item) => (
         <div className="row shot-row" key={item.fragment_id}>
@@ -192,10 +203,10 @@ function Scenes({
       {(offset > 0 || page?.more) && (
         <div className="row">
           <button onClick={() => move(offset - 10)} disabled={offset === 0}>
-            Previous scenes
+            {screen ? "Previous lines" : "Previous scenes"}
           </button>
           <button onClick={() => move(offset + 10)} disabled={!page?.more}>
-            Next scenes
+            {screen ? "Next lines" : "Next scenes"}
           </button>
         </div>
       )}
@@ -848,7 +859,16 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
           </div>
         ))}
       </section>
-      <Scenes api={api} video={video} root={root} seek={seek} />
+      {(["scene", "ocr"] as const).map((kind) => (
+        <RecordingAnalysis
+          key={video.id + kind}
+          kind={kind}
+          api={api}
+          video={video}
+          root={root}
+          seek={seek}
+        />
+      ))}
     </section>
   );
 }

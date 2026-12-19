@@ -1,5 +1,5 @@
 import "./tracks.css";
-import { Layers3, Scissors } from "lucide-react";
+import { Layers3, Scissors, ScanLine } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -33,7 +33,7 @@ type Hit = {
   start_ms: number;
   end_ms: number;
   label: string;
-  kind: Kind | "mask" | "scene";
+  kind: Kind | "mask" | "scene" | "ocr";
   overlap: boolean;
   excerpt?: string;
   box?: { xyxy: number[] };
@@ -482,7 +482,9 @@ export function TrackResults({
               box={hit.box?.xyxy}
             />
             <div className="row">
-              {hit.kind === "mask" ? (
+              {hit.kind === "ocr" ? (
+                <ScanLine size={18} />
+              ) : hit.kind === "mask" ? (
                 <Layers3 size={18} />
               ) : hit.kind === "scene" ? (
                 <Scissors size={18} />
@@ -493,15 +495,17 @@ export function TrackResults({
               )}{" "}
               <b>{hit.label}</b>
               <small className="end">
-                {hit.kind === "scene"
-                  ? "Scene"
-                  : hit.kind === "mask"
-                    ? "Open mask"
-                    : hit.overlap
-                      ? "Overlapping voices"
-                      : hit.kind === "face"
-                        ? "Visible"
-                        : "Speech"}
+                {hit.kind === "ocr"
+                  ? "On-screen text"
+                  : hit.kind === "scene"
+                    ? "Scene"
+                    : hit.kind === "mask"
+                      ? "Open mask"
+                      : hit.overlap
+                        ? "Overlapping voices"
+                        : hit.kind === "face"
+                          ? "Visible"
+                          : "Speech"}
               </small>
             </div>
             <strong dir="auto">{hit.title}</strong>

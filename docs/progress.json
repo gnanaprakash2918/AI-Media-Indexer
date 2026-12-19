@@ -379,8 +379,8 @@
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
-      "state": "blocked",
-      "last_step": 0,
+      "state": "working",
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -391,13 +391,13 @@
             "tests/test_p13_perception.py"
           ],
           "exit": 0,
-          "seconds": 1.531
+          "seconds": 3.344
         }
       ],
       "blocked_by": [
-        "OCR, script coverage, grounded captions and deployment inference"
+        "Script accuracy and recall on real signs are unmeasured. Long job checkpoints, grounded caption generation and production permission qualification remain open."
       ],
-      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "revision_or_diff_id": "414389c3d6cd9a8ba1073e67f9b32aa03c1ef1cf31ccd1dd5b7c62668c41c5b3",
       "receipt": "docs/receipts/P13.md"
     },
     "P14": {

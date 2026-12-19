@@ -45,3 +45,18 @@ With local retrieval enabled in the fixture profile, run `uv run python -m tools
 | Keep both when memory allows | 7.611 | 11.822 | 0.045 | 0.035 | 16.000 s |
 
 This measures encoder time. Database search, user interface latency, sustained indexing under load and language accuracy need separate evaluation. The cold runs were slightly slower here. The gain applies to repeated queries within the idle period. Within one video the worker shares inference for byte-identical model inputs in adjacent batches, retaining the timestamp and embedding for each sample. The unit test checks that five occurrences of two distinct images require two inputs and that a new video starts with no reuse.
+
+### Visible text on reviewed local video
+
+Install the separate CPU environment from the repository root on Windows.
+
+```powershell
+uv venv --python 3.12 .local/ocr
+uv pip sync --python .local/ocr/Scripts/python.exe profiles/ocr.lock
+```
+
+The RapidOCR wheel bundles the detector, orientation classifier and recognizer. The worker checks the SHA-256 of all three ONNX files before loading them. Combined size is 16,189,007 bytes. These models are intended for Chinese and English text. Script and language coverage remain unqualified. The stored language is undetermined.
+
+In **Tracking & masks** choose a reviewed non-personal video and use **Index screen text**. A separate purpose review covers this stage. The scanner checks for changes on every decoded frame and samples roughly twice per second with extra samples at abrupt changes. It can miss short displays, small lettering and stylized fonts. Only identical input images reuse recognition within the current window. The worker stores the displayed string, normalized label, source polygon, sample tick, time base and model confidence. A line spans consecutive positive samples, with uncertain boundaries between samples. It is never treated as a transcript or a command.
+
+Search **All media** for a term such as `orbit` to include recognized labels. Use `screen text with orbit` for a dedicated list of text clips or `screen text` to browse them. A visual embedding contributes to an OCR result only when it is sampled at the first recognized tick in the same recording. Clip access and recognition require the current policy. The local job uses five-minute windows, caps detections per window at 20,000 and per job at 100,000 and fails on overflow. Long recordings still require resumable publication.

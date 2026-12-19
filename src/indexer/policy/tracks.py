@@ -9,6 +9,7 @@ from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
 
+OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
 PYTHON = Path(".local/people/Scripts/python.exe")
 MODELS = {
     "face": {"yunet.onnx": 232589},
@@ -18,14 +19,20 @@ MODELS = {
     },
 }
 METHODS = {
+    "ocr": "pp-ocrv4/rapidocr-1.4.4-sampled",
     "scene": "rgb-cut-64x36/v1",
     "face": "yunet-2023mar/iou-v1",
     "voice": "pyannote-3.0+eres2net-16k/turns-v1",
 }
-STREAMS = {"mask": "video", "scene": "video", "face": "video", "voice": "audio"}
+STREAMS = {"ocr": "video", "mask": "video", "scene": "video", "face": "video", "voice": "audio"}
 
 
 def installed(kind):
+    if kind == "ocr":
+        from indexer.providers.ocr import MODEL_HASHES
+
+        base = OCR_PYTHON.parents[1] / "Lib/site-packages/rapidocr_onnxruntime/models"
+        return OCR_PYTHON.is_file() and all((base / name).is_file() for name in MODEL_HASHES)
     if kind == "scene":
         return True
     try:

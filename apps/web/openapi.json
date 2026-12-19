@@ -1482,7 +1482,8 @@
               "enum": [
                 "voice",
                 "face",
-                "scene"
+                "scene",
+                "ocr"
               ],
               "title": "Kind",
               "type": "string"
@@ -2500,7 +2501,8 @@
               "enum": [
                 "voice",
                 "face",
-                "scene"
+                "scene",
+                "ocr"
               ],
               "title": "Kind",
               "type": "string"

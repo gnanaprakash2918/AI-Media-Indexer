@@ -25,7 +25,7 @@ async def dispatch(job):
 
         await mask(job)
         return
-    if job.stage in ("voice", "face", "scene"):
+    if job.stage in ("voice", "face", "scene", "ocr"):
         from .stages.tracks import analyze
 
         await analyze(job)

@@ -141,6 +141,21 @@ async def multimodal(
         video_ids = tuple({hit["video_id"] for hit in literal})
         if not video_ids:
             return {"items": [], "missing": [], "visual": None}
+    screen: dict = {"items": [], "more": False}
+    if not channels and body.query.strip():
+        import unicodedata
+
+        from .tracks import matches
+
+        screen = await matches(
+            db,
+            user,
+            "ocr",
+            selector=unicodedata.normalize("NFKC", body.query.strip()),
+            video_ids=video_ids,
+            limit=100,
+        )
+    screen_videos = {x["video_id"] for x in screen["items"]}
     visual_requested = not channels or "frame" in channels
     text_requested = not channels or "subtitle" in channels
     missing = set()
@@ -150,7 +165,7 @@ async def multimodal(
     if text_requested and not enabled("text_index"):
         missing.add("multilingual")
         text_requested = False
-    if not visual_requested and not text_requested:
+    if not visual_requested and not text_requested and not screen_videos:
         return {"items": [], "missing": sorted(missing), "visual": None}
     if not body.query.strip():
         raise HTTPException(422)
@@ -250,12 +265,19 @@ async def multimodal(
                 except (RuntimeError, ValueError, OSError, KeyError, TypeError):
                     missing.add("multilingual")
             texts = list(text_scores(cues, vectors, text_query))
-        if hits or texts:
+        if hits or texts or row.video in screen_videos:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
-    ranked = combine(sources, limit=limit + 1, literal=literal, require_overlap=require_overlap)
+    ranked = combine(
+        sources,
+        limit=limit + 1,
+        literal=literal,
+        require_overlap=require_overlap,
+        screen=screen["items"],
+    )
     return {
         "items": ranked[:limit],
         "has_more": len(ranked) > limit,
+        "more_screen_text": screen["more"],
         "missing": sorted(missing),
         "visual": {
             "frame_count": frame_count,
