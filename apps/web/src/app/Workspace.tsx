@@ -1,0 +1,102 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, Routes, Route } from "react-router-dom";
+import { client, type Library, type Session } from "../api/client";
+import { Home } from "../features/library/Home";
+import { ImportWizard } from "../features/ingest/ImportWizard";
+import { SearchPage } from "../features/search/SearchPage";
+import { ReviewPage } from "../features/review/ReviewPage";
+import { Queue } from "../features/jobs/Queue";
+
+export function Workspace({
+  library,
+  session,
+  invalidate,
+}: {
+  library: Library;
+  session: Session;
+  invalidate: () => void;
+}) {
+  const [controller] = useState(() => new AbortController());
+  const prefix = "/libraries/" + library.id;
+  const root = "/l/" + library.id;
+  const api = useMemo(
+    () => client(prefix, controller.signal, session.csrf),
+    [controller, prefix, session.csrf],
+  );
+  useEffect(() => {
+    const events = new EventSource("/api/v1" + prefix + "/events");
+    events.addEventListener("policy.changed", invalidate);
+    return () => {
+      events.close();
+      controller.abort();
+    };
+  }, [controller, prefix]);
+  return (
+    <>
+      <nav>
+        <Link to={root}>{library.title}</Link>
+        {library.actions.includes("read") && (
+          <Link to={root + "/search"}>Search</Link>
+        )}
+        {library.actions.includes("import") && (
+          <>
+            <Link to={root + "/jobs"}>Jobs</Link>
+            <Link className="primary" to={root + "/import"}>
+              Import
+            </Link>
+          </>
+        )}
+        <span>
+          {session.profile} · {library.role}
+        </span>
+      </nav>
+      <Routes>
+        <Route
+          path="/l/:id"
+          element={
+            library.actions.includes("read") ? (
+              <Home api={api} root={root} />
+            ) : (
+              <p>Choose an available action.</p>
+            )
+          }
+        />
+        {library.actions.includes("import") && (
+          <>
+            <Route
+              path="/l/:id/import"
+              element={
+                <ImportWizard
+                  api={api}
+                  root={root}
+                  reviewer={library.actions.includes("review")}
+                  user={session.principal_id}
+                />
+              }
+            />
+            <Route
+              path="/l/:id/jobs/:job?"
+              element={<Queue api={api} root={root} />}
+            />
+          </>
+        )}
+        {library.actions.includes("read") && (
+          <>
+            <Route
+              path="/l/:id/search"
+              element={<SearchPage api={api} root={root} />}
+            />
+            <Route
+              path="/l/:id/video/:video/review"
+              element={<ReviewPage api={api} root={root} prefix={prefix} />}
+            />
+          </>
+        )}
+        <Route
+          path="*"
+          element={<p>This feature is unavailable in this profile.</p>}
+        />
+      </Routes>
+    </>
+  );
+}

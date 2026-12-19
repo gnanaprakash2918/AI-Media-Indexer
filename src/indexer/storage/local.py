@@ -1,0 +1,55 @@
+import os
+import shutil
+from pathlib import Path
+
+from .base import bounds, new_key, validate
+
+
+def identity(info):
+    return info.st_size, f"{info.st_ino}-{info.st_size}-{info.st_mtime_ns}"
+
+
+class Local:
+    def __init__(self, root: Path):
+        self.root = root
+
+    def path(self, key):
+        return self.root / validate(key)
+
+    def put_staged(self, stream):
+        key = new_key()
+        target = self.path(key)
+        target.parent.mkdir(exist_ok=True, parents=True)
+        with target.open("xb") as out:
+            shutil.copyfileobj(stream, out, 1024**2)
+            out.flush()
+            os.fsync(out.fileno())
+        return key
+
+    def promote(self, key, kind="derived"):
+        target = new_key(kind)
+        dest = self.path(target)
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        self.path(validate(key, "stage")).rename(dest)
+        return target
+
+    def stat(self, key):
+        return identity(self.path(key).stat())
+
+    def exists(self, key):
+        return self.path(key).is_file()
+
+    def read_range(self, key, start, end, version):
+        with self.path(key).open("rb") as data:
+            size, actual = identity(os.fstat(data.fileno()))
+            bounds(start, end, size)
+            if version != actual:
+                raise ValueError("Stale version")
+            data.seek(start)
+            result = data.read(end - start)
+            if len(result) != end - start or identity(os.fstat(data.fileno()))[1] != version:
+                raise ValueError("Incomplete read")
+            return result
+
+    def delete_derivative(self, key):
+        self.path(validate(key, "derived")).unlink(missing_ok=True)

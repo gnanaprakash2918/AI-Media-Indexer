@@ -1,0 +1,181 @@
+import hashlib
+import json
+import random
+from datetime import timedelta
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+
+from indexer.api.deps import scope, within
+from indexer.db import tables as t
+from indexer.db.session import engine
+from indexer.domain.errors import Conflict
+from indexer.policy.decide import decide
+
+j = t.jobs.c
+lease = timedelta(seconds=60)
+
+
+def digest(values):
+    return hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
+
+
+async def enqueue(db, user, epoch, stage, version, revision=None):
+    key = digest([scope(user), revision, epoch, stage, version, "fixture-v1"])
+    statement = (
+        insert(t.jobs)
+        .values(
+            **scope(user),
+            epoch=epoch,
+            stage=stage,
+            revision_id=revision,
+            work_key=key,
+            input_version=version,
+            state="ready",
+        )
+        .on_conflict_do_nothing()
+        .returning(j.id)
+    )
+    return await db.scalar(statement) or await db.scalar(
+        select(j.id).where(within(t.jobs, user), j.work_key == key)
+    )
+
+
+async def event(db, user, topic, resource):
+    await db.execute(
+        select(t.libraries.c.id).where(t.libraries.c.id == user["library_id"]).with_for_update()
+    )
+    seq = await db.scalar(
+        select(func.coalesce(func.max(t.outbox.c.seq), 0) + 1).where(within(t.outbox, user))
+    )
+    await db.execute(
+        t.outbox.insert().values(
+            **scope(user),
+            seq=seq,
+            topic=topic,
+            payload={"resource": str(resource), "epoch": str(user["epoch"])},
+        )
+    )
+
+
+async def claim(owner, job_id=None):
+    async with engine.begin() as db:
+        due = or_(
+            and_(j.state.in_(["ready", "retry_wait"]), j.ready_at <= func.now()),
+            and_(j.state == "running", j.expiry <= func.now()),
+        )
+        stmt = select(t.jobs).where(due)
+        if job_id:
+            stmt = stmt.where(j.id == job_id)
+        else:
+            stmt = stmt.where(j.stage != "fixture")
+        candidate = (
+            (
+                await db.execute(
+                    stmt.order_by(j.priority.desc(), j.ready_at, j.id)
+                    .limit(1)
+                    .with_for_update(skip_locked=True)
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if not candidate:
+            return None
+        row = (
+            (
+                await db.execute(
+                    t.jobs.update()
+                    .where(j.id == candidate.id)
+                    .values(
+                        state="running",
+                        token=j.token + 1,
+                        owner=owner,
+                        revision=j.revision + 1,
+                        expiry=func.now() + lease,
+                    )
+                    .returning(t.jobs)
+                )
+            )
+            .mappings()
+            .one()
+        )
+        await db.execute(
+            t.attempts.insert().values(
+                **scope(row), job_id=row.id, token=row.token, outcome="running"
+            )
+        )
+        return row
+
+
+def fenced(job):
+    return and_(
+        j.id == job.id,
+        j.owner == job.owner,
+        j.token == job.token,
+        j.expiry > func.clock_timestamp(),
+        j.state == "running",
+    )
+
+
+async def heartbeat(job):
+    async with engine.begin() as db:
+        if not await db.scalar(
+            t.jobs.update().where(fenced(job)).values(expiry=func.now() + lease).returning(j.id)
+        ):
+            raise Conflict
+
+
+async def commit(job, rows, publish=None):
+    async with engine.begin() as db:
+        epoch = await db.scalar(
+            select(t.libraries.c.epoch).where(t.libraries.c.id == job.library_id).with_for_update()
+        )
+        if epoch != job.epoch or not await db.scalar(
+            select(j.id).where(fenced(job)).with_for_update()
+        ):
+            raise Conflict
+        if job.revision_id and not await decide(db, job, job.revision_id, "process", None, epoch):
+            raise Conflict
+        if publish:
+            await publish(db, job, rows)
+        await db.execute(
+            t.receipts.insert().values(
+                **scope(job), work_key=job.work_key, output_digest=digest(rows), row_count=len(rows)
+            )
+        )
+        await finish(db, job, "committed")
+
+
+async def finish(db, job, state, delay=0):
+    updated = await db.scalar(
+        t.jobs.update()
+        .where(fenced(job))
+        .values(
+            state=state,
+            owner=None,
+            expiry=None,
+            revision=j.revision + 1,
+            ready_at=func.now() + timedelta(seconds=delay),
+        )
+        .returning(j.id)
+    )
+    if not updated:
+        raise Conflict
+    await db.execute(
+        t.attempts.update()
+        .where(t.attempts.c.job_id == job.id, t.attempts.c.token == job.token)
+        .values(outcome=state)
+    )
+    await event(db, job, "job.progress", job.id)
+
+
+async def failure(job, transient):
+    retry = transient and job.token < 5
+    async with engine.begin() as db:
+        await finish(
+            db,
+            job,
+            "retry_wait" if retry else "failed",
+            random.uniform(0, min(60, 2 ** min(job.token, 6))),
+        )

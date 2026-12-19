@@ -1,0 +1,400 @@
+import asyncio
+import hashlib
+import io
+import json
+import re
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryFile
+from typing import Literal
+from uuid import UUID
+
+from fastapi import Depends, Header, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+
+from indexer.api.deps import library, require, scope, transaction, within
+from indexer.db import tables as t
+from indexer.db.session import settings
+from indexer.policy.decide import decide
+from indexer.storage import store
+from indexer.worker.scheduler import enqueue
+
+
+class Upload(BaseModel):
+    display_name: str = Field(min_length=1, max_length=255)
+    size_bytes: int = Field(gt=0, le=2**40)
+    media_kind: Literal["media", "subtitle"]
+    source_binding: UUID | None = None
+    profile: Literal["fixture"] = "fixture"
+    language: str = Field(default="und", max_length=30)
+
+
+class Complete(BaseModel):
+    digests: list[str]
+    sidecar_ids: list[UUID] = Field(default_factory=list, max_length=1)
+
+
+class Review(BaseModel):
+    decision: Literal["reviewed_synthetic_nonpersonal"]
+    expected_revision: int
+
+
+u = t.uploads.c
+p = t.parts.c
+upload_user = Depends(require("import"))
+
+
+async def owned(db, user, uid):
+    row = (
+        (
+            await db.execute(
+                select(t.uploads)
+                .where(
+                    within(t.uploads, user),
+                    u.id == uid,
+                    u.principal_id == user["principal_id"],
+                    u.expires_at > func.now(),
+                )
+                .with_for_update()
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        raise HTTPException(404)
+    return row
+
+
+async def received(db, row):
+    return (
+        (
+            await db.execute(
+                select(t.parts)
+                .where(within(t.parts, row), p.upload_id == row.id)
+                .order_by(p.ordinal)
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+
+def status(row, parts):
+    return {
+        "id": row.id,
+        "part_bytes": row.part_size,
+        "received_parts": {str(part.ordinal): part.digest for part in parts},
+        "state": row.state,
+        "expires_at": row.expires_at,
+        "size_bytes": str(row.size),
+    }
+
+
+@library.post("/uploads", status_code=201)
+async def start(body: Upload, user=upload_user, db=Depends(transaction)):
+    if settings.profile != "fixture":
+        raise HTTPException(503)
+    if body.media_kind == "subtitle":
+        if not body.source_binding or body.size_bytes > 4 * 1024**2:
+            raise HTTPException(422)
+        parent = await owned(db, user, body.source_binding)
+        if parent.kind != "media" or parent.state != "open":
+            raise HTTPException(409)
+    elif body.source_binding:
+        raise HTTPException(422)
+    row = (
+        (
+            await db.execute(
+                t.uploads.insert()
+                .values(
+                    **scope(user),
+                    principal_id=user["principal_id"],
+                    name_display=body.display_name,
+                    size=body.size_bytes,
+                    part_size=min(4 * 1024**2, settings.max_inflight_bytes),
+                    kind=body.media_kind,
+                    binding=body.source_binding,
+                    state="open",
+                    language=body.language,
+                    expires_at=datetime.now(UTC) + timedelta(days=1),
+                )
+                .returning(t.uploads)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    return status(row, [])
+
+
+@library.get("/uploads/{uid}")
+async def inspect(uid: UUID, user=upload_user, db=Depends(transaction)):
+    row = await owned(db, user, uid)
+    return status(row, await received(db, row))
+
+
+@library.delete("/uploads/{uid}", status_code=204)
+async def abandon(uid: UUID, user=upload_user, db=Depends(transaction)):
+    row = await owned(db, user, uid)
+    if row.state == "complete":
+        raise HTTPException(409)
+    await db.execute(t.uploads.update().where(u.id == uid).values(state="cancelled"))
+
+
+@library.put("/uploads/{uid}/parts/{ordinal}")
+async def put(
+    uid: UUID,
+    ordinal: int,
+    request: Request,
+    content_range: str = Header(),
+    digest: str = Header(),
+    user=upload_user,
+    db=Depends(transaction),
+):
+    row = await owned(db, user, uid)
+    offset = ordinal * row.part_size
+    length = min(row.part_size, row.size - offset)
+    if (
+        row.state != "open"
+        or ordinal < 0
+        or length <= 0
+        or content_range != f"bytes {offset}-{offset + length - 1}/{row.size}"
+    ):
+        raise HTTPException(409)
+    data = bytearray()
+    async for piece in request.stream():
+        if len(data) + len(piece) > length:
+            raise HTTPException(413)
+        data.extend(piece)
+    if len(data) != length or hashlib.sha256(data).hexdigest() != digest:
+        raise HTTPException(422)
+    earlier = await db.scalar(select(p.digest).where(p.upload_id == uid, p.ordinal == ordinal))
+    if earlier and earlier != digest:
+        raise HTTPException(409)
+    if not earlier:
+        backend = store()
+        key = await asyncio.to_thread(backend.put_staged, io.BytesIO(data))
+        size, version = await asyncio.to_thread(backend.stat, key)
+        if size != length:
+            raise HTTPException(503)
+        await db.execute(
+            t.parts.insert().values(
+                **scope(user),
+                upload_id=uid,
+                ordinal=ordinal,
+                size=length,
+                digest=digest,
+                object_ref=key,
+                version=version,
+            )
+        )
+    return {"ordinal": ordinal, "received_bytes": str(length), "digest": digest}
+
+
+def assemble(parts, size):
+    backend = store()
+    checksum = hashlib.sha256()
+    with TemporaryFile() as output:
+        for part in parts:
+            chunk = backend.read_range(part.object_ref, 0, part.size, part.version)
+            if hashlib.sha256(chunk).hexdigest() != part.digest:
+                raise ValueError("Part changed")
+            output.write(chunk)
+            checksum.update(chunk)
+        if output.tell() != size:
+            raise ValueError("Missing data")
+        output.seek(0)
+        key = backend.promote(backend.put_staged(output), "source")
+    actual, version = backend.stat(key)
+    if actual != size:
+        raise ValueError("Size mismatch")
+    return key, version, checksum.hexdigest()
+
+
+@library.post("/uploads/{uid}/complete")
+async def complete(
+    uid: UUID,
+    body: Complete,
+    idempotency_key: str = Header(min_length=1),
+    user=upload_user,
+    db=Depends(transaction),
+):
+    row = await owned(db, user, uid)
+    parts = await received(db, row)
+    if (
+        row.state == "cancelled"
+        or [part.digest for part in parts] != body.digests
+        or sum(part.size for part in parts) != row.size
+    ):
+        raise HTTPException(409)
+    if row.state == "complete":
+        video = await db.scalar(
+            select(t.revisions.c.video_id).where(t.revisions.c.id == row.revision_id)
+        )
+        return {
+            "id": uid,
+            "video_id": video if row.kind == "media" else None,
+            "state": "complete",
+            "revision_id": row.revision_id,
+        }
+    if row.kind == "subtitle" and body.sidecar_ids:
+        raise HTTPException(409)
+    for side_id in body.sidecar_ids:
+        side = await owned(db, user, side_id)
+        if (
+            side.binding != uid
+            or side.state != "complete"
+            or side.kind != "subtitle"
+            or side.revision_id
+        ):
+            raise HTTPException(409)
+    key, version, checksum = await asyncio.to_thread(assemble, parts, row.size)
+    video = revision = None
+    if row.kind == "media":
+        video = await db.scalar(
+            t.sources.insert()
+            .values(**scope(user), title=row.name_display, kind="file", state="restricted")
+            .returning(t.sources.c.id)
+        )
+        revision = await db.scalar(
+            t.revisions.insert()
+            .values(
+                **scope(user),
+                video_id=video,
+                version=1,
+                object_ref=key,
+                object_version=version,
+                size=row.size,
+                content_digest=checksum,
+            )
+            .returning(t.revisions.c.id)
+        )
+        await db.execute(
+            t.uploads.update().where(u.id.in_(body.sidecar_ids)).values(revision_id=revision)
+        )
+    await db.execute(
+        t.uploads.update()
+        .where(u.id == uid)
+        .values(state="complete", expected_digest=checksum, object_ref=key, revision_id=revision)
+    )
+    return {
+        "id": uid,
+        "state": "restricted" if video else "complete",
+        "video_id": video,
+        "revision_id": revision,
+    }
+
+
+@library.post("/videos/{video_id}/review", status_code=202)
+async def review(
+    video_id: UUID,
+    body: Review,
+    idempotency_key: str = Header(min_length=1),
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    if settings.profile != "fixture":
+        raise HTTPException(403)
+    source = (
+        await db.execute(
+            select(t.sources)
+            .where(within(t.sources, user), t.sources.c.id == video_id)
+            .with_for_update()
+        )
+    ).first()
+    if not source:
+        raise HTTPException(404)
+    rev = (
+        await db.execute(
+            select(t.revisions).where(within(t.revisions, user), t.revisions.c.video_id == video_id)
+        )
+    ).one()
+    if source.review_version != body.expected_revision:
+        raise HTTPException(412)
+    # Fixture approval is bound to trusted generator digests, never the upload's name or claims.
+    manifest = json.loads(Path(".local/fixtures/manifest.json").read_text())
+    side = await db.scalar(
+        select(u.expected_digest).where(u.revision_id == rev.id, u.kind == "subtitle")
+    )
+    if rev.content_digest != manifest[".mp4"] or side != manifest[".srt"]:
+        raise HTTPException(403)
+    await db.execute(
+        t.sources.update()
+        .where(t.sources.c.id == video_id)
+        .values(state="reviewed", review_version=source.review_version + 1)
+    )
+    await db.execute(
+        t.revisions.update().where(t.revisions.c.id == rev.id).values(duration_ms=14000)
+    )
+    for purpose in ("process", "search", "playback"):
+        await db.execute(
+            t.reviews.insert().values(
+                **scope(user),
+                revision_id=rev.id,
+                start_ms=0,
+                end_ms=14000,
+                modality="all",
+                decision="nonpersonal",
+                reviewer=user["principal_id"],
+                purpose=purpose,
+                epoch=user["epoch"],
+            )
+        )
+    job = await enqueue(db, user, user["epoch"], "subtitle", rev.content_digest + side, rev.id)
+    return {"video_id": video_id, "job_id": job, "state": "ready"}
+
+
+def byte_range(value, size):
+    if not value:
+        return 0, size
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)", value)
+    if match and any(match.groups()) and len(value) < 60:
+        left, right = match.groups()
+        start = int(left) if left else max(0, size - int(right))
+        end = min(size, int(right) + 1) if left and right else size
+        if 0 <= start < end <= size:
+            return start, end
+    raise HTTPException(416, headers={"Content-Range": f"bytes */{size}"})
+
+
+@library.get("/media/{asset}")
+async def media(
+    asset: UUID, request: Request, user=Depends(require("read")), db=Depends(transaction)
+):
+    row = (
+        await db.execute(
+            select(t.renditions).where(within(t.renditions, user), t.renditions.c.id == asset)
+        )
+    ).first()
+    if not row or not await decide(db, user, row.revision_id, "playback", None, user["epoch"]):
+        raise HTTPException(404)
+    raw = request.headers.get("range")
+    start, end = byte_range(raw, row.size)
+    if end - start > settings.max_inflight_bytes:
+        raise HTTPException(413)
+    data = await asyncio.to_thread(store().read_range, row.object_ref, start, end, row.version)
+    headers = {"Accept-Ranges": "bytes"}
+    if raw:
+        headers["Content-Range"] = f"bytes {start}-{end - 1}/{row.size}"
+    return Response(data, status_code=206 if raw else 200, headers=headers, media_type=row.mime)
+
+
+@library.get("/videos/{video_id}/playback")
+async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(transaction)):
+    row = (
+        await db.execute(
+            select(t.renditions.c.id, t.revisions.c.id.label("revision"), t.revisions.c.duration_ms)
+            .join(t.revisions, t.revisions.c.id == t.renditions.c.revision_id)
+            .where(within(t.revisions, user), t.revisions.c.video_id == video_id)
+        )
+    ).first()
+    if not row or not await decide(db, user, row.revision, "playback", None, user["epoch"]):
+        raise HTTPException(404)
+    return {
+        "asset_id": row.id,
+        "revision_id": row.revision,
+        "duration_ms": row.duration_ms,
+        "maps": [{"source_start": 0, "output_start": 0, "end": row.duration_ms}],
+    }

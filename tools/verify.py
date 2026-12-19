@@ -1,0 +1,113 @@
+"""Run the selected checks. A successful local suite alone never qualifies a release."""
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+NPM = ["npm", "--prefix", "apps/web", "run"]
+PY = [sys.executable, "-m"]
+SUITES = {
+    "P06": ["tests/test_p06_upload.py"],
+    "P07": ["tests/test_p07_subtitles.py"],
+    "P05": [],
+    "P04": ["tests/test_p04_jobs.py"],
+    "P03": ["tests/test_p03_access.py"],
+    "P02": ["tests/test_p02_storage.py"],
+    "P00": ["tests/test_p00_bootstrap.py"],
+    "P01": ["tests/test_p01_clock.py"],
+}
+EXTRA = {
+    "P07": [NPM + ["e2e", "--", "p07"]],
+    "P05": [NPM + ["typecheck"], NPM + ["e2e", "--", "p05"]],
+    "P01": [NPM + ["test", "--", "p01", "presentation"]],
+    "P00": [
+        PY + ["tools.wheel"],
+        NPM + ["typecheck"],
+        NPM + ["test"],
+        NPM + ["build"],
+        NPM + ["e2e", "--", "p00"],
+    ],
+}
+LIVE = {}
+
+
+def gates(phase: str, live: bool = False):
+    if phase not in SUITES:
+        raise ValueError(f"Unregistered phase {phase}")
+    checks = [PY + ["pytest", "-q", *SUITES[phase]]] if SUITES[phase] else []
+    checks.extend(EXTRA.get(phase, []))
+    if live:
+        if phase not in LIVE:
+            raise ValueError(f"Live gate unavailable for {phase}")
+        checks.extend(LIVE[phase])
+    return checks
+
+
+def run(command):
+    start = time.monotonic()
+    executable = shutil.which(command[0])
+    if not executable:
+        raise ValueError(f"Missing tool {command[0]}")
+    print("+", *command, flush=True)
+    result = subprocess.run([executable, *command[1:]], check=False)
+    return {
+        "command": [Path(command[0]).stem, *command[1:]],
+        "exit": result.returncode,
+        "seconds": round(time.monotonic() - start, 3),
+    }
+
+
+def versions():
+    result = {}
+    for name in ("git", "python", "uv", "node", "npm", "ffmpeg", "ffprobe", "docker"):
+        args = ["-version"] if name.startswith("ff") else ["--version"]
+        if name == "docker":
+            args = ["compose", "version"]
+        binary = shutil.which(name)
+        if not binary:
+            raise ValueError(f"Missing tool {name}")
+        result[name] = subprocess.check_output([binary, *args], text=True).splitlines()[0]
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    choice = parser.add_mutually_exclusive_group(required=True)
+    ids = [f"P{i:02}" for i in range(40)]
+    choice.add_argument("phase", nargs="?", choices=ids)
+    choice.add_argument("--through", choices=ids)
+    choice.add_argument("--resume", action="store_true")
+    parser.add_argument("--profile", choices=["local", "live"], default="local")
+    args = parser.parse_args()
+    if args.resume:
+        progress = json.loads(Path("docs/progress.json").read_text())
+        args.phase = progress["next"]
+        print("Resuming", args.phase)
+    selected = ids[: ids.index(args.through) + 1] if args.through else [args.phase]
+    env = versions()
+    out = Path(".local/checks")
+    out.mkdir(parents=True, exist_ok=True)
+    for key in selected:
+        log = {"environment": env, "checks": [], "passed": False}
+        try:
+            for command in gates(key, args.profile == "live"):
+                check = run(command)
+                log["checks"].append(check)
+                if check["exit"]:
+                    return check["exit"]
+            log["passed"] = True
+        except ValueError as exc:
+            log["error"] = str(exc)
+            print(exc, file=sys.stderr)
+            return 2
+        finally:
+            (out / f"{key}-{args.profile}.json").write_text(json.dumps(log, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

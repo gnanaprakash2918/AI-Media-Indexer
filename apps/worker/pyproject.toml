@@ -1,9 +1,0 @@
-[project]
-name = "ami-worker"
-version = "0.1.0"
-requires-python = ">=3.12,<3.13"
-dependencies = [
-    "av>=13.0",
-    "numpy>=2.0",
-    "pillow>=11.0",
-]

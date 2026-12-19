@@ -1,0 +1,181 @@
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import Depends, HTTPException
+from pydantic import Field
+from sqlalchemy import Text, func, literal_column, select
+
+from indexer.api.deps import library, require, transaction, within
+from indexer.db import tables as t
+from indexer.domain.types import Contract
+from indexer.policy.decide import decide
+
+
+class Filters(Contract):
+    video_ids: tuple[UUID, ...] = ()
+    channels: tuple[str, ...] = ()
+    language: str | None = None
+
+
+class Search(Contract):
+    query: str = Field(min_length=1, max_length=4096)
+    language: str = "und"
+    mode: Literal["fast", "exhaustive"] = "fast"
+    filters: Filters = Filters()
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+o = t.observations.c
+v = t.sources.c
+r = t.revisions.c
+pub = t.publications.c
+
+
+async def snapshot(db, user):
+    return await db.scalar(
+        select(t.libraries.c.active_generation_id)
+        .where(t.libraries.c.id == user["library_id"], t.libraries.c.epoch == user["epoch"])
+        .with_for_update(read=True)
+    )
+
+
+@library.get("/videos")
+async def videos(user=Depends(require("read")), db=Depends(transaction)):
+    generation = await snapshot(db, user)
+    rows = (
+        await db.execute(
+            select(v.id, v.title, r.id.label("revision"), r.duration_ms)
+            .join(t.revisions, r.video_id == v.id)
+            .where(within(t.sources, user), v.state == "published")
+            .order_by(t.sources.c.created_at.desc())
+            .limit(100)
+        )
+    ).all()
+    items = []
+    for row in rows:
+        if generation and await decide(db, user, row.revision, "search", generation, user["epoch"]):
+            items.append({"id": row.id, "title": row.title, "duration_ms": row.duration_ms})
+    return {
+        "items": items,
+        "next_cursor": None,
+        "snapshot": generation,
+        "epoch": str(user["epoch"]),
+    }
+
+
+@library.post("/search")
+async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
+    generation = await snapshot(db, user)
+    query = body.query.strip()
+    quoted = query.startswith('"') and query.endswith('"')
+    if quoted:
+        query = query[1:-1]
+    if not query or (not quoted and '"' in query):
+        raise HTTPException(422)
+    config = literal_column("'simple'", type_=Text())
+    test = (
+        o.text.contains(query, autoescape=True)
+        if quoted
+        else func.to_tsvector(config, o.text).op("@@")(func.plainto_tsquery(config, query))
+    )
+    sql = (
+        select(t.observations, v.id.label("video_id"), v.title, t.links.c.segment_id)
+        .join(t.publications, pub.partition_id == o.partition_id)
+        .join(t.revisions, r.id == o.revision_id)
+        .join(t.sources, v.id == r.video_id)
+        .join(t.links, t.links.c.observation_id == o.id)
+        .where(within(t.observations, user), pub.generation_id == generation, test)
+    )
+    filters = body.filters
+    if filters.video_ids:
+        sql = sql.where(v.id.in_(filters.video_ids))
+    if filters.channels:
+        sql = sql.where(o.channel.in_(filters.channels))
+    if filters.language:
+        sql = sql.where(o.language == filters.language)
+    items: list[dict] = []
+    citations = []
+    partial = False
+    async for row in await db.stream(
+        sql.order_by(t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
+    ):
+        if not generation or not await decide(
+            db, user, row.revision_id, "search", generation, user["epoch"]
+        ):
+            continue
+        if len(items) == body.limit:
+            partial = True
+            break
+        base = {"video_id": row.video_id, "revision_id": row.revision_id}
+        span = {"start_ms": row.start_ms, "end_ms": row.end_ms}
+        items.append(
+            dict(
+                **base,
+                **span,
+                id=row.id,
+                segment_id=row.segment_id,
+                excerpt=row.text,
+                title=row.title,
+                language=row.language,
+                channel=row.channel,
+                score=1,
+                timing_level="cue",
+                citation_ids=[row.id],
+            )
+        )
+        citations.append(
+            dict(
+                **base,
+                span=span,
+                id=row.id,
+                generation_id=generation,
+                observation_ids=[row.id],
+                uncertainty_ms=row.uncertainty,
+                method=row.provider_key,
+                channel=row.channel,
+                verification_state="supplied_text",
+            )
+        )
+    return {
+        "items": items,
+        "citations": citations,
+        "run_id": uuid4(),
+        "state": "partial" if partial else "complete",
+        "mode": body.mode,
+        "snapshot": generation,
+        "epoch": str(user["epoch"]),
+        "next_cursor": None,
+        "coverage": {"complete_for_indexed_scope": not partial},
+    }
+
+
+@library.get("/videos/{video_id}/window")
+async def window(
+    video_id: UUID,
+    start_ms: int = 0,
+    end_ms: int = 60000,
+    user=Depends(require("read")),
+    db=Depends(transaction),
+):
+    if start_ms < 0 or not 0 < end_ms - start_ms <= 60000:
+        raise HTTPException(422)
+    generation = await snapshot(db, user)
+    rev = await db.scalar(select(r.id).where(within(t.revisions, user), r.video_id == video_id))
+    if (
+        not rev
+        or not generation
+        or not await decide(db, user, rev, "search", generation, user["epoch"])
+    ):
+        raise HTTPException(404)
+    rows = await db.execute(
+        select(o.id, o.start_ms, o.end_ms, o.text, o.language)
+        .join(t.publications, pub.partition_id == o.partition_id)
+        .where(
+            pub.generation_id == generation,
+            o.revision_id == rev,
+            o.end_ms > start_ms,
+            o.start_ms < end_ms,
+        )
+        .order_by(o.start_ms)
+    )
+    return {"items": rows.mappings().all(), "snapshot": generation, "epoch": str(user["epoch"])}

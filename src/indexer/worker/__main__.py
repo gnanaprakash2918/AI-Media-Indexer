@@ -1,0 +1,58 @@
+import asyncio
+import logging
+from contextlib import suppress
+from uuid import uuid4
+
+from indexer.domain.errors import Conflict
+
+from .scheduler import claim, commit, failure, heartbeat
+
+logger = logging.getLogger(__name__)
+
+
+async def renew(job):
+    while True:
+        await asyncio.sleep(15)
+        await heartbeat(job)
+
+
+async def dispatch(job):
+    if job.stage == "subtitle":
+        from .stages.index import index
+
+        await index(job)
+        return
+    if job.stage == "fixture":
+        await commit(job, [job.input_version])
+        return
+    raise ValueError("Unsupported stage")
+
+
+async def execute(job):
+    pulse = asyncio.create_task(renew(job))
+    try:
+        await dispatch(job)
+    except Conflict:
+        logger.info("Lease invalidated")
+    except Exception as exc:  # noqa: BLE001 - isolate each job at the worker boundary
+        logger.error("Stage failed %s", type(exc).__name__)
+        with suppress(Conflict):
+            await failure(job, not isinstance(exc, ValueError))
+    finally:
+        pulse.cancel()
+        with suppress(asyncio.CancelledError, Conflict):
+            await pulse
+
+
+async def main():
+    print("Worker ready", flush=True)
+    owner = uuid4().hex
+    while True:
+        if job := await claim(owner):
+            await execute(job)
+        else:
+            await asyncio.sleep(0.6)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

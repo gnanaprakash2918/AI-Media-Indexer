@@ -1,0 +1,533 @@
+{
+  "schema": 1,
+  "phases": {
+    "P00": {
+      "state": "verified",
+      "last_step": 6,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p00_bootstrap.py"
+          ],
+          "exit": 0,
+          "seconds": 2.875
+        },
+        {
+          "command": [
+            "python",
+            "-m",
+            "tools.wheel"
+          ],
+          "exit": 0,
+          "seconds": 7.281
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "typecheck"
+          ],
+          "exit": 0,
+          "seconds": 3.453
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "test"
+          ],
+          "exit": 0,
+          "seconds": 3.063
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "build"
+          ],
+          "exit": 0,
+          "seconds": 4.125
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p00"
+          ],
+          "exit": 0,
+          "seconds": 8.422
+        }
+      ],
+      "blocked_by": [],
+      "revision_or_diff_id": "2895ba066dc4d930bd4e6db98aad4427fc47140fbb1db7e84233bbf28b8ee97e",
+      "receipt": "docs/receipts/P00.md"
+    },
+    "P01": {
+      "state": "verified",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p01_clock.py"
+          ],
+          "exit": 0,
+          "seconds": 1.938
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "test",
+            "--",
+            "p01",
+            "presentation"
+          ],
+          "exit": 0,
+          "seconds": 3.016
+        }
+      ],
+      "blocked_by": [],
+      "revision_or_diff_id": "542cb4864417416b222441c47a86ad30af6a1eb51db58502dbd8c0b272ab2002",
+      "receipt": "docs/receipts/P01.md"
+    },
+    "P02": {
+      "state": "local_pass",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p02_storage.py"
+          ],
+          "exit": 0,
+          "seconds": 16.469
+        }
+      ],
+      "blocked_by": [
+        "Compatibility checks for real model manifests await P10"
+      ],
+      "revision_or_diff_id": "2895ba066dc4d930bd4e6db98aad4427fc47140fbb1db7e84233bbf28b8ee97e",
+      "receipt": "docs/receipts/P02.md"
+    },
+    "P03": {
+      "state": "local_pass",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p03_access.py"
+          ],
+          "exit": 0,
+          "seconds": 4.563
+        }
+      ],
+      "blocked_by": [
+        "OIDC credentials and live identity tests",
+        "End-to-end withdrawal, expiry and dependency tests"
+      ],
+      "revision_or_diff_id": "542cb4864417416b222441c47a86ad30af6a1eb51db58502dbd8c0b272ab2002",
+      "receipt": "docs/receipts/P03.md"
+    },
+    "P04": {
+      "state": "local_pass",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p04_jobs.py"
+          ],
+          "exit": 0,
+          "seconds": 4.328
+        }
+      ],
+      "blocked_by": [
+        "Process kill, staged batches, dependency and fairness tests",
+        "External event consumers and retention"
+      ],
+      "revision_or_diff_id": "f0ba25e1bea3e7f41e7e8e0ac8fa333513a703358baceea095a355f33c9e68e6",
+      "receipt": "docs/receipts/P04.md"
+    },
+    "P05": {
+      "state": "local_pass",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "typecheck"
+          ],
+          "exit": 0,
+          "seconds": 4.328
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p05"
+          ],
+          "exit": 0,
+          "seconds": 9.703
+        }
+      ],
+      "blocked_by": [
+        "Guarded feature routes, component states, pseudo-locale and access revalidation matrix"
+      ],
+      "revision_or_diff_id": "5418e895a60f30171ab1466ded975bd854989efdb0672233772196ffb1239e3f",
+      "receipt": "docs/receipts/P05.md"
+    },
+    "P06": {
+      "state": "local_pass",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p06_upload.py"
+          ],
+          "exit": 0,
+          "seconds": 4.5
+        }
+      ],
+      "blocked_by": [
+        "Multipart interruption, clock variants and preview integration",
+        "Full intake and audio selection"
+      ],
+      "revision_or_diff_id": "9542d7e1fa40fade80eba543b9217f225af5b6fa6f1ecf9571c0238e2aef1c2f",
+      "receipt": "docs/receipts/P06.md"
+    },
+    "P07": {
+      "state": "local_pass",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p07_subtitles.py"
+          ],
+          "exit": 0,
+          "seconds": 1.297
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p07"
+          ],
+          "exit": 0,
+          "seconds": 17.625
+        }
+      ],
+      "blocked_by": [
+        "Embedded subtitle extraction",
+        "Fresh isolated library, second recording distractor, job replay and browser restart"
+      ],
+      "revision_or_diff_id": "ca1660436023eccfa32716002e71429e93fef8abb95be326c857da7c23721acb",
+      "receipt": "docs/receipts/P07.md"
+    },
+    "P08": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P08.md"
+    },
+    "P09": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P09.md"
+    },
+    "P10": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P10.md"
+    },
+    "P11": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P11.md"
+    },
+    "P12": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P12.md"
+    },
+    "P13": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P13.md"
+    },
+    "P14": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P14.md"
+    },
+    "P15": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P15.md"
+    },
+    "P16": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P16.md"
+    },
+    "P17": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P17.md"
+    },
+    "P18": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P18.md"
+    },
+    "P19": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P19.md"
+    },
+    "P20": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P20.md"
+    },
+    "P21": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P21.md"
+    },
+    "P22": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P22.md"
+    },
+    "P23": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P23.md"
+    },
+    "P24": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P24.md"
+    },
+    "P25": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P25.md"
+    },
+    "P26": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P26.md"
+    },
+    "P27": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P27.md"
+    },
+    "P28": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P28.md"
+    },
+    "P29": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P29.md"
+    },
+    "P30": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P30.md"
+    },
+    "P31": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P31.md"
+    },
+    "P32": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P32.md"
+    },
+    "P33": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P33.md"
+    },
+    "P34": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P34.md"
+    },
+    "P35": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P35.md"
+    },
+    "P36": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P36.md"
+    },
+    "P37": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P37.md"
+    },
+    "P38": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P38.md"
+    },
+    "P39": {
+      "state": "pending",
+      "last_step": 0,
+      "checks": [],
+      "blocked_by": [],
+      "revision_or_diff_id": null,
+      "receipt": "docs/receipts/P39.md"
+    }
+  },
+  "next": "P02"
+}

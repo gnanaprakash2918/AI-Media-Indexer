@@ -1,0 +1,86 @@
+from secrets import compare_digest
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func, select
+
+from indexer.db import tables as t
+from indexer.db.session import engine
+
+router = APIRouter(prefix="/api/v1")
+library = APIRouter(prefix="/api/v1/libraries/{library_id}")
+actions = {
+    "viewer": ["read"],
+    "reviewer": ["read", "review", "import", "edit"],
+    "operator": ["import", "operate"],
+    "administrator": ["admin"],
+}
+
+
+async def transaction():
+    async with engine.begin() as db:
+        yield db
+
+
+async def current(request: Request, db=Depends(transaction)):
+    try:
+        sid = UUID(request.cookies.get("indexer", ""))
+    except ValueError:
+        raise HTTPException(401) from None
+    row = (
+        (
+            await db.execute(
+                select(t.sessions).where(
+                    t.sessions.c.id == sid, t.sessions.c.expires_at > func.now()
+                )
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        raise HTTPException(401)
+    if request.method not in ("HEAD", "GET") and not compare_digest(
+        row.csrf, request.headers.get("X-CSRF", "")
+    ):
+        raise HTTPException(403)
+    return row
+
+
+async def membership_rows(db, principal, library_id=None):
+    sql = (
+        select(t.libraries, t.memberships.c.role)
+        .join(t.memberships)
+        .where(t.memberships.c.principal_id == principal, t.memberships.c.state == "active")
+        .order_by(t.libraries.c.title)
+    )
+    if library_id:
+        sql = sql.where(t.libraries.c.id == library_id)
+    return (await db.execute(sql)).mappings().all()
+
+
+def require(action):
+    async def authorize(library_id: UUID, db=Depends(transaction), session=Depends(current)):
+        rows = await membership_rows(db, session.principal_id, library_id)
+        if not rows:
+            raise HTTPException(404)
+        row = rows[0]
+        if action not in actions[row.role]:
+            raise HTTPException(403)
+        return {
+            "tenant_id": row.tenant_id,
+            "library_id": library_id,
+            "principal_id": session.principal_id,
+            "role": row.role,
+            "epoch": row.epoch,
+        }
+
+    return authorize
+
+
+def scope(user):
+    return {key: user[key] for key in ("tenant_id", "library_id")}
+
+
+def within(table, user):
+    return (table.c.tenant_id == user["tenant_id"]) & (table.c.library_id == user["library_id"])

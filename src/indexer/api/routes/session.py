@@ -1,0 +1,172 @@
+from datetime import UTC, datetime, timedelta
+from secrets import token_urlsafe
+from typing import Literal
+from uuid import UUID
+
+from fastapi import Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from indexer.api.deps import (
+    actions,
+    current,
+    library,
+    membership_rows,
+    require,
+    router,
+    transaction,
+)
+from indexer.db import tables as t
+from indexer.db.session import settings
+
+
+class Actor(BaseModel):
+    alias: Literal["viewer", "reviewer", "operator", "administrator"]
+
+
+class Library(BaseModel):
+    id: UUID
+    title: str
+    role: str
+    actions: list[str]
+    epoch: str
+    generation: UUID | None
+
+
+class Session(BaseModel):
+    principal_id: UUID
+    csrf: str
+    memberships: list[Library]
+    expires_at: datetime
+    profile: str
+
+
+async def describe(db, session):
+    rows = await membership_rows(db, session.principal_id)
+    return Session(
+        principal_id=session.principal_id,
+        csrf=session.csrf,
+        expires_at=session.expires_at,
+        profile=settings.profile,
+        memberships=[
+            Library(
+                id=r.id,
+                title=r.title,
+                role=r.role,
+                actions=actions[r.role],
+                epoch=str(r.epoch),
+                generation=r.active_generation_id,
+            )
+            for r in rows
+        ],
+    )
+
+
+async def issue(db, request, response, subject):
+    principal = await db.scalar(
+        select(t.principals.c.id).where(t.principals.c.subject_ref == subject)
+    )
+    if not principal:
+        raise HTTPException(401)
+    if old := request.cookies.get("indexer"):
+        try:
+            await db.execute(t.sessions.delete().where(t.sessions.c.id == UUID(old)))
+        except ValueError:
+            pass
+    row = (
+        (
+            await db.execute(
+                t.sessions.insert()
+                .values(
+                    principal_id=principal,
+                    csrf=token_urlsafe(32),
+                    expires_at=datetime.now(UTC) + timedelta(hours=2),
+                )
+                .returning(t.sessions)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    response.set_cookie(
+        "indexer",
+        str(row.id),
+        httponly=True,
+        samesite="lax",
+        secure=settings.auth_mode == "oidc",
+        max_age=7200,
+    )
+    return await describe(db, row)
+
+
+@router.post("/fixture/session")
+async def login(
+    actor: Actor, request: Request, response: Response, db=Depends(transaction)
+) -> Session:
+    if (
+        settings.profile != "fixture"
+        or settings.auth_mode != "fixture"
+        or not request.client
+        or request.client.host not in ("127.0.0.1", "::1")
+        or request.headers.get("X-Indexer") != "1"
+    ):
+        raise HTTPException(404)
+    return await issue(db, request, response, "fixture:" + actor.alias)
+
+
+@router.get("/session")
+async def session_info(db=Depends(transaction), session=Depends(current)) -> Session:
+    return await describe(db, session)
+
+
+@router.post("/session/logout", status_code=204)
+async def logout(response: Response, db=Depends(transaction), session=Depends(current)):
+    await db.execute(t.sessions.delete().where(t.sessions.c.id == session.id))
+    response.delete_cookie("indexer")
+
+
+@router.get("/libraries")
+async def libraries(db=Depends(transaction), session=Depends(current)):
+    return {"items": (await describe(db, session)).memberships, "next_cursor": None}
+
+
+@library.get("/capabilities")
+async def capabilities(user=Depends(require("read"))):
+    return {
+        "actions": actions[user["role"]],
+        "epoch": str(user["epoch"]),
+        "profiles": ["fixture"] if settings.profile == "fixture" else [],
+        "channels": ["subtitle"],
+        "languages": [],
+    }
+
+
+def configure_oidc(app):
+    import os
+
+    from authlib.integrations.starlette_client import OAuth
+    from starlette.middleware.sessions import SessionMiddleware
+
+    app.add_middleware(
+        SessionMiddleware, secret_key=os.environ["SESSION_SECRET"], https_only=True, max_age=300
+    )
+    client = OAuth().register(
+        "identity",
+        server_metadata_url=os.environ["OIDC_METADATA"],
+        client_id=os.environ["OIDC_CLIENT_ID"],
+        client_secret=os.environ["OIDC_CLIENT_SECRET"],
+        client_kwargs={"scope": "openid"},
+    )
+
+    @app.get("/api/v1/auth/login")
+    async def signin(request: Request):
+        return await client.authorize_redirect(request, os.environ["OIDC_CALLBACK"])
+
+    @app.get("/api/v1/auth/callback")
+    async def callback(request: Request, db=Depends(transaction)):
+        token = await client.authorize_access_token(request)
+        claims = token["userinfo"]
+        response = RedirectResponse("/")
+        await issue(db, request, response, claims["iss"] + "|" + claims["sub"])
+        return response

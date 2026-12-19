@@ -1,0 +1,33 @@
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    database_url: str = "postgresql+asyncpg://indexer@127.0.0.1/indexer"
+    object_backend: Literal["local", "s3"] = "local"
+    media_root: Path = Path(".local/objects")
+    model_root: Path = Path(".local/models")
+    s3_endpoint: str = "http://127.0.0.1:9000"
+    s3_bucket: str = "indexer-development"
+    s3_access_key: str = Field(default="", repr=False)
+    s3_secret_key: str = Field(default="", repr=False)
+    qdrant_url: str = "http://127.0.0.1:6333"
+    profile: Literal["fixture", "base", "plus", "live"] = "fixture"
+    auth_mode: Literal["fixture", "oidc"] = "fixture"
+    max_inflight_bytes: int = Field(default=268435456, gt=0)
+
+    @model_validator(mode="after")
+    def validate_auth(self) -> Self:
+        if self.profile != "fixture" and self.auth_mode == "fixture":
+            raise ValueError("Deployment requires OIDC")
+        return self
+
+
+settings = Settings()
+engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
