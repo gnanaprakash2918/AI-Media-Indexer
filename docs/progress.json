@@ -705,7 +705,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.938
+          "seconds": 5.375
         },
         {
           "command": [
@@ -718,13 +718,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 14.344
+          "seconds": 15.078
         }
       ],
       "blocked_by": [
         "Virtualization, saved queries, grounded answers, context restoration"
       ],
-      "revision_or_diff_id": "440fb3db3152ca4a33b6300d3c8d9df6af3e92a98230abcbcd4dfa4d2b1b1b90",
+      "revision_or_diff_id": "f1635ab1122c1bd824259e1f99b517232dda2d19009a785b9737fa0c3256f8c6",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

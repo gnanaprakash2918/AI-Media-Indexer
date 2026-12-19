@@ -7,6 +7,9 @@ test("Present results, explanations and grounded answers", async ({ page }) => {
     .getByRole("searchbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
+  await expect(
+    page.getByRole("article").first().locator("canvas"),
+  ).toHaveAttribute("data-ready", "true");
   await page.getByText("Why this matched").first().click();
   await expect(page.getByText(/SRT sidecar/).first()).toBeVisible();
 });
