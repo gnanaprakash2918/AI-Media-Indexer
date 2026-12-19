@@ -2,10 +2,12 @@ import asyncio
 from datetime import timedelta
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from indexer.api.main import app
+from indexer.api.deps import transaction, within
+from indexer.api.main import app, create_app
 from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.policy.decide import owner
@@ -139,6 +141,112 @@ def test_owner_requires_current_personal_binding_and_purpose_specific_grant():
                 )
             )
             assert not await owner(db, viewer, participant, "diary")
+            await db.rollback()
+
+    asyncio.run(exercise())
+
+
+def test_withdrawal_invalidates_context_and_schedules_purge_once():
+    async def exercise():
+        await seed()
+        app = create_app()
+        tenant, library, person = uuid4(), uuid4(), uuid4()
+        scope = {"tenant_id": tenant, "library_id": library}
+        async with engine.connect() as db:
+
+            async def isolated():
+                yield db
+
+            # Keep the full request chain on a private, uncommitted tenant.
+            app.dependency_overrides[transaction] = isolated
+            await db.execute(t.tenants.insert().values(id=tenant))
+            await db.execute(
+                t.libraries.insert().values(id=library, tenant_id=tenant, title="Withdrawal test")
+            )
+            for role in ("viewer", "reviewer"):
+                await db.execute(
+                    t.memberships.insert().values(
+                        **scope, principal_id=identity(role), role=role, state="active"
+                    )
+                )
+            await db.execute(
+                t.participants.insert().values(**scope, id=person, private_ref="synthetic")
+            )
+            await db.execute(
+                t.bindings.insert().values(
+                    **scope,
+                    principal_id=identity("viewer"),
+                    participant_id=person,
+                    state="verified",
+                    expires_at=func.now() + timedelta(hours=1),
+                )
+            )
+            await db.execute(
+                t.grants.insert().values(
+                    **scope,
+                    participant_id=person,
+                    purpose="diary",
+                    subject_scope="library",
+                    state="active",
+                    review_ref="fixture",
+                    valid_to=func.now() + timedelta(hours=1),
+                )
+            )
+            transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 54321))
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://localhost/api/v1/"
+            ) as client:
+                root = f"libraries/{library}/"
+
+                async def login(alias):
+                    auth = await client.post(
+                        "fixture/session", json={"alias": alias}, headers={"X-Indexer": "1"}
+                    )
+                    return {
+                        "X-CSRF": auth.raise_for_status().json()["csrf"],
+                        "Idempotency-Key": str(uuid4()),
+                    }
+
+                staff = await login("reviewer")
+                assert (await client.post(root + "withdrawals", headers=staff)).status_code == 404
+                headers = await login("viewer")
+                permissions = root + "me/permissions"
+                before = (await client.get(permissions)).raise_for_status().json()
+                assert before["bound"] and not before["withdrawn"]
+                saved = root + "saved-searches"
+                (
+                    await client.post(saved, headers=headers, json={"query": "test fixture"})
+                ).raise_for_status()
+                assert len((await client.get(saved)).json()["items"]) == 1
+                response = (
+                    (await client.post(root + "withdrawals", headers=headers))
+                    .raise_for_status()
+                    .json()
+                )
+                again = (
+                    (await client.post(root + "withdrawals", headers=headers))
+                    .raise_for_status()
+                    .json()
+                )
+                assert response == again and response["state"] == "restricted"
+                after = (await client.get(permissions)).raise_for_status().json()
+                assert after["withdrawn"] and int(after["epoch"]) == int(before["epoch"]) + 1
+                assert (await client.get(saved)).json()["items"] == []
+                for table in (t.denials, t.invalidations, t.purge_tasks, t.outbox):
+                    assert (
+                        await db.scalar(
+                            select(func.count()).select_from(table).where(within(table, scope))
+                        )
+                        == 1
+                    )
+                assert (
+                    await db.scalar(select(t.grants.c.state).where(within(t.grants, scope)))
+                    == "withdrawn"
+                )
+                assert (
+                    await db.scalar(select(t.outbox.c.topic).where(within(t.outbox, scope)))
+                    == "policy.changed"
+                )
             await db.rollback()
 
     asyncio.run(exercise())
