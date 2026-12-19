@@ -833,18 +833,31 @@
             "--prefix",
             "apps/web",
             "run",
+            "test",
+            "--",
+            "context"
+          ],
+          "exit": 0,
+          "seconds": 34.312
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
             "e2e",
             "--",
             "p32"
           ],
           "exit": 0,
-          "seconds": 9.641
+          "seconds": 14.86
         }
       ],
       "blocked_by": [
         "Entity resolution, link review, accessible graph and authorized private diaries"
       ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "4701541017090957775bed4d61f17b7e64096c12bf31e86878b4cd6c4af22327",
       "receipt": "docs/receipts/P32.md"
     },
     "P33": {

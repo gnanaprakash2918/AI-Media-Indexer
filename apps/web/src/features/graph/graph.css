@@ -1,0 +1,324 @@
+.graph-heading {
+  justify-content: space-between;
+}
+.graph-tools {
+  margin: 20px 0;
+  gap: 12px;
+}
+.graph-tools .filter {
+  width: min(100%, 310px);
+}
+.graph-tools .scope {
+  gap: 4px;
+}
+.scope button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  min-height: 36px;
+  padding: 6px 13px;
+  font-size: 13px;
+}
+.scope button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.graph-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  height: clamp(460px, calc(100dvh - 274px), 980px);
+  overflow: hidden;
+}
+.graph-scene {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.graph-page .video {
+  color: var(--blue);
+}
+.graph-page .cue {
+  color: var(--mint);
+}
+.graph-page .phrase {
+  color: var(--rose);
+}
+.graph-scene .legend,
+.zoom-buttons {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  position: absolute;
+  left: 16px;
+  top: 15px;
+  flex-wrap: wrap;
+}
+.legend {
+  pointer-events: none;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 6px;
+}
+.legend span:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.zoom-buttons {
+  top: auto;
+  bottom: 14px;
+  background: var(--panel);
+  padding: 3px;
+  border: 1px solid var(--line);
+  gap: 2px;
+  border-radius: 10px;
+}
+.zoom-buttons button {
+  background: transparent;
+  min-height: 34px;
+  width: 34px;
+  padding: 0;
+  border-color: transparent;
+}
+.zoom-buttons svg {
+  width: 16px;
+}
+.zoom-buttons output {
+  font: 12px var(--mono);
+  color: var(--muted);
+  width: 41px;
+  text-align: center;
+}
+.map-area,
+.network,
+.table-scroll {
+  width: 100%;
+  height: 100%;
+}
+.network {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--outline) 48%, transparent) 0.9px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+.network:active {
+  cursor: grabbing;
+}
+.wire {
+  cursor: pointer;
+  stroke: color-mix(in srgb, var(--muted) 40%, transparent);
+  stroke-width: 1.3;
+}
+.wire.lit {
+  stroke: var(--accent);
+  stroke-opacity: 0.78;
+}
+.wire:hover {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.wire .edge-hit {
+  stroke: transparent;
+  stroke-width: 12;
+}
+.vertex {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 140ms;
+}
+.vertex.fade {
+  opacity: 0.32;
+}
+.vertex .dot {
+  fill: currentColor;
+  stroke: var(--bg);
+  stroke-width: 1.4;
+}
+.vertex .halo {
+  fill: color-mix(in srgb, currentColor 18%, transparent);
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+.vertex:focus-visible .dot {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.vertex text {
+  fill: var(--ink);
+  font-size: 12px;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.vertex[aria-pressed="true"] text {
+  font-weight: 660;
+  fill: currentColor;
+}
+.vertex.cue text,
+.vertex text .id-label {
+  font: 11px var(--mono);
+  fill: var(--muted);
+}
+.context {
+  border-left: 1px solid var(--line);
+  padding: 22px;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.selected-kind {
+  font-size: 13px;
+  gap: 8px;
+  font-weight: 560;
+}
+.context h2 {
+  font-size: 21px;
+  margin: 10px 0 6px;
+}
+.context > p {
+  font-size: 13px;
+  margin: 4px 0 24px;
+}
+.context h3 {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+.context section {
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+}
+.context button,
+.table-scroll button {
+  border: none;
+  padding: 0;
+  background: none;
+  justify-content: start;
+  text-align: left;
+  min-height: 29px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.context .source-link {
+  width: 100%;
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+.source-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context .source-link small {
+  margin-left: auto;
+}
+.context .quote-button {
+  font-weight: 420;
+}
+.context .graph-quote {
+  margin-left: 22px;
+}
+.graph-quote small {
+  display: block;
+}
+.graph-quote a {
+  display: flex;
+  min-height: 32px;
+  gap: 5px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 12px;
+  padding: 7px 0;
+  flex-wrap: wrap;
+}
+.graph-quote a:hover {
+  text-decoration: underline;
+}
+.graph-help {
+  display: block;
+  margin-top: 12px;
+}
+.table-scroll {
+  overflow: auto;
+}
+.table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table-scroll caption,
+.table-scroll th,
+.table-scroll td {
+  padding: 12px;
+  text-align: left;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.table-scroll caption {
+  color: var(--muted);
+}
+.table-scroll button:hover {
+  color: var(--accent);
+}
+@media (max-width: 1150px) {
+  .graph-layout {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+  .context {
+    padding: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .graph-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .graph-scene {
+    height: clamp(400px, 60vh, 550px);
+  }
+  .context {
+    border: 0;
+    border-top: 1px solid var(--line);
+    max-height: 400px;
+  }
+  .graph-tools .filter {
+    width: 100%;
+  }
+  .graph-tools {
+    gap: 8px;
+  }
+  .graph-tools small {
+    margin-left: 0;
+  }
+  .graph-heading .views button {
+    min-height: 38px;
+  }
+  .graph-scene .legend {
+    gap: 10px;
+    left: 10px;
+  }
+  .legend span {
+    font-size: 11px;
+  }
+  .zoom-buttons {
+    left: 10px;
+  }
+  .zoom-buttons button {
+    width: 40px;
+    min-height: 40px;
+  }
+}

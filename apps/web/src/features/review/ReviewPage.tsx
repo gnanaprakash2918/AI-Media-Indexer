@@ -38,6 +38,7 @@ import { CorrectionForm } from "./CorrectionForm";
 export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
   const { video } = useParams();
   const [params] = useSearchParams();
+  const graph = params.get("from") === "graph";
   const at = Number(params.get("at") ?? 0);
   const media = useRef<HTMLVideoElement>(null);
   const [clock, setClock] = useState(at);
@@ -153,8 +154,11 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
     <>
       <div className="row">
         <h1>Review moment</h1>
-        <Link className="end row back" to={root + "/search"}>
-          <ArrowLeft size={16} /> Back to search
+        <Link
+          className="end row back"
+          to={root + (graph ? "/graph" : "/search")}
+        >
+          <ArrowLeft size={16} /> {graph ? "Back to graph" : "Back to search"}
         </Link>
       </div>
       {error && <p role="alert">{error}</p>}

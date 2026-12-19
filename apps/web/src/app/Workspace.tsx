@@ -10,7 +10,7 @@ import { ImportWizard } from "../features/ingest/ImportWizard";
 import { SearchPage, type SearchState } from "../features/search/SearchPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { Queue } from "../features/jobs/Queue";
-import { Explorer } from "../features/graph/Explorer";
+import { Explorer, type GraphContext } from "../features/graph/Explorer";
 import { Permissions } from "../features/privacy/Permissions";
 
 export function Workspace({
@@ -22,6 +22,7 @@ export function Workspace({
   session: Session;
   invalidate: () => void;
 }) {
+  const graph = useRef<GraphContext | null>(null);
   const search = useRef<SearchState | null>(null);
   const [controller] = useState(() => new AbortController());
   const prefix = "/libraries/" + library.id;
@@ -96,7 +97,7 @@ export function Workspace({
             />
             <Route
               path="/l/:id/graph"
-              element={<Explorer api={api} root={root} />}
+              element={<Explorer api={api} root={root} memory={graph} />}
             />
             <Route
               path="/l/:id/privacy"

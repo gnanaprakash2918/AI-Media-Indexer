@@ -1,56 +1,310 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowUpRight,
+  Captions,
+  ChevronRight,
+  FileVideo,
+  List,
+  Network as GraphIcon,
+  Search,
+  Timer,
+  X,
+} from "lucide-react";
 import type { Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
-interface Edge {
-  id: string;
-  video_id: string;
-  title: string;
-  start_ms: number;
-  text: string;
+import { buildGraph, neighborhood, kinds, type Evidence } from "./context";
+import { Network } from "./Network";
+import "./graph.css";
+
+export interface GraphContext {
+  focus: string;
+  query: string;
+  depth: number;
+  table: boolean;
 }
-export function Explorer({ api, root }: { api: Client; root: string }) {
-  const [rows, setRows] = useState<Edge[]>();
-  const [query, setQuery] = useState("");
+export function Explorer({
+  api,
+  root,
+  memory,
+}: {
+  api: Client;
+  root: string;
+  memory: { current: GraphContext | null };
+}) {
+  const [rows, setRows] = useState<Evidence[]>();
+  const [state, setState] = useState<GraphContext>(
+    memory.current ?? { focus: "", query: "", depth: 0, table: false },
+  );
   const [error, setError] = useState(false);
+  const [attempt, retry] = useState(0);
+  const { query, depth, table } = state;
+  function update(changes: Partial<GraphContext>) {
+    setState((old) => ({ ...old, ...changes }));
+  }
+  useEffect(() => {
+    memory.current = state;
+  }, [memory, state]);
   useEffect(() => {
     const cancel = new AbortController();
-    api<{ items: Edge[] }>("/graph/evidence", { signal: cancel.signal })
-      .then((data) => setRows(data.items))
+    setError(false);
+    api<{ items: Evidence[] }>("/graph/evidence", { signal: cancel.signal })
+      .then((data) => {
+        if (!cancel.signal.aborted) setRows(data.items);
+      })
       .catch(() => {
         if (!cancel.signal.aborted) setError(true);
       });
     return () => cancel.abort();
-  }, [api]);
+  }, [api, attempt]);
+  const graph = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase();
+    return buildGraph(
+      (rows ?? []).filter((r) =>
+        [
+          r.text,
+          r.title,
+          r.video_id.slice(0, 8),
+          formatElapsed(r.start_ms),
+        ].some((text) => text.toLocaleLowerCase().includes(term)),
+      ),
+    );
+  }, [rows, query]);
+  const selected =
+    graph.nodes.find((n) => n.id === state.focus) ??
+    graph.nodes
+      .filter((n) => n.kind === "phrase")
+      .sort((a, b) => b.rows.length - a.rows.length)[0];
+  const id = selected?.id ?? "";
+  const center = depth ? id : "";
+  const shown = useMemo(
+    () => neighborhood(graph, center, depth),
+    [graph, center, depth],
+  );
+  const pick = (focus: string) => update({ focus });
+  const edge = (row: string) => pick("cue:" + row);
+  const visibleRows = Array.from(
+    new Map(shown.links.map((l) => [l.row.id, l.row])).values(),
+  );
+  const grouped = new Set(visibleRows.map((r) => r.video_id));
+  const backlinks = new Map<string, Evidence[]>();
+  for (const r of selected?.rows ?? [])
+    backlinks.set(r.video_id, [...(backlinks.get(r.video_id) ?? []), r]);
+  const to = (r: Evidence) =>
+    root + "/video/" + r.video_id + "/review?at=" + r.start_ms + "&from=graph";
+  const Icon =
+    selected?.kind === "video"
+      ? FileVideo
+      : selected?.kind === "cue"
+        ? Timer
+        : Captions;
   return (
-    <>
-      <h1>Evidence graph</h1>
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        aria-label="Filter evidence"
-        placeholder="Filter evidence"
-      />
-      {error && <p role="alert">Evidence unavailable</p>}
-      {rows?.length === 0 && <p>No approved paths</p>}
-      {rows
-        ?.filter((r) => r.text.toLowerCase().includes(query.toLowerCase()))
-        .map((r) => (
-          <article key={r.id} className="panel card">
-            <div className="row">
-              <b>{r.title}</b>
-              <span>contains</span>
-              <span dir="auto">{r.text}</span>
-              <Link
-                className="end accent"
-                to={root + "/video/" + r.video_id + "/review?at=" + r.start_ms}
-              >
-                Open citation · {formatElapsed(r.start_ms)}
-              </Link>
+    <section className="graph-page">
+      <div className="row graph-heading">
+        <h1>Evidence graph</h1>
+        <div className="end views">
+          <button
+            aria-label="Graph view"
+            aria-pressed={!table}
+            onClick={() => update({ table: false })}
+            title="Graph view"
+          >
+            <GraphIcon size={17} />
+          </button>
+          <button
+            aria-label="Table view"
+            aria-pressed={table}
+            onClick={() => update({ table: true })}
+            title="Table view"
+          >
+            <List size={17} />
+          </button>
+        </div>
+      </div>
+      <div className="row graph-tools">
+        <label className="filter">
+          <Search size={17} />
+          <input
+            type="search"
+            aria-label="Filter evidence"
+            value={query}
+            placeholder="Find a subtitle or recording"
+            onChange={(e) => update({ query: e.target.value, focus: "" })}
+          />
+        </label>
+        <div className="scope row" role="group" aria-label="Graph depth">
+          {["All", "1 hop", "2 hops"].map((label, i) => (
+            <button
+              key={i}
+              aria-pressed={depth === i}
+              onClick={() => update({ depth: i })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {selected && (
+          <small className="end">
+            {shown.nodes.length} nodes · {shown.links.length} links
+          </small>
+        )}
+      </div>
+      {error ? (
+        <p role="alert">
+          Evidence unavailable{" "}
+          <button onClick={() => retry((i) => i + 1)}>Retry</button>
+        </p>
+      ) : !rows ? (
+        <p role="status">Loading graph…</p>
+      ) : !selected ? (
+        <div className="panel empty-library">
+          <GraphIcon size={28} />
+          <h2>{query ? "No matching evidence" : "No approved paths"}</h2>
+          {query && (
+            <button onClick={() => update({ query: "", focus: "" })}>
+              <X size={16} />
+              Clear filter
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="graph-layout panel">
+          <div className="graph-scene">
+            {table ? (
+              <div className="table-scroll">
+                <table>
+                  <caption>Recording, moment and supplied text</caption>
+                  <thead>
+                    <tr>
+                      <th>Recording</th>
+                      <th>Moment</th>
+                      <th>Subtitle</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <button
+                            onClick={() => pick("video:" + r.video_id)}
+                            dir="auto"
+                          >
+                            {r.title} · {r.video_id.slice(0, 6)}
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            className="timecode"
+                            onClick={() => edge(r.id)}
+                          >
+                            {formatElapsed(r.start_ms)}
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            dir="auto"
+                            lang={r.language}
+                            onClick={() =>
+                              pick(
+                                graph.links.find(
+                                  (l) =>
+                                    l.row.id === r.id &&
+                                    l.relation === "quotes",
+                                )!.target.id,
+                              )
+                            }
+                          >
+                            {r.text}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <>
+                <Network graph={shown} focus={id} pick={pick} edge={edge} />
+                <div className="legend" aria-label="Node types">
+                  <span className="video">Recording</span>
+                  <span className="cue">Moment</span>
+                  <span className="phrase">Subtitle</span>
+                </div>
+              </>
+            )}
+          </div>
+          <aside key={id} aria-label="Selected context" className="context">
+            <div className={"row selected-kind " + selected.kind}>
+              <Icon size={17} />
+              {kinds[selected.kind]}
             </div>
-          </article>
-        ))}
-    </>
+            <h2 dir="auto">{selected.label}</h2>
+            <p>
+              {selected.rows.length}{" "}
+              {selected.rows.length === 1 ? "citation" : "citations"} across{" "}
+              {backlinks.size}{" "}
+              {backlinks.size === 1 ? "recording" : "recordings"}
+            </p>
+            <h3>Linked evidence</h3>
+            {Array.from(backlinks, ([video, cues]) => (
+              <section key={video}>
+                <button
+                  className="source-link"
+                  onClick={() => pick("video:" + video)}
+                >
+                  <FileVideo size={15} />
+                  <span dir="auto">{cues[0].title}</span>
+                  <small>{video.slice(0, 6)}</small>
+                  <ChevronRight size={15} />
+                </button>
+                {cues.map((r) => (
+                  <div className="graph-quote" key={r.id}>
+                    <button
+                      className="quote-button"
+                      dir="auto"
+                      lang={r.language}
+                      onClick={() => edge(r.id)}
+                    >
+                      {r.text}
+                    </button>
+                    <small>
+                      {r.version ? "Reviewed edit" : "Supplied subtitle"} ·{" "}
+                      {!r.language || r.language === "und"
+                        ? "Unspecified"
+                        : r.language}
+                    </small>
+                    <Link
+                      to={to(r)}
+                      aria-label={
+                        "Open citation in " +
+                        r.title +
+                        " at " +
+                        formatElapsed(r.start_ms)
+                      }
+                    >
+                      <span className="timecode">
+                        {formatElapsed(r.start_ms)}
+                        {r.end_ms != null && " – " + formatElapsed(r.end_ms)}
+                      </span>
+                      <ArrowUpRight size={15} />
+                    </Link>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </aside>
+        </div>
+      )}
+      {selected && (
+        <small className="graph-help">
+          {grouped.size} {grouped.size === 1 ? "recording" : "recordings"} in
+          view. Matching subtitle text connects moments.{" "}
+          {table
+            ? "Choose any cell to inspect it."
+            : "Drag nodes to reposition. Drag the canvas to pan. Scroll to zoom."}{" "}
+          {rows?.length === 100 && "Showing up to 100 cues."}
+        </small>
+      )}
+    </section>
   );
 }

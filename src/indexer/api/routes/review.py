@@ -205,6 +205,9 @@ async def evidence(user=Depends(require("read")), db=Depends(transaction)):
             o.id,
             o.revision_id,
             o.start_ms,
+            o.end_ms,
+            o.language,
+            projected_revision().label("version"),
             t.sources.c.title,
             t.sources.c.id.label("video_id"),
             projected_text().label("text"),
@@ -212,7 +215,14 @@ async def evidence(user=Depends(require("read")), db=Depends(transaction)):
         .join(t.revisions, t.revisions.c.id == o.revision_id)
         .join(t.sources, t.sources.c.id == t.revisions.c.video_id)
         .join(t.publications, t.publications.c.partition_id == o.partition_id)
-        .where(within(t.observations, user), t.publications.c.generation_id == generation)
+        .where(
+            within(t.observations, user),
+            within(t.revisions, user),
+            within(t.sources, user),
+            within(t.publications, user),
+            t.publications.c.generation_id == generation,
+            o.channel == "subtitle",
+        )
         .order_by(o.id)
         .limit(100)
     )
