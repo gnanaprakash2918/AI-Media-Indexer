@@ -44,6 +44,31 @@
         "title": "Actor",
         "type": "object"
       },
+      "Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "image",
+              "subtitle"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "channel"
+        ],
+        "title": "Comparison",
+        "type": "object"
+      },
       "Complete": {
         "properties": {
           "digests": {
@@ -1475,6 +1500,64 @@
           }
         },
         "summary": "Review"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/similar": {
+      "post": {
+        "operationId": "similar_api_v1_libraries__library_id__videos__video_id__similar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Comparison"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Similar"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/window": {

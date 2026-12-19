@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://127.0.0.1:6333"
     profile: Literal["fixture", "base", "plus", "live"] = "fixture"
     auth_mode: Literal["fixture", "oidc"] = "fixture"
+    local_retrieval: bool = False
     max_inflight_bytes: int = Field(default=268435456, gt=0)
 
     @model_validator(mode="after")

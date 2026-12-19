@@ -1,4 +1,5 @@
 import pytest
+
 from tools.rehearse import qualify
 
 
@@ -12,18 +13,18 @@ def test_no_shortcut():
 def test_replay_checks_scope_and_privacy():
     from tools.canary import compare
 
-    metrics = dict(
-        replay_digest="0" * 64,
-        quality=0.9,
-        p99_ms=300,
-        cost=1.0,
-        total_bytes=1024,
-        leaks=0,
-        wrong_sources=0,
-        lost_cores=0,
-        skipped=0,
-        rollback_verified=True,
-    )
+    metrics = {
+        "replay_digest": "0" * 64,
+        "quality": 0.9,
+        "p99_ms": 300,
+        "cost": 1.0,
+        "total_bytes": 1024,
+        "leaks": 0,
+        "wrong_sources": 0,
+        "lost_cores": 0,
+        "skipped": 0,
+        "rollback_verified": True,
+    }
     assert compare(metrics, metrics) == []
     assert compare(metrics, dict(metrics, leaks=1, p99_ms=301)) == ["leaks", "p99_ms"]
     assert compare(metrics, dict(metrics, quality=0.89, total_bytes=1025)) == [

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { CueTrack } from "./CueTrack";
 import "./review.css";
+import { Compare } from "./Compare";
 import { useState, useRef, useEffect } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { formatElapsed, parseElapsed } from "./clock";
@@ -29,6 +30,7 @@ interface Props {
   prefix: string;
 }
 interface Playback {
+  local_retrieval: boolean;
   asset_id: string;
   duration_ms: number;
 }
@@ -307,6 +309,14 @@ export function ReviewPage({ api, root, prefix, editable, epoch }: Props) {
                   ))}
             </aside>
           </div>
+          {data.manifest.local_retrieval && video && (
+            <Compare
+              key={video + ":" + data.cues.map((c) => c.version).join()}
+              api={api}
+              video={video}
+              seek={seek}
+            />
+          )}
           <section className="panel card transcript">
             <div className="row">
               <h2 className="row">

@@ -17,6 +17,7 @@ from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
+from indexer.providers.local import enabled
 from indexer.storage import store
 from indexer.worker.scheduler import enqueue
 
@@ -394,6 +395,7 @@ async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(tra
         raise HTTPException(404)
     return {
         "asset_id": row.id,
+        "local_retrieval": enabled(),
         "revision_id": row.revision,
         "duration_ms": row.duration_ms,
         "maps": [{"source_start": 0, "output_start": 0, "end": row.duration_ms}],

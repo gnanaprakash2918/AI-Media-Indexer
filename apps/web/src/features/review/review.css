@@ -183,3 +183,18 @@
     font-size: 12px;
   }
 }
+
+.comparison {
+  margin-bottom: 14px;
+}
+.comparison input {
+  flex: 1 1 240px;
+}
+.comparison .match {
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .comparison form > * {
+    width: 100%;
+  }
+}

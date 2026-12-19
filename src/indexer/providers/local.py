@@ -1,0 +1,68 @@
+"""Bounded IPC with one local CUDA owner per API process, only on reviewed fixtures."""
+
+import asyncio
+import json
+from pathlib import Path
+
+from indexer.db.session import settings
+
+PYTHON = Path(".local/encoders/Scripts/python.exe")
+_lock = asyncio.Lock()
+_process: asyncio.subprocess.Process | None = None
+_timer: asyncio.TimerHandle | None = None
+
+
+def enabled():
+    return settings.profile == "fixture" and settings.local_retrieval and PYTHON.is_file()
+
+
+def validate_result(row, times):
+    idx, score = row["nearest"], row["score"]
+    if (
+        type(idx) is not int
+        or not 0 <= idx < len(times)
+        or type(score) is not float
+        or not -1.00001 <= score <= 1.00001
+    ):
+        raise ValueError("Invalid retrieval")
+    return {"start_ms": times[idx], "score": round(score, 4)}
+
+
+def stop():
+    global _process
+    if _process and _process.returncode is None:
+        try:
+            _process.kill()
+        except ProcessLookupError:
+            pass
+    _process = None
+
+
+async def rank(request, times):
+    global _process, _timer
+    if not enabled():
+        raise ValueError
+    async with asyncio.timeout(70), _lock:
+        if _timer:
+            _timer.cancel()
+        try:
+            if _process is None or _process.returncode is not None:
+                _process = await asyncio.create_subprocess_exec(
+                    str(PYTHON.resolve()),
+                    "-m",
+                    "tools.local_rank",
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                    limit=2048,
+                )
+            assert _process.stdin and _process.stdout
+            _process.stdin.write(json.dumps(request).encode() + b"\n")
+            await _process.stdin.drain()
+            row = json.loads(await _process.stdout.readline())
+            return validate_result(row, times)
+        except (Exception, asyncio.CancelledError):
+            stop()
+            raise
+        finally:
+            _timer = asyncio.get_running_loop().call_later(90, stop)

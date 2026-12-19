@@ -47,6 +47,7 @@ def test_wrong_dimension():
 
 def test_readiness(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
+
     from indexer.api.main import app
 
     with TestClient(app) as client:
@@ -57,9 +58,10 @@ def test_readiness(tmp_path, monkeypatch):
 
 
 def test_capabilities(tmp_path):
+    import hashlib
+
     from indexer.providers.capabilities import capabilities
     from indexer.providers.registry import Manifest
-    import hashlib
 
     config = {"required_if_present": ["speech"], "optional": ["image"]}
     with pytest.raises(ValueError, match="speech"):
