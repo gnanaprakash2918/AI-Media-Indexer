@@ -1026,14 +1026,14 @@
             "tests/test_p39_candidate.py"
           ],
           "exit": 0,
-          "seconds": 1.297
+          "seconds": 1.484
         }
       ],
       "blocked_by": [
         "Prior acceptance gates remain open from P03",
         "Real long-duration and live qualification, independent operator reproduction, signed rollback and deployment approval"
       ],
-      "revision_or_diff_id": "47b496f2c1c7bd4c889e22ae0e181b29d2157f5d439d3e7998c4ea23fed448e8",
+      "revision_or_diff_id": "aca82c5e495858dff54e65e885fe0d068309838883d94d4cde0742ffea6b2734",
       "receipt": "docs/receipts/P39.md"
     }
   },

@@ -31,7 +31,9 @@ npm --prefix apps/web run dev -- --host localhost --port 5173 --strictPort
 
 Open [localhost:5173](http://localhost:5173/) when `/health/ready` returns ready. The interactive API uses loopback port 18001. Leave 18000 and 15173 free for Playwright. To use another API port, change the uvicorn command and set `$env:API_URL` to the matching loopback URL in the Vite terminal before launch. `uv run python -m tools.dev smoke` checks the default interactive port.
 
-Open the Vite URL, enter as reviewer, choose Studio and Import. Select lantern.mp4 and lantern.srt from .local/fixtures. Start upload, approve the synthetic fixture and wait for committed. In Search enter "Blue Lantern" including the quotes. Play moment opens the paused video at 4 seconds. The fixture has no audio. Only the exact generated file pair qualifies for approval. Use synthetic inputs only.
+Select **Reviewer**, then **Enter studio**. Choose **Ingest media** on the Studio library card, dashboard or sidebar. Drop both `lantern.mp4` and `lantern.srt` from `.local/fixtures`. Choose **Start upload** and **Approve synthetic fixture**. Wait for the job to reach **committed**. The generated pair is the only input that qualifies for approval. The fixture has no audio.
+
+Open **Search**, enter `"Blue Lantern"` including the quotes and press Enter. The result opens the paused video at four seconds. In **Graph**, select a subtitle to inspect linked moments and their recordings. Click a time range to open review. **Back to graph** restores the focus, filter and hop setting. See the [UI checklist](docs/ui.md) for the current scope and remaining work.
 
 Explicitly save a search with **Save search**. The saved definition is encrypted for your account and library. Keep `.local/query.key` private and backed up. Rerunning uses current access checks. The trash icon removes your definition.
 
