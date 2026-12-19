@@ -1,0 +1,7 @@
+Evaluate each supplied rule against its actual evidence. Return
+{"rules":[{"rule_id":"...","verdict":"supported","citation_ids":["..."],
+"reason":"brief direct justification"}]}. Other verdicts are contradicted
+and unknown. Use unknown if the channel, time, coverage, identity link or
+source is unclear. A generated description cannot substitute for a frame.
+Silence in the provided evidence cannot prove absence. Do not calculate
+new timestamps or overrule a failed deterministic constraint.

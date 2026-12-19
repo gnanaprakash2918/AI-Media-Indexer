@@ -722,3 +722,28 @@ edge_evidence = scoped(
     ref("observation_id", "observations"),
     optional("review_ref", Uuid),
 )
+query_runs = scoped(
+    14,
+    "query_runs",
+    col("principal_id", Uuid),
+    col("snapshot", Uuid),
+    ref("snapshot", "generations"),
+    col("plan_ref"),
+    col("mode"),
+    col("state"),
+    col("expires_at", DateTime(timezone=True)),
+)
+scan_pages = scoped(
+    14,
+    "scan_pages",
+    col("run_id", Uuid),
+    ref("run_id", "query_runs"),
+    col("partition_id", Uuid),
+    ref("partition_id", "partitions"),
+    col("cursor"),
+    col("counters", JSONB),
+    col("heap_ref"),
+)
+saved_queries = scoped(
+    14, "saved_queries", col("principal_id", Uuid), col("encrypted_definition_ref")
+)

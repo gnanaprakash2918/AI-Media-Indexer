@@ -1,0 +1,7 @@
+Answer in the requested locale from supported claims only. Return
+{"state":"supported","claims":[{"text":"one claim","citation_ids":["..."]}],
+"limitations":[]} or {"state":"insufficient","claims":[],
+"limitations":["brief missing evidence"]}. Every factual claim needs a
+supplied citation. Preserve quotations exactly. Label a translation.
+Do not fabricate times, counts or people. Do not reveal or speculate about
+restricted material. If only partial results exist, say so. Keep it short.
