@@ -224,14 +224,13 @@
             "tests/test_p06_upload.py"
           ],
           "exit": 0,
-          "seconds": 4.5
+          "seconds": 4.328
         }
       ],
       "blocked_by": [
-        "Multipart interruption, clock variants and preview integration",
-        "Full intake and audio selection"
+        "Probe and preview variants, multi-stream selection, broader intake review"
       ],
-      "revision_or_diff_id": "9542d7e1fa40fade80eba543b9217f225af5b6fa6f1ecf9571c0238e2aef1c2f",
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {
