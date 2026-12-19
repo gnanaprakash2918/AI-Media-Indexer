@@ -1,0 +1,70 @@
+"""Explicit installer. Serving and indexing never download files."""
+
+import hashlib
+import io
+import sys
+import tarfile
+from pathlib import Path
+from urllib.request import urlopen
+
+BASE = Path(".local/models/people")
+SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+SEG = "sherpa-onnx-pyannote-segmentation-3-0"
+FILES = {
+    SEG + "/model.onnx": (
+        "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+        SHERPA + "speaker-segmentation-models/" + SEG + ".tar.bz2",
+    ),
+    "speaker.onnx": (
+        "f1ee61be04000b50392a63442e5dd9feaea7e81dddd494d3647cf1c3d88a1498",
+        SHERPA
+        + "speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx",
+    ),
+}
+WEIGHTS = {"voice": [SEG + "/model.onnx", "speaker.onnx"]}
+
+
+def ready(kind):
+    try:
+        for name in WEIGHTS[kind]:
+            with (BASE / name).open("rb") as file:
+                if hashlib.file_digest(file, "sha256").hexdigest() != FILES[name][0]:
+                    return False
+        return True
+    except (KeyError, OSError):
+        return False
+
+
+def install():
+    for name, (expected, url) in FILES.items():
+        path = BASE / name
+        if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == expected:
+            continue
+        with urlopen(url, timeout=90) as response:
+            payload = response.read(64 * 1024**2)
+        if url.endswith(".tar.bz2"):
+            if (
+                hashlib.sha256(payload).hexdigest()
+                != "24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"
+            ):
+                raise ValueError("Unexpected archive")
+            with tarfile.open(fileobj=io.BytesIO(payload), mode="r:bz2") as archive:
+                model = archive.extractfile(name)
+                if not model:
+                    raise ValueError("Missing weight")
+                payload = model.read()
+        if hashlib.sha256(payload).hexdigest() != expected:
+            raise ValueError("Unexpected model revision")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(payload)
+        tmp.replace(path)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["install"]:
+        install()
+    for kind in WEIGHTS:
+        if not ready(kind):
+            sys.exit(f"Missing or invalid {kind} weights")
+        print(kind, "verified")

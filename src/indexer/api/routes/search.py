@@ -18,6 +18,7 @@ from .review import projected_revision, projected_text
 class Filters(Contract):
     video_ids: tuple[UUID, ...] = ()
     channels: tuple[str, ...] = ()
+    track_id: UUID | None = None
     language: str | None = None
 
 
@@ -26,6 +27,7 @@ class Search(Contract):
     language: str = "und"
     mode: Literal["fast", "exhaustive"] = "fast"
     filters: Filters = Filters()
+    offset: int = Field(default=0, ge=0)
     limit: int = Field(default=20, ge=1, le=100)
 
 
@@ -107,6 +109,36 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
+    from .tracks import matches, track_query
+
+    parsed = track_query(body.query)
+    filters = body.filters
+    if parsed and (not filters.channels or parsed[0] in filters.channels):
+        kind, number, words = parsed
+        found = await matches(
+            db,
+            user,
+            kind,
+            video_ids=filters.video_ids,
+            track_id=filters.track_id,
+            number=number,
+            words=words,
+            language=filters.language,
+            limit=body.limit,
+            offset=body.offset,
+        )
+        return {
+            "items": [],
+            "citations": [],
+            "tracks": found,
+            "track_kind": kind,
+            "state": "partial" if found["more"] else "complete",
+            "epoch": str(user["epoch"]),
+            "run_id": uuid4(),
+            "answer": None,
+        }
+    if filters.track_id or body.offset:
+        raise HTTPException(422)
     # Keep exact citations independent of similarity. A frame is not a spoken quote.
     result = await transcript_matches(body, user, db)
     filters = body.filters

@@ -133,6 +133,8 @@ async def delete_recording(
     async def erase(table, condition):
         await db.execute(table.delete().where(within(table, user), condition))
 
+    from indexer.worker.stages.tracks import erase as erase_tracks
+
     jobs = related(t.jobs)
     states = await db.scalars(select(t.jobs.c.state).where(t.jobs.c.id.in_(jobs)).with_for_update())
     if any(state in ("running", "ready", "retry_wait") for state in states):
@@ -154,6 +156,7 @@ async def delete_recording(
             )
         )
     task = await schedule(db, scope(user), keys)
+    await erase_tracks(db,user,rev)
 
     await erase(t.parts, t.parts.c.upload_id.in_(uploads))
     await erase(

@@ -1,0 +1,179 @@
+"""Publish anonymous observations atomically. Never persist embeddings or crops."""
+
+import asyncio
+import json
+from uuid import uuid4
+
+from sqlalchemy import select
+
+from indexer.api.deps import scope, within
+from indexer.db import tables as t
+from indexer.db.session import engine
+from indexer.domain.errors import Conflict
+from indexer.policy.tracks import METHODS, PYTHON, installed, permitted
+from indexer.storage import store
+from indexer.storage.local import Local
+from indexer.worker.scheduler import commit, event, fenced
+
+
+def unpack(kind, data, start, end):
+    rows = []
+    for key, a, b, overlap in data:
+        if not (
+            type(a) is int
+            and type(b) is int
+            and start <= a < b <= end
+            and isinstance(key, str)
+            and 0 < len(key) < 100
+            and type(overlap) is bool
+        ):
+            raise ValueError("Invalid interval")
+        rows.append(
+            {
+                "key": f"{start}/{key}",
+                "start_ms": a,
+                "end_ms": b,
+                "uncertain": key.startswith("uncertain-"),
+                "overlap": overlap,
+            }
+        )
+    return rows
+
+
+async def erase(db, user, rev, kind=None):
+    tracks = select(t.tracks.c.id).where(within(t.tracks, user), t.tracks.c.revision_id == rev)
+    if kind:
+        tracks = tracks.where(t.tracks.c.kind == kind)
+    fragments = select(t.fragments.c.id).where(
+        within(t.fragments, user), t.fragments.c.track_id.in_(tracks)
+    )
+    for table in (t.turns, t.detections):
+        await db.execute(
+            table.delete().where(within(table, user), table.c.fragment_id.in_(fragments))
+        )
+    await db.execute(t.fragments.delete().where(t.fragments.c.id.in_(fragments)))
+    await db.execute(t.tracks.delete().where(t.tracks.c.id.in_(tracks)))
+
+
+async def publish(db, job, rows):
+    kind = job.stage
+    if not await permitted(db, job, job.revision_id, kind):
+        raise Conflict
+    await erase(db, job, job.revision_id, kind)
+    keys = {}
+    tracks = []
+    fragments = []
+    turns = []
+    number = 0
+    overlap_id = None
+    last_end = -1
+    for row in rows:
+        a, b = row["start_ms"], row["end_ms"]
+        key = row["key"]
+        if key not in keys:
+            track_id = keys[key] = uuid4()
+            if not row["uncertain"]:
+                number += 1
+            tracks.append(
+                dict(
+                    **scope(job),
+                    id=track_id,
+                    revision_id=job.revision_id,
+                    kind=kind,
+                    session_id=job.id,
+                    birth_key=key,
+                    label="Unassigned" if row["uncertain"] else f"{kind.title()} {number}",
+                    state="uncertain" if row["uncertain"] else "estimated",
+                )
+            )
+        fragment = uuid4()
+        fragments.append(
+            dict(
+                **scope(job),
+                id=fragment,
+                track_id=keys[key],
+                start_ms=a,
+                end_ms=b,
+                start_pts=a,
+                end_pts=b,
+                continuity_id="rendition-ms",
+                confidence=0.0,
+                method=METHODS[kind],
+            )
+        )
+        if row["overlap"]:
+            if a >= last_end:
+                overlap_id = uuid4()
+            last_end = max(last_end, b)
+        turns.append(
+            dict(
+                **scope(job),
+                fragment_id=fragment,
+                language="und",
+                overlap_group=overlap_id if row["overlap"] else None,
+            )
+        )
+    for table, records in ((t.tracks, tracks), (t.fragments, fragments), (t.turns, turns)):
+        for offset in range(0, len(records), 500):
+            await db.execute(table.insert(), records[offset : offset + 500])
+
+
+async def analyze(job):
+    backend = store()
+    if not isinstance(backend, Local) or not installed(job.stage):
+        raise ValueError("Unavailable provider")
+
+    async def check(topic=None):
+        async with engine.begin() as db:
+            if not await db.scalar(select(t.jobs.c.id).where(fenced(job))):
+                raise Conflict
+            if not await permitted(db, job, job.revision_id, job.stage):
+                raise ValueError("Missing track review")
+            if topic:
+                await event(db, job, topic, job.id)
+
+    await check("job.analyzing")
+    async with engine.begin() as db:
+        r = t.renditions.c
+        row = (
+            await db.execute(
+                select(t.renditions, t.revisions.c.duration_ms)
+                .join(t.revisions, t.revisions.c.id == r.revision_id)
+                .where(within(t.renditions, job), r.revision_id == job.revision_id)
+            )
+        ).one()
+    rows = []
+    for start in range(0, row.duration_ms, 300000):
+        end = min(start + 300000, row.duration_ms)
+        await check()
+        if backend.stat(row.object_ref) != (row.size, row.version):
+            raise ValueError("Rendition changed")
+        proc = await asyncio.create_subprocess_exec(
+            str(PYTHON.resolve()),
+            "-m",
+            "tools.local_tracks",
+            job.stage,
+            str(backend.path(row.object_ref)),
+            str(start),
+            str(end),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        task = asyncio.create_task(proc.communicate())
+        try:
+            async with asyncio.timeout(900):
+                while not task.done():
+                    if not (await asyncio.wait([task], timeout=2))[0]:
+                        await check()
+                data, _ = task.result()
+                if proc.returncode:
+                    raise ValueError("Provider failed")
+                rows.extend(unpack(job.stage, json.loads(data), start, end))
+                if len(rows) > 50000:
+                    raise ValueError("Track capacity exceeded")
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await task
+    await check("job.publishing")
+    await commit(job, rows, publish)

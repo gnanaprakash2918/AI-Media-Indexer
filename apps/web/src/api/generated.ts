@@ -294,6 +294,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/tracks/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog */
+        get: operations["catalog_api_v1_libraries__library_id__tracks__kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/uploads": {
         parameters: {
             query?: never;
@@ -499,6 +516,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Schedule Tracks */
+        post: operations["schedule_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/window": {
         parameters: {
             query?: never;
@@ -632,6 +666,14 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** Approval */
+        Approval: {
+            /**
+             * Decision
+             * @constant
+             */
+            decision: "reviewed_local_nonpersonal";
+        };
         /** Comparison */
         Comparison: {
             /**
@@ -698,6 +740,8 @@ export interface components {
             channels: string[];
             /** Language */
             language?: string | null;
+            /** Track Id */
+            track_id?: string | null;
             /**
              * Video Ids
              * @default []
@@ -793,6 +837,11 @@ export interface components {
              * @enum {string}
              */
             mode: "fast" | "exhaustive";
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
             /** Query */
             query: string;
         };
@@ -1431,6 +1480,38 @@ export interface operations {
             };
         };
     };
+    catalog_api_v1_libraries__library_id__tracks__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_api_v1_libraries__library_id__uploads_post: {
         parameters: {
             query?: never;
@@ -1858,6 +1939,45 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    schedule_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                video_id: string;
+                kind: "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Approval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

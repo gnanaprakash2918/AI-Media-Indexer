@@ -1,0 +1,256 @@
+"""Source-local anonymous tracks, scoped separately from transcript search."""
+
+import re
+from typing import Literal
+from uuid import UUID
+
+from fastapi import Depends, Header, HTTPException
+from sqlalchemy import func, select
+
+from indexer.api.deps import library, require, scope, transaction, within
+from indexer.db import tables as t
+from indexer.domain.types import Contract
+from indexer.policy.tracks import STREAMS, installed, permitted
+from indexer.worker.scheduler import enqueue
+
+from .review import projected_text
+from .search import snapshot
+
+Kind = Literal["voice"]
+r = t.revisions.c
+v = t.sources.c
+k = t.tracks.c
+f = t.fragments.c
+j = t.jobs.c
+
+
+class Approval(Contract):
+    decision: Literal["reviewed_local_nonpersonal"]
+
+
+def recordings(user, kind):
+    return (
+        select(r.id, v.id.label("video_id"), v.title, r.duration_ms)
+        .join(t.sources, v.id == r.video_id)
+        .where(
+            within(t.sources, user),
+            within(t.revisions, user),
+            v.state == "published",
+            r.id.in_(select(t.streams.c.revision_id).where(t.streams.c.kind == STREAMS[kind])),
+            r.id.in_(
+                select(t.uploads.c.revision_id).where(
+                    within(t.uploads, user),
+                    t.uploads.c.kind == "media",
+                    t.uploads.c.principal_id == user["principal_id"],
+                )
+            ),
+        )
+        .order_by(v.created_at.desc(), v.id)
+    )
+
+
+@library.post("/videos/{video_id}/tracks/{kind}", status_code=202)
+async def schedule_tracks(
+    video_id: UUID,
+    kind: Kind,
+    body: Approval,
+    idempotency_key: UUID = Header(),
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    row = (
+        await db.execute(
+            recordings(user, kind).where(v.id == video_id).with_for_update(of=t.revisions)
+        )
+    ).first()
+    if not row or not await permitted(db, user, row.id):
+        raise HTTPException(404)
+    if not installed(kind):
+        raise HTTPException(503)
+    job = await db.scalar(
+        select(j.id).where(
+            within(t.jobs, user),
+            j.revision_id == row.id,
+            j.stage == kind,
+            j.epoch == user["epoch"],
+            j.state.in_(["ready", "running", "retry_wait", "paused"]),
+        )
+    )
+    if job:
+        return {"job_id": job}
+    if not await permitted(db, user, row.id, kind):
+        await db.execute(
+            t.reviews.insert().values(
+                **scope(user),
+                revision_id=row.id,
+                reviewer=user["principal_id"],
+                purpose=kind,
+                modality=kind,
+                decision="nonpersonal",
+                start_ms=0,
+                end_ms=row.duration_ms,
+                epoch=user["epoch"],
+            )
+        )
+    return {"job_id": await enqueue(db, user, user["epoch"], kind, str(idempotency_key), row.id)}
+
+
+def published(user, revision, kind):
+    return (
+        select(k.id, k.label, k.state, k.kind)
+        .join(t.jobs, j.id == k.session_id)
+        .where(
+            within(t.tracks, user),
+            within(t.jobs, user),
+            k.revision_id == revision,
+            k.kind == kind,
+            j.stage == kind,
+            j.revision_id == revision,
+            j.epoch == user["epoch"],
+            j.state == "committed",
+        )
+    )
+
+
+@library.get("/tracks/{kind}")
+async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transaction)):
+    results = []
+    for row in await db.execute(recordings(user, kind)):
+        if not await permitted(db, user, row.id):
+            continue
+        tracks = []
+        job = None
+        if await permitted(db, user, row.id, kind):
+            job = (
+                (
+                    await db.execute(
+                        select(j.id, j.state)
+                        .where(
+                            within(t.jobs, user),
+                            j.revision_id == row.id,
+                            j.stage == kind,
+                            j.epoch == user["epoch"],
+                        )
+                        .order_by(j.created_at.desc())
+                        .limit(1)
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            tracks = (
+                (
+                    await db.execute(
+                        published(user, row.id, kind)
+                        .add_columns(
+                            func.count(f.id).label("count"), func.min(f.start_ms).label("first_ms")
+                        )
+                        .join(t.fragments, f.track_id == k.id)
+                        .group_by(k.id)
+                        .order_by(func.min(f.start_ms), k.id)
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        results.append(
+            {
+                "video_id": row.video_id,
+                "title": row.title,
+                "duration_ms": row.duration_ms,
+                "job": job,
+                "tracks": tracks,
+            }
+        )
+    return {"available": installed(kind), "items": results}
+
+
+def track_query(query):
+    parsed = re.fullmatch(
+        r"(?:show\s+)?(voices?|speakers?)(?:\s+(\d{1,6}))?(?:\s+(?:saying|with)\s+(.{1,160}))?",
+        query.strip(),
+        re.IGNORECASE,
+    )
+    if not parsed:
+        return None
+    return "voice", int(parsed[2]) if parsed[2] else None, (parsed[3] or "").strip('" ')
+
+
+async def matches(
+    db,
+    user,
+    kind,
+    *,
+    video_ids=(),
+    track_id=None,
+    number=None,
+    words="",
+    language=None,
+    limit=24,
+    offset=0,
+):
+    generation = await snapshot(db, user)
+    if not generation:
+        return {"items": [], "more": False}
+    sources = recordings(user, kind)
+    if video_ids:
+        sources = sources.where(v.id.in_(video_ids))
+    items: list[dict] = []
+    for source in await db.execute(sources):
+        if not await permitted(db, user, source.id, kind):
+            continue
+        o = t.observations.c
+        text = projected_text()
+        cue = (
+            select(text)
+            .join(t.publications, t.publications.c.partition_id == o.partition_id)
+            .where(
+                within(t.observations, user),
+                within(t.publications, user),
+                t.publications.c.generation_id == generation,
+                o.channel == "subtitle",
+                o.revision_id == source.id,
+                o.end_ms > f.start_ms,
+                o.start_ms < f.end_ms,
+            )
+            .correlate(t.fragments)
+        )
+        if words:
+            cue = cue.where(func.lower(text).contains(words.lower(), autoescape=True))
+        if language:
+            cue = cue.where(o.language == language)
+        query = (
+            published(user, source.id, kind)
+            .join(t.fragments, f.track_id == k.id)
+            .outerjoin(t.turns, t.turns.c.fragment_id == f.id)
+            .add_columns(
+                f.id.label("fragment_id"),
+                f.start_ms,
+                f.end_ms,
+                f.method,
+                t.turns.c.overlap_group.is_not(None).label("overlap"),
+                cue.order_by(o.start_ms, o.id).limit(1).scalar_subquery().label("excerpt"),
+            )
+            .where(within(t.fragments, user))
+            .order_by(f.start_ms, f.id)
+        )
+        if track_id:
+            query = query.where(k.id == track_id)
+        if number is not None:
+            query = query.where(k.label == f"{kind.title()} {number}")
+        if words or language:
+            query = query.where(cue.exists())
+        if offset:
+            count = await db.scalar(
+                select(func.count()).select_from(query.order_by(None).subquery())
+            )
+            if count <= offset:
+                offset -= count
+                continue
+        rows = await db.execute(query.offset(offset).limit(limit + 1 - len(items)))
+        offset = 0
+        for row in rows.mappings():
+            if len(items) == limit:
+                return {"items": items, "more": True}
+            items.append(dict(row, video_id=source.video_id, title=source.title))
+    return {"items": items, "more": False}

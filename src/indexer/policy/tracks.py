@@ -1,0 +1,55 @@
+"""Anonymous tracks are limited to reviewed, non-personal local fixtures."""
+
+from pathlib import Path
+
+from sqlalchemy import select
+
+from indexer.api.deps import within
+from indexer.db import tables as t
+from indexer.db.session import settings
+from indexer.policy.decide import decide
+
+PYTHON = Path(".local/people/Scripts/python.exe")
+MODELS = {
+    "voice": {"speaker.onnx": 39593762, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913}
+}
+METHODS = {"voice": "pyannote-3.0+eres2net-16k/turns-v1"}
+STREAMS = {"voice": "audio"}
+
+
+def installed(kind):
+    try:
+        return PYTHON.is_file() and all(
+            (Path(".local/models/people") / name).stat().st_size == size
+            for name, size in MODELS[kind].items()
+        )
+    except (OSError, KeyError):
+        return False
+
+
+async def permitted(db, user, revision, kind=None):
+    if (
+        settings.auth_mode != "local"
+        or settings.profile != "fixture"
+        or settings.object_backend != "local"
+    ):
+        return False
+    if await db.scalar(select(t.denials.c.id).where(within(t.denials, user)).limit(1)):
+        return False
+    # A purpose-specific analysis review cannot override a participant record,
+    # an unknown interval, or a withdrawal.
+    r = t.reviews.c
+    if await db.scalar(
+        select(r.id)
+        .where(
+            within(t.reviews, user),
+            r.revision_id == revision,
+            (r.participant_id.is_not(None)) | (r.decision != "nonpersonal"),
+        )
+        .limit(1)
+    ):
+        return False
+    for purpose in ("process", "search", "playback", *([kind] if kind else [])):
+        if not await decide(db, user, revision, purpose, None, user["epoch"]):
+            return False
+    return True

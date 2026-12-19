@@ -56,6 +56,7 @@ const filters: Record<string, string[]> = {
   Finished: ["committed", "cancelled"],
 };
 const labels: Record<string, string> = {
+  voice: "Speaker diarization",
   transcribe: "Whisper transcription",
   reindex: "Refresh transcript and frames",
   frames: "Frame indexing",
@@ -111,8 +112,10 @@ function Details({
   children: React.ReactNode;
 }) {
   const complete = j.state === "committed";
+  const tracking = j.stage === "voice";
   const vision =
-    !!j.frame_count || j.step === "job.frames" || j.stage === "frames";
+    !tracking &&
+    (!!j.frame_count || j.step === "job.frames" || j.stage === "frames");
   const stage = complete
     ? vision
       ? 5
@@ -133,13 +136,15 @@ function Details({
       j.step === "job.embedding"
         ? "BGE-M3 transcript index"
         : (labels[j.stage] ?? "Process recording"),
-      j.step === "job.embedding"
-        ? "Encoding transcript cues for multilingual search"
-        : j.stage === "transcribe" || j.stage === "reindex"
-          ? "Detect speech and align captions"
-          : j.stage === "subtitle"
-            ? "Read and time supplied captions"
-            : "Prepare the video for review",
+      tracking
+        ? "Separate local voices and mark uncertain turns"
+        : j.step === "job.embedding"
+          ? "Encoding transcript cues for multilingual search"
+          : j.stage === "transcribe" || j.stage === "reindex"
+            ? "Detect speech and align captions"
+            : j.stage === "subtitle"
+              ? "Read and time supplied captions"
+              : "Prepare the video for review",
     ],
     ...(vision
       ? [
@@ -244,7 +249,10 @@ function Details({
               ],
               ["Processing time", elapsed(j)],
               ["Attempts", String(j.attempts)],
-              ["Transcript cues", String(j.cue_count ?? "—")],
+              [
+                tracking ? "Track intervals" : "Transcript cues",
+                String(j.cue_count ?? "—"),
+              ],
               ["Indexed frames", String(j.frame_count ?? "—")],
               ["Job ID", j.id.slice(0, 8)],
             ].map(([label, value]) => (
