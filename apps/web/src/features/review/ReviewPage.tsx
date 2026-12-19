@@ -162,6 +162,8 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
                 <button>Go to time</button>
               </form>
               <hr/>
+              <button disabled={pending} onClick={()=>step("refine")}>Refine color change</button>
+              <p role="status">{bracket}</p>
             </aside>
           </div>
           <section className="panel card">
