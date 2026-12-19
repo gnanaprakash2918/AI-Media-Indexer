@@ -156,7 +156,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           if (!active && !video) pick(e.dataTransfer.files[0]);
         }}
       >
-        <h2>Fixture · Timed text</h2>
+        <h2>Choose media</h2>
         <p>
           Drop the generated MP4 here and attach its SRT. Files stay restricted
           until review.
@@ -170,6 +170,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             onChange={(e) => pick(e.target.files?.[0])}
           />
         </label>
+        <h2>Attach timed text</h2>
         <label>
           Subtitle file
           <input
@@ -179,6 +180,8 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             onChange={(e) => attach(e.target.files?.[0])}
           />
         </label>
+        <h2>Indexing profile</h2>
+        <p>Fixture · Supplied text only. Language recognition is unavailable.</p>
         <label>
           Source language
           <input
@@ -187,11 +190,13 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             onChange={(e) => setLanguage(e.target.value)}
           />
         </label>
+        <h2>Permissions</h2>
+        <p>Reviewers can approve the locally generated synthetic clip after upload.</p>
         {size > 0 && (
           <>
             <progress aria-label="Uploaded bytes" value={progress} max={size} />
             <small>
-              {media?.name} · {progress} of {size} bytes
+              {media?.name} · {progress} of {size} bytes · At least {size} bytes of storage
             </small>
           </>
         )}

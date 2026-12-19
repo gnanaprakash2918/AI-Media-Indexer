@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
+import {Film} from "lucide-react"
 interface Video {
   id: string;
   title: string;
@@ -55,8 +56,10 @@ export function Home({ api, root }: { api: Client; root: string }) {
               key={v.id}
               to={root + "/video/" + v.id + "/review"}
             >
+              <div className="poster"><Film size={42}/></div>
               <h2 dir="auto">{v.title}</h2>
               <small>{formatElapsed(v.duration_ms)} · Subtitles</small>
+              <div><small>Searchable through {formatElapsed(v.duration_ms)}</small></div>
             </Link>
           ))}
         </div>
