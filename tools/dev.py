@@ -30,7 +30,7 @@ def init():
     password, access, secret = [secrets.token_hex(24) for _ in range(3)]
     with Path(".env").open("x") as out:
         out.write(f"""PROFILE=fixture
-AUTH_MODE=fixture
+AUTH_MODE=local
 DATABASE_URL=postgresql+asyncpg://indexer:{password}@127.0.0.1:5432/indexer
 POSTGRES_PASSWORD={password}
 S3_ACCESS_KEY={access}

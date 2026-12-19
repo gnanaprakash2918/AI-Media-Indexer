@@ -19,13 +19,13 @@ class Settings(BaseSettings):
     s3_secret_key: str = Field(default="", repr=False)
     qdrant_url: str = "http://127.0.0.1:6333"
     profile: Literal["fixture", "base", "plus", "live"] = "fixture"
-    auth_mode: Literal["fixture", "oidc"] = "fixture"
+    auth_mode: Literal["local", "fixture", "oidc"] = "local"
     local_retrieval: bool = False
     max_inflight_bytes: int = Field(default=268435456, gt=0)
 
     @model_validator(mode="after")
     def validate_auth(self) -> Self:
-        if self.profile != "fixture" and self.auth_mode == "fixture":
+        if self.profile != "fixture" and self.auth_mode != "oidc":
             raise ValueError("Deployment requires OIDC")
         return self
 

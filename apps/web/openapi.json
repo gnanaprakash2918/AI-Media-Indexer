@@ -25,25 +25,6 @@
         "title": "Action",
         "type": "object"
       },
-      "Actor": {
-        "properties": {
-          "alias": {
-            "enum": [
-              "viewer",
-              "reviewer",
-              "operator",
-              "administrator"
-            ],
-            "title": "Alias",
-            "type": "string"
-          }
-        },
-        "required": [
-          "alias"
-        ],
-        "title": "Actor",
-        "type": "object"
-      },
       "Comparison": {
         "additionalProperties": false,
         "properties": {
@@ -487,6 +468,7 @@
                 "schema": {
                   "additionalProperties": {
                     "enum": [
+                      "local",
                       "fixture",
                       "oidc"
                     ],
@@ -501,44 +483,6 @@
           }
         },
         "summary": "Auth Config"
-      }
-    },
-    "/api/v1/fixture/session": {
-      "post": {
-        "operationId": "login_api_v1_fixture_session_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Actor"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Session"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Login"
       }
     },
     "/api/v1/libraries": {
@@ -1832,6 +1776,24 @@
           }
         },
         "summary": "Withdraw"
+      }
+    },
+    "/api/v1/local/session": {
+      "post": {
+        "operationId": "open_local_api_v1_local_session_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Open Local"
       }
     },
     "/api/v1/session": {

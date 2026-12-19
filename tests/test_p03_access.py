@@ -3,15 +3,37 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from indexer.api.deps import transaction, within
 from indexer.api.main import app, create_app
 from indexer.db import tables as t
-from indexer.db.session import engine
+from indexer.db.session import engine, settings
 from indexer.policy.decide import owner
 from tools.seed import identity, seed
+
+pytestmark = pytest.mark.usefixtures("fixture_accounts")
+
+
+def test_local_owner(monkeypatch):
+    asyncio.run(seed())
+    client = TestClient(app, client=("127.0.0.1", 54321))
+    headers = {"X-Indexer": "1"}
+    alias = "/api/v1/fixture/session"
+    url = "/api/v1/local/session"
+    assert client.post(alias, json={"alias": "viewer"}, headers=headers).status_code == 200
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    assert client.get("/api/v1/session").status_code == 401
+    assert client.post(alias, json={"alias": "administrator"}, headers=headers).status_code == 404
+    assert client.post(url).status_code == 404
+    assert TestClient(app).post(url, headers=headers).status_code == 404
+    assert client.post(url, json={"alias": "viewer"}, headers=headers).status_code == 422
+    for _ in range(2):
+        session = client.post(url, headers=headers).raise_for_status().json()
+        assert session["principal_id"] == str(identity("reviewer"))
+        assert client.get("/api/v1/session").json() == session
 
 
 def test_access():

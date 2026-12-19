@@ -8,11 +8,7 @@ import httpx
 
 def smoke(base):
     with httpx.Client(base_url=base, timeout=15, headers={"X-Indexer": "1"}) as client:
-        session = (
-            client.post("/api/v1/fixture/session", json={"alias": "reviewer"})
-            .raise_for_status()
-            .json()
-        )
+        session = client.post("/api/v1/local/session").raise_for_status().json()
         client.headers["X-CSRF"] = session["csrf"]
         root = "/api/v1/libraries/" + session["memberships"][0]["id"]
 

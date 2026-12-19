@@ -5,6 +5,8 @@ from indexer.api.routes.uploads import byte_range
 from indexer.media.probe import probe
 from tools.make_fixture import make
 
+pytestmark = pytest.mark.usefixtures("fixture_accounts")
+
 
 def test_probe(tmp_path):
     make(tmp_path)

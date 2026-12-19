@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -9,6 +10,7 @@ from indexer.db.session import engine
 from tools.seed import seed
 
 
+@pytest.mark.usefixtures("fixture_accounts")
 def test_saved_definitions_are_private():
     asyncio.run(seed())
     client = TestClient(app, client=("127.0.0.1", 5000))

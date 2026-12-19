@@ -143,14 +143,14 @@
             "tests/test_p03_access.py"
           ],
           "exit": 0,
-          "seconds": 5.75
+          "seconds": 6.454
         }
       ],
       "blocked_by": [
         "External OIDC integration with a configured issuer and provider outage checks",
         "End-to-end withdrawal propagation, dependency invalidation and role matrix across all providers"
       ],
-      "revision_or_diff_id": "aca82c5e495858dff54e65e885fe0d068309838883d94d4cde0742ffea6b2734",
+      "revision_or_diff_id": "349ca474469075d52179b5c231b6e1d2a0b2934f604ee0a2fa57fbf89aa3d54e",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {

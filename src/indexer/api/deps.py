@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select
 
 from indexer.db import tables as t
-from indexer.db.session import engine
+from indexer.db.session import engine, settings
+
+# Keep the original principal ID so existing saved searches and edits remain scoped.
+LOCAL_OWNER = "fixture:reviewer"
 
 router = APIRouter(prefix="/api/v1")
 library = APIRouter(prefix="/api/v1/libraries/{library_id}")
@@ -27,17 +30,14 @@ async def current(request: Request, db=Depends(transaction)):
         sid = UUID(request.cookies.get("indexer", ""))
     except ValueError:
         raise HTTPException(401) from None
-    row = (
-        (
-            await db.execute(
-                select(t.sessions).where(
-                    t.sessions.c.id == sid, t.sessions.c.expires_at > func.now()
-                )
-            )
-        )
-        .mappings()
-        .first()
+    statement = select(t.sessions).where(
+        t.sessions.c.id == sid, t.sessions.c.expires_at > func.now()
     )
+    if settings.auth_mode == "local":
+        if not request.client or request.client.host not in ("127.0.0.1", "::1"):
+            raise HTTPException(401)
+        statement = statement.join(t.principals).where(t.principals.c.subject_ref == LOCAL_OWNER)
+    row = (await db.execute(statement)).mappings().first()
     if not row:
         raise HTTPException(401)
     if request.method not in ("HEAD", "GET") and not compare_digest(

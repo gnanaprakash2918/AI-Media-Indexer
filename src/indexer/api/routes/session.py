@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from indexer.api.deps import (
+    LOCAL_OWNER,
     actions,
     current,
     library,
@@ -22,7 +23,7 @@ from indexer.db.session import settings
 
 
 @router.get("/auth/config")
-def auth_config() -> dict[str, Literal["fixture", "oidc"]]:
+def auth_config() -> dict[str, Literal["local", "fixture", "oidc"]]:
     return {"mode": settings.auth_mode}
 
 
@@ -105,7 +106,22 @@ async def issue(db, request, response, subject):
     return await describe(db, row)
 
 
-@router.post("/fixture/session")
+@router.post("/local/session")
+async def open_local(request: Request, response: Response, db=Depends(transaction)) -> Session:
+    if (
+        settings.profile != "fixture"
+        or settings.auth_mode != "local"
+        or not request.client
+        or request.client.host not in ("127.0.0.1", "::1")
+        or request.headers.get("X-Indexer") != "1"
+    ):
+        raise HTTPException(404)
+    if await request.body():
+        raise HTTPException(422, "This workspace has one local owner")
+    return await issue(db, request, response, LOCAL_OWNER)
+
+
+@router.post("/fixture/session", include_in_schema=False)
 async def login(
     actor: Actor, request: Request, response: Response, db=Depends(transaction)
 ) -> Session:
@@ -143,6 +159,7 @@ async def capabilities(user=Depends(require("read"))):
         "epoch": str(user["epoch"]),
         "profiles": ["fixture"] if settings.profile == "fixture" else [],
         "channels": ["subtitle"],
+        "local_retrieval": settings.local_retrieval and settings.profile == "fixture",
         "languages": [],
     }
 
