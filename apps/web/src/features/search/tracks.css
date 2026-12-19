@@ -1,0 +1,149 @@
+.people {
+  max-width: 1100px;
+  margin: 12px auto;
+}
+.people header p {
+  margin: 6px 0 24px;
+  color: var(--muted);
+}
+.track-tabs {
+  margin: 16px 0;
+}
+.track-tabs button,
+.track-choices button {
+  gap: 8px;
+}
+.source-picker {
+  padding: clamp(16px, 3vw, 28px);
+  display: grid;
+  gap: 12px;
+}
+.source-picker label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.source-picker select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--raised);
+  padding: 11px;
+}
+.source-picker {
+  grid-template-columns: minmax(0, 1fr);
+}
+.track-consent {
+  border-top: 1px solid var(--line);
+}
+.track-note {
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  gap: 10px;
+  align-items: start;
+  margin-top: 22px;
+}
+.track-note svg {
+  color: var(--mint);
+  flex-shrink: 0;
+}
+.track-choices {
+  display: flex;
+  gap: 9px;
+  padding: 24px 2px 12px;
+  overflow-x: auto;
+}
+.track-choices button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 36px;
+}
+.track-filter {
+  margin: 4px 0 16px;
+}
+.track-filter input {
+  flex: 1;
+  min-width: min(200px, 100%);
+}
+.track-results {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(276px, 100%), 1fr));
+  margin: 18px auto;
+}
+.track-result {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  min-width: 0;
+}
+.track-result a {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--ink);
+  min-width: 0;
+}
+.track-result a strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.track-result time {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.track-result a .row {
+  color: var(--mint);
+  margin: 6px 0;
+}
+.track-result p {
+  overflow-wrap: anywhere;
+  margin: 2px 0 16px;
+}
+.track-result .preview {
+  width: 100%;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.track-result .clip-trigger {
+  margin: auto 0 0;
+}
+.track-results .row {
+  gap: 6px;
+}
+.track-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+}
+
+.clip-scale {
+  margin: 6px 0 14px;
+}
+.clip-scale > div:first-child {
+  position: relative;
+  height: 8px;
+  background: var(--raised);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.clip-scale span {
+  position: absolute;
+  background: var(--mint);
+  height: 100%;
+  border-radius: 4px;
+  min-width: 2px;
+}
+.clip-scale small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.track-choices small {
+  padding-left: 6px;
+  border-left: 1px solid var(--outline);
+}

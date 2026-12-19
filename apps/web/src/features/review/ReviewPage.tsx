@@ -173,6 +173,9 @@ export function ReviewPage({
     <>
       <div className="row">
         {!recording && <h1>Review moment</h1>}
+        {editable && video && (
+          <Link to={root + "/people?source=" + video}>Faces &amp; voices</Link>
+        )}
         <Link
           className="end row back"
           to={root + (graph ? "/graph" : "/search")}

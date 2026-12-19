@@ -7,6 +7,7 @@ import {
 } from "../api/client";
 import { Home } from "../features/library/Home";
 import { ImportWizard } from "../features/ingest/ImportWizard";
+import { Tracks } from "../features/search/Tracks";
 import { SearchPage, type SearchState } from "../features/search/SearchPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { Queue } from "../features/jobs/Queue";
@@ -129,6 +130,12 @@ export function Workspace({
                 </RecordingTool>
               }
             />
+            {library.actions.includes("review") && (
+              <Route
+                path="/l/:id/people"
+                element={<Tracks api={api} root={root} />}
+              />
+            )}
             <Route
               path="/l/:id/search"
               element={<SearchPage api={api} root={root} memory={search} />}

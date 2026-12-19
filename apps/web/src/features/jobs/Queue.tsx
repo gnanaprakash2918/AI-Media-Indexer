@@ -161,7 +161,9 @@ function Details({
       : []),
     ["Publish to library", "Make the recording available for review"],
   ];
-  const open = root + "/video/" + j.video_id + "/review";
+  const open = tracking
+    ? root + "/people?kind=" + j.stage + "&source=" + j.video_id
+    : root + "/video/" + j.video_id + "/review";
   return (
     <>
       <article className="panel card job-focus">
@@ -192,7 +194,8 @@ function Details({
         <div className="row">
           {complete && j.video_id && (
             <Link to={open} className="primary">
-              Open recording <ArrowUpRight size={17} />
+              {tracking ? "Browse clips" : "Open recording"}{" "}
+              <ArrowUpRight size={17} />
             </Link>
           )}
           {children}

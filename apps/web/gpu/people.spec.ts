@@ -1,0 +1,167 @@
+import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+test("locate separate face appearances and returning voices, play clips, remove recording", async ({
+  page,
+}) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "indexer-people-"));
+  try {
+    execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `
+      Add-Type -AssemblyName System.Speech
+      foreach ($i in 1,2,3) {
+        $voice=New-Object System.Speech.Synthesis.SpeechSynthesizer
+        $voice.SelectVoice(@("Microsoft Hazel Desktop","Microsoft Zira Desktop")[$i%2])
+        $voice.SetOutputToWaveFile((Join-Path $PWD "$i.wav"))
+        $voice.Speak(@("Can you meet me at the railway station at noon tomorrow?","Yes I can meet you at the station tomorrow. I will bring your luggage.","Thank you for your help. I really appreciate it.")[$i-1])
+        $voice.Dispose()
+      }`,
+      ],
+      { cwd: dir },
+    );
+    execFileSync(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-v",
+        "error",
+        "-loop",
+        "1",
+        "-framerate",
+        "24",
+        "-i",
+        path.resolve("gpu/avatar.png"),
+        "-i",
+        "1.wav",
+        "-i",
+        "2.wav",
+        "-i",
+        "3.wav",
+        "-filter_complex",
+        "[1]apad=pad_dur=1[a];[2]apad=pad_dur=1[b];[a][b][3:a]concat=n=3:v=0:a=1",
+        "-vf",
+        "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,2,3.99)+gte(t,6)'",
+        "-ar",
+        "16000",
+        "-ac",
+        "1",
+        "-t",
+        "16",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "station.mp4",
+      ],
+      { cwd: dir },
+    );
+    writeFileSync(
+      path.join(dir, "words.srt"),
+      "1\n00:00:00,000 --> 00:00:02,000\nrailway\n\n",
+    );
+    await page.goto("/ingest");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await expect(button("Choose recording")).toBeEnabled();
+    await page
+      .getByLabel("Media file")
+      .setInputFiles(path.join(dir, "station.mp4"));
+    await page
+      .getByLabel("Subtitle file")
+      .setInputFiles(path.join(dir, "words.srt"));
+    await button("Start upload").click();
+    const approved = page.waitForResponse(
+      (r) => r.url().endsWith("/review") && r.request().method() === "POST",
+    );
+    await button("Approve and index").click();
+    const response = await approved;
+    const api = response.url().split("/videos/")[0];
+    const video = (await response.json()).video_id;
+    await expect(page.getByText("committed", { exact: true })).toBeVisible({
+      timeout: 100000,
+    });
+    await page
+      .getByRole("link", { name: "Faces & voices", exact: true })
+      .click();
+    await button("Index faces").click();
+    await button("Approve face tracking").click();
+    const clips = page.locator(".track-result");
+    await expect(clips).toHaveCount(2, { timeout: 45000 });
+    await expect(clips.nth(1)).toContainText("00:00:04.000");
+    await expect(clips.first().locator("canvas")).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    await expect(clips.last().locator("canvas")).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    await page.screenshot({
+      path: "../../.local/screens/face-clips.png",
+      fullPage: true,
+    });
+    await button("Voices").click();
+    await button("Separate voices").click();
+    await button("Approve diarization").click();
+    await expect(clips).toHaveCount(5, { timeout: 45000 });
+    await expect(page.getByRole("button", { name: /Voice 2/ })).toBeVisible();
+    await page.getByRole("button", { name: /Voice 1/ }).click();
+    await expect(clips).toHaveCount(3);
+    await expect(clips.last()).toContainText("00:00:13.");
+    await expect(clips.last().locator("canvas")).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    await page.screenshot({
+      path: "../../.local/screens/voice-clips.png",
+      fullPage: true,
+    });
+    await page.getByLabel("Filter clips by caption").fill("railway");
+    await button("Filter").click();
+    await expect(clips).toHaveCount(1);
+    await clips
+      .first()
+      .getByRole("button", { name: /Play clip/ })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Clip preview" });
+    await expect(dialog.locator("video")).toHaveJSProperty("paused", false);
+    await button("Close clip").click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(clips.first()).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByRole("link", { name: "Search", exact: true }).click();
+    const box = page.getByRole("searchbox", { name: "Search subtitles" });
+    await box.fill("Speaker 2");
+    await button("Find moments").click();
+    await expect(clips).toHaveCount(2);
+    await expect(clips.first()).toContainText("Voice 2");
+    const { csrf } = await (await page.request.get("/api/v1/session")).json();
+    expect(
+      (
+        await page.request.delete(api + "/videos/" + video, {
+          headers: { "X-CSRF": csrf },
+        })
+      ).status(),
+    ).toBe(204);
+    const after = await page.request.post(api + "/search", {
+      data: { query: "voices", filters: { video_ids: [video] } },
+      headers: { "X-CSRF": csrf },
+    });
+    expect((await after.json()).tracks.items).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

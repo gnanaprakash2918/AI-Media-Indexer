@@ -13,6 +13,27 @@ The local worker checks for scene changes every quarter-second and normally take
 
 ![Visual search on synthetic media with a silent clip at four seconds](silent-frame-search.png)
 
+## Play clips and find faces or voices
+
+Choose **Play clip** on a search result to watch it without leaving search. Caption and scene results use their displayed interval. A visual match plays up to two seconds before and four seconds after the sample. Choose **Open recording** for the full context.
+
+1. Open [Faces & voices](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/people) from the sidebar or player. Choose a reviewed, non-personal recording. Each analysis needs separate approval. Existing uploads have no track index until this step.
+2. Under **Faces**, choose **Index faces**. Green outlines on thumbnails show the first detection. A cut, gap or ambiguous crossing can create a new track. Face numbers describe appearances and carry no identity.
+3. Under **Voices**, choose **Separate voices**. Select a track to play its intervals. Overlapping and short turns can be unassigned. **Filter** matches overlapping caption text, including corrections. This cannot prove which person said a particular word.
+4. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording and comparison restarts every five minutes.
+
+Analysis runs locally on the CPU. The face detector samples about five frames per second. Speaker separation uses 16 kHz audio. No face crops or speaker vectors are saved. The test fixture uses a drawn avatar and synthesized voices. Personal media, person naming, cross-recording identification and active-speaker linking are outside this local profile.
+
+### Optional model setup on Windows
+
+The following explicit installation verifies SHA-256 hashes. Inspect the [segmentation model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models), [speaker encoder](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) and [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) terms for your intended use. Runtime loads only local files.
+
+```powershell
+uv venv --python 3.12 .local/people
+uv pip install --python .local/people/Scripts/python.exe sherpa-onnx==2.0.4 opencv-python-headless==5.1.0.95 av==19.1.0 numpy==2.5.5
+uv run python -m tools.track_models install
+```
+
 ## What works and what remains
 
 Every UI phase from P24 to P33 is partially implemented. A working control does not certify its entire phase. The links below use the fixed seed ID of the local Studio library.

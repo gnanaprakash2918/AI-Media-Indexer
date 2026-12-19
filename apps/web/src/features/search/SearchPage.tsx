@@ -1,4 +1,5 @@
 import "./search.css";
+import { TrackResults, type TrackPage } from "./Tracks";
 import { Clip } from "./Clip";
 import { Related, type Results } from "./Related";
 import { FrameSearch } from "./FrameSearch";
@@ -39,6 +40,8 @@ interface Saved {
   mode: string;
 }
 interface Result {
+  tracks?: TrackPage;
+  track_kind?: string;
   retrieval?: Results;
   answer?: {
     state: "supported" | "insufficient";
@@ -205,6 +208,9 @@ export function SearchPage({
         <button aria-pressed={visual} onClick={() => showVisual(true)}>
           Video frames
         </button>
+        <Link className="track-link" to={root + "/people"}>
+          Faces &amp; voices <ArrowUpRight size={15} />
+        </Link>
       </div>
       {visual ? (
         <FrameSearch api={api} root={root} initial={query} />
@@ -295,6 +301,7 @@ export function SearchPage({
               <span>Try searching for</span>
               {[
                 '"Blue Lantern"',
+                ...(!onlyText ? ["Voice 1", "Faces"] : []),
                 'When do the subtitles mention "Blue Lantern"?',
               ].map((sample) => (
                 <button
@@ -346,14 +353,18 @@ export function SearchPage({
               language={lookup.language}
             />
           )}
-          {lookup && !onlyText && response && !response.retrieval && (
-            <p>
-              Exact quotes and long queries use transcript search.{" "}
-              <button onClick={() => showVisual(true)}>
-                Search the video frames
-              </button>
-            </p>
-          )}
+          {lookup &&
+            !onlyText &&
+            response &&
+            !response.tracks &&
+            !response.retrieval && (
+              <p>
+                Exact quotes and long queries use transcript search.{" "}
+                <button onClick={() => showVisual(true)}>
+                  Search the video frames
+                </button>
+              </p>
+            )}
           {pending && (
             <p role="status">
               {onlyText || /["“”]/.test(query)
@@ -362,7 +373,34 @@ export function SearchPage({
             </p>
           )}
           {error && <p role="alert">{error}</p>}
-          {response && (
+          {response?.tracks && (
+            <section>
+              <div className="row">
+                <h2>
+                  {response.track_kind === "voice"
+                    ? "Speech turns"
+                    : "Face appearances"}
+                </h2>
+                <Link
+                  className="end"
+                  to={root + "/people?kind=" + response.track_kind}
+                >
+                  Browse and index tracks <ArrowUpRight size={16} />
+                </Link>
+              </div>
+              <small>
+                Labels are local to a recording. Overlapping captions are
+                context only.
+              </small>
+              <TrackResults api={api} root={root} page={response.tracks} />
+              {response.tracks.more && (
+                <Link to={root + "/people?kind=" + response.track_kind}>
+                  See more clips by recording
+                </Link>
+              )}
+            </section>
+          )}
+          {response && !response.tracks && (
             <>
               {!onlyText && <h2>Transcript matches</h2>}
               {evidence && (

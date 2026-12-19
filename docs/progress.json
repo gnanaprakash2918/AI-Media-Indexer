@@ -754,7 +754,7 @@
     },
     "P29": {
       "state": "working",
-      "last_step": 0,
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -767,13 +767,13 @@
             "p29"
           ],
           "exit": 0,
-          "seconds": 12.188
+          "seconds": 12.375
         }
       ],
       "blocked_by": [
-        "Zoomable paged timeline, waveform, diaries and word follow"
+        "Long-window virtualization, word follow, calibrated recognition, personal diaries, overlap review and track editing remain open."
       ],
-      "revision_or_diff_id": "bf7477dee54f9c274988c3da82d2b445779f60c965f262f33c27917b193cc6a0",
+      "revision_or_diff_id": "9acef4037d667bc928e55ffc8fb66efd949bcc1fd4fca160d1c47bed076f7354",
       "receipt": "docs/receipts/P29.md"
     },
     "P30": {

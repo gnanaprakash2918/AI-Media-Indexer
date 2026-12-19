@@ -16,6 +16,7 @@ import {
   Sun,
   UploadCloud,
   Workflow,
+  ScanFace,
   X,
 } from "lucide-react";
 import { Health } from "../Health";
@@ -96,6 +97,16 @@ function Navigation({
               <Search />
               <span>Search</span>
             </NavLink>
+            {library.actions.includes("review") && (
+              <NavLink
+                to={root + "/people"}
+                title="Faces & voices"
+                aria-label="Faces & voices"
+              >
+                <ScanFace />
+                <span>Faces &amp; voices</span>
+              </NavLink>
+            )}
             <NavLink to={root + "/graph"} title="Graph" aria-label="Graph">
               <Workflow />
               <span>Graph</span>

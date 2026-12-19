@@ -14,6 +14,7 @@ type Hit = {
   clip_start_ms?: number;
   excerpt?: string;
   score?: number;
+  label?: string;
 };
 export type Turn = {
   question: string;
@@ -52,6 +53,7 @@ export function Ask({
           items: (Hit & { id: string })[];
           citations: { id: string }[];
           state: string;
+          tracks?: { items: Hit[] };
           retrieval?: { visual?: VisualResult };
         }>("/search", post({ query, mode: "fast", limit: 5 }));
         hits = data.items.filter((item) =>
@@ -62,6 +64,12 @@ export function Ask({
           : data.state === "insufficient_evidence"
             ? 'I can look up a phrase and its time. Try When was "Blue Lantern" mentioned?'
             : "No supporting transcript found.";
+        if (data.tracks) {
+          hits = data.tracks.items;
+          message = hits.length
+            ? "Matching clips with recording-specific track labels. Captions are time overlaps."
+            : "No matching indexed clips. Check Faces & voices.";
+        }
         if (data.retrieval?.visual?.items.length) {
           hits = [...data.retrieval.visual.items.slice(0, 3), ...hits];
           message =
@@ -171,9 +179,9 @@ export function Ask({
               >
                 <time>{formatElapsed(hit.start_ms)}</time>
                 <div>
-                  <b dir="auto">{hit.excerpt ?? hit.title}</b>
+                  <b dir="auto">{hit.label ?? hit.excerpt ?? hit.title}</b>
                   <small>
-                    {hit.excerpt
+                    {hit.label || hit.excerpt
                       ? hit.title
                       : "Similarity " + hit.score?.toFixed(3)}
                   </small>

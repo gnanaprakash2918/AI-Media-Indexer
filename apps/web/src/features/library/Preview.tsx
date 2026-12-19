@@ -9,10 +9,12 @@ export function Preview({
   api,
   video,
   at,
+  box,
 }: {
   api: Client;
   video: string;
   at: number;
+  box?: number[];
 }) {
   const { id } = useParams();
   const ref = useRef<HTMLCanvasElement>(null);
@@ -60,6 +62,17 @@ export function Preview({
                   width,
                   height,
                 );
+                if (box) {
+                  const [x, y, right, bottom] = box;
+                  context.lineWidth = 2;
+                  context.strokeStyle = "#66f6d0";
+                  context.strokeRect(
+                    (canvas.width - width) / 2 + x * width,
+                    (canvas.height - height) / 2 + y * height,
+                    (right - x) * width,
+                    (bottom - y) * height,
+                  );
+                }
                 setReady(true);
               }
             }
@@ -75,7 +88,7 @@ export function Preview({
       observer.disconnect();
       release();
     };
-  }, [api, video, at, id]);
+  }, [api, video, at, id, box]);
   return (
     <div className="preview" aria-hidden="true">
       <canvas ref={ref} width={360} height={203} data-ready={ready} />
