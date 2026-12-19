@@ -4,6 +4,7 @@ import { Settings2, Microchip } from "lucide-react";
 export function Settings({ api, root }: ToolProps) {
   const { value, error } = useLoad<{
     speech: boolean;
+    channels: string[];
     local_retrieval: boolean;
     local_import: boolean;
   }>(api, "/capabilities");
@@ -63,6 +64,12 @@ export function Settings({ api, root }: ToolProps) {
               ["Whisper large-v3-turbo", "Speech", value.speech],
               ["SigLIP 2", "Video frames", value.local_retrieval],
               ["BGE-M3", "Transcript similarity", value.local_retrieval],
+              ["YuNet", "Face tracking", value.channels.includes("face")],
+              [
+                "Pyannote + 3D-Speaker",
+                "Speaker diarization",
+                value.channels.includes("voice"),
+              ],
             ].map(([name, task, on]) => (
               <div className="setting" key={String(name)}>
                 <div>

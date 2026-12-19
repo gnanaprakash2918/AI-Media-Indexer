@@ -36,5 +36,25 @@ def inspect_profile(profile: str, root: Path):
     config = yaml.safe_load(Path("profiles", profile + ".yaml").read_text())
     if config["profile"] != profile:
         raise ValueError("Mismatched profile")
-    # No inference worker has registered an approved model in this candidate.
-    return capabilities(config, root, {})
+    channels, unavailable = capabilities(config, root, {})
+    if profile == "fixture":
+        channels.extend(local_channels())
+    return channels, unavailable
+
+
+def local_channels():
+    """Report installed local providers separately from production manifests."""
+    from indexer.db.session import settings
+    from indexer.policy.tracks import installed
+    from indexer.providers.local import enabled, speech_enabled
+
+    if settings.auth_mode != "local" or settings.profile != "fixture":
+        return []
+    channels = []
+    if speech_enabled():
+        channels.append("speech")
+    if enabled():
+        channels.extend(["frame", "text_index"])
+    if settings.object_backend == "local":
+        channels.extend(kind for kind in ("face", "voice") if installed(kind))
+    return channels

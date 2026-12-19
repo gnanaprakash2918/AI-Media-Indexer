@@ -50,6 +50,7 @@ def test_readiness(tmp_path, monkeypatch):
 
     from indexer.api.main import app
 
+    monkeypatch.setattr(settings, "auth_mode", "fixture")
     with TestClient(app) as client:
         ready = client.get("/health/ready")
         assert ready.status_code == 200 and ready.json()["channels"] == ["subtitle"]

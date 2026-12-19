@@ -20,7 +20,7 @@ from indexer.api.deps import (
 )
 from indexer.db import tables as t
 from indexer.db.session import settings
-from indexer.providers.local import enabled, speech_enabled
+from indexer.providers.capabilities import local_channels
 
 
 @router.get("/auth/config")
@@ -155,13 +155,14 @@ async def libraries(db=Depends(transaction), session=Depends(current)):
 
 @library.get("/capabilities")
 async def capabilities(user=Depends(require("read"))):
+    channels = ["subtitle", *local_channels()]
     return {
         "actions": actions[user["role"]],
         "epoch": str(user["epoch"]),
         "profiles": ["fixture"] if settings.profile == "fixture" else [],
-        "channels": ["subtitle"],
-        "local_retrieval": enabled(),
-        "speech": speech_enabled(),
+        "channels": channels,
+        "local_retrieval": "frame" in channels,
+        "speech": "speech" in channels,
         "local_import": settings.auth_mode == "local" and settings.profile == "fixture",
         "languages": [],
     }

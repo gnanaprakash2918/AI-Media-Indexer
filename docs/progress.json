@@ -312,7 +312,7 @@
       "receipt": "docs/receipts/P09.md"
     },
     "P10": {
-      "state": "blocked",
+      "state": "working",
       "last_step": 1,
       "checks": [
         {
@@ -324,14 +324,13 @@
             "tests/test_p10_providers.py"
           ],
           "exit": 0,
-          "seconds": 1.438
+          "seconds": 3.094
         }
       ],
       "blocked_by": [
-        "Approved weights and isolated model owners",
-        "Load budgets, health and provider integration"
+        "Deployment licenses and signed manifests, load budgets, provider outage trials and production model validation are open."
       ],
-      "revision_or_diff_id": "ad29e2ffa2fc9fdbcabd07365dc2a24b09cc10bf2996ee0ea205c80e820c8d66",
+      "revision_or_diff_id": "0020625208eec5015cc7ea2f103ad06cede37a01279ee49c662af0abd0264ef2",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {
