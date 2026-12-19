@@ -25,6 +25,15 @@ async def test_fence():
     async with engine.begin() as db:
         await db.execute(t.jobs.update().where(t.jobs.c.id == job).values(expiry=func.now()))
     second = await claim("two", job)
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                select(t.attempts.c.outcome).where(
+                    t.attempts.c.job_id == job, t.attempts.c.token == first.token
+                )
+            )
+            == "expired"
+        )
     assert second.token > first.token
     with pytest.raises(Conflict):
         await commit(first, [])

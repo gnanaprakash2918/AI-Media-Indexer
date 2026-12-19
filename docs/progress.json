@@ -167,14 +167,13 @@
             "tests/test_p04_jobs.py"
           ],
           "exit": 0,
-          "seconds": 4.328
+          "seconds": 3.906
         }
       ],
       "blocked_by": [
-        "Process kill, staged batches, dependency and fairness tests",
-        "External event consumers and retention"
+        "Process kill at each seam, retries, scheduling and outbox replay"
       ],
-      "revision_or_diff_id": "f0ba25e1bea3e7f41e7e8e0ac8fa333513a703358baceea095a355f33c9e68e6",
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P04.md"
     },
     "P05": {

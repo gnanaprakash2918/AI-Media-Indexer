@@ -82,6 +82,12 @@ async def claim(owner, job_id=None):
         )
         if not candidate:
             return None
+        if candidate.state == "running":
+            await db.execute(
+                t.attempts.update()
+                .where(t.attempts.c.job_id == candidate.id, t.attempts.c.token == candidate.token)
+                .values(outcome="expired")
+            )
         row = (
             (
                 await db.execute(
