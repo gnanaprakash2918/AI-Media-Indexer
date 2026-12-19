@@ -8,7 +8,7 @@ The public development checkpoints are pinned by revision, file size and upstrea
 | Text | [BGE-M3](https://huggingface.co/aapot/bge-m3-onnx) | ONNX FP32 dense and sparse, MIT | 2,288,348,459 |
 | Image and text | [SigLIP 2 Base 224](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX) | Matched ONNX FP16 towers, Apache 2.0 | 785,313,490 |
 
-The text checkpoint preserves both dense and sparse outputs. There is no measured accuracy equivalence for a lower-bit conversion. The speech and image models prioritize a smaller local footprint. No language is qualified by the synthetic probes. The paired vector dimension is 768 and the BGE dense dimension is 1024. Do not mix the two spaces. The app keeps a single on-demand local process for comparisons per API process, releases it after 90 seconds idle and returns one closest sample. Scores are cosine similarities.
+The text checkpoint preserves both dense and sparse outputs. There is no measured accuracy equivalence for a lower-bit conversion. The speech and image models prioritize a smaller local footprint. No language is qualified by the synthetic probes. The paired vector dimension is 768 and the BGE dense dimension is 1024. Do not mix the two spaces. The app keeps a single on-demand local process for comparisons per API process, releases idle encoders after five seconds and keeps only one embedding model resident per encoder process. Scores are cosine similarities.
 
 ## Windows setup
 
@@ -25,7 +25,7 @@ uv run python -m tools.weights check all
 .local/encoders/Scripts/python.exe -m tools.encoder_smoke
 ```
 
-For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting the API. Import and approve the synthetic recording. On Review, use **Find similar moments** with Video frames and a description such as “a solid blue screen”. Select the score to seek. Subtitles compares the latest reviewed text. When only one distinct sample exists, the UI reports that limitation. Run the additional browser test with `npm --prefix apps/web run e2e -- --config gpu/playwright.config.ts` after P07.
+For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting the API and worker. Enable local owner mode with `AUTH_MODE=local`. Ingestion stores normalized image and transcript vectors separately. The dashboard reports counts for the active model revisions. Import and approve the synthetic recording. On Review, use **Find similar moments** with Video frames and a description such as “a solid blue screen”. Select the score to seek. Subtitles compares the latest reviewed text. When only one distinct sample exists, the UI reports that limitation. Run the additional browser test with `npm --prefix apps/web run e2e -- --config gpu/playwright.config.ts` after P07.
 
 ## Deployment boundary
 

@@ -1,6 +1,6 @@
 # Media Indexer
 
-**Local development candidate.** The supported intake is the generated synthetic MP4 and SRT. Start with the fixture below, then follow [GPU model setup](docs/models.md) to enable local comparisons. See [operations](docs/operations.md), [limits](docs/limitations.md), [release handoff](docs/release.md) and [resume instructions](docs/progress.md).
+**Local development candidate.** The local owner can approve reviewed non-personal recordings with optional subtitles. Start with the fixture below, then follow [GPU model setup](docs/models.md) to enable local comparisons. See [operations](docs/operations.md), [limits](docs/limitations.md), [release handoff](docs/release.md) and [resume instructions](docs/progress.md).
 
 Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
 Install Chromium with `npx playwright install chromium` in apps/web.
@@ -31,7 +31,9 @@ npm --prefix apps/web run dev -- --host localhost --port 5173 --strictPort
 
 Open [localhost:5173](http://localhost:5173/) when `/health/ready` returns ready. The interactive API uses loopback port 18001. Leave 18000 and 15173 free for Playwright. To use another API port, change the uvicorn command and set `$env:API_URL` to the matching loopback URL in the Vite terminal before launch. `uv run python -m tools.dev smoke` checks the default interactive port.
 
-Select **Reviewer**, then **Enter studio**. Choose **Ingest media** on the Studio library card, dashboard or sidebar. Drop both `lantern.mp4` and `lantern.srt` from `.local/fixtures`. Choose **Start upload** and **Approve synthetic fixture**. Wait for the job to reach **committed**. The generated pair is the only input that qualifies for approval. The fixture has no audio.
+With `AUTH_MODE=local` the studio opens automatically as the local owner. Keep access restricted to loopback. For visual and multilingual indexing set `LOCAL_RETRIEVAL=true` in the environment of both the API and the worker and follow [model setup](docs/models.md). Choose **Ingest media**, drop `lantern.mp4` and `lantern.srt` from `.local/fixtures`, then choose **Start upload** and **Approve and index**. Wait for **committed**. On the dashboard, check the actual frame and cue counts. A silent video can have searchable frames and zero cues.
+
+Open **Search → All media** and describe a scene in your own words. **Visual matches** reports the searched frame count and links to individual sampled times. Choose **Video frames** to search by image similarity alone. See the [silent-video test](apps/web/gpu/visual.spec.ts) for a reproducible example.
 
 Open **Search**, enter `"Blue Lantern"` including the quotes and press Enter. The result opens the paused video at four seconds. In **Graph**, select a subtitle to inspect linked moments and their recordings. Click a time range to open review. **Back to graph** restores the focus, filter and hop setting. See the [UI checklist](docs/ui.md) for the current scope and remaining work.
 

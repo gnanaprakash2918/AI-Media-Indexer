@@ -1,6 +1,17 @@
 # Finding your way around the local studio
 
-Open [the studio](http://localhost:5173/), select **Reviewer** and click **Enter studio**. The seeded reviewer can choose Studio or Workshop. To access the other screens, open a library. At up to 900 CSS pixels, the menu button opens the sidebar. Viewer, operator and administrator accounts have different permissions.
+Open [the studio](http://localhost:5173/). Local mode opens as a single owner. Choose the current library in the top bar. On narrow screens use the menu button to open navigation.
+
+## Check a video index
+
+1. On the dashboard, check the frame and cue counts beside the recording. A restricted upload has no search results until it is reviewed and indexed. Only approve material that meets the local non-personal review requirements.
+2. Open **Player & transcript** and choose the recording. **Indexed frames** shows the actual sampling times in batches. Selecting a thumbnail seeks to that sample. **Rebuild search index** reruns the local encoders and preserves the transcript and corrections.
+3. In **Search → All media**, type a description without quotes. The primary search combines SigLIP 2 frame matches, BGE-M3 transcript matches and keywords. The frame strip is ranked independently of the transcript. A subtitle language filter limits frames to matching cue intervals. Clear it for silent footage.
+4. **Video frames** compares the description to saved frame embeddings. **Transcript** is for text-only lookup. Quoted phrases and questions about exact wording stay literal. For queries longer than 160 characters, shorten the visual description.
+
+The local worker checks for scene changes every quarter-second and normally takes at least one sample per observed second. Brief events can fall between samples. Similarity scores rank suggestions and have no calibrated probability interpretation.
+
+![Visual search on synthetic media with a silent clip at four seconds](silent-frame-search.png)
 
 ## What works and what remains
 
@@ -8,11 +19,11 @@ Every UI phase from P24 to P33 is partially implemented. A working control does 
 
 | Phase | Available in this checkout | Still missing or incomplete |
 | --- | --- | --- |
-| P24 | [Dashboard](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203) with list and grid, filtering, visible-only playback previews, [Ingest media](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/import) with resumable parts, SRT binding and fixture approval | General media approval, full intake checklist, coverage, stream selection, long recordings and other processing profiles |
+| P24 | [Dashboard](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203) with list and grid, filtering, visible-only playback previews, [Ingest media](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/import) with resumable parts, optional SRT, non-personal review and deletion | General media approval, full intake checklist, coverage, stream selection, long recordings and other processing profiles |
 | P25 | [Jobs](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/jobs) with activity filters, detail and state-specific actions | Live source controls, lag, retention and recovery timelines |
-| P26 | [Search](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/search) with multilingual input, phrase and language controls | Complex clauses, visual references and language validation |
+| P26 | [Search](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/search) with visual, transcript and combined lookup and language controls | Complex clauses, visual references and language validation |
 | P27 | Click a matching frame, inspect the reason, ask a bounded question and save a private search | Large result sets, full context recovery and general grounded answers |
-| P28 | Open a recording or citation for source playback, stepping and time entry | Proxy and variable-rate playback matrix, audio and stills |
+| P28 | Open a recording or citation for source playback, stepping, sampled frames, index repair and time entry | Proxy and variable-rate playback matrix, audio and stills |
 | P29 | In review, click a timeline cue or filter the transcript | Word follow, waveform, long-window navigation and diaries |
 | P30 | Refine the test clip's color transition | Track overlays, speaker attribution, masks and corrections |
 | P31 | Edit a supplied subtitle, save and undo | Track edits, conflicts, publication lineage and crash recovery |
@@ -30,7 +41,9 @@ The graph reads up to 100 subtitle observations from the current library. A reco
 
 ## Branch references
 
-The visual reference was the embedded demo in `main` at `e92a78c`, including `assets/demo.gif` and `Demo Video.mp4`. The layout draws on the sidebar, dashboard and theme switch from `origin/arch-revamp` at `60199d1`, light and dark colors from `origin/revamp` at `0ad826b` and navigation and source context from `new-revamp` at `604e39a`. The demo's indigo selection and gradient wordmark supersede the guide's mint branding. Only the theme preference persists locally across sessions. The application keeps transfer handles in session storage and saves searches on the server only on request.
+The search implementation draws on visual and dialogue retrieval in `origin/main:core/retrieval/search.py`, weighted ranking in `origin/query-decompose:core/retrieval/hybrid.py` and timestamped channel scores in `origin/revamp:apps/api/retrieval/fusion.py`. The local app combines ranks, keeps each model’s original score and uses cue boundaries to group suggestions. A grouped scene can include matches at different times. Inspect their individual timestamps before interpreting an overlap.
+
+The visual reference was the embedded demo in `main` at `e92a78c`, including `assets/demo.gif` and `Demo Video.mp4`. The layout draws on the sidebar, dashboard and theme switch from `origin/arch-revamp` at `60199d1`, light and dark colors from `origin/revamp` at `0ad826b` and navigation and source context from `new-revamp` at `604e39a`. The demo's indigo selection and gradient wordmark supersede the guide's mint branding. The theme, recording layout and caption defaults persist in browser storage. The application keeps transfer handles in session storage and saves searches on the server only on request.
 
 ## Reviewing uncertain results
 
