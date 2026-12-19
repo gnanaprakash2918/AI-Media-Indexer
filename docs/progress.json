@@ -909,8 +909,8 @@
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
-      "state": "blocked",
-      "last_step": 0,
+      "state": "working",
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -921,13 +921,13 @@
             "tests/test_p35_budget.py"
           ],
           "exit": 0,
-          "seconds": 1.157
+          "seconds": 3.078
         }
       ],
       "blocked_by": [
-        "Approved models, hardware, paired quality and media throughput runs"
+        "Cold start and representative concurrent load, scheduling, long media resource qualification and production accuracy remain open."
       ],
-      "revision_or_diff_id": "ca681a5d84a02c13afefa3304df7047c41e304c3440d5a4373fc687b9bc26132",
+      "revision_or_diff_id": "7b9452bf2b67c895e253160c5884de08b3739c29e2cb63ff876bf95f23f042cf",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

@@ -2,6 +2,7 @@
 
 import base64
 import json
+import subprocess
 import sys
 
 from .gpu import setup
@@ -39,6 +40,32 @@ def compare(model, request):
     return {"nearest": index, "score": float(scores[index])}
 
 
+def free_memory():
+    try:
+        return int(
+            subprocess.check_output(
+                [
+                    "nvidia-smi",
+                    "-i",
+                    "0",
+                    "--query-gpu=memory.free",
+                    "--format=csv,noheader,nounits",
+                ],
+                timeout=1,
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0
+
+
+def make_room(owners, channel, free_mib):
+    # Reserve headroom for activations and other applications. Fail closed to
+    # single-model residency when the driver cannot report available memory.
+    if free_mib < (2400 if channel == "image" else 3840):
+        owners.clear()
+
+
 def main():
     handles = setup()
     from src.indexer.providers.onnx import BGE, Siglip
@@ -48,11 +75,13 @@ def main():
         data = json.loads(line)
         key = data["channel"]
         if key not in owners:
-            owners.clear()
+            if owners:
+                make_room(owners, key, free_memory())
             owners[key] = Siglip(check("image")) if key == "image" else BGE(check("text_index"))
         result = compare(owners[key], data)
         del data, line
         print(json.dumps(result, allow_nan=False), flush=True)
+        del result
     for handle in handles:
         handle.close()
 

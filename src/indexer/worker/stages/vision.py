@@ -49,14 +49,26 @@ def batches(path, duration):
 
 async def encode(path, duration, check):
     results = []
+    previous: dict[str, np.ndarray] = {}
     iterator = batches(path, duration)
     try:
         while batch := await asyncio.to_thread(next, iterator, None):
             times, pixels = batch
             await check()
-            matrix = await rank(
-                {"channel": "image", "operation": "frames", "samples": pixels}, times
-            )
+            # Only byte-identical model inputs within this job may share inference.
+            # Retain one batch so static scenes spanning a boundary remain cheap.
+            pending: dict[str, int] = {}
+            for picture, ms in zip(pixels, times, strict=True):
+                if picture not in previous:
+                    pending.setdefault(picture, ms)
+            if pending:
+                vectors = await rank(
+                    {"channel": "image", "operation": "frames", "samples": list(pending)},
+                    list(pending.values()),
+                )
+                previous.update(zip(pending, vectors, strict=True))
+            matrix = np.stack([previous[p] for p in pixels])
+            previous = dict(zip(pixels, matrix, strict=True))
             results.append((times, matrix.tobytes()))
     finally:
         iterator.close()

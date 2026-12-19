@@ -8,7 +8,7 @@ The speech and retrieval checkpoints are pinned by revision, file size and upstr
 | Text | [BGE-M3](https://huggingface.co/aapot/bge-m3-onnx) | ONNX FP32 dense and sparse, MIT | 2,288,348,459 |
 | Image and text | [SigLIP 2 Base 224](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX) | Matched ONNX FP16 towers, Apache 2.0 | 785,313,490 |
 
-The text checkpoint preserves both dense and sparse outputs. There is no measured accuracy equivalence for a lower-bit conversion. The speech and image models prioritize a smaller local footprint. No language is qualified by the synthetic probes. The paired vector dimension is 768 and the BGE dense dimension is 1024. Do not mix the two spaces. The app keeps a single on-demand local process for comparisons per API process, releases idle encoders after five seconds and keeps only one embedding model resident per encoder process. Scores are cosine similarities.
+The text checkpoint preserves both dense and sparse outputs. There is no measured accuracy equivalence for a lower-bit conversion. The speech and image models prioritize a smaller local footprint. No language is qualified by the synthetic probes. The paired vector dimension is 768 and the BGE dense dimension is 1024. Do not mix the two spaces. The app keeps a single on-demand local process for comparisons per API process, releases idle encoders after five seconds and keeps both encoders resident across requests when GPU memory permits. Before loading the second encoder, it checks for 3840 MiB free for text or 2400 MiB for image. Unavailable telemetry selects one resident encoder. Scores are cosine similarities.
 
 ## Windows setup
 
@@ -34,3 +34,14 @@ For reviewed synthetic video, [install the tracking processors](ui.md#optional-m
 ## Deployment boundary
 
 Weights in .local/models are for explicit development evaluation only. Production requires separately approved manifests, license review, processor registration, hardware qualification and the acceptance matrix. The original `tools.models check --profile base` verifies deployment manifests and intentionally remains blocked. A successful `tools.weights check all` establishes file integrity only. The default locked application uses no heavyweight model dependencies. The silent fixture skips speech. Live capture, voice identity, verified active-speaker association, OCR and protective export remain outside the enabled local profile.
+
+### Reproduce the paired encoder test
+
+With local retrieval enabled in the fixture profile, run `uv run python -m tools.fusion_bench` on the installed checkpoints. This generates 32 seconds of H.264 with a four-second blue interval, encodes 33 visual samples, then encodes a visual question and two text strings three times in immediate succession. The script checks the winning timestamp after each pair. On the RTX 4060 Laptop GPU with 8188 MiB, the following single runs used the same model revisions and input.
+
+| Implementation | Visual index (s) | First pair (s) | Second pair (s) | Third pair (s) | Best blue frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| e3565d1 | 7.215 | 11.173 | 11.313 | 11.715 | 16.000 s |
+| Keep both when memory allows | 7.611 | 11.822 | 0.045 | 0.035 | 16.000 s |
+
+This measures encoder time. Database search, user interface latency, sustained indexing under load and language accuracy need separate evaluation. The cold runs were slightly slower here. The gain applies to repeated queries within the idle period. Within one video the worker shares inference for byte-identical model inputs in adjacent batches, retaining the timestamp and embedding for each sample. The unit test checks that five occurrences of two distinct images require two inputs and that a new video starts with no reuse.
