@@ -347,13 +347,13 @@
             "tests/test_p11_speech.py"
           ],
           "exit": 0,
-          "seconds": 2.234
+          "seconds": 3.297
         }
       ],
       "blocked_by": [
         "Real speech, alignment, locale tests, all quality metrics and worker path"
       ],
-      "revision_or_diff_id": "16f26af166880856dca41dda53ca096db777411852d20509a5e3eeba81d39365",
+      "revision_or_diff_id": "eb68fcc2911a21c294dfaa29525fd091deb06b217b444ee0f4944e4993423c10",
       "receipt": "docs/receipts/P11.md"
     },
     "P12": {

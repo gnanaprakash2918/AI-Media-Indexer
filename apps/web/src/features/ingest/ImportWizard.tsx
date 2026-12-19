@@ -312,6 +312,10 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             >
               <option value="und">Detect automatically</option>
               <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="te">Telugu</option>
+              <option value="kn">Kannada</option>
+              <option value="ml">Malayalam</option>
               <option value="ta">தமிழ்</option>
               <option value="ar">العربية</option>
             </select>
