@@ -50,6 +50,30 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       embedded_cues: 0,
       frame_count: 8,
     });
+    const { csrf } = await (await page.request.get("/api/v1/session")).json();
+    // A silent source has zero matching subtitle intervals in any language.
+    for (const query of ["a solid blue screen", '"a solid blue screen"']) {
+      const filtered = await page.request.post(api + "/search", {
+        headers: { "X-CSRF": csrf },
+        data: { query, filters: { language: "ta", video_ids: [id] } },
+        timeout: 90000,
+      });
+      expect(filtered.status()).toBe(200);
+      expect(await filtered.json()).toMatchObject({
+        items: [],
+        citations: [],
+        retrieval: {
+          visual: {
+            frame_count: 8,
+            video_count: 1,
+            unindexed_video_count: 0,
+            items: expect.arrayContaining([
+              expect.objectContaining({ video_id: id, start_ms: 4000 }),
+            ]),
+          },
+        },
+      });
+    }
     await page.getByRole("link", { name: "Search", exact: true }).click();
     await page.getByRole("searchbox").fill("a solid blue screen");
     const combined = page.waitForResponse((r) => r.url().endsWith("/search"), {
@@ -104,7 +128,6 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       .getByRole("button", { name: "Seek to indexed frame 00:00:01.000" })
       .click();
     await expect(page.locator("video")).toHaveJSProperty("currentTime", 1);
-    const { csrf } = await (await page.request.get("/api/v1/session")).json();
     expect(
       (
         await page.request.delete(api + "/videos/" + id, {

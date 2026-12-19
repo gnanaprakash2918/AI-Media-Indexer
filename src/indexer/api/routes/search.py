@@ -139,43 +139,41 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         }
     if filters.track_id or body.offset:
         raise HTTPException(422)
-    # Keep exact citations independent of similarity. A frame is not a spoken quote.
-    result = await transcript_matches(body, user, db)
-    if (
-        (filters.channels and "frame" not in filters.channels)
-        or any(quote in body.query for quote in '"“”')
-        or len(body.query.strip()) > 160
-    ):
-        if not filters.channels:
-            await overlap_clips(db, user, result, filters.language)
+    try:
+        lookup = parse_subtitles(body.query)
+    except ValueError:
+        raise HTTPException(422) from None
+    result = await transcript_matches(body, user, db, lookup)
+    if filters.channels and "frame" not in filters.channels:
         return result
     from .similar import Related, multimodal
 
+    # Quoted text stays literal for citations. Independently look for the
+    # described image, including when the cue lookup cannot answer a question.
+    exact = lookup.kind in ("exact", "question")
+    description = (lookup.text if exact else body.query).strip()
     ranked = await multimodal(
-        Related(query=body.query.strip(), language=filters.language),
+        Related(query=description[:160], language=filters.language),
         user,
         db,
         video_ids=filters.video_ids,
-        channels=filters.channels,
+        channels=("frame",) if exact else filters.channels,
         literal=result["items"],
         limit=body.limit,
     )
+    ranked["query_shortened"] = len(description) > 160
     result["retrieval"] = ranked
     if not filters.channels:
         await overlap_clips(db, user, result, filters.language)
-    if ranked["missing"]:
+    if ranked["missing"] or (ranked["visual"] or {}).get("unindexed_video_count"):
         result["coverage"]["complete_for_indexed_scope"] = False
         if result["state"] == "complete":
             result["state"] = "partial"
     return result
 
 
-async def transcript_matches(body, user, db):
+async def transcript_matches(body, user, db, lookup):
     generation = await snapshot(db, user)
-    try:
-        lookup = parse_subtitles(body.query)
-    except ValueError:
-        raise HTTPException(422) from None
     if lookup.kind == "unsupported":
         return {
             "items": [],

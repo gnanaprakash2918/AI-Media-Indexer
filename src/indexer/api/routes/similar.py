@@ -137,6 +137,7 @@ async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), l
     sources = []
     frame_count = 0
     video_count = 0
+    unindexed = 0
     visual_results = []
     # Score only the authorized active projection. Never persist changes at query time.
     visual = None
@@ -176,14 +177,28 @@ async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), l
             db, user, row.id, "playback", None, user["epoch"]
         ):
             continue
-        cues = (await window(row.video, 0, None, user, db))["items"]
-        if body.language:
-            cues = [c for c in cues if c.language == body.language]
+        # Subtitle language scopes the text evidence only. Silent intervals
+        # and videos without captions still participate in visual search.
+        cues = []
+        if text_query is not None:
+            cues = (await window(row.video, 0, None, user, db))["items"]
+            if body.language:
+                cues = [c for c in cues if c.language == body.language]
         hits = await visual_matches(db, user, row.id, visual) if visual is not None else []
-        if body.language:
-            hits = [
-                (ms, score) for ms, score in hits if any(c.start_ms <= ms < c.end_ms for c in cues)
-            ]
+        if (
+            visual is not None
+            and not hits
+            and await db.scalar(
+                select(t.renditions.c.id)
+                .where(
+                    within(t.renditions, user),
+                    t.renditions.c.revision_id == row.id,
+                    t.renditions.c.mime.like("video/%"),
+                )
+                .limit(1)
+            )
+        ):
+            unindexed += 1
         if hits:
             frame_count += len(hits)
             video_count += 1
@@ -224,6 +239,7 @@ async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), l
         "visual": {
             "frame_count": frame_count,
             "video_count": video_count,
+            "unindexed_video_count": unindexed,
             "items": sorted(visual_results, key=lambda item: -item["score"])[:24],
         }
         if visual is not None
