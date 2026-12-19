@@ -67,8 +67,9 @@ body:has(.side[open]) {
 }
 .side nav {
   display: grid;
-  gap: 5px;
-  padding: 28px 12px;
+  padding: 12px;
+  overflow-y: auto;
+  gap: 3px;
   align-content: start;
   flex: 1;
 }
@@ -76,10 +77,10 @@ body:has(.side[open]) {
   font-size: 12px;
   font-weight: 560;
   color: var(--muted);
-  margin: 0 16px 8px;
+  margin: 4px 16px;
 }
 .side strong:not(:first-child) {
-  margin-top: 26px;
+  margin-top: 12px;
 }
 .side nav a {
   display: flex;
@@ -88,7 +89,7 @@ body:has(.side[open]) {
   font-size: 14px;
   line-height: 20px;
   font-weight: 540;
-  padding: 13px 18px;
+  padding: 9px 16px;
   border-radius: 28px;
   transition: background 0.14s;
 }
@@ -105,13 +106,6 @@ body:has(.side[open]) {
   color: var(--on-accent);
   background: var(--accent);
   font-weight: 650;
-}
-.rail-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 22px;
-  border-top: 1px solid var(--line);
 }
 .health {
   color: var(--gold);
@@ -130,33 +124,36 @@ body:has(.side[open]) {
   background: currentColor;
   flex-shrink: 0;
 }
-.rail-footer .health {
-  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-  padding: 4px 12px;
-  border-radius: 20px;
-}
 .tools {
   gap: 14px;
 }
 .topbar .tools .health {
   margin-right: 10px;
 }
-.crumb,
-.separator,
 .signout,
 .icon-button {
   color: var(--muted);
 }
-.crumb {
-  gap: 8px;
-  font-weight: 500;
+.library-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
 }
-.current-library {
-  max-width: 30vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 610;
+.library-switch select {
+  background: transparent;
+  font-weight: 620;
+  color: var(--ink);
+  border-color: transparent;
+  max-width: 26vw;
+  padding: 8px;
+}
+.library-switch select:hover {
+  border-color: var(--outline);
+}
+.library-switch option {
+  background: var(--panel);
 }
 .icon-button,
 .signout {
@@ -217,13 +214,12 @@ body:has(.side[open]) {
     gap: 2px;
   }
   .signout span,
-  .crumb span {
+  .library-switch svg {
     display: none;
   }
-  .crumb {
-    min-width: 32px;
-    min-height: 44px;
-    justify-content: center;
+  .library-switch select {
+    max-width: 33vw;
+    padding-inline: 3px;
   }
   .topbar .brand {
     font-size: 15px;
@@ -246,8 +242,14 @@ body:has(.side[open]) {
   .rail-head {
     padding-inline: 14px;
   }
-  .current-library {
-    max-width: 27vw;
+  .desk .health[data-online="true"] {
+    font-size: 0;
+    gap: 0;
+  }
+  .desk .health:not([data-online="true"]) {
+    font-size: 10px;
+    max-width: 62px;
+    gap: 4px;
   }
 }
 .job-entry {

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  ChevronRight,
   GalleryVerticalEnd,
   LayoutDashboard,
   ListChecks,
@@ -124,15 +123,18 @@ function Navigation({
           </NavLink>
         )}
       </nav>
-      <div className="rail-footer">
-        <Health />
-      </div>
     </>
   );
 }
 
-type Props = { children: ReactNode; library?: Library; signOut?: () => void };
-export function Frame({ children, library, signOut }: Props) {
+type Props = {
+  children: ReactNode;
+  library?: Library;
+  libraries?: Library[];
+  signOut?: () => void;
+};
+export function Frame({ children, library, libraries, signOut }: Props) {
+  const navigate = useNavigate();
   const [compact, setCompact] = useState(false);
   const [mobile, setMobile] = useState(
     () => matchMedia("(max-width: 900px)").matches,
@@ -190,20 +192,26 @@ export function Frame({ children, library, signOut }: Props) {
               >
                 {mobile ? <Menu size={20} /> : <PanelLeft size={19} />}
               </button>
-              <Link to="/" className="crumb" aria-label="Libraries">
+              <label className="library-switch">
                 <GalleryVerticalEnd size={17} />
-                <span>Libraries</span>
-              </Link>
-              <ChevronRight className="separator" size={15} />
-              <b dir="auto" className="current-library">
-                {library.title}
-              </b>
+                <select
+                  aria-label="Library"
+                  value={library.id}
+                  onChange={(e) => navigate("/l/" + e.target.value)}
+                >
+                  {libraries?.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </>
           ) : (
             <Brand />
           )}
           <div className="row end tools">
-            {!library && <Health />}
+            <Health />
             <Appearance />
             {signOut && (
               <button

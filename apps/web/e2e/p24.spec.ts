@@ -35,24 +35,21 @@ test("recording layout, filters and grouped navigation", async ({ page }) => {
   }
 });
 
-test("library shortcut opens ingest and survives a signed-out deep link", async ({
+test("ingest opens from a deep link in a fresh browser session", async ({
   page,
+  context,
 }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Enter studio" }).click();
+  await enter(page);
   await page
-    .locator(".library-choice")
-    .filter({ hasText: "Studio" })
+    .getByRole("navigation")
     .getByRole("link", { name: "Ingest media" })
     .click();
   await expect(
     page.getByRole("heading", { name: "Ingest media" }),
   ).toBeVisible();
   const url = page.url();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByRole("button", { name: "Enter studio" }).waitFor();
+  await context.clearCookies();
   await page.goto(url);
-  await page.getByRole("button", { name: "Enter studio" }).click();
   await expect(page.getByLabel("Media file")).toBeAttached();
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });

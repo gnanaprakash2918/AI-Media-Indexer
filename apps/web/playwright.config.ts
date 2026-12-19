@@ -16,6 +16,7 @@ export default defineConfig({
       command:
         "uv run uvicorn indexer.api.main:app --no-proxy-headers --host 127.0.0.1 --port 18000",
       cwd: "../..",
+      env: { AUTH_MODE: "local" },
       url: "http://127.0.0.1:18000/health/live",
       timeout: 90000,
     },

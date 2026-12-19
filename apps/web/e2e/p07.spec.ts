@@ -1,9 +1,8 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
+import { enter } from "./studio";
 test("upload, search and seek a reviewed fixture", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Enter studio" }).click();
-  await page.getByRole("link", { name: /Studio/ }).click();
+  await enter(page);
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Ingest media", exact: true })
