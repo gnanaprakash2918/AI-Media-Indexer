@@ -66,3 +66,42 @@ def test_native_window_follows_direction_and_stops_at_cut(tmp_path):
         frames, _, _ = window(movie, 5501, 500, reverse)
         assert frames[0][0] <= 5501 < frames[0][1]
         assert max(f[1] for f in frames) - min(f[0] for f in frames) <= 500
+
+
+def test_high_rate_window_and_display_rotation(tmp_path):
+    import subprocess
+
+    from tools.local_mask import window
+
+    def ffmpeg(*args):
+        return subprocess.check_output(["ffmpeg", "-nostdin", "-v", "error", *args])
+
+    path = tmp_path / "fast.mp4"
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=cyan:s=96x64:r=240:d=1,drawbox=x=10:y=16:w=28:h=20:t=fill:color=red",
+        "-threads",
+        "1",
+        "-c:v",
+        "libx264",
+        path,
+    )
+    for anchor, reverse in [(0, False), (998, True)]:
+        frames, _, reason = window(path, anchor, 1000, reverse)
+        assert reason == "limit"
+        assert len(frames) == len({f[2] for f in frames}) == 120
+        assert frames[0][0] <= anchor < frames[0][1]
+    for angle in (90, -90, 180):
+        portrait = tmp_path / f"rotated-{angle}.mp4"
+        ffmpeg("-display_rotation", str(angle), "-i", path, "-c", "copy", portrait)
+        reference = ffmpeg(
+            "-i", portrait, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"
+        )
+        frames, _, _ = window(portrait, 0, 100, False)
+        frame = frames[0][3]
+        assert frame.size == ((96, 64) if angle == 180 else (64, 96))
+        assert np.allclose(
+            np.asarray(frame).ravel(), np.frombuffer(reference, dtype=np.uint8), atol=2
+        )

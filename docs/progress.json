@@ -501,13 +501,13 @@
             "tests/test_p18_masks.py"
           ],
           "exit": 0,
-          "seconds": 4.312
+          "seconds": 5.547
         }
       ],
       "blocked_by": [
-        "Personal sources, identity association, full-rate accuracy and per-frame protective review remain open. This implementation produces previews only."
+        "Personal footage, arbitrary rotations and flips, track recovery, full-rate inference accuracy and protective release checks remain open."
       ],
-      "revision_or_diff_id": "ed7870d07e513eb6c4fb80a0a78ee1d638a1b56df0d0b60992df9e66a3e66341",
+      "revision_or_diff_id": "d30d703dcccb2c645adc7a6bd2c5a5ba0590e313b9d7b70dc1b38dd9c83ba3d1",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {

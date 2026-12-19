@@ -26,7 +26,7 @@ def window(path, at, duration, reverse):
         movie.seek(int(start / 1000 / tb), stream=video, backward=True)
         previous = None
         for frame in movie.decode(video):
-            if frame.pts is None or frame.rotation:
+            if frame.pts is None or frame.rotation % 90:
                 raise ValueError("Unsupported rotation or missing PTS")
             ms = round(frame.pts * tb * 1000)
             if ms < 0 or (reverse and ms < start):
@@ -45,6 +45,11 @@ def window(path, at, duration, reverse):
             ratio = min(1, 720 / max(frame.width, frame.height))
             w, h = max(1, round(frame.width * ratio)), max(1, round(frame.height * ratio))
             img = frame.reformat(width=w, height=h, format="rgb24").to_image()
+            # Prompts and overlays use the displayed image, including phone orientation.
+            if frame.rotation:
+                img = img.rotate(frame.rotation, expand=True)
+            if frames and frames[-1][3].size != img.size:
+                raise ValueError("Video geometry changed inside a mask run")
             small = np.asarray(img.resize((64, 36)))
             if frames and (ms - frames[-1][0] > 250 or cut(previous, small)):
                 reason = "gap" if ms - frames[-1][0] > 250 else "cut"
