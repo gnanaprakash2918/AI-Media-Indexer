@@ -11,6 +11,10 @@ BASE = Path(".local/models/people")
 SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 SEG = "sherpa-onnx-pyannote-segmentation-3-0"
 FILES = {
+    "yunet.onnx": (
+        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+    ),
     SEG + "/model.onnx": (
         "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
         SHERPA + "speaker-segmentation-models/" + SEG + ".tar.bz2",
@@ -21,7 +25,7 @@ FILES = {
         + "speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx",
     ),
 }
-WEIGHTS = {"voice": [SEG + "/model.onnx", "speaker.onnx"]}
+WEIGHTS = {"face": ["yunet.onnx"], "voice": [SEG + "/model.onnx", "speaker.onnx"]}
 
 
 def ready(kind):

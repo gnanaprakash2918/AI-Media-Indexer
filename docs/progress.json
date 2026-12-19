@@ -468,8 +468,8 @@
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {
-      "state": "blocked",
-      "last_step": 0,
+      "state": "working",
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -480,13 +480,13 @@
             "tests/test_p17_tracks.py"
           ],
           "exit": 0,
-          "seconds": 1.703
+          "seconds": 3.063
         }
       ],
       "blocked_by": [
-        "Detector approval, motion model, persisted births, crash and ID-switch evaluation"
+        "Reviewed personal intake, full-rate tracking, motion prediction, restart benchmarks, ID-switch metrics and validated active-speaker links remain open."
       ],
-      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "revision_or_diff_id": "19b233f69b31f5a8744f628cf545b9fefefb6b560aa134e79c7ce9d12b502427",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

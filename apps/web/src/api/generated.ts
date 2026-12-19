@@ -1485,7 +1485,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "voice";
+                kind: "voice" | "face";
                 library_id: string;
             };
             cookie?: never;
@@ -1965,7 +1965,7 @@ export interface operations {
             };
             path: {
                 video_id: string;
-                kind: "voice";
+                kind: "voice" | "face";
                 library_id: string;
             };
             cookie?: never;

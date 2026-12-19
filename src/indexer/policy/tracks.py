@@ -11,10 +11,14 @@ from indexer.policy.decide import decide
 
 PYTHON = Path(".local/people/Scripts/python.exe")
 MODELS = {
-    "voice": {"speaker.onnx": 39593762, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913}
+    "face": {"yunet.onnx": 232589},
+    "voice": {
+        "speaker.onnx": 39593762,
+        "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913,
+    },
 }
-METHODS = {"voice": "pyannote-3.0+eres2net-16k/turns-v1"}
-STREAMS = {"voice": "audio"}
+METHODS = {"face": "yunet-2023mar/iou-v1", "voice": "pyannote-3.0+eres2net-16k/turns-v1"}
+STREAMS = {"face": "video", "voice": "audio"}
 
 
 def installed(kind):

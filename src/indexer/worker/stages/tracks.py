@@ -10,13 +10,56 @@ from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.domain.errors import Conflict
+from indexer.media.tracking import Tracker, validate_box
 from indexer.policy.tracks import METHODS, PYTHON, installed, permitted
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.worker.scheduler import commit, event, fenced
 
 
+def face_spans(data, start, end):
+    tracker = Tracker(f"face/{start}")
+    rows: dict[str, dict] = {}
+    for ms, stop, pts, num, den, cut, boxes in data:
+        if not (
+            start <= ms < stop <= end
+            and num > 0
+            and den > 0
+            and round(pts * num * 1000 / den) == ms
+        ):
+            raise ValueError("Invalid face time")
+        keys = tracker.update(ms / 1000, [("face", validate_box(box)) for box, _ in boxes], cut=cut)
+        for key, (box, score) in zip(keys, boxes, strict=True):
+            if key is None:
+                continue
+            if not 0.8 <= score <= 1:
+                raise ValueError("Invalid detection")
+            current = rows.setdefault(
+                key,
+                {
+                    "key": key,
+                    "start_ms": ms,
+                    "uncertain": False,
+                    "overlap": False,
+                    "detections": [],
+                },
+            )
+            current["end_ms"] = stop
+            current["detections"].append(
+                {
+                    "pts": pts,
+                    "box": {"xyxy": box, "tb": [num, den]},
+                    "score": score,
+                    "class": "face",
+                    "status": "observed",
+                }
+            )
+    return list(rows.values())
+
+
 def unpack(kind, data, start, end):
+    if kind == "face":
+        return face_spans(data, start, end)
     rows = []
     for key, a, b, overlap in data:
         if not (
@@ -64,6 +107,7 @@ async def publish(db, job, rows):
     tracks = []
     fragments = []
     turns = []
+    detections: list[dict] = []
     number = 0
     overlap_id = None
     last_end = -1
@@ -101,6 +145,12 @@ async def publish(db, job, rows):
                 method=METHODS[kind],
             )
         )
+        if kind == "face":
+            detections.extend(
+                dict(**scope(job), fragment_id=fragment, **d) for d in row["detections"]
+            )
+            fragments[-1]["confidence"] = min(d["score"] for d in row["detections"])
+            continue
         if row["overlap"]:
             if a >= last_end:
                 overlap_id = uuid4()
@@ -113,7 +163,12 @@ async def publish(db, job, rows):
                 overlap_group=overlap_id if row["overlap"] else None,
             )
         )
-    for table, records in ((t.tracks, tracks), (t.fragments, fragments), (t.turns, turns)):
+    for table, records in (
+        (t.tracks, tracks),
+        (t.fragments, fragments),
+        (t.turns, turns),
+        (t.detections, detections),
+    ):
         for offset in range(0, len(records), 500):
             await db.execute(table.insert(), records[offset : offset + 500])
 
@@ -169,7 +224,7 @@ async def analyze(job):
                 if proc.returncode:
                     raise ValueError("Provider failed")
                 rows.extend(unpack(job.stage, json.loads(data), start, end))
-                if len(rows) > 50000:
+                if len(rows) > 50000 or sum(len(r.get("detections", [])) for r in rows) > 100000:
                     raise ValueError("Track capacity exceeded")
         finally:
             if proc.returncode is None:

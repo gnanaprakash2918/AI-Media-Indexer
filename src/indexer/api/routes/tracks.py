@@ -16,7 +16,7 @@ from indexer.worker.scheduler import enqueue
 from .review import projected_text
 from .search import snapshot
 
-Kind = Literal["voice"]
+Kind = Literal["voice", "face"]
 r = t.revisions.c
 v = t.sources.c
 k = t.tracks.c
@@ -167,13 +167,16 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
 
 def track_query(query):
     parsed = re.fullmatch(
-        r"(?:show\s+)?(voices?|speakers?)(?:\s+(\d{1,6}))?(?:\s+(?:saying|with)\s+(.{1,160}))?",
+        r"(?:show\s+)?(voices?|speakers?|faces?)(?:\s+(\d{1,6}))?(?:\s+(?:saying|with)\s+(.{1,160}))?",
         query.strip(),
         re.IGNORECASE,
     )
     if not parsed:
         return None
-    return "voice", int(parsed[2]) if parsed[2] else None, (parsed[3] or "").strip('" ')
+    kind = "face" if parsed[1].lower().startswith("face") else "voice"
+    if kind == "face" and "saying" in query.lower():
+        return None
+    return kind, int(parsed[2]) if parsed[2] else None, (parsed[3] or "").strip('" ')
 
 
 async def matches(
@@ -228,6 +231,13 @@ async def matches(
                 f.start_ms,
                 f.end_ms,
                 f.method,
+                select(t.detections.c.box)
+                .where(within(t.detections, user), t.detections.c.fragment_id == f.id)
+                .order_by(t.detections.c.pts)
+                .limit(1)
+                .correlate(t.fragments)
+                .scalar_subquery()
+                .label("box"),
                 t.turns.c.overlap_group.is_not(None).label("overlap"),
                 cue.order_by(o.start_ms, o.id).limit(1).scalar_subquery().label("excerpt"),
             )

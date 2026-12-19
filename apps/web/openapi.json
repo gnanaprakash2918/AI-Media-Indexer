@@ -1351,7 +1351,10 @@
             "name": "kind",
             "required": true,
             "schema": {
-              "const": "voice",
+              "enum": [
+                "voice",
+                "face"
+              ],
               "title": "Kind",
               "type": "string"
             }
@@ -2142,7 +2145,10 @@
             "name": "kind",
             "required": true,
             "schema": {
-              "const": "voice",
+              "enum": [
+                "voice",
+                "face"
+              ],
               "title": "Kind",
               "type": "string"
             }

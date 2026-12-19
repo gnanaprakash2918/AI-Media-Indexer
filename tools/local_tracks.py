@@ -114,9 +114,59 @@ def cluster(spans, encode):
     return output
 
 
+def faces(path, start, end):
+    import av
+    import cv2
+
+    cv2.setNumThreads(2)
+    detector = cv2.FaceDetectorYN.create(str(BASE / "yunet.onnx"), "", (320, 320), 0.8, 0.3, 100)
+    output = []
+    with av.open(path, options={"protocol_whitelist": "file"}) as source:
+        video = source.streams.video[0]
+        tb = video.time_base
+        source.seek(int(start / (1000 * tb)), stream=video, backward=True)
+        next_at = start
+        previous = None
+        for frame in source.decode(video):
+            if frame.pts is None:
+                raise ValueError("Missing timestamp")
+            ms = round(frame.pts * tb * 1000)
+            if ms >= end:
+                break
+            if ms < next_at:
+                continue
+            next_at += 200
+            if next_at <= ms:
+                next_at = ms + 200
+            scale = min(1, 640 / max(frame.width, frame.height))
+            w, h = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
+            image = frame.reformat(width=w, height=h, format="bgr24").to_ndarray()
+            small = cv2.resize(image, (32, 18)).astype(np.float32)
+            cut = previous is None or bool(np.mean(np.abs(small - previous)) > 42)
+            previous = small
+            detector.setInputSize((w, h))
+            _, found = detector.detect(image)
+            boxes = []
+            if found is not None:
+                for row in found:
+                    x, y, width, height = map(float, row[:4])
+                    box = [
+                        max(0, x / w),
+                        max(0, y / h),
+                        min(1, (x + width) / w),
+                        min(1, (y + height) / h),
+                    ]
+                    if box[0] < box[2] and box[1] < box[3]:
+                        boxes.append([box, float(row[-1])])
+            stop = min(end, ms + max(1, round((frame.duration or 1) * tb * 1000)))
+            output.append([ms, stop, frame.pts, tb.numerator, tb.denominator, cut, boxes])
+    return output
+
+
 if __name__ == "__main__":
     kind, path, first, last = sys.argv[1:]
     start, end = int(first), int(last)
     if start < 0 or not 0 < end - start <= 300000 or not ready(kind):
         raise ValueError("Invalid model or window")
-    print(json.dumps(voices(path, start, end), allow_nan=False))
+    detect = faces if kind == "face" else voices
+    print(json.dumps(detect(path, start, end), allow_nan=False))

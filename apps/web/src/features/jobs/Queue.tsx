@@ -56,6 +56,7 @@ const filters: Record<string, string[]> = {
   Finished: ["committed", "cancelled"],
 };
 const labels: Record<string, string> = {
+  face: "Face tracking",
   voice: "Speaker diarization",
   transcribe: "Whisper transcription",
   reindex: "Refresh transcript and frames",
@@ -112,7 +113,7 @@ function Details({
   children: React.ReactNode;
 }) {
   const complete = j.state === "committed";
-  const tracking = j.stage === "voice";
+  const tracking = j.stage === "voice" || j.stage === "face";
   const vision =
     !tracking &&
     (!!j.frame_count || j.step === "job.frames" || j.stage === "frames");
@@ -137,7 +138,9 @@ function Details({
         ? "BGE-M3 transcript index"
         : (labels[j.stage] ?? "Process recording"),
       tracking
-        ? "Separate local voices and mark uncertain turns"
+        ? j.stage === "face"
+          ? "Locate visible faces and separate observations at cuts"
+          : "Separate local voices and mark uncertain turns"
         : j.step === "job.embedding"
           ? "Encoding transcript cues for multilingual search"
           : j.stage === "transcribe" || j.stage === "reindex"
