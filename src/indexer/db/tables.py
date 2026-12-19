@@ -747,3 +747,37 @@ scan_pages = scoped(
 saved_queries = scoped(
     14, "saved_queries", col("principal_id", Uuid), col("encrypted_definition_ref")
 )
+live_sessions = scoped(
+    15,
+    "live_sessions",
+    col("source_id", Uuid),
+    ref("source_id", "sources"),
+    col("continuity_id"),
+    col("next_sequence", BigInteger),
+    col("watermark", BigInteger),
+)
+live_fragments = scoped(
+    15,
+    "live_fragments",
+    col("session_id", Uuid),
+    ref("session_id", "live_sessions"),
+    col("sequence", BigInteger),
+    *span(),
+    col("object_ref"),
+    optional("sealed_revision_id", Uuid),
+    ref("sealed_revision_id", "revisions"),
+    col("clock_map_id", Uuid),
+    ref("clock_map_id", "clock_maps"),
+    col("state"),
+    unique("session_id", "sequence"),
+)
+live_offsets = scoped(
+    15,
+    "live_offsets",
+    col("session_id", Uuid),
+    ref("session_id", "live_sessions"),
+    col("channel"),
+    col("watermark", BigInteger),
+    col("cursor"),
+    unique("session_id", "channel"),
+)
