@@ -58,6 +58,14 @@ def window(path, at, duration, reverse):
             previous = small
         if not frames or len(frames) > 120:
             raise ValueError("Missing anchor frame")
+        # Keep the complete anchor frame and drop a partial frame at the far end.
+        while len(frames) > 1 and frames[-1][1] - frames[0][0] > duration:
+            if reverse:
+                frames.popleft()
+            else:
+                frames.pop()
+            if reason == "end":
+                reason = "limit"
         if reverse:
             frames.reverse()
         if abs(frames[0][0] - at) > 250:

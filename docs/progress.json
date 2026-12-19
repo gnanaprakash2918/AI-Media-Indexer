@@ -490,7 +490,7 @@
     },
     "P18": {
       "state": "working",
-      "last_step": 3,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -501,13 +501,13 @@
             "tests/test_p18_masks.py"
           ],
           "exit": 0,
-          "seconds": 4.593
+          "seconds": 4.312
         }
       ],
       "blocked_by": [
         "Personal sources, identity association, full-rate accuracy and per-frame protective review remain open. This implementation produces previews only."
       ],
-      "revision_or_diff_id": "720a3c0549b87f25c1415cc700b7fb2967319009a71b8a2073d09b10f6c4fe3b",
+      "revision_or_diff_id": "ed7870d07e513eb6c4fb80a0a78ee1d638a1b56df0d0b60992df9e66a3e66341",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {

@@ -62,3 +62,7 @@ def test_native_window_follows_direction_and_stops_at_cut(tmp_path):
     assert reason == "cut" and after[0][0] == 4400 and after[-1][0] == 4000
     assert len(window(movie, 5000, 5000, False)[0]) == 120
     assert tb[0] / tb[1] > 0
+    for reverse in (True, False):
+        frames, _, _ = window(movie, 5501, 500, reverse)
+        assert frames[0][0] <= 5501 < frames[0][1]
+        assert max(f[1] for f in frames) - min(f[0] for f in frames) <= 500
