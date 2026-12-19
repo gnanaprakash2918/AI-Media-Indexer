@@ -280,13 +280,13 @@
             "tests/test_p08_decode.py"
           ],
           "exit": 0,
-          "seconds": 6.937
+          "seconds": 2.312
         }
       ],
       "blocked_by": [
         "Durable seam reconciliation, seek anchors, decoder budget and restarts"
       ],
-      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "revision_or_diff_id": "c0c8f309869093e2efce31e0c5c9115a31ed2b4c7c36035be857032b0be99ce9",
       "receipt": "docs/receipts/P08.md"
     },
     "P09": {

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,23 @@ def test_core_bounds(tmp_path):
     assert pcm_range(0, 610000, 0) == (0, 19520000)
     start, end = pcm_range(360000000, 360000001, 80)
     with (tmp_path / "shard").open("wb+") as raw:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+
+            # NTFS requires FSCTL_SET_SPARSE before seeking to the hour-100 marker.
+            returned = ctypes.c_ulong()
+            if not ctypes.windll.kernel32.DeviceIoControl(
+                ctypes.c_void_p(msvcrt.get_osfhandle(raw.fileno())),
+                0x900C4,
+                None,
+                0,
+                None,
+                0,
+                ctypes.byref(returned),
+                None,
+            ):
+                raise ctypes.WinError()
         raw.seek(start)
         raw.write(bytes(range(32)))
         raw.seek(start)
