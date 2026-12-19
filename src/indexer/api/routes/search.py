@@ -10,6 +10,8 @@ from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide
 
+from .review import projected_revision, projected_text
+
 
 class Filters(Contract):
     video_ids: tuple[UUID, ...] = ()
@@ -74,12 +76,21 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         raise HTTPException(422)
     config = literal_column("'simple'", type_=Text())
     test = (
-        o.text.contains(query, autoescape=True)
+        projected_text().contains(query, autoescape=True)
         if quoted
-        else func.to_tsvector(config, o.text).op("@@")(func.plainto_tsquery(config, query))
+        else func.to_tsvector(config, projected_text()).op("@@")(
+            func.plainto_tsquery(config, query)
+        )
     )
     sql = (
-        select(t.observations, v.id.label("video_id"), v.title, t.links.c.segment_id)
+        select(
+            t.observations,
+            projected_text().label("excerpt"),
+            projected_revision().label("edit_version"),
+            v.id.label("video_id"),
+            v.title,
+            t.links.c.segment_id,
+        )
         .join(t.publications, pub.partition_id == o.partition_id)
         .join(t.revisions, r.id == o.revision_id)
         .join(t.sources, v.id == r.video_id)
@@ -114,7 +125,8 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
                 **span,
                 id=row.id,
                 segment_id=row.segment_id,
-                excerpt=row.text,
+                excerpt=row.excerpt,
+                edited=row.edit_version > 0,
                 title=row.title,
                 language=row.language,
                 channel=row.channel,
@@ -133,7 +145,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
                 uncertainty_ms=row.uncertainty,
                 method=row.provider_key,
                 channel=row.channel,
-                verification_state="supplied_text",
+                verification_state="reviewed_edit" if row.edit_version else "supplied_text",
             )
         )
     return {
@@ -168,7 +180,14 @@ async def window(
     ):
         raise HTTPException(404)
     rows = await db.execute(
-        select(o.id, o.start_ms, o.end_ms, o.text, o.language)
+        select(
+            o.id,
+            o.start_ms,
+            o.end_ms,
+            projected_text().label("text"),
+            projected_revision().label("version"),
+            o.language,
+        )
         .join(t.publications, pub.partition_id == o.partition_id)
         .where(
             pub.generation_id == generation,

@@ -21,6 +21,7 @@ interface Playback {
   asset_id: string;
   duration_ms: number;
 }
+import { CorrectionForm } from "./CorrectionForm"
 export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
   const { video } = useParams();
   const [params] = useSearchParams();
@@ -164,6 +165,7 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
               <hr/>
               <button disabled={pending} onClick={()=>step("refine")}>Refine color change</button>
               <p role="status">{bracket}</p>
+              {editable&&data.cues.slice(0,1).map(c=><CorrectionForm key={c.id+":"+c.version} api={api} cue={c} epoch={epoch} onChange={(text,version)=>setData({...data,cues:data.cues.map(row=>row===c?{...c,text,version}:row)})}/>)}
             </aside>
           </div>
           <section className="panel card">

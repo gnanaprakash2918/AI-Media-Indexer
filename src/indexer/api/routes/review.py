@@ -84,3 +84,112 @@ async def frame(
     if not row or not await decide(db, user, row.revision_id, "playback", None, user["epoch"]):
         raise HTTPException(404)
     return await asyncio.to_thread(inspect_video, row, at_ms, direction)
+
+
+class Edit(Contract):
+    target_id: UUID
+    expected_epoch: str
+    expected_revision: int = Field(ge=0)
+    action: Literal["subtitle", "undo"]
+    reason_code: Literal["reviewed_text", "revert"]
+    text: str = Field(max_length=1000)
+
+
+c = t.corrections.c
+o = t.observations.c
+
+
+def projected_text():
+    latest = (
+        select(c.patch["text"].astext)
+        .where(c.target_ref == o.id, c.library_id == o.library_id, c.tenant_id == o.tenant_id)
+        .order_by(c.new_revision.desc())
+        .limit(1)
+        .correlate(t.observations)
+    )
+    return func.coalesce(latest.scalar_subquery(), o.text)
+
+
+def projected_revision():
+    return func.coalesce(
+        select(func.max(c.new_revision))
+        .where(c.target_ref == o.id, c.library_id == o.library_id, c.tenant_id == o.tenant_id)
+        .correlate(t.observations)
+        .scalar_subquery(),
+        0,
+    )
+
+
+@library.post("/corrections")
+async def edit(
+    body: Edit,
+    response: Response,
+    idempotency_key: str = Header(min_length=1, max_length=100),
+    if_match: str = Header(),
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    epoch = await db.scalar(
+        select(t.libraries.c.epoch).where(t.libraries.c.id == user["library_id"]).with_for_update()
+    )
+    if str(epoch) != body.expected_epoch or epoch != user["epoch"]:
+        raise HTTPException(412)
+    row = (
+        await db.execute(
+            select(t.observations)
+            .where(within(t.observations, user), o.id == body.target_id, o.channel == "subtitle")
+            .with_for_update()
+        )
+    ).first()
+    if not row or not await decide(db, user, row.revision_id, "process", None, epoch):
+        raise HTTPException(404)
+    repeated = (
+        await db.execute(
+            select(t.corrections).where(
+                within(t.corrections, user),
+                c.actor == user["principal_id"],
+                c.idempotency_key == idempotency_key,
+            )
+        )
+    ).first()
+    signature = digest(body.model_dump())
+    if repeated:
+        if repeated.patch["digest"] != signature:
+            raise HTTPException(409)
+        return {"revision": repeated.new_revision}
+    latest = (
+        await db.execute(
+            select(t.corrections)
+            .where(within(t.corrections, user), c.target_ref == row.id)
+            .order_by(c.new_revision.desc())
+            .limit(1)
+        )
+    ).first()
+    number = latest.new_revision if latest else 0
+    if body.expected_revision != number or if_match != f'"{number}"':
+        raise HTTPException(412)
+    value = body.text.strip()
+    if body.action == "undo":
+        if not latest:
+            raise HTTPException(409)
+        value = latest.patch["before"]
+    if not value:
+        raise HTTPException(422)
+    before = latest.patch["text"] if latest else row.text
+    await db.execute(
+        t.corrections.insert().values(
+            **scope(user),
+            actor=user["principal_id"],
+            target_ref=row.id,
+            expected_revision=number,
+            new_revision=number + 1,
+            patch={"text": value, "before": before, "digest": signature},
+            action=body.action,
+            reason_code=body.reason_code,
+            supersedes=latest.id if latest else None,
+            idempotency_key=idempotency_key,
+        )
+    )
+    await event(db, user, "track.corrected", row.id)
+    response.headers["ETag"] = f'"{number + 1}"'
+    return {"revision": number + 1}

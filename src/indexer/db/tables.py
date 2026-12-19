@@ -781,3 +781,15 @@ live_offsets = scoped(
     col("cursor"),
     unique("session_id", "channel"),
 )
+
+rebuilds = scoped(
+    16,
+    "rebuilds",
+    col("correction_id", Uuid),
+    ref("correction_id", "corrections"),
+    col("prior_partition_id", Uuid),
+    ref("prior_partition_id", "partitions"),
+    optional("next_partition_id", Uuid),
+    ref("next_partition_id", "partitions"),
+    col("status"),
+)
