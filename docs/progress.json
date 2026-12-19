@@ -694,11 +694,27 @@
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {
-      "state": "pending",
-      "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p27"
+          ],
+          "exit": 0,
+          "seconds": 12.438
+        }
+      ],
+      "blocked_by": [
+        "Virtualization, saved queries, grounded answers, context restoration"
+      ],
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
