@@ -566,13 +566,13 @@
             "tests/test_p21_predicates.py"
           ],
           "exit": 0,
-          "seconds": 2.313
+          "seconds": 4.219
         }
       ],
       "blocked_by": [
-        "Free-form planning, longer event chains and independently validated relevance are open."
+        "Only reviewed local labels are matched. A named track is not an identity claim. Exhaustive long recording, language and ambiguity qualification remain open."
       ],
-      "revision_or_diff_id": "2be616a3d4348204208c454cd06ef0a32f4139375ef32d3fd996283b54b331c6",
+      "revision_or_diff_id": "4f6cee6a367ed2a371c23a2de012612c4e3d86ecdae544f624c3d8ae36382305",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

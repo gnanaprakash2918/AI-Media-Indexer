@@ -81,7 +81,7 @@ async def apply(db, user, authorized, kind: Editable, body: Edit, key: UUID):
     if len(rows) != len(ids) or any(row.state == "uncertain" for row in rows):
         raise HTTPException(404)
     signature = digest([kind, body.model_dump(mode="json")])
-    request_key = f"track/{key}"
+    request_key = f"track/{user['library_id']}/{key}"
     old = (
         await db.execute(
             select(c.patch).where(

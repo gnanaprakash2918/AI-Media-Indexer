@@ -71,3 +71,35 @@ def test_reversed_and_ambiguous_frame_pairs_abstain():
     left, right = frame_events("r", [(0, [0.2, 0.9]), (10, [0.5, 0.5]), (20, [0.75, 0.4])])
     assert not list(ordered_pairs(left, right, 5000))
     assert len(list(ordered_pairs(right, left, 5000))) == 1
+
+
+def test_sequence_can_use_saved_names_or_original_track_numbers():
+    import pytest
+    from pydantic import ValidationError
+
+    from indexer.api.routes.sequence import Step
+
+    assert Step(channel="voice", query="River").number is None
+    assert Step(channel="face", query=" Atlas ").query == "Atlas"
+    assert Step(channel="voice", query="12").number == 12
+    assert Step(channel="mask", query="12").number is None
+    for query in ("0", "1000000", "w" * 65):
+        with pytest.raises(ValidationError):
+            Step(channel="face", query=query)
+
+
+async def test_name_matches_do_not_displace_other_overlapping_clips(monkeypatch):
+    from indexer.api.routes import tracks
+
+    async def lookup(db, user, kind, **options):
+        items = [{"kind": "face", "fragment_id": i} for i in range(4)] if kind == "face" else []
+        return {"items": items[: options["limit"]], "more": False}
+
+    monkeypatch.setattr(tracks, "matches", lookup)
+    result = {
+        "items": [{"video_id": "movie", "start_ms": 0, "end_ms": 10}],
+        "named_clips": {"items": [{"kind": "face", "fragment_id": 0}]},
+    }
+    await tracks.overlap_clips(None, {}, result, None)
+    assert [r["fragment_id"] for r in result["overlap_clips"]["items"]] == [1, 2, 3]
+    assert not result["overlap_clips"]["more"]

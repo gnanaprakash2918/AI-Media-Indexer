@@ -108,6 +108,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
       "data-ready",
       "true",
     );
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: "../../.local/screens/face-clips.png",
       fullPage: true,
@@ -125,6 +126,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
       "data-ready",
       "true",
     );
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: "../../.local/screens/voice-clips.png",
       fullPage: true,
@@ -243,6 +245,20 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await button("Close suggestions").click();
     const river = await lookup("voice named River");
     expect(river.tracks.items).toHaveLength(3);
+    const ordered = await page.request.post(api + "/search/sequence", {
+      headers: { "X-CSRF": csrf },
+      data: {
+        video_id: video,
+        first: { channel: "face", query: "Atlas" },
+        then: { channel: "voice", query: "River" },
+      },
+    });
+    expect(ordered.status()).toBe(200);
+    expect((await ordered.json()).items[0]).toMatchObject({
+      first: { label: "Atlas" },
+      then: { label: "River" },
+    });
+    expect((await lookup("face named face")).tracks.items).toHaveLength(0);
     const edit = api + "/videos/" + video + "/tracks/voice/labels";
     const headers = { "X-CSRF": csrf, "Idempotency-Key": crypto.randomUUID() };
     const data = {

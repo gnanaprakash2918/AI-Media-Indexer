@@ -26,13 +26,18 @@ class Step(Contract):
 
     @model_validator(mode="after")
     def valid(self) -> Self:
-        if self.channel in ("voice", "face") and (
-            not self.query.isascii()
-            or not self.query.isdecimal()
-            or not 1 <= int(self.query) <= 999999
-        ):
-            raise ValueError("Use a recording-local track number")
+        if self.channel in ("voice", "face"):
+            if len(self.query) > 64:
+                raise ValueError("Use a recording-local name or track number")
+            if self.number is not None and not 1 <= self.number <= 999999:
+                raise ValueError("Invalid track number")
         return self
+
+    @property
+    def number(self):
+        if self.channel in ("voice", "face") and self.query.isascii() and self.query.isdecimal():
+            return int(self.query)
+        return None
 
 
 class Sequence(Contract):
@@ -52,9 +57,14 @@ async def observations(db, user, row, step):
             for c in cues
             if term in c.text.casefold()
         ], False
-    selector = int(step.query) if step.channel in ("voice", "face") else step.query
     page = await matches(
-        db, user, step.channel, video_ids=[row.video], selector=selector, limit=1000
+        db,
+        user,
+        step.channel,
+        video_ids=[row.video],
+        selector=step.number or step.query,
+        exact_name=step.channel in ("voice", "face") and step.number is None,
+        limit=1000,
     )
     return [
         Event(x["start_ms"], x["end_ms"], 1, revision, x["label"]) for x in page["items"]

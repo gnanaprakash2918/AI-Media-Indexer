@@ -336,6 +336,8 @@ async def matches(
         if exact_name:
             query = query.where(func.lower(k.label) == func.lower(selector), k.state != "uncertain")
         elif isinstance(selector, str):
+            if kind in ("face", "voice"):
+                query = query.where(k.state != "uncertain", k.label != labels.original(user))
             query = query.where(func.lower(k.label).contains(selector.lower(), autoescape=True))
         elif selector is not None:
             query = query.where(labels.original(user) == f"{kind.title()} {selector}")
@@ -396,11 +398,25 @@ async def overlap_clips(db, user, result, language, *, include_visual=True):
     clips: list[dict] = []
     more = False
     for kind in ("face", "voice", "mask"):
+        # A named clip can also be a time overlap. Keep three distinct examples per channel.
+        named = {
+            item["fragment_id"]
+            for item in result.get("named_clips", {}).get("items", [])
+            if item["kind"] == kind
+        }
         page = await matches(
-            db, user, kind, video_ids=list(spans), spans=spans, language=language, limit=3
+            db,
+            user,
+            kind,
+            video_ids=list(spans),
+            spans=spans,
+            language=language,
+            limit=3 + len(named),
         )
-        more = more or page["more"]
-        named = {item["fragment_id"] for item in result.get("named_clips", {}).get("items", [])}
-        clips.extend(row for row in page["items"] if row["fragment_id"] not in named)
+        rows = page["items"]
+        if named:
+            rows = [row for row in rows if row["fragment_id"] not in named]
+        more = more or page["more"] or len(rows) > 3
+        clips.extend(rows[:3])
     if clips:
         result["overlap_clips"] = {"items": clips, "more": more}

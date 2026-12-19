@@ -11,8 +11,8 @@ const channels = {
   subtitle: "Transcript",
   ocr: "Screen text",
   mask: "Tracked object",
-  face: "Face number",
-  voice: "Voice number",
+  face: "Face name or number",
+  voice: "Voice name or number",
 };
 type Step = { channel: keyof typeof channels; query: string };
 type Point = { at: number; label: string };
@@ -39,7 +39,7 @@ function Field({
   step: Step;
   change: (s: Step) => void;
 }) {
-  const numeric = step.channel === "voice" || step.channel === "face";
+  const track = step.channel === "voice" || step.channel === "face";
   return (
     <label className="sequence-field">
       <b>{label}</b>
@@ -59,13 +59,11 @@ function Field({
       <input
         required
         aria-label={label + " description"}
-        maxLength={numeric ? 6 : 160}
+        maxLength={track ? 64 : 160}
         dir="auto"
-        pattern={numeric ? "[1-9][0-9]*" : undefined}
-        inputMode={numeric ? "numeric" : undefined}
         placeholder={
-          numeric
-            ? "Track number"
+          track
+            ? "Name or track number"
             : step.channel === "frame"
               ? "Describe a scene"
               : "Words to find"
@@ -151,9 +149,9 @@ export function SequenceSearch({
           </button>
         </div>
         <small>
-          Both steps must occur in order in one recording. Face and voice
-          numbers are local to that recording. Track numbers do not identify
-          people.
+          Both steps must occur in order in one recording. Face and voice names
+          and numbers belong to that recording. Use a saved name or an original
+          number.
         </small>
         {pending && <p role="status">Comparing events…</p>}
         {error && (
