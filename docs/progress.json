@@ -857,9 +857,10 @@
         }
       ],
       "blocked_by": [
-        "Entity resolution, link review, accessible graph and authorized private diaries"
+        "Entity resolution, reviewer alias and link decisions, private diary authorization and full graph coverage",
+        "Screen reader and large-graph interaction review beyond the bounded local sample"
       ],
-      "revision_or_diff_id": "4701541017090957775bed4d61f17b7e64096c12bf31e86878b4cd6c4af22327",
+      "revision_or_diff_id": "aca82c5e495858dff54e65e885fe0d068309838883d94d4cde0742ffea6b2734",
       "receipt": "docs/receipts/P32.md"
     },
     "P33": {
