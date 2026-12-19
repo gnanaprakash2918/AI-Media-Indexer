@@ -1,0 +1,207 @@
+.queue {
+  max-width: 1160px;
+  margin: auto;
+}
+.job-title {
+  margin-bottom: 22px;
+}
+.job-title > a,
+.kind,
+.steps li > span,
+.job-cover {
+  display: grid;
+  place-items: center;
+}
+.job-title > a,
+.kind {
+  background: var(--soft);
+  color: var(--accent);
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+}
+.job-focus,
+.job-list article,
+.job-list a,
+.job-badge,
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.job-focus {
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.job-cover {
+  width: 154px;
+  aspect-ratio: 16/9;
+  background: var(--stage);
+  color: var(--accent);
+  border-radius: 10px;
+}
+.job-cover a {
+  width: 100%;
+}
+.job-name {
+  flex: 1 1 215px;
+}
+.job-name h2 {
+  font-size: 21px;
+  margin: 9px 0 4px;
+}
+.job-badge {
+  display: inline-flex;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 620;
+  text-transform: capitalize;
+  background: var(--soft);
+  color: var(--accent);
+}
+.job-badge.committed {
+  background: color-mix(in srgb, var(--mint) 11%, transparent);
+  color: var(--mint);
+}
+.job-badge.failed {
+  color: var(--danger);
+}
+.job-body {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 18px;
+  margin-top: 18px;
+}
+.job-body h2 {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.steps li {
+  position: relative;
+  padding-top: 23px;
+  font-size: 14px;
+}
+.steps li > span {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--muted);
+  background: var(--bg);
+}
+.steps li:not(:first-child):before {
+  position: absolute;
+  top: 0;
+  left: 15px;
+  width: 2px;
+  height: 24px;
+  content: "";
+  background: var(--line);
+}
+.steps li.done > span,
+.steps li.done > small {
+  color: var(--mint);
+}
+.steps li.done > span {
+  background: color-mix(in srgb, var(--mint) 11%, transparent);
+}
+.steps li.current > span {
+  color: var(--accent);
+  background: var(--soft);
+}
+.steps li > small {
+  margin-left: auto;
+}
+.steps div small,
+.job-list div small {
+  display: block;
+  margin-top: 5px;
+}
+.job-body dl {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.job-body dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 0;
+}
+.job-body dt {
+  color: var(--muted);
+}
+.job-body dd {
+  margin: 0;
+}
+.job-filters {
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.job-filters span {
+  opacity: 0.8;
+  font-size: 12px;
+}
+.job-list article {
+  padding: 20px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.job-list article + article {
+  border-top: 1px solid var(--line);
+}
+.job-list a {
+  flex: 1 1 380px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.job-list a div {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 810px) {
+  .job-body {
+    grid-template-columns: 1fr;
+  }
+  .job-focus {
+    gap: 14px;
+  }
+  .job-cover {
+    width: 110px;
+  }
+  .job-list article {
+    padding: 14px;
+  }
+  .job-list a {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .job-list a div {
+    flex-basis: 60%;
+  }
+  .job-filters button {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .running svg,
+  .steps .current .lucide-loader-circle {
+    animation: job-turn 2s linear infinite;
+  }
+  @keyframes job-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

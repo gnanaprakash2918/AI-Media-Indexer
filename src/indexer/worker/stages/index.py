@@ -12,13 +12,14 @@ from sqlalchemy import select
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import engine
+from indexer.domain.errors import Conflict
 from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
 from indexer.providers.local import SPEECH_PYTHON, speech_enabled
 from indexer.storage import store
 
-from ..scheduler import commit, digest, event
+from ..scheduler import commit, digest, event, fenced
 
 
 def preview(path, target, info):
@@ -90,7 +91,7 @@ def recognize(target, language, duration):
     return data["language"], cues
 
 
-def prepare(rev, side, language):
+def prepare(rev, side, language, report):
     backend = store()
     with TemporaryDirectory() as scratch:
         path = Path(scratch) / "source"
@@ -99,6 +100,7 @@ def prepare(rev, side, language):
             raise ValueError("Review duration mismatch")
         target = Path(scratch) / "preview.mp4"
         video, audio = preview(path, target, info)
+        report("job.analyzing")
         cues = []
         if side:
             data = backend.read_range(
@@ -165,10 +167,27 @@ async def index(job):
                 t.uploads.c.kind == "media",
             )
         )
-    info, language, cues, rendition = await asyncio.to_thread(prepare, rev, side, original_language)
+
+    async def progress(topic):
+        async with engine.begin() as db:
+            if not await db.scalar(select(t.jobs.c.id).where(fenced(job))):
+                raise Conflict
+            await event(db, job, topic, job.id)
+
+    loop = asyncio.get_running_loop()
+
+    def report(topic):
+        asyncio.run_coroutine_threadsafe(progress(topic), loop).result()
+
+    await progress("job.preparing")
+    info, language, cues, rendition = await asyncio.to_thread(
+        prepare, rev, side, original_language, report
+    )
     method = (
         "srt-1" if side else "whisper-large-v3-turbo" if job.stage == "transcribe" else "playback"
     )
+
+    await progress("job.publishing")
 
     async def publish(db, job, rows):
         source = dict(**scope(job), revision_id=rev.id)

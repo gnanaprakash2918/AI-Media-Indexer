@@ -6,11 +6,11 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import Text, func, select
 
 from indexer.api.deps import current, library, membership_rows, require, transaction, within
 from indexer.db import tables as t
-from indexer.db.session import engine
+from indexer.db.session import engine, settings
 from indexer.storage.purge import TOPIC
 from indexer.worker.scheduler import event, j
 
@@ -20,6 +20,44 @@ class Action(BaseModel):
     expected_revision: int
 
 
+def listing(user):
+    # Only an owner's own local uploads expose filenames and recording links.
+    details = settings.auth_mode == "local" and user["role"] == "reviewer"
+    query = select(t.jobs).where(within(t.jobs, user), j.epoch == user["epoch"])
+    if details:
+        latest = (
+            select(t.outbox.c.topic)
+            .where(
+                within(t.outbox, user),
+                t.outbox.c.topic.in_(["job.preparing", "job.analyzing", "job.publishing"]),
+                t.outbox.c.payload["resource"].astext == func.cast(j.id, Text),
+                t.outbox.c.created_at >= t.attempts.c.started_at,
+            )
+            .order_by(t.outbox.c.seq.desc())
+            .limit(1)
+            .correlate(t.jobs, t.attempts)
+            .scalar_subquery()
+        )
+        query = (
+            query.outerjoin(t.revisions, t.revisions.c.id == j.revision_id)
+            .outerjoin(t.sources, t.sources.c.id == t.revisions.c.video_id)
+            .outerjoin(
+                t.receipts, (t.receipts.c.work_key == j.work_key) & (t.receipts.c.batch_no == 0)
+            )
+            .outerjoin(t.attempts, (t.attempts.c.job_id == j.id) & (t.attempts.c.token == j.token))
+            .add_columns(
+                t.sources.c.title,
+                t.revisions.c.video_id,
+                t.revisions.c.duration_ms,
+                t.revisions.c.size,
+                t.attempts.c.started_at,
+                t.receipts.c.row_count,
+                latest.label("step"),
+            )
+        )
+    return query
+
+
 def summary(row):
     return {
         "id": row.id,
@@ -27,18 +65,22 @@ def summary(row):
         "stage": row.stage,
         "revision": row.revision,
         "attempts": row.token,
+        "created_at": row.created_at,
+        "started_at": getattr(row, "started_at", None),
+        "finished_at": row.ready_at if row.state in ("committed", "failed") else None,
+        "video_id": getattr(row, "video_id", None),
+        "title": getattr(row, "title", None),
+        "duration_ms": getattr(row, "duration_ms", None),
+        "size": getattr(row, "size", None),
+        "cue_count": getattr(row, "row_count", None),
+        "step": getattr(row, "step", None),
     }
 
 
 @library.get("/jobs")
 async def jobs(user=Depends(require("import")), db=Depends(transaction), limit: int = 20):
     rows = (
-        await db.execute(
-            select(t.jobs)
-            .where(within(t.jobs, user), j.epoch == user["epoch"])
-            .order_by(j.created_at.desc())
-            .limit(min(100, max(limit, 1)))
-        )
+        await db.execute(listing(user).order_by(j.created_at.desc()).limit(min(100, max(limit, 1))))
     ).all()
     return {
         "items": [summary(row) for row in rows],
@@ -49,11 +91,7 @@ async def jobs(user=Depends(require("import")), db=Depends(transaction), limit: 
 
 @library.get("/jobs/{job_id}")
 async def job_info(job_id: UUID, user=Depends(require("import")), db=Depends(transaction)):
-    row = (
-        await db.execute(
-            select(t.jobs).where(within(t.jobs, user), j.id == job_id, j.epoch == user["epoch"])
-        )
-    ).first()
+    row = (await db.execute(listing(user).where(j.id == job_id))).first()
     if not row:
         raise HTTPException(404)
     return summary(row)

@@ -6,3 +6,49 @@ test("Show jobs and live ingest as separate timelines", async ({ page }) => {
   await page.getByRole("button", { name: "Finished" }).click();
   await expect(page.getByText("committed").first()).toBeVisible();
 });
+test("detail refresh recovers and never pairs a stale running badge with a failure", async ({
+  page,
+}) => {
+  await enter(page);
+  const root = new URL(page.url()).pathname;
+  let mode = "running";
+  await page.route("**/api/v1/libraries/*/jobs/example", (route) =>
+    mode === "error"
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({
+          json: {
+            id: "example",
+            title: "Sample.mp4",
+            stage: "transcribe",
+            state: mode,
+            revision: 2,
+            attempts: 1,
+            step: "job.analyzing",
+            created_at: "2026-12-19T12:00:00Z",
+            started_at: "2026-12-19T12:00:01Z",
+            duration_ms: 71000,
+            video_id: "v",
+          },
+        }),
+  );
+  await page.goto(root + "/jobs/example");
+  await expect(page.getByText("running", { exact: true })).toBeVisible();
+  await expect(page.getByText("Indexing progress")).toBeVisible();
+  mode = "error";
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("running", { exact: true })).toHaveCount(0);
+  mode = "committed";
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Open recording" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({ path: "../../.local/screens/job-test.png" });
+});

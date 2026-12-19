@@ -660,13 +660,13 @@
             "p25"
           ],
           "exit": 0,
-          "seconds": 11.89
+          "seconds": 12.281
         }
       ],
       "blocked_by": [
         "Live connector, lag and retention, stage ranges and reconnect replay"
       ],
-      "revision_or_diff_id": "440fb3db3152ca4a33b6300d3c8d9df6af3e92a98230abcbcd4dfa4d2b1b1b90",
+      "revision_or_diff_id": "9aa791aee826e42fb749d2c2bd8116183641e6488013d670dc47282e63233ae3",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {
