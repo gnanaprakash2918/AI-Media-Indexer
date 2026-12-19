@@ -28,7 +28,12 @@ def transcribe(path, audio, origin, device, language=None):
         return
     from faster_whisper import WhisperModel
 
-    model = WhisperModel(str(path), device=device, local_files_only=True)
+    model = WhisperModel(
+        str(path),
+        device=device,
+        local_files_only=True,
+        compute_type="float16" if device == "cuda" else "float32",
+    )
     regions, info = model.transcribe(
         audio.astype(np.float32) / 32768, word_timestamps=True, language=language
     )
