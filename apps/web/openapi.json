@@ -113,6 +113,23 @@
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "transcript_only": {
+            "default": false,
+            "title": "Transcript Only",
+            "type": "boolean"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
           }
         },
         "required": [
@@ -226,6 +243,18 @@
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
           }
         },
         "required": [
@@ -434,6 +463,18 @@
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
           }
         },
         "required": [

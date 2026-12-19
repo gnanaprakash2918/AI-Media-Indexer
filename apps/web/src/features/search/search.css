@@ -332,3 +332,58 @@
 .frame-match:hover b {
   color: var(--hover);
 }
+
+.recording-filter {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin: 12px auto;
+}
+.recording-filter select {
+  max-width: min(82vw, 430px);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 14px;
+}
+.search-field.paired input {
+  padding: 12px 0;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+}
+.paired-hint {
+  font-size: 13px;
+  text-align: center;
+  margin: 12px auto;
+}
+.paired-summary {
+  margin-block: 20px;
+}
+.alignment {
+  display: block;
+  width: fit-content;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  margin: 10px 0;
+}
+.ranking summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--accent);
+  padding-block: 10px;
+}
+.ranking .row {
+  flex-wrap: wrap;
+}

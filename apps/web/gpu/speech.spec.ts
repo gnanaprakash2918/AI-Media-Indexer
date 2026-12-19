@@ -80,6 +80,24 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     expect(scene.matches.frame).toBeTruthy();
     expect(scene.matches.keyword).toBeTruthy();
     expect(scene.matches.transcript).toBeTruthy();
+    await page.getByRole("button", { name: "Scene + speech" }).click();
+    await page.getByLabel("Recording", { exact: true }).selectOption(video);
+    await page.getByLabel("Scene description").fill("a green screen");
+    await page.getByLabel("Spoken words").fill("train");
+    const combined = page.waitForResponse((r) => r.url().endsWith("/search"));
+    await page.getByRole("button", { name: "Find moments" }).click();
+    const joined = await (await combined).json();
+    expect(joined.retrieval.constrained).toBe(true);
+    expect(joined.items.length).toBeGreaterThan(0);
+    for (const row of joined.retrieval.items) {
+      expect(row.video_id).toBe(video);
+      expect(row.matches.frame.at).toBeGreaterThanOrEqual(row.start_ms);
+      expect(row.matches.frame.at).toBeLessThan(row.end_ms);
+      expect(row.excerpt.toLowerCase()).toContain("train");
+    }
+    await expect(page.getByText("Frame inside caption").first()).toBeVisible();
+    await page.getByText("Why this ranked").first().click();
+    await expect(page.getByText(/SigLIP 2 · .*#/).first()).toBeVisible();
     await page
       .locator('a[href*="/video/' + video + '/review"]')
       .first()

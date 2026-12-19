@@ -23,10 +23,12 @@ export function FrameSearch({
   api,
   root,
   initial = "",
+  video,
 }: {
   api: Client;
   root: string;
   initial?: string;
+  video?: string;
 }) {
   const [query, setQuery] = useState(() =>
     initial.replace(/["“”]/g, "").slice(0, 160),
@@ -39,7 +41,12 @@ export function FrameSearch({
     warn(false);
     setResult(undefined);
     try {
-      setResult(await api<VisualResult>("/search/frames", post({ query })));
+      setResult(
+        await api<VisualResult>(
+          "/search/frames",
+          post({ query, video_id: video || null }),
+        ),
+      );
     } catch {
       warn(true);
     } finally {

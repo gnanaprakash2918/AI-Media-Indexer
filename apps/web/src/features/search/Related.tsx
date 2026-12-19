@@ -6,18 +6,23 @@ export type Results = {
   items: Scene[];
   missing: string[];
   query_shortened?: boolean;
+  constrained?: boolean;
+  has_more?: boolean;
   visual?: VisualResult | null;
 };
 import { type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
-type Match = { at: number; score: number };
+type Match = { at: number; score: number; rank?: number };
 interface Scene {
   video_id: string;
   title: string;
   start_ms: number;
   end_ms: number;
-  matches: { frame?: Match; transcript?: Match };
+  matches: { frame?: Match; transcript?: Match; keyword?: Match };
+  id?: string;
+  rank_score: number;
+  alignment?: "overlap" | "single";
   excerpt?: string;
 }
 export function Related({
@@ -32,8 +37,9 @@ export function Related({
   language: string;
 }) {
   const frames = result.visual;
-  const transcripts =
-    result?.items.filter((item) => item.matches.transcript) ?? [];
+  const scenes = result.items.filter(
+    ({ matches: m }) => m.transcript || (m.keyword && m.frame),
+  );
   return (
     <>
       {result.query_shortened && (
@@ -42,7 +48,7 @@ export function Related({
           used the full query.
         </p>
       )}
-      {frames && (
+      {frames && !result.constrained && (
         <section className="visual-results" aria-label="Visual matches">
           <div className="row">
             <ScanSearch size={20} />
@@ -104,20 +110,35 @@ export function Related({
       {result.missing.length > 0 && (
         <p>Unavailable channels · {result.missing.join(", ")}</p>
       )}
-      {transcripts.length > 0 && (
+      {result.constrained && (
+        <div role="status" className="paired-summary">
+          {scenes.length
+            ? `${scenes.length} ranked clips · ${frames?.frame_count?.toLocaleString() ?? 0} indexed frames searched`
+            : "No indexed frame overlapped a matching caption."}
+          {result.has_more && " Showing the highest ranked clips."}
+          {!!frames?.unindexed_video_count && (
+            <p>
+              {frames.unindexed_video_count} recordings lack a current frame
+              index.
+            </p>
+          )}
+        </div>
+      )}
+      {scenes.length > 0 && (
         <>
-          <h2>Related scenes</h2>
+          <h2>{result.constrained ? "Scene + speech" : "Related scenes"}</h2>
           <small>
-            Ranked suggestions. Open the cited moment to check the match.
+            Similarity suggests a match. Play the clip to check what appears on
+            screen.
           </small>
           <div className="cards">
-            {transcripts.map((item) => {
-              const { frame, transcript } = item.matches;
+            {scenes.map((item) => {
+              const { frame, transcript, keyword } = item.matches;
               const at = frame?.at ?? transcript!.at;
               const link = root + "/video/" + item.video_id + "/review?at=";
               return (
                 <section
-                  key={item.video_id + item.start_ms}
+                  key={item.id ?? item.video_id + item.start_ms}
                   className="panel card"
                 >
                   <Link to={link + at}>
@@ -128,24 +149,36 @@ export function Related({
                     {formatElapsed(item.start_ms).slice(0, -4)} –{" "}
                     {formatElapsed(item.end_ms).slice(0, -4)}
                   </small>
+                  {item.alignment === "overlap" && (
+                    <span className="alignment">Frame inside caption</span>
+                  )}
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
                   <Clip api={api} hit={item} />
-                  {[frame, transcript].map(
-                    (match, i) =>
-                      match && (
-                        <Link
-                          className="row evidence-link"
-                          key={i}
-                          to={link + match.at}
-                        >
-                          <time>{formatElapsed(match.at)}</time>
-                          <small>
-                            {i ? "BGE-M3" : "SigLIP 2"} ·{" "}
-                            {match.score.toFixed(3)}
-                          </small>
-                        </Link>
-                      ),
-                  )}
+                  <details className="ranking">
+                    <summary>Why this ranked</summary>
+                    <small>
+                      {result.constrained
+                        ? "Ordered by frame similarity within the exact phrase."
+                        : "Combined rank uses each channel’s position. Scores use different scales."}
+                    </small>
+                    {[frame, transcript, keyword].map(
+                      (match, i) =>
+                        match && (
+                          <Link
+                            className="row evidence-link"
+                            key={i}
+                            to={link + match.at}
+                          >
+                            <time>{formatElapsed(match.at)}</time>
+                            <small>
+                              {["SigLIP 2", "BGE-M3", "Exact terms"][i]}
+                              {i !== 2 && " · " + match.score.toFixed(3)}
+                              {match.rank && " · #" + match.rank}
+                            </small>
+                          </Link>
+                        ),
+                    )}
+                  </details>
                 </section>
               );
             })}

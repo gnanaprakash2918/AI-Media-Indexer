@@ -27,17 +27,27 @@ interface Hit {
   video_id: string;
   language: string;
 }
-export interface SearchState {
+interface Scope {
   query: string;
   language: string;
   mode: string;
+  video_id?: string | null;
+  transcript_only?: boolean;
+}
+interface Recording {
+  id: string;
+  title: string;
+  frame_count: number;
+  cue_count: number;
+}
+function parsePair(query: string) {
+  return /^show "([^"]+)" during "([^"]+)"$/is.exec(query);
+}
+export interface SearchState extends Scope {
   scroll: number;
 }
-interface Saved {
+interface Saved extends Scope {
   id: string;
-  query: string;
-  language: string;
-  mode: string;
 }
 interface Result {
   tracks?: TrackPage;
@@ -62,18 +72,35 @@ export function SearchPage({
   memory: { current: SearchState | null };
 }) {
   const [index, setIndex] = useState<{
+    items: Recording[];
     frames: number;
     cues: number;
     limited: boolean;
   }>();
-  const [onlyText, setOnlyText] = useState(false);
+  const [onlyText, setOnlyText] = useState(
+    memory.current?.transcript_only ?? false,
+  );
+  const [video, setVideo] = useState(memory.current?.video_id ?? "");
+  const pair = parsePair(memory.current?.query ?? "");
+  const [combined, combine] = useState(!!pair);
+  const [scene, setScene] = useState(pair?.[1] ?? "");
   const [visual, showVisual] = useState(false);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
-  const [query, setQuery] = useState(memory.current?.query ?? "");
+  const [query, setQuery] = useState(pair?.[2] ?? memory.current?.query ?? "");
+  const incomplete =
+    !query.trim() || (combined && (!scene.trim() || /"/.test(scene + query)));
   const [language, setLanguage] = useState(memory.current?.language ?? "");
   const [mode, setMode] = useState(memory.current?.mode ?? "fast");
+  const currentScope: Scope = {
+    query: combined ? `show "${scene.trim()}" during "${query.trim()}"` : query,
+    video_id: video || null,
+    transcript_only: onlyText,
+    language,
+    mode,
+  };
+
   const [response, setResponse] = useState<Result>();
   const [lookup, setLookup] = useState<{ query: string; language: string }>();
   const [pending, setPending] = useState(false);
@@ -81,12 +108,13 @@ export function SearchPage({
   const request = useRef(new AbortController());
   useEffect(() => {
     const controller = new AbortController();
-    api<{ items: { frame_count: number; cue_count: number }[] }>("/videos", {
+    api<{ items: Recording[] }>("/videos", {
       signal: controller.signal,
     })
       .then(({ items }) => {
         if (!controller.signal.aborted)
           setIndex({
+            items,
             frames: items.reduce((n, item) => n + item.frame_count, 0),
             cues: items.reduce((n, item) => n + item.cue_count, 0),
             limited: items.length >= 100,
@@ -114,10 +142,7 @@ export function SearchPage({
         setSaved((rows) => rows.filter((item) => item.id !== remove));
         setNotice("Search removed");
       } else {
-        const entry = await api<Saved>(
-          "/saved-searches",
-          post({ query, language, mode }),
-        );
+        const entry = await api<Saved>("/saved-searches", post(currentScope));
         setSaved((rows) => [entry, ...rows].slice(0, 100));
         setNotice("Search saved");
       }
@@ -129,7 +154,13 @@ export function SearchPage({
   }
   function rerun(saved: Saved) {
     reset();
-    setQuery(saved.query);
+    const savedPair = parsePair(saved.query);
+    showVisual(false);
+    combine(!!savedPair);
+    setScene(savedPair?.[1] ?? "");
+    setOnlyText(!!saved.transcript_only);
+    setVideo(saved.video_id ?? "");
+    setQuery(savedPair?.[2] ?? saved.query);
     setLanguage(saved.language);
     setMode(saved.mode);
     void submit(0, saved);
@@ -156,7 +187,8 @@ export function SearchPage({
   function remember() {
     if (memory.current) memory.current.scroll = window.scrollY;
   }
-  async function submit(scroll = 0, definition = { query, mode, language }) {
+  async function submit(scroll = 0, definition = currentScope) {
+    if (definition === currentScope && incomplete) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
     if (!submitted.trim()) return;
     request.current.abort();
@@ -172,7 +204,8 @@ export function SearchPage({
           mode: searchMode,
           filters: {
             language: lang || null,
-            channels: onlyText ? ["subtitle"] : [],
+            channels: definition.transcript_only ? ["subtitle"] : [],
+            video_ids: definition.video_id ? [definition.video_id] : [],
           },
         }),
         signal: controller.signal,
@@ -180,6 +213,7 @@ export function SearchPage({
       if (!controller.signal.aborted) {
         setResponse(data);
         memory.current = {
+          ...definition,
           query: submitted,
           language: lang,
           mode: searchMode,
@@ -206,10 +240,11 @@ export function SearchPage({
       <p>Describe what you saw or search for words you heard.</p>
       <div className="row search-modes">
         <button
-          aria-pressed={!visual && !onlyText}
+          aria-pressed={!visual && !onlyText && !combined}
           onClick={() => {
             showVisual(false);
-            if (onlyText) reset();
+            if (onlyText || combined || visual) reset();
+            combine(false);
             setOnlyText(false);
           }}
         >
@@ -219,20 +254,65 @@ export function SearchPage({
           aria-pressed={!visual && onlyText}
           onClick={() => {
             showVisual(false);
-            if (!onlyText) reset();
+            if (!onlyText || visual) reset();
+            combine(false);
             setOnlyText(true);
           }}
         >
           Transcript
         </button>
-        <button aria-pressed={visual} onClick={() => showVisual(true)}>
+        <button
+          aria-pressed={visual}
+          onClick={() => {
+            reset();
+            showVisual(true);
+            setOnlyText(false);
+            combine(false);
+          }}
+        >
           Video frames
+        </button>
+        <button
+          aria-pressed={combined}
+          onClick={() => {
+            if (!combined) reset();
+            showVisual(false);
+            setOnlyText(false);
+            combine(true);
+          }}
+        >
+          Scene + speech
         </button>
         <Link className="track-link" to={root + "/people"}>
           Faces &amp; voices <ArrowUpRight size={15} />
         </Link>
       </div>
-      {index && !onlyText && !pending && !response && (
+      {(!!index?.items.length || !!video) && (
+        <div className="recording-filter">
+          <select
+            aria-label="Recording"
+            value={video}
+            onChange={(e) => {
+              reset();
+              setVideo(e.target.value);
+            }}
+          >
+            <option value="">All recordings</option>
+            {video && !index?.items.some((v) => v.id === video) && (
+              <option value={video}>
+                Selected recording outside this list
+              </option>
+            )}
+            {index?.items.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.title}
+              </option>
+            ))}
+          </select>
+          {index?.limited && <small>Latest 100 shown</small>}
+        </div>
+      )}
+      {index && !video && !onlyText && !pending && !response && (
         <p className="index-summary">
           {index.frames.toLocaleString()} indexed video frames ·{" "}
           {index.cues.toLocaleString()} transcript cues
@@ -244,7 +324,13 @@ export function SearchPage({
         </p>
       )}
       {visual ? (
-        <FrameSearch api={api} root={root} initial={query} />
+        <FrameSearch
+          key={video}
+          api={api}
+          root={root}
+          initial={query}
+          video={video}
+        />
       ) : (
         <>
           <form
@@ -255,22 +341,45 @@ export function SearchPage({
               submit();
             }}
           >
+            {combined && (
+              <>
+                <div className="search-field paired">
+                  <Search size={21} />
+                  <input
+                    dir="auto"
+                    aria-label="Scene description"
+                    maxLength={160}
+                    placeholder="What was on screen? e.g. a blue train"
+                    value={scene}
+                    onChange={(e) => setScene(e.target.value)}
+                  />
+                </div>
+                <p className="paired-hint">
+                  Rank frames inside captions containing these exact words.
+                  Leave out quotation marks.
+                </p>
+              </>
+            )}
             <div className="search-field">
               <Search size={21} />
               <textarea
                 dir="auto"
                 role="searchbox"
                 aria-label={
-                  onlyText
-                    ? "Search subtitles"
-                    : "Search subtitles and video frames"
+                  combined
+                    ? "Spoken words"
+                    : onlyText
+                      ? "Search subtitles"
+                      : "Search subtitles and video frames"
                 }
                 placeholder={
-                  onlyText
-                    ? "Find words in transcripts"
-                    : "Describe a scene or search spoken words"
+                  combined
+                    ? "Exact words in the transcript"
+                    : onlyText
+                      ? "Find words in transcripts"
+                      : "Describe a scene or search spoken words"
                 }
-                maxLength={4096}
+                maxLength={combined ? 3900 : 4096}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -288,7 +397,7 @@ export function SearchPage({
                 className="primary"
                 title="Find moments"
                 aria-label="Find moments"
-                disabled={pending || !query.trim()}
+                disabled={pending || incomplete}
               >
                 <ArrowRight size={21} />
               </button>
@@ -314,16 +423,18 @@ export function SearchPage({
                 <option value="ar">العربية</option>
               </select>
               <small>
-                {/^".+"$/s.test(query.trim())
-                  ? "Exact phrase"
-                  : query.trim().endsWith("?")
-                    ? "Question"
-                    : "All terms"}
+                {combined
+                  ? "Same time"
+                  : /^".+"$/s.test(query.trim())
+                    ? "Exact phrase"
+                    : query.trim().endsWith("?")
+                      ? "Question"
+                      : "All terms"}
               </small>
               <button
                 className="end"
                 type="button"
-                disabled={saving || !query.trim()}
+                disabled={saving || incomplete}
                 onClick={() => changeSaved()}
               >
                 <Bookmark size={16} />
@@ -331,7 +442,7 @@ export function SearchPage({
               </button>
             </div>
           </form>
-          {!response && !pending && !error && (
+          {!combined && !response && !pending && !error && (
             <div className="row examples">
               <span>Try searching for</span>
               {[
@@ -368,6 +479,11 @@ export function SearchPage({
                   </button>
                   <small>
                     {item.mode} · {item.language || "All languages"}
+                    {item.video_id &&
+                      " · " +
+                        (index?.items.find((v) => v.id === item.video_id)
+                          ?.title ?? "One recording")}
+                    {item.transcript_only && " · Transcript"}
                   </small>
                   <button
                     disabled={saving}
@@ -479,7 +595,7 @@ export function SearchPage({
               )}
             </section>
           )}
-          {response && !response.tracks && (
+          {response && !response.tracks && !response.retrieval?.constrained && (
             <>
               {!onlyText && <h2>Transcript matches</h2>}
               {evidence && (

@@ -23,6 +23,8 @@ class Definition(Contract):
     query: str = Field(min_length=1, max_length=4096)
     language: str = Field(default="", max_length=40)
     mode: Literal["fast", "exhaustive"] = "fast"
+    video_id: UUID | None = None
+    transcript_only: bool = False
 
 
 def cipher():
@@ -48,7 +50,7 @@ async def save(body: Definition, actor=Depends(require("read")), db=Depends(tran
     except ValueError:
         raise HTTPException(422) from None
     key = uuid4()
-    value = body.model_dump()
+    value = body.model_dump(mode="json")
     encrypted = cipher().encrypt(json.dumps([binding(actor, key), value]).encode())
     await db.execute(
         saved_queries.insert().values(

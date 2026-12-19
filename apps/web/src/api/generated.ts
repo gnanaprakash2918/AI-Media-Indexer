@@ -742,6 +742,13 @@ export interface components {
             mode: "fast" | "exhaustive";
             /** Query */
             query: string;
+            /**
+             * Transcript Only
+             * @default false
+             */
+            transcript_only: boolean;
+            /** Video Id */
+            video_id?: string | null;
         };
         /** Edit */
         Edit: {
@@ -788,6 +795,8 @@ export interface components {
         FrameQuery: {
             /** Query */
             query: string;
+            /** Video Id */
+            video_id?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -872,6 +881,8 @@ export interface components {
             language?: string | null;
             /** Query */
             query: string;
+            /** Video Id */
+            video_id?: string | null;
         };
         /** Review */
         Review: {

@@ -43,11 +43,20 @@ test("saved definitions reload and rerun under the current account", async ({
   await page.getByRole("link", { name: "Search", exact: true }).click();
   const box = page.getByRole("searchbox", { name: "Search subtitles" });
   await box.fill('"Blue Lantern"');
+  const recording = page.getByLabel("Recording", { exact: true });
+  await expect(recording).toBeVisible();
+  const video = (await recording.locator("option").allTextContents()).findIndex(
+    (title) => /lantern/i.test(title),
+  );
+  expect(video).toBeGreaterThan(0);
+  await recording.selectOption({ index: video });
+  const previous = await recording.inputValue();
   await page.getByRole("button", { name: "Save search" }).click();
   const rerun = page.getByRole("button", { name: /Run saved search/ }).first();
   await expect(rerun).toBeVisible();
   await page.reload();
   await rerun.click();
+  await expect(recording).toHaveValue(previous);
   await expect(box).toHaveValue('"Blue Lantern"');
   await expect(page.getByRole("article").first()).toBeVisible();
   await page

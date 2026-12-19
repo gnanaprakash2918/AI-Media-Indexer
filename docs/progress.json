@@ -694,7 +694,7 @@
     },
     "P27": {
       "state": "working",
-      "last_step": 3,
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -705,7 +705,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.125
+          "seconds": 4.765
         },
         {
           "command": [
@@ -718,13 +718,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 19.531
+          "seconds": 20.188
         }
       ],
       "blocked_by": [
-        "Large result virtualization, broader grounded claims, verified context recovery and deployment key rotation remain open."
+        "Representative long recordings, language qualification and production policy remain open."
       ],
-      "revision_or_diff_id": "2faa1b897455c6fa0525461df2d5806b4cee3bc9294fb8fc22a166aaa681720c",
+      "revision_or_diff_id": "d7bd5b7506e9f5f87f995fa23f79fbd2da2bf0670ea460d9a04965c7fa92ecea",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

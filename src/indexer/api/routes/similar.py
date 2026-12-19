@@ -91,6 +91,7 @@ async def question_vector(query):
 
 
 class FrameQuery(Contract):
+    video_id: UUID | None = None
     query: str = Field(min_length=1, max_length=160)
 
 
@@ -129,7 +130,7 @@ def text_scores(cues, vectors, query):
 
 @library.post("/search/related")
 async def related(body: Related, user=Depends(require("read")), db=Depends(transaction)):
-    return await multimodal(body, user, db)
+    return await multimodal(body, user, db, video_ids=(body.video_id,) if body.video_id else ())
 
 
 async def multimodal(
@@ -286,6 +287,8 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
             t.revisions.c.id.in_(select(t.frame_batches.c.revision_id)),
         )
     )
+    if body.video_id:
+        candidates = candidates.where(t.sources.c.id == body.video_id)
     items = []
     count = 0
     for row in (await db.execute(candidates)).all():
