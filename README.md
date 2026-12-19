@@ -1,6 +1,8 @@
 # Media Indexer
 
-Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+.
+**Local development candidate.** The supported intake is the generated synthetic MP4 and SRT. Start with the fixture below, then follow [GPU model setup](docs/models.md) to enable local comparisons. See [operations](docs/operations.md), [limits](docs/limitations.md), [release handoff](docs/release.md) and [resume instructions](docs/progress.md).
+
+Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
 Install Chromium with `npx playwright install chromium` in apps/web.
 Run `uv run python -m tools.verify P00` for the wheel, server and browser gate.
 See [BUILD.md](BUILD.md) for the phase contracts.

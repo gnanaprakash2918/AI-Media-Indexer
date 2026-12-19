@@ -987,11 +987,26 @@
       "receipt": "docs/receipts/P38.md"
     },
     "P39": {
-      "state": "pending",
-      "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "state": "blocked",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p39_candidate.py"
+          ],
+          "exit": 0,
+          "seconds": 1.297
+        }
+      ],
+      "blocked_by": [
+        "Prior acceptance gates remain open from P03",
+        "Real long-duration and live qualification, independent operator reproduction, signed rollback and deployment approval"
+      ],
+      "revision_or_diff_id": "47b496f2c1c7bd4c889e22ae0e181b29d2157f5d439d3e7998c4ea23fed448e8",
       "receipt": "docs/receipts/P39.md"
     }
   },

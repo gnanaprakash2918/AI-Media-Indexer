@@ -1,0 +1,46 @@
+# Operator guide
+
+Use the isolated fixture instructions in [README](../README.md). Never expose the development ports. Ports 5432, 6333 and 9000 are loopback-only PostgreSQL, Qdrant and SeaweedFS S3. The default fixture uses local disk for media. Keep .env, .local and the Compose volumes private and together. An empty installation needs a fresh Compose project and unused ports. Do not reuse an existing project's database with newly generated credentials.
+
+## Verification
+
+Run the two locked installs, Chromium installation, initialization, Compose, migrations, seed and fixture generation in README. Repeat the upgrade and then run these commands. Browser commands start and stop their own processes. Run them one at a time. Each full pass creates additional synthetic video revisions. The GPU checks have separate prerequisites in [models](models.md).
+
+```sh
+uv run alembic upgrade head
+uv run ruff check --no-cache .
+uv run ruff format --check .
+uv run mypy src/indexer
+uv run python -m tools.openapi
+npm --prefix apps/web run schema
+git diff --exit-code -- apps/web/openapi.json apps/web/src/api/generated.ts
+uv run pytest -q
+uv run python -m tools.wheel
+npm --prefix apps/web run typecheck
+npm --prefix apps/web test
+npm --prefix apps/web run build
+npm --prefix apps/web run e2e
+uv run python -m tools.verify --through P39
+uv run python -m tools.verify --through P39 --profile live
+```
+
+The live command exits unsuccessfully at the first unmet acceptance condition. Its result and the local suite are recorded separately under .local/checks. For a single focused browser phase after P07, first ensure the generated recording has been committed once.
+
+## Recovery
+
+Freeze intake, stop the worker and use a new empty backup destination. These commands cover the development PostgreSQL database only.
+
+```sh
+uv run python -m tools.backup --out .local/backups/check-001
+uv run python -m tools.restore --backup .local/backups/check-001
+```
+
+Restore creates a different database, copies current denial rows, checks epochs, discards sessions, pauses running jobs and leaves the gateway closed. Preserve the current policy ledger separately. Neither command backs up or rebuilds object storage or vectors. Keep all restored data offline pending validation of source digests, withdrawal, projection generations and playback. See [incident procedures](runbooks/incidents.md). Never point the running gateway at the restored database as an automatic recovery step.
+
+## User controls
+
+Select Studio as reviewer. Import the generated MP4 and its SRT. Approval is restricted to this pair. Jobs shows indexing progress. Search terms together, use double quotes for a case-sensitive phrase or ask when the subtitles mention a quoted phrase. Expand **Why this matched**. A cue start cannot confirm speech or a person's identity. Open the cited moment, check the actual frame and surrounding cues, then correct the subtitle only if warranted. Save and undo are revision checked. Reload before retrying a conflict. Back to search resubmits the in-memory query with fresh access checks.
+
+Tab moves focus. Enter submits a search, Shift+Enter inserts a line break, and native controls support keyboard playback. Outside text, selection and video controls, comma and period step to adjacent presented frames. Use the cue bar or transcript to seek. Type an elapsed time such as `00:00:04.000` to jump. Refinement measures a blue change only on the synthetic fixture. Similarity scores are uncalibrated. Always inspect the media.
+
+Privacy shows the withdrawal action only with an eligible binding. Seed accounts have none. For exclusion, stop processing and contact the responsible library operator with the library and affected interval. Keep it restricted until resolved. Diarization edits, face and mask corrections, personal search and exports are unavailable. No remote model calls or media uploads to third parties occur in this fixture. Dependency and model setup contact public distribution services. Keep any sensitive material outside this candidate.
