@@ -246,7 +246,7 @@
             "tests/test_p07_subtitles.py"
           ],
           "exit": 0,
-          "seconds": 1.297
+          "seconds": 1.391
         },
         {
           "command": [
@@ -259,14 +259,13 @@
             "p07"
           ],
           "exit": 0,
-          "seconds": 17.625
+          "seconds": 17.375
         }
       ],
       "blocked_by": [
-        "Embedded subtitle extraction",
-        "Fresh isolated library, second recording distractor, job replay and browser restart"
+        "Isolated negative recording, embedded subtitle path, replay and clean restart"
       ],
-      "revision_or_diff_id": "ca1660436023eccfa32716002e71429e93fef8abb95be326c857da7c23721acb",
+      "revision_or_diff_id": "57d72b4ee2c6b4c935dcd92210b3e65b13c156f1321158c7164d310e4abcd45f",
       "receipt": "docs/receipts/P07.md"
     },
     "P08": {
