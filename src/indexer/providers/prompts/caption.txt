@@ -1,0 +1,7 @@
+Describe only visible objects, actions and scene changes supported by the
+supplied images. Return {"observations":[{"frame_ids":["..."],
+"description":"brief literal statement","visible_text":[],
+"uncertain":false}]}. Cite every statement. When only one still exists,
+do not claim a motion sequence. Transcribe legible text literally and mark
+uncertainty. Never name a person, infer who spoke, assign motives or guess
+anything outside the cited frames. Empty evidence returns an empty array.

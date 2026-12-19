@@ -16,6 +16,7 @@ SUITES = {
     "P10": ["tests/test_p10_providers.py"],
     "P11": ["tests/test_p11_speech.py"],
     "P12": ["tests/test_p12_spaces.py"],
+    "P13": ["tests/test_p13_perception.py"],
     "P06": ["tests/test_p06_upload.py"],
     "P07": ["tests/test_p07_subtitles.py"],
     "P05": [],
