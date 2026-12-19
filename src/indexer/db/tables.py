@@ -582,3 +582,38 @@ word_links = scoped(
     col("score", Float),
     CheckConstraint("score between 0 and 1"),
 )
+detections = scoped(
+    10,
+    "detections",
+    col("fragment_id", Uuid),
+    ref("fragment_id", "fragments"),
+    col("pts", BigInteger),
+    col("box", JSONB),
+    col("class"),
+    col("score", Float),
+    CheckConstraint("score between 0 and 1"),
+    col("status"),
+)
+associations = scoped(
+    10,
+    "associations",
+    col("left_id", Uuid),
+    ref("left_id", "tracks"),
+    col("right_id", Uuid),
+    ref("right_id", "tracks"),
+    col("kind"),
+    col("score", Float),
+    CheckConstraint("score between 0 and 1"),
+    col("evidence_id", Uuid),
+    ref("evidence_id", "observations"),
+)
+tracker_snapshots = scoped(
+    10,
+    "tracker_snapshots",
+    col("core_id", Uuid),
+    ref("core_id", "cores"),
+    col("sequence", BigInteger),
+    col("birth_counter", BigInteger),
+    col("state_ref"),
+    unique("core_id", "sequence"),
+)

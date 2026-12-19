@@ -12,6 +12,7 @@ NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
 SUITES = {
     "P16": ["tests/test_p16_turns.py"],
+    "P17": ["tests/test_p17_tracks.py"],
     "P08": ["tests/test_p08_decode.py"],
     "P09": ["tests/test_p09_sampler.py"],
     "P10": ["tests/test_p10_providers.py"],
