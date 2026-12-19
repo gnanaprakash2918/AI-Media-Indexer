@@ -907,11 +907,26 @@
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {
-      "state": "pending",
+      "state": "blocked",
       "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p36_restore.py"
+          ],
+          "exit": 0,
+          "seconds": 3.094
+        }
+      ],
+      "blocked_by": [
+        "Independent denial recovery with restored personal data, prior reader, object and index recovery",
+        "Enterprise identity, service isolation, failures, retention and recovery point"
+      ],
+      "revision_or_diff_id": "c2648684a191f112f9a92f3718f086736df5504937546c6d03db84a16db1c096",
       "receipt": "docs/receipts/P36.md"
     },
     "P37": {
