@@ -1,0 +1,5 @@
+Give these consecutive approved observations a short neutral heading in
+the requested locale. Return {"heading":"...","child_ids":["..."]}.
+Use no more than eight words where word boundaries exist. Refer only to
+supplied children. Do not identify anyone or add facts, chronology or
+intent. Return {"heading":null,"child_ids":[]} if no common topic is clear.
