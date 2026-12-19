@@ -6,6 +6,7 @@ import { ImportWizard } from "../features/ingest/ImportWizard";
 import { SearchPage } from "../features/search/SearchPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { Queue } from "../features/jobs/Queue";
+import { Explorer } from "../features/graph/Explorer";
 
 export function Workspace({
   library,
@@ -39,6 +40,7 @@ export function Workspace({
         <Link to={root}>{library.title}</Link>
         {library.actions.includes("read") && (
           <><Link to={root + "/search"}>Search</Link>
+          <Link to={root + "/graph"}>Graph</Link>
           </>
         )}
         {library.actions.includes("import") && (
@@ -93,6 +95,7 @@ export function Workspace({
               path="/l/:id/video/:video/review"
               element={<ReviewPage api={api} root={root} prefix={prefix} editable={library.actions.includes("edit")} epoch={library.epoch}/>}
             />
+            <Route path="/l/:id/graph" element={<Explorer api={api} root={root}/>}/>
           </>
         )}
         <Route

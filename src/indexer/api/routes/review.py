@@ -193,3 +193,31 @@ async def edit(
     await event(db, user, "track.corrected", row.id)
     response.headers["ETag"] = f'"{number + 1}"'
     return {"revision": number + 1}
+
+
+@library.get("/graph/evidence")
+async def evidence(user=Depends(require("read")), db=Depends(transaction)):
+    from .search import snapshot
+
+    generation = await snapshot(db, user)
+    rows = await db.execute(
+        select(
+            o.id,
+            o.revision_id,
+            o.start_ms,
+            t.sources.c.title,
+            t.sources.c.id.label("video_id"),
+            projected_text().label("text"),
+        )
+        .join(t.revisions, t.revisions.c.id == o.revision_id)
+        .join(t.sources, t.sources.c.id == t.revisions.c.video_id)
+        .join(t.publications, t.publications.c.partition_id == o.partition_id)
+        .where(within(t.observations, user), t.publications.c.generation_id == generation)
+        .order_by(o.id)
+        .limit(100)
+    )
+    items = []
+    for row in rows.mappings():
+        if await decide(db, user, row.revision_id, "search", generation, user["epoch"]):
+            items.append(dict(row))
+    return {"items": items, "epoch": str(user["epoch"])}
