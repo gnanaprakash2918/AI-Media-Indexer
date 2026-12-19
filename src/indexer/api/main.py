@@ -8,7 +8,7 @@ from indexer.db.session import engine, settings
 from indexer.storage.s3 import S3
 
 from .deps import library, router
-from .routes import jobs, search, uploads  # noqa: F401 - register library endpoints
+from .routes import jobs, review, search, uploads  # noqa: F401 - register library endpoints
 from .routes.session import configure_oidc
 
 

@@ -25,7 +25,9 @@ export function Workspace({
   );
   useEffect(() => {
     const events = new EventSource("/api/v1" + prefix + "/events");
-    events.addEventListener("policy.changed", invalidate);
+    events.addEventListener("policy.changed", (message) => {
+      if(JSON.parse(message.data).epoch!==library.epoch) invalidate()
+    });
     return () => {
       events.close();
       controller.abort();
@@ -36,7 +38,8 @@ export function Workspace({
       <nav>
         <Link to={root}>{library.title}</Link>
         {library.actions.includes("read") && (
-          <Link to={root + "/search"}>Search</Link>
+          <><Link to={root + "/search"}>Search</Link>
+          </>
         )}
         {library.actions.includes("import") && (
           <>
@@ -47,7 +50,7 @@ export function Workspace({
           </>
         )}
         <span>
-          {session.profile} · {library.role}
+          {session.profile} Â· {library.role}
         </span>
       </nav>
       <Routes>
@@ -88,7 +91,7 @@ export function Workspace({
             />
             <Route
               path="/l/:id/video/:video/review"
-              element={<ReviewPage api={api} root={root} prefix={prefix} />}
+              element={<ReviewPage api={api} root={root} prefix={prefix} editable={library.actions.includes("edit")} epoch={library.epoch}/>}
             />
           </>
         )}
