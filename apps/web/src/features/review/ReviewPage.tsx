@@ -176,6 +176,7 @@ export function ReviewPage({ api, root, prefix,editable,epoch }: Props) {
               onChange={(e) => seek(+e.target.value)}
             />
             <h2>Transcript</h2>
+            <input type="search" aria-label="Filter transcript" value={filter} placeholder="Filter transcript" onChange={e=>setFilter(e.target.value)}/>
             {data.cues.filter(c=>c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase())).map((c) => (
               <button
                 key={c.id}
