@@ -82,10 +82,9 @@
 }
 .recording {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) minmax(90px, 16%) minmax(
-      100px,
-      18%
-    ) auto;
+  grid-template-columns:
+    90px minmax(0, 1fr) minmax(90px, 16%) minmax(100px, 18%)
+    auto;
   align-items: center;
   gap: 18px;
   background: var(--panel);

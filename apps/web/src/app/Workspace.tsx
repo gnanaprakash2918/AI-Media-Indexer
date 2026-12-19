@@ -22,6 +22,11 @@ export function Workspace({
   session: Session;
   invalidate: () => void;
 }) {
+  const changeKey = "library-deleted/" + library.id;
+  function removed() {
+    localStorage.setItem(changeKey, crypto.randomUUID());
+    invalidate();
+  }
   const graph = useRef<GraphContext | null>(null);
   const search = useRef<SearchState | null>(null);
   const [controller] = useState(() => new AbortController());
@@ -32,11 +37,16 @@ export function Workspace({
     [controller, prefix, session.csrf],
   );
   useEffect(() => {
+    const changed = (e: StorageEvent) => {
+      if (e.key === changeKey) invalidate();
+    };
+    window.addEventListener("storage", changed);
     const events = new EventSource("/api/v1" + prefix + "/events");
     events.addEventListener("policy.changed", (message) => {
       if (JSON.parse(message.data).epoch !== library.epoch) invalidate();
     });
     return () => {
+      window.removeEventListener("storage", changed);
       events.close();
       controller.abort();
     };
@@ -52,6 +62,9 @@ export function Workspace({
                 api={api}
                 root={root}
                 canImport={library.actions.includes("import")}
+                onDelete={
+                  library.actions.includes("review") ? removed : undefined
+                }
               />
             ) : (
               <p>Choose an available action.</p>

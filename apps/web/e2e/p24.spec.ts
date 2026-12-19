@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import path from "node:path";
+import { readFileSync } from "node:fs";
 import { enter } from "./studio";
 test("Complete the library and intake screens", async ({ page }) => {
   await enter(page);
@@ -8,10 +10,14 @@ test("Complete the library and intake screens", async ({ page }) => {
     .click();
   await expect(page.getByText("Permissions", { exact: true })).toBeVisible();
   await expect(
+    page.getByRole("button", { name: "Choose recording" }),
+  ).toBeEnabled();
+  await page
+    .getByLabel("Media file")
+    .setInputFiles(path.resolve("../../.local/fixtures/lantern.mp4"));
+  await expect(
     page.getByRole("button", { name: "Start upload" }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: "Cancel transfer" }).click();
-  await expect(page.getByText("Transfer cancelled")).toBeVisible();
+  ).toBeEnabled();
 });
 
 test("recording layout, filters and grouped navigation", async ({ page }) => {
@@ -57,4 +63,94 @@ test("ingest opens from a deep link in a fresh browser session", async ({
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(width);
   }
+});
+test("recover and delete an owner recording, including evidence and media", async ({
+  page,
+}) => {
+  await enter(page);
+  const id = crypto.randomUUID();
+  const name = id + ".mp4";
+  const root =
+    "/api/v1/libraries/" +
+    (await page.getByLabel("Library", { exact: true }).inputValue());
+  const session = await (await page.request.get("/api/v1/session")).json();
+  const headers = { "X-CSRF": session.csrf };
+  const other =
+    "/api/v1/libraries/" +
+    session.memberships.find((m: { id: string }) => !root.endsWith(m.id)).id;
+  await page.goto("/ingest");
+  await page
+    .getByLabel("Media file")
+    .setInputFiles({
+      name,
+      mimeType: "video/mp4",
+      buffer: readFileSync(path.resolve("../../.local/fixtures/lantern.mp4")),
+    });
+  await page
+    .getByLabel("Subtitle file")
+    .setInputFiles({
+      name: "index.srt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("1\n00:00:01,000 --> 00:00:03,000\n" + id + "\n"),
+    });
+  await page.getByRole("button", { name: "Start upload" }).click();
+  await expect(
+    page.getByRole("button", { name: "Approve and index" }),
+  ).toBeEnabled();
+  await page.reload();
+  await page
+    .locator(".job-entry")
+    .filter({ hasText: name })
+    .getByRole("button", { name: "Review upload" })
+    .click();
+  const reviewed = page.waitForResponse(
+    (r) => r.url().endsWith("/review") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Approve and index" }).click();
+  const video = (await (await reviewed).json()).video_id;
+  await expect(page.getByText("committed", { exact: true })).toBeVisible({
+    timeout: 30000,
+  });
+  const url = "/videos/" + video;
+  const playback = root + url + "/playback";
+  const asset =
+    root +
+    "/media/" +
+    (await (await page.request.get(playback)).json()).asset_id;
+  const hits = async () =>
+    (
+      await (
+        await page.request.post(root + "/search", {
+          headers,
+          data: { query: '"' + id + '"' },
+        })
+      ).json()
+    ).items;
+  const graph = async () =>
+    JSON.stringify(
+      await (await page.request.get(root + "/graph/evidence")).json(),
+    );
+  expect(await hits()).toHaveLength(1);
+  expect(await graph()).toContain(id);
+  expect((await page.request.delete(other + url, { headers })).status()).toBe(
+    404,
+  );
+  expect((await page.request.delete(root + url)).status()).toBe(403);
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  const remove = page.getByRole("button", { name: "Delete " + name });
+  await remove.click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect((await page.request.get(asset)).ok()).toBeTruthy();
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await remove.click();
+  await page
+    .getByRole("button", { name: "Delete recording", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Recordings" })).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  for (const path of [asset, playback, root + url + "/window"])
+    expect((await page.request.get(path)).status()).toBe(404);
+  expect(await hits()).toHaveLength(0);
+  expect(await graph()).not.toContain(id);
 });

@@ -1,0 +1,54 @@
+.delete-confirm {
+  width: min(420px, 92vw);
+  margin: auto;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.delete-confirm::backdrop {
+  background: #000a;
+  backdrop-filter: blur(4px);
+}
+.delete-confirm strong {
+  color: var(--ink);
+}
+.delete-confirm button.danger {
+  background: #ad273e;
+  border-color: transparent;
+  color: white;
+}
+.delete-recording:hover {
+  color: #fa667a;
+}
+.recording-entry {
+  position: relative;
+  min-width: 0;
+}
+.rows .recording-entry:has(.delete-recording) .recording {
+  padding-right: 56px;
+}
+.rows .recording-entry .delete-recording {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cards .recording-entry .delete-recording {
+  position: absolute;
+  top: 19px;
+  right: 19px;
+  background: var(--panel);
+}
+.cards .recording-entry .recording {
+  height: 100%;
+}
+.cards .recording-entry .recording > svg {
+  display: none;
+}
+@media (max-width: 500px) {
+  .rows .recording-entry .timecode {
+    display: none;
+  }
+  .rows .recording-entry .recording {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+}

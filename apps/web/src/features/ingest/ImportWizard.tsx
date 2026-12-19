@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { DeleteRecording } from "../library/DeleteRecording";
+import { Link, useNavigate } from "react-router-dom";
 import { post, RequestError, type Client } from "../../api/client";
 import {
   Captions,
@@ -30,6 +31,9 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     speech: boolean;
     local_retrieval: boolean;
   }>();
+  const [pending, setPending] = useState<
+    { id: string; title: string; job_id?: string }[]
+  >([]);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -51,6 +55,16 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   const [error, setError] = useState("");
   const [active, setActive] = useState(false);
   const [video, setVideo] = useState("");
+  useEffect(() => {
+    if (!access?.local_import || !reviewer || video) return;
+    const ac = new AbortController();
+    api<{ items: typeof pending }>("/intake", { signal: ac.signal })
+      .then((r) => setPending(r.items))
+      .catch(() => {
+        if (!ac.signal.aborted) setPending([]);
+      });
+    return () => ac.abort();
+  }, [access, api, reviewer, video]);
   const [progress, setProgress] = useState(0);
   const paused = useRef(false);
   const navigate = useNavigate();
@@ -372,10 +386,61 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               </>
             )}
           </div>
+          {video && (
+            <DeleteRecording
+              api={api}
+              recording={{
+                id: video,
+                title:
+                  media?.name ??
+                  pending.find((r) => r.id === video)?.title ??
+                  "recording",
+              }}
+              done={() => {
+                setVideo("");
+                setStatus("Upload deleted");
+                setError("");
+                setProgress(0);
+              }}
+            />
+          )}
           <span role="status">{status}</span>
           {error && <p role="alert">{error}</p>}
         </section>
       </div>
+      {!video && pending.length > 0 && (
+        <section className="panel card" style={{ marginTop: 20 }}>
+          <h2>Unfinished imports</h2>
+          {pending.map((row) => (
+            <div className="row job-entry" key={row.id}>
+              <strong>{row.title}</strong>
+              {row.job_id ? (
+                <Link className="accent end" to={root + "/jobs/" + row.job_id}>
+                  View job
+                </Link>
+              ) : (
+                <button
+                  className="end"
+                  disabled={active}
+                  onClick={() => {
+                    setVideo(row.id);
+                    pick(undefined);
+                    attach(undefined);
+                    setStatus("Review " + row.title + " before indexing.");
+                  }}
+                >
+                  Review upload
+                </button>
+              )}
+              <DeleteRecording
+                api={api}
+                recording={row}
+                done={() => setPending((p) => p.filter((r) => r.id !== row.id))}
+              />
+            </div>
+          ))}
+        </section>
+      )}
     </section>
   );
 }

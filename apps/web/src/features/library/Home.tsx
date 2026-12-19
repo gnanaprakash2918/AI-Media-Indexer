@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
+import { DeleteRecording } from "./DeleteRecording";
 import { Preview } from "./Preview";
 import "./library.css";
 import { formatElapsed } from "../review/clock";
@@ -24,10 +25,12 @@ export function Home({
   api,
   root,
   canImport,
+  onDelete,
 }: {
   api: Client;
   root: string;
   canImport: boolean;
+  onDelete?: () => void;
 }) {
   const [list, setList] = useState(true);
   const [rows, setRows] = useState<Video[]>();
@@ -81,7 +84,7 @@ export function Home({
             <Subtitles />
             <div>
               <small>Searchable text</small>
-              <b>Subtitles</b>
+              <b>Transcripts</b>
             </div>
           </div>
         </section>
@@ -145,29 +148,36 @@ export function Home({
           {filter && <p role="status">{filtered.length} shown</p>}
           <div className={list ? "recordings rows" : "recordings cards"}>
             {filtered.map((v) => (
-              <Link
-                className="recording"
-                key={v.id}
-                to={root + "/video/" + v.id + "/review"}
-              >
-                <Preview
-                  api={api}
-                  video={v.id}
-                  at={Math.floor(v.duration_ms / 2)}
-                />
-                <div className="info">
-                  <h2 dir="auto">{v.title}</h2>
-                  <small>MP4 · {v.id.slice(0, 8)}</small>
-                </div>
-                <small className="timecode">
-                  {formatElapsed(v.duration_ms).slice(0, -4)}
-                </small>
-                <span className="indexed">
-                  <Subtitles size={15} />
-                  Indexed
-                </span>
-                <ChevronRight size={17} />
-              </Link>
+              <div key={v.id} className="recording-entry">
+                <Link
+                  className="recording"
+                  to={root + "/video/" + v.id + "/review"}
+                >
+                  <Preview
+                    api={api}
+                    video={v.id}
+                    at={Math.floor(v.duration_ms / 2)}
+                  />
+                  <div className="info">
+                    <h2 dir="auto">{v.title}</h2>
+                    <small>
+                      {v.title.split(".").pop()?.toUpperCase()} ·{" "}
+                      {v.id.slice(0, 8)}
+                    </small>
+                  </div>
+                  <small className="timecode">
+                    {formatElapsed(v.duration_ms).slice(0, -4)}
+                  </small>
+                  <span className="indexed">
+                    <Subtitles size={15} />
+                    Indexed
+                  </span>
+                  <ChevronRight size={17} />
+                </Link>
+                {onDelete && (
+                  <DeleteRecording api={api} recording={v} done={onDelete} />
+                )}
+              </div>
             ))}
           </div>
         </>

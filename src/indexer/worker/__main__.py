@@ -5,6 +5,7 @@ from contextlib import suppress
 from uuid import uuid4
 
 from indexer.domain.errors import Conflict
+from indexer.storage.purge import sweep
 from indexer.telemetry import record
 
 from .scheduler import claim, commit, failure, heartbeat
@@ -50,7 +51,12 @@ async def execute(job):
 async def main():
     print("Worker ready", flush=True)
     owner = uuid4().hex
+    last_cleanup = 0.0
     while True:
+        now = asyncio.get_running_loop().time()
+        if now - last_cleanup > 30:
+            await sweep()
+            last_cleanup = now
         if job := await claim(owner):
             await execute(job)
         else:

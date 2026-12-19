@@ -686,6 +686,44 @@
         "summary": "Evidence"
       }
     },
+    "/api/v1/libraries/{library_id}/intake": {
+      "get": {
+        "operationId": "pending_api_v1_libraries__library_id__intake_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pending"
+      }
+    },
     "/api/v1/libraries/{library_id}/jobs": {
       "get": {
         "operationId": "jobs_api_v1_libraries__library_id__jobs_get",
@@ -1417,6 +1455,49 @@
           }
         },
         "summary": "Videos"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}": {
+      "delete": {
+        "operationId": "delete_recording_api_v1_libraries__library_id__videos__video_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Recording"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/frame": {

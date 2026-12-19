@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from indexer.api.deps import current, library, membership_rows, require, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import engine
+from indexer.storage.purge import TOPIC
 from indexer.worker.scheduler import event, j
 
 
@@ -111,7 +112,9 @@ async def events(request: Request, library_id: UUID):
                     return
                 lib = memberships[0]
                 stream = select(t.outbox).where(
-                    t.outbox.c.library_id == lib.id, t.outbox.c.tenant_id == lib.tenant_id
+                    t.outbox.c.topic != TOPIC,
+                    t.outbox.c.library_id == lib.id,
+                    t.outbox.c.tenant_id == lib.tenant_id,
                 )
                 if lib.role not in ("reviewer", "operator"):
                     stream = stream.where(t.outbox.c.topic == "policy.changed")
