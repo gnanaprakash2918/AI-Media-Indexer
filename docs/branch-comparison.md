@@ -50,3 +50,40 @@ Counts below are files and route signatures at the pinned revisions. The two cou
 The candidate uses synthetic media in a disposable store. [Encoder timings and setup](models.md) distinguish cold from repeated work. The relevant receipts are [P13](receipts/P13.md), [P21](receipts/P21.md), [P22](receipts/P22.md), [P27](receipts/P27.md), [P32](receipts/P32.md), [P34](receipts/P34.md) and [P35](receipts/P35.md). A test passing on this branch does not validate another revision. No production accuracy, language certification, peak memory, storage per media hour or time-to-search guarantee follows from these results.
 
 To reverse a code change, review the individual phase commit and revert only that change in dependency order. Preserve current permissions, withdrawals and the media store. Disable affected channels pending an approved index rebuild. Do not roll back the policy epoch.
+
+## Candidate checks on 20 December 2026
+
+The test workstation reported an AMD Ryzen 7 7435HS, 23.7 GiB of system memory, an NVIDIA RTX 4060 Laptop GPU with 8,188 MiB and driver 591.66. Development used Python 3.12.16, Node 26.13.0, a dedicated Compose project, a disposable local object directory and loopback test servers. All uploads in this exercise were synthetic. The application profile was fixture with a local owner.
+
+| Change | Starting behavior | Check |
+| --- | --- | --- |
+| GPU residency | Repeated switches loaded the same weights every time | The generated 32-second probe retained the best blue frame at 16 seconds. [Timings](models.md) include both the slower cold run and faster warm pairs. |
+| Query scoring | Each cue required a separate unpack, norm check and dot product | 8,192 vectors yielded the same ordered top 20 in the scalar and batched runs. |
+| Aligned search | A broad window could associate a caption with an unrelated frame | Tests keep an exclusive end separate and preserve simultaneous captions. The browser probe verifies a green frame inside the spoken train cue. |
+| Silent footage | Dense caption results and small floating-point differences could hide a video in the combined list | A red-to-blue recording appears at 4 seconds in both search paths. Sequence search returns red followed by blue and rejects blue followed by red. |
+| Visible text | No end-to-end OCR provider was connected to the worker | The generated sign ORBIT 73 had zero transcript matches. It appeared in screen text and fused search after explicit review. The test deletes it and checks that search returns no observations. |
+| Optional analysis | Users had to leave intake to approve additional tasks | The upload test opts into scene detection, verifies the linked job and searches the resulting scenes. Other analyses are off by default. |
+| Graph | Only subtitles generated evidence nodes. Invisible hit areas could intercept another node’s drag. | The graph checks independent face and voice tracks, removal on deletion, exact temporal boundaries and all visible pointer centers in a 206-node graph. |
+| Revision isolation | Video-scoped handlers could choose inconsistent versions | A disposable database transaction creates two revisions and verifies that only the newest one qualifies for the subsequent permission check. |
+
+Run these commands from a checkout configured with disposable services, generated fixtures and the local models installed. The Playwright commands use the same ports and should run in order.
+
+```powershell
+uv run python -m pytest -q
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src
+uv build --wheel
+npm.cmd --prefix apps/web run build
+npm.cmd --prefix apps/web run test
+npm.cmd --prefix apps/web run e2e
+npm.cmd --prefix apps/web run e2e -- --config gpu/playwright.config.ts
+uv run python -m tools.score_bench
+uv run python -m tools.fusion_bench
+```
+
+### Result
+
+The application changes run from `e3565d1ab284975757af61e48e13a8dd60cf0c75` through `8a4a22f2ca8ad7061547d075abebba8d5489ab0a`. The final suite runs passed 89 Python tests, 6 Vitest cases, 31 standard Chromium tests and 6 model-backed Chromium scenarios. No tests were skipped in these runs. The graph checks also passed three consecutive repetitions. Ruff, formatting, mypy, the frontend build, schema generation and the Python wheel build succeeded. Repeating the source inventory from the snapshot produced no tracked differences. Only the integration branch advanced.
+
+The early failures involved a silent result dropping out of a crowded ranking and a drag reaching the wrong node in dense graph layouts. The final runs include regression tests for both. The decision remains local development only. P00 through P02 have complete acceptance records. P03 remains the first open release gate. Keep production promotion blocked until the outstanding proofs in the phase receipts are reviewed.

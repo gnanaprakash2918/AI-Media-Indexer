@@ -15,3 +15,7 @@ A separate CUDA browser test found the four-second cue and color change. The loc
 The live run passed P00–P02 and stopped at the open P03 criteria. Each of the base, plus and live rehearsals reported missing authorization evidence. The local model checks confirm file integrity and basic execution only. No release or remote deployment was performed.
 
 The screen review used the recorded UI from main and the implementation branches listed in [the UI checklist](ui.md). Automated accessibility checks covered login, libraries, dashboard, intake, jobs, privacy, search, graph and review. The Impeccable source and live checks flagged the gradient wordmark. It was retained to match main. Live hover sampling covered 14 of 62 graph controls. These checks do not certify all states or assistive technology support.
+
+## Branch integration on 20 December 2026
+
+The [branch review and evidence record](branch-comparison.md) covers all 20 local and remote-tracking names and includes a per-source inventory and route index. The integrated code through `8a4a22f` passed 89 Python, 6 Vitest, 31 Chromium and 6 model-backed Chromium tests on disposable fixtures. The local studio has optional analysis at ingest, OCR, time-aligned ranking, source filters, two-step sequence search and track links in the graph. The [studio guide](ui.md) explains these controls. [Model measurements](models.md) distinguish cold from warm execution. The local result leaves the release decision and P03 dependency unchanged.

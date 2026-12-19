@@ -896,13 +896,13 @@
             "tests/test_p34_evaluation.py"
           ],
           "exit": 0,
-          "seconds": 2.719
+          "seconds": 2.484
         }
       ],
       "blocked_by": [
-        "Static coverage does not establish runtime parity. Representative holdouts, calibrated accuracy, resource and release evidence remain open."
+        "The comparison is static outside the integration branch. Independent language and real-media holdouts, production policy, full-rate long media and formal promotion evidence are missing."
       ],
-      "revision_or_diff_id": "bf494ad64bbd1ffc68ef75a04f5604ce64e53193d3f9355b901602f5e20536d4",
+      "revision_or_diff_id": "0d11051b72616eda17f700804f80d6a4cd09ea63d9930962d4296a96c5c38423",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
