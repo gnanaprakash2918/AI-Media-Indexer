@@ -5,6 +5,26 @@
 .review {
   align-items: start;
 }
+.samples {
+  min-width: 0;
+  overflow: hidden;
+}
+.samples .row {
+  flex-wrap: wrap;
+}
+.samples .frame-strip {
+  grid-auto-columns: 168px;
+  margin-top: 12px;
+}
+.samples .frame-match {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  height: auto;
+}
+.samples .frame-match:hover {
+  outline: 2px solid var(--accent);
+}
 .monitor .stage {
   border-radius: 11px 11px 0 0;
 }

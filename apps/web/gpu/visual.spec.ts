@@ -1,0 +1,118 @@
+import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+test("silent upload retrieves blue at four seconds without text or audio", async ({
+  page,
+}) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "silent-index-"));
+  try {
+    const file = path.join(dir, "observation.mp4");
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=red:s=320x180:d=4:r=25",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=blue:s=320x180:d=4:r=25",
+      "-filter_complex",
+      "[0:v][1:v]concat=n=2:v=1:a=0",
+      "-an",
+      "-c:v",
+      "libx264",
+      file,
+    ]);
+    await page.goto("/ingest");
+    await page.getByLabel("Media file").setInputFiles(file);
+    await page.getByRole("button", { name: "Start upload" }).click();
+    const approved = page.waitForResponse(
+      (r) => r.url().endsWith("/review") && r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Approve and index" }).click();
+    const { video_id: id } = await (await approved).json();
+    await expect(page.getByText("committed", { exact: true })).toBeVisible({
+      timeout: 90000,
+    });
+    const api =
+      "/api/v1/libraries/" +
+      (await page.getByLabel("Library", { exact: true }).inputValue());
+    const info = await (
+      await page.request.get(api + "/videos/" + id + "/playback")
+    ).json();
+    expect(info).toMatchObject({
+      cue_count: 0,
+      embedded_cues: 0,
+      frame_count: 8,
+    });
+    await page.getByRole("link", { name: "Search", exact: true }).click();
+    await page.getByRole("searchbox").fill("a solid blue screen");
+    const combined = page.waitForResponse((r) => r.url().endsWith("/search"), {
+      timeout: 90000,
+    });
+    await page.getByRole("button", { name: "Find moments" }).click();
+    const result = await (await combined).json();
+    expect(
+      result.items.some((hit: { video_id: string }) => hit.video_id === id),
+    ).toBe(false);
+    expect(
+      result.retrieval.items.find(
+        (hit: { video_id: string }) => hit.video_id === id,
+      ).matches.frame.at,
+    ).toBe(4000);
+    expect(
+      result.retrieval.visual.items.find(
+        (v: { video_id: string }) => v.video_id === id,
+      ).start_ms,
+    ).toBe(4000);
+    const clip = page
+      .getByRole("region", { name: "Visual matches" })
+      .locator('a[href*="' + id + '"]')
+      .first();
+    await expect(clip).toContainText("00:00:04.000");
+    await clip.scrollIntoViewIfNeeded();
+    await expect(clip.locator("canvas")).toHaveAttribute("data-ready", "true", {
+      timeout: 12000,
+    });
+    const pixel = await clip
+      .locator("canvas")
+      .evaluate((c: HTMLCanvasElement) =>
+        Array.from(c.getContext("2d")!.getImageData(180, 100, 1, 1).data),
+      );
+    expect(pixel[2]).toBeGreaterThan(230);
+    expect(pixel[0]).toBeLessThan(20);
+    await expect(
+      page.locator(".frame-strip canvas[data-ready=true]").nth(1),
+    ).toBeVisible();
+    await page.screenshot({
+      path: "../../.local/screens/silent-frame-search.png",
+    });
+    await page
+      .getByRole("button", { name: "Video frames", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Search frames" }).click();
+    const target = page.locator('a[href*="' + id + '/review"]').first();
+    await expect(target).toContainText("00:00:04.000", { timeout: 60000 });
+    await target.click();
+    await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+    await page
+      .getByRole("button", { name: "Seek to indexed frame 00:00:01.000" })
+      .click();
+    await expect(page.locator("video")).toHaveJSProperty("currentTime", 1);
+    const { csrf } = await (await page.request.get("/api/v1/session")).json();
+    expect(
+      (
+        await page.request.delete(api + "/videos/" + id, {
+          headers: { "X-CSRF": csrf },
+        })
+      ).status(),
+    ).toBe(204);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

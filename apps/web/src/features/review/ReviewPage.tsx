@@ -8,6 +8,7 @@ import {
   ListVideo,
 } from "lucide-react";
 import { Reindex } from "./Reindex";
+import { IndexedFrames } from "./IndexedFrames";
 import { CueTrack } from "./CueTrack";
 import "./review.css";
 import { Compare } from "./Compare";
@@ -348,6 +349,18 @@ export function ReviewPage({
                   ))}
             </aside>
           </div>
+          {video && data.manifest.frame_count > 0 && (
+            <IndexedFrames
+              key={video}
+              api={api}
+              video={video}
+              count={data.manifest.frame_count}
+              seek={(ms) => {
+                media.current?.pause();
+                seek(ms);
+              }}
+            />
+          )}
           {data.manifest.local_retrieval && video && (
             <Compare
               key={video + ":" + data.cues.map((c) => c.version).join()}
