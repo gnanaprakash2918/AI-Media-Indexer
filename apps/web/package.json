@@ -12,28 +12,29 @@
     "schema": "openapi-typescript openapi.json -o src/api/generated.ts"
   },
   "dependencies": {
-    "react": "latest",
-    "react-dom": "latest",
-    "react-router-dom": "latest",
+    "@fontsource-variable/inter": "5.3.2",
     "@tanstack/react-query": "latest",
     "@tanstack/react-virtual": "latest",
-    "lucide-react": "latest"
+    "lucide-react": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "react-router-dom": "latest"
   },
   "devDependencies": {
-    "typescript": "latest",
+    "@axe-core/playwright": "latest",
+    "@playwright/test": "latest",
+    "@testing-library/jest-dom": "latest",
+    "@testing-library/react": "latest",
+    "@testing-library/user-event": "latest",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
-    "vite": "latest",
     "@vitejs/plugin-react": "latest",
-    "vitest": "latest",
     "jsdom": "latest",
-    "@testing-library/react": "latest",
-    "@testing-library/user-event": "latest",
-    "@testing-library/jest-dom": "latest",
-    "@playwright/test": "latest",
-    "@axe-core/playwright": "latest",
     "openapi-typescript": "latest",
-    "prettier": "latest"
+    "prettier": "latest",
+    "typescript": "latest",
+    "vite": "latest",
+    "vitest": "latest"
   }
 }

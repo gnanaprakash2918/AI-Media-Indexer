@@ -16,7 +16,7 @@
   padding: 16px 20px;
 }
 .composer:focus-within {
-  border-color: var(--mint);
+  border-color: var(--accent);
 }
 .composer textarea {
   background: transparent;
@@ -59,12 +59,12 @@
 .answer {
   margin: 24px 0;
   padding: 20px;
-  background: #152825;
+  background: var(--soft);
   border-radius: var(--r-card);
 }
 .answer h2,
 .citation {
-  color: var(--mint);
+  color: var(--accent);
 }
 .answer p,
 .excerpt {
@@ -84,7 +84,7 @@
 }
 .answer small {
   display: block;
-  color: #b4cbc6;
+  color: var(--muted);
   margin-top: 6px;
 }
 .search-page article h2 {

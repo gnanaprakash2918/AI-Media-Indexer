@@ -187,7 +187,7 @@
             "typecheck"
           ],
           "exit": 0,
-          "seconds": 4.671
+          "seconds": 4.453
         },
         {
           "command": [
@@ -200,13 +200,13 @@
             "p05"
           ],
           "exit": 0,
-          "seconds": 14.329
+          "seconds": 16.812
         }
       ],
       "blocked_by": [
         "Feature routes and accessibility states, history and offline transitions"
       ],
-      "revision_or_diff_id": "440fb3db3152ca4a33b6300d3c8d9df6af3e92a98230abcbcd4dfa4d2b1b1b90",
+      "revision_or_diff_id": "aaf41cae18d8d96be6c6906d5c265d8f73af493a85e46bf1d3de348d91d6eba2",
       "receipt": "docs/receipts/P05.md"
     },
     "P06": {

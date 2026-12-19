@@ -24,9 +24,9 @@
 }
 .transport button:hover,
 .transport button[aria-pressed="true"] {
-  background: #203631;
-  border-color: var(--mint);
-  color: var(--mint);
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .times {
   display: flex;
@@ -42,7 +42,12 @@
   gap: 8px;
   grid-template-columns: minmax(0, 1fr) auto;
 }
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+}
 .jump input {
+  flex: 1 1 145px;
   font-family: var(--mono);
 }
 .review aside h2,
@@ -55,7 +60,7 @@
   line-height: 1.5;
 }
 .review aside p.accent {
-  color: var(--mint);
+  color: var(--accent);
 }
 .review aside p:empty {
   margin: 0;
@@ -96,7 +101,7 @@
   min-height: 0;
   min-width: 4px;
   padding: 0;
-  background: #3d597d;
+  background: color-mix(in srgb, var(--blue) 35%, var(--stage));
   border: 1px solid var(--blue);
   border-radius: 4px;
 }
@@ -108,7 +113,7 @@
   position: absolute;
   width: 2px;
   inset-block: -4px;
-  background: var(--mint);
+  background: var(--accent);
   pointer-events: none;
 }
 .ticks {
@@ -131,7 +136,7 @@
   font-size: 13px;
 }
 .transcript > button[aria-pressed="true"] .timecode {
-  color: var(--mint);
+  color: var(--accent);
 }
 @media (max-width: 1250px) {
   .transport button span {

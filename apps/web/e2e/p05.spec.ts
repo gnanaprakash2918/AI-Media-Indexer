@@ -69,3 +69,36 @@ test("the health indicator and login recover when the API returns", async ({
     page.getByRole("button", { name: "Enter studio" }),
   ).toBeVisible();
 });
+
+test("theme, desktop rail, mobile drawer and viewer access", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Switch to dark mode" }),
+  ).toBeVisible();
+  await page.getByLabel("Fixture role").selectOption("viewer");
+  await page.getByRole("button", { name: "Enter studio" }).click();
+  await expect(page.getByText("Ingest media")).toHaveCount(0);
+  await page.getByRole("link", { name: /Studio/ }).click();
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(
+    page.getByRole("link", { name: "Search", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Ingest media")).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand navigation" }).click();
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Search", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Search subtitles")).toBeVisible();
+});

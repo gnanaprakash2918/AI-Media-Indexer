@@ -4,7 +4,10 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Enter studio" }).click();
   await page.getByRole("link", { name: /Studio/ }).click();
-  await page.getByRole("link", { name: "Import", exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Ingest media", exact: true })
+    .click();
   const fixture = path.resolve("../../.local/fixtures");
   await page
     .getByLabel("Media file")

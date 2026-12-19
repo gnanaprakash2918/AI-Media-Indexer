@@ -1,0 +1,225 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import {
+  ChevronRight,
+  GalleryVerticalEnd,
+  LayoutDashboard,
+  ListChecks,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeft,
+  Search,
+  ShieldCheck,
+  Sun,
+  UploadCloud,
+  Workflow,
+  X,
+} from "lucide-react";
+import { Health } from "../Health";
+import type { Library } from "../api/client";
+import "./workspace.css";
+
+function Brand() {
+  return (
+    <Link to="/" className="brand" aria-label="AI Media Indexer">
+      <img width="27" height="27" src="/indexer.svg" alt="" />
+      <span>AI Media Indexer</span>
+    </Link>
+  );
+}
+
+function Appearance() {
+  const [light, setLight] = useState(
+    () => document.documentElement.dataset.theme === "light",
+  );
+  const name = light ? "Switch to dark mode" : "Switch to light mode";
+  return (
+    <button
+      className="icon-button"
+      title={name}
+      aria-label={name}
+      onClick={() => {
+        const theme = light ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+        document
+          .querySelector('meta[name="theme-color"]')
+          ?.setAttribute("content", light ? "#090a0e" : "#f7f8fc");
+        setLight(!light);
+        try {
+          localStorage.setItem("indexer-theme", theme);
+        } catch {
+          /* Private storage may be disabled. */
+        }
+      }}
+    >
+      {light ? <Moon size={19} /> : <Sun size={19} />}
+    </button>
+  );
+}
+
+function Navigation({
+  library,
+  close,
+}: {
+  library: Library;
+  close?: () => void;
+}) {
+  const root = "/l/" + library.id;
+  const readable = library.actions.includes("read");
+  const ingest = library.actions.includes("import");
+  return (
+    <>
+      <div className="rail-head">
+        <Brand />
+        {close && (
+          <button
+            className="icon-button"
+            onClick={close}
+            aria-label="Close navigation"
+          >
+            <X size={19} />
+          </button>
+        )}
+      </div>
+      <nav aria-label="Library navigation">
+        <strong>Explore</strong>
+        <NavLink end to={root} title="Dashboard" aria-label="Dashboard">
+          <LayoutDashboard />
+          <span>Dashboard</span>
+        </NavLink>
+        {readable && (
+          <>
+            <NavLink to={root + "/search"} title="Search" aria-label="Search">
+              <Search />
+              <span>Search</span>
+            </NavLink>
+            <NavLink to={root + "/graph"} title="Graph" aria-label="Graph">
+              <Workflow />
+              <span>Graph</span>
+            </NavLink>
+          </>
+        )}
+        {(ingest || readable) && <strong>Manage</strong>}
+        {ingest && (
+          <>
+            <NavLink
+              to={root + "/import"}
+              title="Ingest media"
+              aria-label="Ingest media"
+            >
+              <UploadCloud />
+              <span>Ingest media</span>
+            </NavLink>
+            <NavLink to={root + "/jobs"} title="Jobs" aria-label="Jobs">
+              <ListChecks />
+              <span>Jobs</span>
+            </NavLink>
+          </>
+        )}
+        {readable && (
+          <NavLink to={root + "/privacy"} title="Privacy" aria-label="Privacy">
+            <ShieldCheck />
+            <span>Privacy</span>
+          </NavLink>
+        )}
+      </nav>
+      <div className="rail-footer">
+        <Health />
+      </div>
+    </>
+  );
+}
+
+type Props = { children: ReactNode; library?: Library; signOut?: () => void };
+export function Frame({ children, library, signOut }: Props) {
+  const [compact, setCompact] = useState(false);
+  const [mobile, setMobile] = useState(
+    () => matchMedia("(max-width: 900px)").matches,
+  );
+  const dialog = useRef<HTMLDialogElement>(null);
+  const location = useLocation();
+  useEffect(() => {
+    const size = matchMedia("(max-width: 900px)");
+    const update = () => setMobile(size.matches);
+    size.addEventListener("change", update);
+    return () => size.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    dialog.current?.close();
+  }, [location]);
+  const label = mobile
+    ? "Open navigation"
+    : compact
+      ? "Expand navigation"
+      : "Collapse navigation";
+  return (
+    <div className={library ? (compact ? "desk compact" : "desk") : "entry"}>
+      {library &&
+        (mobile ? (
+          <dialog
+            className="side"
+            ref={dialog}
+            aria-label="Navigation"
+            onClick={(e) => {
+              if (e.clientX > e.currentTarget.getBoundingClientRect().right)
+                dialog.current?.close();
+            }}
+          >
+            <Navigation
+              library={library}
+              close={() => dialog.current?.close()}
+            />
+          </dialog>
+        ) : (
+          <aside className="side">
+            <Navigation library={library} />
+          </aside>
+        ))}
+      <div className="content">
+        <header className="topbar">
+          {library ? (
+            <>
+              <button
+                title={label}
+                aria-label={label}
+                className="icon-button"
+                onClick={() =>
+                  mobile ? dialog.current?.showModal() : setCompact(!compact)
+                }
+              >
+                {mobile ? <Menu size={20} /> : <PanelLeft size={19} />}
+              </button>
+              <Link to="/" className="crumb" aria-label="Libraries">
+                <GalleryVerticalEnd size={17} />
+                <span>Libraries</span>
+              </Link>
+              <ChevronRight className="separator" size={15} />
+              <b dir="auto" className="current-library">
+                {library.title}
+              </b>
+            </>
+          ) : (
+            <Brand />
+          )}
+          <div className="row end tools">
+            {!library && <Health />}
+            <Appearance />
+            {signOut && (
+              <button
+                className="signout"
+                onClick={signOut}
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut size={16} />
+                <span>Sign out</span>
+              </button>
+            )}
+          </div>
+        </header>
+        <main className="shell">{children}</main>
+      </div>
+    </div>
+  );
+}
