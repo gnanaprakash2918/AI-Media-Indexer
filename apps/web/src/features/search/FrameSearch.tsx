@@ -9,6 +9,7 @@ import { formatElapsed } from "../review/clock";
 export interface VisualResult {
   frame_count: number;
   video_count?: number;
+  unindexed_video_count?: number;
   items: {
     title: string;
     start_ms: number;

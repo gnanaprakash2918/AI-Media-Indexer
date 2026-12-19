@@ -5,6 +5,7 @@ import { ScanSearch } from "lucide-react";
 export type Results = {
   items: Scene[];
   missing: string[];
+  query_shortened?: boolean;
   visual?: VisualResult | null;
 };
 import { type Client } from "../../api/client";
@@ -35,6 +36,12 @@ export function Related({
     result?.items.filter((item) => item.matches.transcript) ?? [];
   return (
     <>
+      {result.query_shortened && (
+        <p>
+          Similarity search used the first 160 characters. Transcript lookup
+          used the full query.
+        </p>
+      )}
       {frames && (
         <section className="visual-results" aria-label="Visual matches">
           <div className="row">
@@ -49,7 +56,7 @@ export function Related({
                 {frames.video_count}{" "}
                 {frames.video_count === 1 ? "recording" : "recordings"}
                 {language
-                  ? " · Filtered to the selected subtitle language"
+                  ? " · Language filters apply to transcripts only"
                   : ""}
               </p>
               <div className="frame-strip">
@@ -80,10 +87,16 @@ export function Related({
               </div>
             </>
           ) : (
-            <p role="status">
-              {language
-                ? "No indexed frames overlap this language. Clear the filter to search all frames."
-                : "No searchable frames. Open a recording and choose Rebuild search index under Search index."}
+            <p role="status">No searchable video frames in this selection.</p>
+          )}
+          {!!frames.unindexed_video_count && (
+            <p>
+              {frames.unindexed_video_count}{" "}
+              {frames.unindexed_video_count === 1 ? "video has" : "videos have"}{" "}
+              no current frame index.{" "}
+              <Link className="accent" to={root + "/player"}>
+                Open a video to index its frames
+              </Link>
             </p>
           )}
         </section>

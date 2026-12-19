@@ -12,6 +12,13 @@
   text-align: center;
   text-wrap: balance;
 }
+.search-page .index-summary {
+  text-align: center;
+  font-size: 13px;
+  margin: 10px auto 18px;
+  line-height: 1.6;
+  text-wrap: balance;
+}
 .search-page.showing {
   margin-top: 10px;
 }

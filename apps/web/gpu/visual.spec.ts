@@ -75,6 +75,9 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       });
     }
     await page.getByRole("link", { name: "Search", exact: true }).click();
+    await expect(page.locator(".index-summary")).toContainText(
+      "indexed video frames",
+    );
     await page.getByRole("searchbox").fill("a solid blue screen");
     const combined = page.waitForResponse((r) => r.url().endsWith("/search"), {
       timeout: 90000,
@@ -128,6 +131,25 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       .getByRole("button", { name: "Seek to indexed frame 00:00:01.000" })
       .click();
     await expect(page.locator("video")).toHaveJSProperty("currentTime", 1);
+    const reindex = page.waitForRequest(
+      (r) => r.url().endsWith("/reindex") && r.method() === "POST",
+    );
+    await page.getByRole("button", { name: "Rebuild video frames" }).click();
+    expect((await reindex).postDataJSON()).toMatchObject({
+      frames_only: true,
+      embeddings_only: false,
+    });
+    await expect(page.getByText("committed", { exact: true })).toBeVisible({
+      timeout: 90000,
+    });
+    await expect(
+      page.getByText("Video index · 8 frames", { exact: false }),
+    ).toBeVisible();
+    expect(
+      await (
+        await page.request.get(api + "/videos/" + id + "/playback")
+      ).json(),
+    ).toMatchObject({ frame_count: 8, cue_count: 0 });
     expect(
       (
         await page.request.delete(api + "/videos/" + id, {

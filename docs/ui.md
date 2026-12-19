@@ -5,11 +5,12 @@ Open [the studio](http://localhost:5173/). Local mode opens as a single owner. C
 ## Check a video index
 
 1. On the dashboard, check the frame and cue counts beside the recording. A restricted upload has no search results until it is reviewed and indexed. Only approve material that meets the local non-personal review requirements.
-2. Open **Player & transcript** and choose the recording. **Indexed frames** shows the actual sampling times in batches. Selecting a thumbnail seeks to that sample. **Rebuild search index** reruns the local encoders and preserves the transcript and corrections.
-3. In **Search → All media**, type a description without quotes. The primary search combines SigLIP 2 frame matches, BGE-M3 transcript matches and keywords. The frame strip is ranked independently of the transcript. A subtitle language filter limits frames to matching cue intervals. Clear it for silent footage.
-4. **Video frames** compares the description to saved frame embeddings. **Transcript** is for text-only lookup. Quoted phrases and questions about exact wording stay literal. For queries longer than 160 characters, shorten the visual description.
+2. Open **Player & transcript** and choose the recording. **Indexed frames** shows the actual sampling times in batches. Select a thumbnail to seek there. **Rebuild video frames** reruns SigLIP 2 alone without replacing the transcript, its corrections or the text vectors. Older videos retain their original sampling until you rebuild. **Rebuild search index** runs the video and text encoders for a video with captions.
+3. **Search ? All media** shows the size of the current index before you type. Describe a scene. **Visual matches** shows the number of frames actually compared and returns playable clips independently of the transcript. Use **Video frames** to search only by image similarity. **Transcript** restricts search to words.
+4. In **All media**, quotes request exact transcript wording while keeping visual suggestions separate from citations. For a quoted search, face, voice and object overlaps are drawn only from the matching subtitle intervals. A subtitle-language filter only limits text. Silent video and intervals without speech stay in the visual search. Similarity uses up to the first 160 characters of a description. Literal lookup uses the full query.
+5. **Jobs** displays the current visual frame count for completed video indexing. A single combined job can include speech transcription, caption embeddings and visual embeddings. The time shown for a visual result is the sampled frame. Play the clip for surrounding context.
 
-The local worker checks for scene changes every quarter-second and normally takes at least one sample per observed second. Brief events can fall between samples. Similarity scores rank suggestions and have no calibrated probability interpretation.
+For new and rebuilt indexes, the worker checks each decoded picture at low resolution. It embeds the first frame in each observed second and up to four more at abrupt visual changes within that second. Smooth motion, small details and rapid changes can still be missed. Visual similarity ranks suggestions and does not provide calibrated probabilities.
 
 ![Visual search on synthetic media with a silent clip at four seconds](silent-frame-search.png)
 

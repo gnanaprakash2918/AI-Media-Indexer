@@ -61,6 +61,11 @@ export function SearchPage({
   root: string;
   memory: { current: SearchState | null };
 }) {
+  const [index, setIndex] = useState<{
+    frames: number;
+    cues: number;
+    limited: boolean;
+  }>();
   const [onlyText, setOnlyText] = useState(false);
   const [visual, showVisual] = useState(false);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -76,6 +81,20 @@ export function SearchPage({
   const request = useRef(new AbortController());
   useEffect(() => {
     const controller = new AbortController();
+    api<{ items: { frame_count: number; cue_count: number }[] }>("/videos", {
+      signal: controller.signal,
+    })
+      .then(({ items }) => {
+        if (!controller.signal.aborted)
+          setIndex({
+            frames: items.reduce((n, item) => n + item.frame_count, 0),
+            cues: items.reduce((n, item) => n + item.cue_count, 0),
+            limited: items.length >= 100,
+          });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setIndex(undefined);
+      });
     api<{ items: Saved[] }>("/saved-searches", { signal: controller.signal })
       .then((data) => setSaved(data.items))
       .catch(() => {
@@ -213,6 +232,17 @@ export function SearchPage({
           Faces &amp; voices <ArrowUpRight size={15} />
         </Link>
       </div>
+      {index && !onlyText && !pending && !response && (
+        <p className="index-summary">
+          {index.frames.toLocaleString()} indexed video frames ·{" "}
+          {index.cues.toLocaleString()} transcript cues
+          {index.limited && " · Most recent 100 recordings"}
+          {" · "}
+          <Link className="accent" to={root + "/player"}>
+            Inspect index
+          </Link>
+        </p>
+      )}
       {visual ? (
         <FrameSearch api={api} root={root} initial={query} />
       ) : (
@@ -230,7 +260,11 @@ export function SearchPage({
               <textarea
                 dir="auto"
                 role="searchbox"
-                aria-label="Search subtitles"
+                aria-label={
+                  onlyText
+                    ? "Search subtitles"
+                    : "Search subtitles and video frames"
+                }
                 placeholder={
                   onlyText
                     ? "Find words in transcripts"
@@ -360,7 +394,7 @@ export function SearchPage({
             !response.tracks &&
             !response.retrieval && (
               <p>
-                Exact quotes and long queries use transcript search.{" "}
+                No visual results were returned.{" "}
                 <button onClick={() => showVisual(true)}>
                   Search the video frames
                 </button>
@@ -368,7 +402,7 @@ export function SearchPage({
             )}
           {pending && (
             <p role="status">
-              {onlyText || /["“”]/.test(query)
+              {onlyText
                 ? "Searching transcripts…"
                 : "Comparing indexed frames and transcript cues…"}
             </p>
@@ -480,8 +514,7 @@ export function SearchPage({
                     ? "Partial results"
                     : response.items.length +
                       (response.items.length === 1 ? " moment" : " moments")
-                  : (!response.retrieval || onlyText) &&
-                      response.state === "insufficient_evidence"
+                  : response.state === "insufficient_evidence"
                     ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
                     : "No literal transcript match."}
               </p>

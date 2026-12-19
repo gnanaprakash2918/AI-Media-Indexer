@@ -34,13 +34,17 @@ export function Reindex({
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const vision = manifest.local_retrieval && manifest.mime === "video/mp4";
-  async function start(embeddings_only: boolean) {
+  async function start(task: "frames" | "all" | "speech") {
     setBusy(true);
     setError("");
     try {
       const data = await api<{ job_id: string }>(
         "/videos/" + video + "/reindex",
-        post({ language: choice, embeddings_only }),
+        post({
+          language: choice,
+          embeddings_only: task === "all",
+          frames_only: task === "frames",
+        }),
       );
       navigate(root + "/jobs/" + data.job_id);
     } catch (e) {
@@ -55,7 +59,7 @@ export function Reindex({
   const spoken = automatic || manifest.automatic;
   const total = manifest.cue_count ?? 0;
   const saved = manifest.embedded_cues ?? 0;
-  if (!vision && !spoken && !total) return null;
+  if (manifest.mime !== "video/mp4" && !spoken && !total) return null;
   return (
     <>
       <hr />
@@ -83,11 +87,20 @@ export function Reindex({
       )}
       {manifest.local_retrieval && (vision || total > 0) ? (
         <>
-          <button disabled={busy} onClick={() => start(true)}>
-            {vision && !manifest.frame_count && !total
-              ? "Index video frames"
-              : "Rebuild search index"}
-          </button>
+          <div className="row">
+            {vision && (
+              <button disabled={busy} onClick={() => start("frames")}>
+                {manifest.frame_count
+                  ? "Rebuild video frames"
+                  : "Index video frames"}
+              </button>
+            )}
+            {total > 0 && (
+              <button disabled={busy} onClick={() => start("all")}>
+                Rebuild search index
+              </button>
+            )}
+          </div>
           <small>Preserves the transcript and your corrections.</small>
         </>
       ) : (
@@ -127,7 +140,7 @@ export function Reindex({
                   </option>
                 ))}
               </select>
-              <button disabled={busy} onClick={() => start(false)}>
+              <button disabled={busy} onClick={() => start("speech")}>
                 Re-transcribe
               </button>
             </div>
