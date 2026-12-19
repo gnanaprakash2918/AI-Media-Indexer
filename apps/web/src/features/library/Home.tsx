@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
+import { Preview } from "./Preview";
+import "./library.css";
 import { formatElapsed } from "../review/clock";
 import {
   Film,
   LayoutGrid,
   List,
-  ArrowUpRight,
-  Plus,
+  ChevronRight,
+  UploadCloud,
+  Search,
+  Clock3,
+  FileVideo,
   Subtitles,
 } from "lucide-react";
 interface Video {
@@ -24,7 +29,7 @@ export function Home({
   root: string;
   canImport: boolean;
 }) {
-  const [list, setList] = useState(false);
+  const [list, setList] = useState(true);
   const [rows, setRows] = useState<Video[]>();
   const [filter, setFilter] = useState("");
   const [failed, setFailed] = useState(false);
@@ -44,16 +49,55 @@ export function Home({
   );
   return (
     <>
+      <div className="row dash-heading">
+        <h1>Dashboard</h1>
+        {canImport && (
+          <Link className="primary end" to={root + "/import"}>
+            <UploadCloud size={18} /> Ingest media
+          </Link>
+        )}
+      </div>
+      {rows && rows.length > 0 && (
+        <section className="summary" aria-label="Visible recording summary">
+          <div>
+            <FileVideo />
+            <div>
+              <small>Recordings shown</small>
+              <b>{rows.length}</b>
+            </div>
+          </div>
+          <div>
+            <Clock3 />
+            <div>
+              <small>Total duration</small>
+              <b>
+                {formatElapsed(
+                  rows.reduce((sum, r) => sum + r.duration_ms, 0),
+                ).slice(0, -4)}
+              </b>
+            </div>
+          </div>
+          <div>
+            <Subtitles />
+            <div>
+              <small>Searchable text</small>
+              <b>Subtitles</b>
+            </div>
+          </div>
+        </section>
+      )}
       <div className="row library-tools">
-        <h1>Recordings</h1>
-        <input
-          type="search"
-          className="end"
-          aria-label="Filter recordings"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filter recordings"
-        />
+        <h2>Recordings</h2>
+        <label className="filter end">
+          <Search size={16} />
+          <input
+            type="search"
+            aria-label="Filter recordings"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter recordings"
+          />
+        </label>
         <div className="views" role="group" aria-label="Recording layout">
           <button
             aria-label="Grid view"
@@ -90,10 +134,7 @@ export function Home({
                 Import your generated MP4 and SRT, then review the recording to
                 make it searchable.
               </p>
-              <Link className="primary" to={root + "/import"}>
-                <Plus size={17} />
-                Add a recording
-              </Link>
+              <small>Choose Ingest media to start.</small>
             </>
           ) : (
             <p>Reviewed recordings will appear here.</p>
@@ -101,7 +142,7 @@ export function Home({
         </div>
       ) : (
         <>
-          <p role="status">{filtered.length} shown · Supplied subtitles</p>
+          {filter && <p role="status">{filtered.length} shown</p>}
           <div className={list ? "recordings rows" : "recordings cards"}>
             {filtered.map((v) => (
               <Link
@@ -109,20 +150,23 @@ export function Home({
                 key={v.id}
                 to={root + "/video/" + v.id + "/review"}
               >
-                <div className="poster">
-                  <Film size={32} />
-                  <small className="timecode">
-                    {formatElapsed(v.duration_ms)}
-                  </small>
-                </div>
+                <Preview
+                  api={api}
+                  video={v.id}
+                  at={Math.floor(v.duration_ms / 2)}
+                />
                 <div className="info">
                   <h2 dir="auto">{v.title}</h2>
-                  <small>
-                    <Subtitles size={15} /> Searchable through{" "}
-                    {formatElapsed(v.duration_ms)}
-                  </small>
+                  <small>MP4 · {v.id.slice(0, 8)}</small>
                 </div>
-                <ArrowUpRight size={18} />
+                <small className="timecode">
+                  {formatElapsed(v.duration_ms).slice(0, -4)}
+                </small>
+                <span className="indexed">
+                  <Subtitles size={15} />
+                  Indexed
+                </span>
+                <ChevronRight size={17} />
               </Link>
             ))}
           </div>

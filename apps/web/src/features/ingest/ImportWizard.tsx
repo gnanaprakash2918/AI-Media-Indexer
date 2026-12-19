@@ -1,6 +1,15 @@
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { post, type Client } from "../../api/client";
+import {
+  Captions,
+  CheckCircle2,
+  FileVideo,
+  Settings2,
+  ShieldCheck,
+  UploadCloud,
+} from "lucide-react";
+import "./ingest.css";
 interface Transfer {
   id: string;
   received_parts: Record<string, string>;
@@ -145,99 +154,147 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     }
   }
   const size = (media?.size ?? 0) + (subtitle?.size ?? 0);
+  const locked = !!video || active;
+  function choose(files: FileList | null) {
+    if (!files?.length || locked) return;
+    setError("");
+    for (const file of Array.from(files)) {
+      if (file.name.toLowerCase().endsWith(".mp4")) pick(file);
+      else if (file.name.toLowerCase().endsWith(".srt")) attach(file);
+      else setError("Select the generated MP4 and SRT files.");
+    }
+  }
   return (
-    <>
-      <h1>Import recording</h1>
-      <section
-        className="panel card stack"
+    <section className="ingest">
+      <h1>Ingest media</h1>
+      <p>
+        This local demo can index only the generated <code>lantern.mp4</code>{" "}
+        and <code>lantern.srt</code> pair in <code>.local/fixtures</code>.
+      </p>
+      <div
+        className="ingest-form"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          if (!active && !video) pick(e.dataTransfer.files[0]);
+          choose(e.dataTransfer.files);
         }}
       >
-        <h2>Choose media</h2>
-        <p>
-          Drop the generated MP4 here and attach its SRT. Files stay restricted
-          until review.
-        </p>
-        <label>
-          Media file
-          <input
-            disabled={!!video || active}
-            type="file"
-            accept="video/*,audio/*"
-            onChange={(e) => pick(e.target.files?.[0])}
-          />
-        </label>
-        <h2>Attach timed text</h2>
-        <label>
-          Subtitle file
-          <input
-            disabled={!!video || active}
-            type="file"
-            accept=".srt"
-            onChange={(e) => attach(e.target.files?.[0])}
-          />
-        </label>
-        <h2>Indexing profile</h2>
-        <p>
-          Fixture · Supplied text only. Language recognition is unavailable.
-        </p>
-        <label>
-          Source language
-          <input
-            disabled={!!video || active}
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-          />
-        </label>
-        <h2>Permissions</h2>
-        <p>
-          Reviewers can approve the locally generated synthetic clip after
-          upload.
-        </p>
-        {size > 0 && (
-          <>
-            <progress aria-label="Uploaded bytes" value={progress} max={size} />
+        <section className="panel card">
+          <h2>
+            <FileVideo size={19} />
+            Media file
+          </h2>
+          <label className={"file-field" + (media ? " attached" : "")}>
+            {media ? <CheckCircle2 size={27} /> : <UploadCloud size={30} />}
+            <b>{media?.name ?? "Browse or drop an MP4 here"}</b>
             <small>
-              {media?.name} · {progress} of {size} bytes · At least {size} bytes
-              of storage
+              {media
+                ? media.size.toLocaleString() + " bytes"
+                : "You can drop both files together."}
             </small>
-          </>
-        )}
-        <div className="row">
-          {!video && (
+            <input
+              disabled={locked}
+              type="file"
+              aria-label="Media file"
+              accept=".mp4"
+              onChange={(e) => choose(e.target.files)}
+            />
+          </label>
+          <h2>
+            <Captions size={19} />
+            Subtitle file
+          </h2>
+          <label className={"file-field" + (subtitle ? " attached" : "")}>
+            {subtitle ? <CheckCircle2 size={27} /> : <Captions size={28} />}
+            <b>{subtitle?.name ?? "Browse or drop an SRT here"}</b>
+            <small>
+              {media
+                ? "For " + media.name
+                : "Timestamps link each line to the video."}
+            </small>
+            <input
+              aria-label="Subtitle file"
+              disabled={locked}
+              type="file"
+              accept=".srt"
+              onChange={(e) => choose(e.target.files)}
+            />
+          </label>
+        </section>
+        <section className="panel card">
+          <h2>
+            <Settings2 size={19} />
+            Indexing profile
+          </h2>
+          <p>Search supplied subtitles. The demo skips speech recognition.</p>
+          <label>
+            Source language
+            <select
+              disabled={locked}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+            >
+              <option value="und">Unspecified</option>
+              <option value="en">English</option>
+              <option value="ta">தமிழ்</option>
+              <option value="ar">العربية</option>
+            </select>
+          </label>
+          <hr />
+          <h2>
+            <ShieldCheck size={19} />
+            Permissions
+          </h2>
+          <p>
+            Files stay restricted until a reviewer approves the synthetic
+            recording.
+          </p>
+          {size > 0 && (
             <>
-              <button
-                disabled={active || !media || !subtitle}
-                className="primary"
-                onClick={start}
-              >
-                Start upload
-              </button>
-              {active ? (
-                <button
-                  onClick={() => {
-                    paused.current = true;
-                  }}
-                >
-                  Pause
-                </button>
-              ) : (
-                <button onClick={cancel}>Cancel transfer</button>
-              )}
+              <progress
+                aria-label="Uploaded bytes"
+                value={progress}
+                max={size}
+              />
+              <small className="bytes">
+                {progress.toLocaleString()} of {size.toLocaleString()} bytes
+                transferred
+              </small>
             </>
           )}
-          {video && reviewer && (
-            <button className="primary" onClick={approve} disabled={active}>
-              Approve synthetic fixture
-            </button>
-          )}
-        </div>
-        <span role="status">{status}</span>
-        {error && <p role="alert">{error}</p>}
-      </section>
-    </>
+          <div className="row actions">
+            {!video && (
+              <>
+                <button
+                  disabled={active || !media?.size || !subtitle?.size}
+                  className="primary"
+                  onClick={start}
+                >
+                  Start upload
+                </button>
+                {active ? (
+                  <button
+                    onClick={() => {
+                      paused.current = true;
+                    }}
+                  >
+                    Pause
+                  </button>
+                ) : (
+                  <button onClick={cancel}>Cancel transfer</button>
+                )}
+              </>
+            )}
+            {video && reviewer && (
+              <button className="primary" onClick={approve} disabled={active}>
+                Approve synthetic fixture
+              </button>
+            )}
+          </div>
+          <span role="status">{status}</span>
+          {error && <p role="alert">{error}</p>}
+        </section>
+      </div>
+    </section>
   );
 }
