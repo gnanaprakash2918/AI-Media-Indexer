@@ -14,7 +14,7 @@
             "tests/test_p00_bootstrap.py"
           ],
           "exit": 0,
-          "seconds": 2.875
+          "seconds": 3.406
         },
         {
           "command": [
@@ -23,7 +23,7 @@
             "tools.wheel"
           ],
           "exit": 0,
-          "seconds": 7.281
+          "seconds": 9.281
         },
         {
           "command": [
@@ -34,7 +34,7 @@
             "typecheck"
           ],
           "exit": 0,
-          "seconds": 3.453
+          "seconds": 3.5
         },
         {
           "command": [
@@ -45,7 +45,7 @@
             "test"
           ],
           "exit": 0,
-          "seconds": 3.063
+          "seconds": 2.406
         },
         {
           "command": [
@@ -56,7 +56,7 @@
             "build"
           ],
           "exit": 0,
-          "seconds": 4.125
+          "seconds": 4.157
         },
         {
           "command": [
@@ -69,11 +69,11 @@
             "p00"
           ],
           "exit": 0,
-          "seconds": 8.422
+          "seconds": 8.984
         }
       ],
       "blocked_by": [],
-      "revision_or_diff_id": "2895ba066dc4d930bd4e6db98aad4427fc47140fbb1db7e84233bbf28b8ee97e",
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P00.md"
     },
     "P01": {

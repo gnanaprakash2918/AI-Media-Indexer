@@ -55,6 +55,8 @@ def record(key, state, step, note, blockers):
     receipt = Path(phase["receipt"])
     receipt.parent.mkdir(parents=True, exist_ok=True)
     with receipt.open("a", encoding="utf-8") as out:
+        if out.tell():
+            out.write("\n")
         out.write(f"## {key} · {state}\n\n{note}\n\n")
         out.write(
             "Rollback uses the previous code checkpoint with current policy and retained volumes.\n\n"
@@ -62,7 +64,7 @@ def record(key, state, step, note, blockers):
         out.write(
             "```json\n"
             + json.dumps({"inputs_sha256": digest.hexdigest(), "open": blockers, **log}, indent=2)
-            + "\n```\n\n"
+            + "\n```\n"
         )
     path.with_suffix(".tmp").write_text(json.dumps(progress, indent=2) + "\n")
     path.with_suffix(".tmp").replace(path)

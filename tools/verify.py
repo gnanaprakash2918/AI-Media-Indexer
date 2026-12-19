@@ -83,11 +83,17 @@ def main():
     choice.add_argument("--resume", action="store_true")
     parser.add_argument("--profile", choices=["local", "live"], default="local")
     args = parser.parse_args()
+    selected = ids[: ids.index(args.through) + 1] if args.through else [args.phase]
     if args.resume:
         progress = json.loads(Path("docs/progress.json").read_text())
-        args.phase = progress["next"]
-        print("Resuming", args.phase)
-    selected = ids[: ids.index(args.through) + 1] if args.through else [args.phase]
+        index = next((i for i,key in enumerate(ids)
+                      if progress["phases"][key]["state"] != "verified"), len(ids))
+        selected = ids[max(0,index-1):index+1]
+        if index < len(ids):
+            phase = progress["phases"][ids[index]]
+            print("Resuming", ids[index], "after step", phase["last_step"], flush=True)
+            for blocker in phase["blocked_by"]:
+                print("Open:",blocker)
     env = versions()
     out = Path(".local/checks")
     out.mkdir(parents=True, exist_ok=True)
