@@ -109,7 +109,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
-    from .tracks import matches, track_query
+    from .tracks import matches, overlap_clips, track_query
 
     parsed = track_query(body.query)
     filters = body.filters
@@ -141,12 +141,13 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         raise HTTPException(422)
     # Keep exact citations independent of similarity. A frame is not a spoken quote.
     result = await transcript_matches(body, user, db)
-    filters = body.filters
     if (
         (filters.channels and "frame" not in filters.channels)
         or any(quote in body.query for quote in '"“”')
         or len(body.query.strip()) > 160
     ):
+        if not filters.channels:
+            await overlap_clips(db, user, result, filters.language)
         return result
     from .similar import Related, multimodal
 
@@ -160,6 +161,8 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         limit=body.limit,
     )
     result["retrieval"] = ranked
+    if not filters.channels:
+        await overlap_clips(db, user, result, filters.language)
     if ranked["missing"]:
         result["coverage"]["complete_for_indexed_scope"] = False
         if result["state"] == "complete":

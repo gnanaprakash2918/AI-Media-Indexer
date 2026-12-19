@@ -148,6 +148,17 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await button("Find moments").click();
     await expect(clips).toHaveCount(2);
     await expect(clips.first()).toContainText("Voice 2");
+    await box.fill('"railway"');
+    await button("Find moments").click();
+    const nearby = page.getByRole("region", { name: "Overlapping tracks" });
+    await expect(nearby.locator(".track-result")).toHaveCount(2);
+    await expect(nearby).toContainText("Voice 1");
+    await expect(nearby).toContainText("Face 1");
+    await expect(nearby).not.toContainText("Voice 2");
+    await button("Transcript").click();
+    await button("Find moments").click();
+    await expect(page.locator(".match-card").first()).toBeVisible();
+    await expect(nearby).toHaveCount(0);
     const { csrf } = await (await page.request.get("/api/v1/session")).json();
     expect(
       (

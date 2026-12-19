@@ -26,6 +26,7 @@ def test_sampled_face_spans_preserve_gaps_cuts_and_ticks():
     assert results[0]["detections"][0]["box"]["tb"] == [1, 90000]
     assert track_query("faces") == ("face", None, "")
     assert track_query("face 1 saying hello") is None
+    assert track_query("face with saying") == ("face", None, "saying")
     assert track_query("face 1 with hello") == ("face", 1, "hello")
 
 

@@ -45,3 +45,33 @@ def test_saved_definitions_are_private():
     _, headers = login("reviewer")
     assert client.delete(target, headers=headers).status_code == 204
     assert entry not in client.get(url).json()["items"]
+
+
+async def test_overlap_clips_use_cue_and_sample_only(monkeypatch):
+    from indexer.api.routes import tracks
+
+    seen = []
+
+    async def lookup(db, user, kind, **options):
+        assert options["spans"] == {"movie": [(10, 60), (4100, 4101)]}
+        assert options["language"] == "ta"
+        seen.append(kind)
+        return {"items": [{"kind": kind}], "more": kind == "voice"}
+
+    monkeypatch.setattr(tracks, "matches", lookup)
+    result = {
+        "items": [{"video_id": "movie", "start_ms": 10, "end_ms": 60}],
+        "retrieval": {
+            "visual": {
+                "items": [
+                    {"video_id": "movie", "start_ms": 4100, "clip_start_ms": 2100, "end_ms": 8100}
+                ]
+            }
+        },
+    }
+    await tracks.overlap_clips(None, {}, result, "ta")
+    assert seen == ["face", "voice"]
+    assert result["overlap_clips"] == {"items": [{"kind": "face"}, {"kind": "voice"}], "more": True}
+    seen.clear()
+    await tracks.overlap_clips(None, {}, {"items": []}, "ta")
+    assert not seen

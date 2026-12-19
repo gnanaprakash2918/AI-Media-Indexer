@@ -706,7 +706,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.297
+          "seconds": 5.907
         },
         {
           "command": [
@@ -719,13 +719,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 19.188
+          "seconds": 20.984
         }
       ],
       "blocked_by": [
         "Large result virtualization, broader grounded claims, verified context recovery and deployment key rotation remain open."
       ],
-      "revision_or_diff_id": "d6c4a63d9071cfc87d0a1ab9e8eb242459bf24d35a18db105eb4a6a9d66a1f16",
+      "revision_or_diff_id": "4faeb9007bab4358463577c6ea8663e64ebbdf9f93e19603599e81a5000c367d",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

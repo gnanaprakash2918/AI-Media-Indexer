@@ -41,6 +41,7 @@ interface Saved {
 }
 interface Result {
   tracks?: TrackPage;
+  overlap_clips?: TrackPage;
   track_kind?: string;
   retrieval?: Results;
   answer?: {
@@ -373,6 +374,27 @@ export function SearchPage({
             </p>
           )}
           {error && <p role="alert">{error}</p>}
+          {response?.overlap_clips && (
+            <section aria-label="Overlapping tracks">
+              <div className="row">
+                <h2>Faces and voices at matching moments</h2>
+                {response.overlap_clips.more && (
+                  <Link className="end" to={root + "/people"}>
+                    Browse all tracks
+                  </Link>
+                )}
+              </div>
+              <small>
+                These clips overlap a matching frame or caption. Speaker
+                identity is unknown.
+              </small>
+              <TrackResults
+                api={api}
+                root={root}
+                page={response.overlap_clips}
+              />
+            </section>
+          )}
           {response?.tracks && (
             <section>
               <div className="row">

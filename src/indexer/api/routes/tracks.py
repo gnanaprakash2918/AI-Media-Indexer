@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
@@ -167,16 +167,16 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
 
 def track_query(query):
     parsed = re.fullmatch(
-        r"(?:show\s+)?(voices?|speakers?|faces?)(?:\s+(\d{1,6}))?(?:\s+(?:saying|with)\s+(.{1,160}))?",
+        r"(?:show\s+)?(voices?|speakers?|faces?)(?:\s+(\d{1,6}))?(?:\s+(saying|with)\s+(.{1,160}))?",
         query.strip(),
         re.IGNORECASE,
     )
     if not parsed:
         return None
     kind = "face" if parsed[1].lower().startswith("face") else "voice"
-    if kind == "face" and "saying" in query.lower():
+    if kind == "face" and (parsed[3] or "").lower() == "saying":
         return None
-    return kind, int(parsed[2]) if parsed[2] else None, (parsed[3] or "").strip('" ')
+    return kind, int(parsed[2]) if parsed[2] else None, (parsed[4] or "").strip('" ')
 
 
 async def matches(
@@ -191,11 +191,14 @@ async def matches(
     language=None,
     limit=24,
     offset=0,
+    spans=None,
 ):
     generation = await snapshot(db, user)
     if not generation:
         return {"items": [], "more": False}
-    sources = recordings(user, kind)
+    sources = recordings(user, kind).where(
+        r.id.in_(select(k.revision_id).where(within(t.tracks, user), k.kind == kind))
+    )
     if video_ids:
         sources = sources.where(v.id.in_(video_ids))
     items: list[dict] = []
@@ -244,6 +247,10 @@ async def matches(
             .where(within(t.fragments, user))
             .order_by(f.start_ms, f.id)
         )
+        if spans is not None:
+            query = query.where(
+                or_(*(and_(f.start_ms < b, f.end_ms > a) for a, b in spans[source.video_id]))
+            )
         if track_id:
             query = query.where(k.id == track_id)
         if number is not None:
@@ -264,3 +271,28 @@ async def matches(
                 return {"items": items, "more": True}
             items.append(dict(row, video_id=source.video_id, title=source.title))
     return {"items": items, "more": False}
+
+
+async def overlap_clips(db, user, result, language):
+    # Join only cited subtitle intervals and the actual point of each suggested frame.
+    # A surrounding preview window or an entire scene would create spurious links.
+    spans: dict[UUID, list[tuple[int, int]]] = {}
+    for hit in result["items"]:
+        spans.setdefault(hit["video_id"], []).append((hit["start_ms"], hit["end_ms"]))
+    visual = result.get("retrieval", {}).get("visual")
+    if visual:
+        for hit in visual["items"]:
+            ms = hit["start_ms"]
+            spans.setdefault(hit["video_id"], []).append((ms, ms + 1))
+    if not spans:
+        return
+    clips = []
+    more = False
+    for kind in ("face", "voice"):
+        page = await matches(
+            db, user, kind, video_ids=list(spans), spans=spans, language=language, limit=3
+        )
+        more = more or page["more"]
+        clips.extend(page["items"])
+    if clips:
+        result["overlap_clips"] = {"items": clips, "more": more}

@@ -22,7 +22,11 @@ Choose **Play clip** on a search result to watch it without leaving search. Capt
 3. Under **Voices**, choose **Separate voices**. Select a track to play its intervals. Overlapping and short turns can be unassigned. **Filter** matches overlapping caption text, including corrections. This cannot prove which person said a particular word.
 4. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording and comparison restarts every five minutes.
 
-Analysis runs locally on the CPU. The face detector samples about five frames per second. Speaker separation uses 16 kHz audio. No face crops or speaker vectors are saved. The test fixture uses a drawn avatar and synthesized voices. Personal media, person naming, cross-recording identification and active-speaker linking are outside this local profile.
+**All media** also returns playable face and voice clips that overlap exact captions and the sampled instant of a visual match. These suggestions are limited to three clips per channel. Open **Faces & voices** to see all intervals.
+
+The test recording shows [two face appearances](face-clips.png) separated by a blank interval. Its [speaker view](voice-clips.png) shows the three turns assigned to Voice 1.
+
+Track analysis runs locally on the CPU. The face detector samples about five frames per second. Speaker separation uses 16 kHz audio. No face crops or speaker vectors are saved. The test fixture uses a drawn avatar and synthesized voices. Personal media, person naming, cross-recording identification and active-speaker linking are outside this local profile.
 
 ### Optional model setup on Windows
 
