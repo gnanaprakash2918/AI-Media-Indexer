@@ -589,13 +589,13 @@
             "tests/test_p22_fusion.py"
           ],
           "exit": 0,
-          "seconds": 3.531
+          "seconds": 3.547
         }
       ],
       "blocked_by": [
-        "Representative relevance evaluation, long recordings, verified identities, durable exhaustive retrieval and calibrated scores are still open."
+        "GPU regression rerun and calibrated multilingual relevance, exhaustive durable retrieval and qualified holdouts remain open."
       ],
-      "revision_or_diff_id": "301d454ac8c3486f69371571a8b73e3348931fa94e493cb592cb514ab4f9bdcd",
+      "revision_or_diff_id": "36dcdfcd59886865dc40e43a47a66072d4f5076c44db98d8bf46fd1a35e9b479",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

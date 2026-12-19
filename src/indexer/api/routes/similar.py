@@ -269,7 +269,7 @@ async def multimodal(
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
     ranked = combine(
         sources,
-        limit=limit + 1,
+        limit=limit + int(require_overlap),
         literal=literal,
         require_overlap=require_overlap,
         screen=screen["items"],

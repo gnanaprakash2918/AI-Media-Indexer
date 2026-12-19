@@ -183,3 +183,20 @@ async def test_visual_constraint_ranks_only_exact_caption_overlaps(monkeypatch):
             {},
             None,
         )
+
+
+def test_dense_caption_library_cannot_crowd_out_top_silent_video():
+    cues = [
+        SimpleNamespace(start_ms=1000 * i, end_ms=1000 * i + 500, text="other") for i in range(60)
+    ]
+    other = [(c.start_ms, 0.1) for c in cues]
+    hits = combine(
+        [
+            ("talk", "Meeting", 60000, cues, other, other),
+            ("silent", "Blue", 8000, [], [(0, 0.15), (4000, 0.92)], []),
+        ],
+        limit=8,
+    )
+    assert len(hits) == 8
+    assert any(h["video_id"] == "silent" and h["matches"]["frame"]["at"] == 4000 for h in hits[:3])
+    assert len({h["id"] for h in hits}) == 8

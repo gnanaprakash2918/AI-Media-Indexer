@@ -108,4 +108,28 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=()):
     for channel, keys in rankings.items():
         for rank, key in enumerate(keys, 1):
             groups[key]["matches"][channel]["rank"] = rank
-    return [dict(groups[key], rank_score=value) for key, value in rrf(rankings)[:limit]]
+    fused = rrf(rankings)
+    if len(fused) <= limit or require_overlap:
+        return [dict(groups[key], rank_score=value) for key, value in fused[:limit]]
+    # When truncating, keep the overall winner and the best evidence from
+    # each channel. Caption-dense recordings otherwise bury silent footage.
+    scores = dict(fused)
+    order = {fused[0][0]: None}
+    for channel in ("frame", "ocr", "keyword", "transcript"):
+        if keys := rankings.get(channel):
+            order[keys[0]] = None
+    # Give different recordings an opportunity before filling the page with
+    # further hits from the same source. Preserve reciprocal rank within tiers.
+    seen = {groups[key]["video_id"] for key in order}
+    for key, _ in fused:
+        if len(order) >= min(limit, 8):
+            break
+        video = groups[key]["video_id"]
+        if video not in seen:
+            order[key] = None
+            seen.add(video)
+    for key, _ in fused:
+        if len(order) >= limit:
+            break
+        order[key] = None
+    return [dict(groups[key], rank_score=scores[key]) for key in list(order)[:limit]]
