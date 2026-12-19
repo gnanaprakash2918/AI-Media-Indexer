@@ -143,13 +143,14 @@
             "tests/test_p03_access.py"
           ],
           "exit": 0,
-          "seconds": 4.359
+          "seconds": 5.906
         }
       ],
       "blocked_by": [
-        "Live OIDC, expiry, principal binding and withdrawal matrix"
+        "External OIDC integration with a configured issuer and provider outage checks",
+        "End-to-end withdrawal propagation, dependency invalidation and role matrix across all providers"
       ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "4701541017090957775bed4d61f17b7e64096c12bf31e86878b4cd6c4af22327",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {
