@@ -1,3 +1,4 @@
+import { Clip } from "./Clip";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
@@ -8,7 +9,14 @@ import { formatElapsed } from "../review/clock";
 export interface VisualResult {
   frame_count: number;
   video_count?: number;
-  items: { title: string; start_ms: number; video_id: string; score: number }[];
+  items: {
+    title: string;
+    start_ms: number;
+    clip_start_ms: number;
+    end_ms: number;
+    video_id: string;
+    score: number;
+  }[];
 }
 export function FrameSearch({
   api,
@@ -87,16 +95,22 @@ export function FrameSearch({
           </p>
           <div className="cards">
             {result.items.map((r) => (
-              <Link
+              <article
                 className="panel card"
                 key={r.video_id + ":" + r.start_ms}
-                to={root + "/video/" + r.video_id + "/review?at=" + r.start_ms}
               >
-                <Preview api={api} video={r.video_id} at={r.start_ms} />
-                <h2 style={{ marginTop: 12 }}>{r.title}</h2>
-                <time>{formatElapsed(r.start_ms)}</time>{" "}
-                <small>· Similarity {r.score.toFixed(3)}</small>
-              </Link>
+                <Link
+                  to={
+                    root + "/video/" + r.video_id + "/review?at=" + r.start_ms
+                  }
+                >
+                  <Preview api={api} video={r.video_id} at={r.start_ms} />
+                  <h2 style={{ marginTop: 12 }}>{r.title}</h2>
+                  <time>{formatElapsed(r.start_ms)}</time>{" "}
+                  <small>· Similarity {r.score.toFixed(3)}</small>
+                </Link>
+                <Clip api={api} hit={r} />
+              </article>
             ))}
           </div>
         </>

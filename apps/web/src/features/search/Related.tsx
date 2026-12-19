@@ -1,3 +1,4 @@
+import { Clip } from "./Clip";
 import { Link } from "react-router-dom";
 import type { VisualResult } from "./FrameSearch";
 import { ScanSearch } from "lucide-react";
@@ -53,22 +54,28 @@ export function Related({
               </p>
               <div className="frame-strip">
                 {frames.items.map((hit) => (
-                  <Link
-                    key={hit.video_id + "/" + hit.start_ms}
-                    className="frame-match"
-                    to={
-                      root +
-                      "/video/" +
-                      hit.video_id +
-                      "/review?at=" +
-                      hit.start_ms
-                    }
-                  >
-                    <Preview api={api} video={hit.video_id} at={hit.start_ms} />
-                    <time>{formatElapsed(hit.start_ms)}</time>
-                    <b dir="auto">{hit.title}</b>
-                    <small>Visual similarity {hit.score.toFixed(3)}</small>
-                  </Link>
+                  <article key={hit.video_id + "/" + hit.start_ms}>
+                    <Link
+                      className="frame-match"
+                      to={
+                        root +
+                        "/video/" +
+                        hit.video_id +
+                        "/review?at=" +
+                        hit.start_ms
+                      }
+                    >
+                      <Preview
+                        api={api}
+                        video={hit.video_id}
+                        at={hit.start_ms}
+                      />
+                      <time>{formatElapsed(hit.start_ms)}</time>
+                      <b dir="auto">{hit.title}</b>
+                      <small>Visual similarity {hit.score.toFixed(3)}</small>
+                    </Link>
+                    <Clip api={api} hit={hit} />
+                  </article>
                 ))}
               </div>
             </>
@@ -109,6 +116,7 @@ export function Related({
                     {formatElapsed(item.end_ms).slice(0, -4)}
                   </small>
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
+                  <Clip api={api} hit={item} />
                   {[frame, transcript].map(
                     (match, i) =>
                       match && (

@@ -1,4 +1,5 @@
 import "./search.css";
+import { Clip } from "./Clip";
 import { Related, type Results } from "./Related";
 import { FrameSearch } from "./FrameSearch";
 import { useEffect, useRef, useState } from "react";
@@ -431,6 +432,7 @@ export function SearchPage({
                     <p className="excerpt" dir="auto" lang={hit.language}>
                       {hit.excerpt}
                     </p>
+                    <Clip api={api} hit={hit} />
                     <details>
                       <summary>Why this matched</summary>
                       <p>

@@ -97,7 +97,7 @@ class Related(FrameQuery):
     language: str | None = None
 
 
-def frame_candidates(video, title, hits):
+def frame_candidates(video, title, duration, hits):
     """Keep visually distinct times independent of transcript segmentation."""
     taken: list[int] = []
     for ms, score in hits:
@@ -106,6 +106,8 @@ def frame_candidates(video, title, hits):
             yield {
                 "video_id": video,
                 "start_ms": ms,
+                "clip_start_ms": max(0, ms - 2000),
+                "end_ms": min(duration, ms + 4000),
                 "title": title,
                 "score": round(score, 4),
             }
@@ -179,7 +181,7 @@ async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), l
         if hits:
             frame_count += len(hits)
             video_count += 1
-            visual_results.extend(frame_candidates(row.video, row.title, hits))
+            visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
         texts = []
         if cues and text_query is not None:
             table = t.cue_vectors
@@ -229,7 +231,12 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
         raise HTTPException(422)
     query = await question_vector(body.query)
     candidates = (
-        select(t.revisions.c.id, t.sources.c.id.label("video"), t.sources.c.title)
+        select(
+            t.revisions.c.id,
+            t.sources.c.id.label("video"),
+            t.sources.c.title,
+            t.revisions.c.duration_ms,
+        )
         .join(t.sources, t.revisions.c.video_id == t.sources.c.id)
         .where(
             within(t.revisions, user),
@@ -246,7 +253,7 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
             continue
         hits = await visual_matches(db, user, row.id, query)
         count += len(hits)
-        items.extend(frame_candidates(row.video, row.title, hits))
+        items.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
     return {"items": sorted(items, key=lambda item: -item["score"])[:24], "frame_count": count}
 
 

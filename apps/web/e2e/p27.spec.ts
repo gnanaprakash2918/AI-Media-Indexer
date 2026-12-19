@@ -56,3 +56,33 @@ test("saved definitions reload and rerun under the current account", async ({
     .click();
   await expect(page.getByText("Search removed")).toBeVisible();
 });
+
+test("Play and replay a bounded cue without losing the search", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill('"Blue Lantern"');
+  await page.getByRole("button", { name: "Find moments" }).click();
+  await page
+    .getByRole("button", { name: /Play clip/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Clip preview" });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Replay clip" }),
+  ).toBeVisible();
+  const movie = dialog.locator("video");
+  await expect(movie).toHaveJSProperty("paused", true);
+  await expect(movie).toHaveJSProperty("currentTime", 5.3);
+  await dialog.getByRole("button", { name: "Replay clip" }).click();
+  await expect(movie).toHaveJSProperty("paused", false);
+  expect(
+    await movie.evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeGreaterThanOrEqual(4);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(box).toHaveValue('"Blue Lantern"');
+});

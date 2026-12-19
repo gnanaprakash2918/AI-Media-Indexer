@@ -1,3 +1,4 @@
+import { Clip } from "../search/Clip";
 import { useState } from "react";
 import { ArrowUp, MessagesSquare, ScanSearch } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -9,6 +10,8 @@ type Hit = {
   title: string;
   video_id: string;
   start_ms: number;
+  end_ms: number;
+  clip_start_ms?: number;
   excerpt?: string;
   score?: number;
 };
@@ -161,21 +164,23 @@ export function Ask({
           <h2 dir="auto">{turn.question}</h2>
           <p>{turn.message}</p>
           {turn.hits.map((hit, n) => (
-            <Link
-              className="evidence-link"
-              key={n}
-              to={moment(root, hit.video_id, hit.start_ms)}
-            >
-              <time>{formatElapsed(hit.start_ms)}</time>
-              <div>
-                <b dir="auto">{hit.excerpt ?? hit.title}</b>
-                <small>
-                  {hit.excerpt
-                    ? hit.title
-                    : "Similarity " + hit.score?.toFixed(3)}
-                </small>
-              </div>
-            </Link>
+            <div key={n}>
+              <Link
+                className="evidence-link"
+                to={moment(root, hit.video_id, hit.start_ms)}
+              >
+                <time>{formatElapsed(hit.start_ms)}</time>
+                <div>
+                  <b dir="auto">{hit.excerpt ?? hit.title}</b>
+                  <small>
+                    {hit.excerpt
+                      ? hit.title
+                      : "Similarity " + hit.score?.toFixed(3)}
+                  </small>
+                </div>
+              </Link>
+              <Clip api={api} hit={hit} />
+            </div>
           ))}
         </article>
       ))}

@@ -1,0 +1,206 @@
+import "./clip.css";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link, useParams } from "react-router-dom";
+import {
+  Play,
+  Pause,
+  X,
+  RotateCcw,
+  ExternalLink,
+  AudioLines,
+} from "lucide-react";
+import type { Client } from "../../api/client";
+import { formatElapsed } from "../review/clock";
+
+type Hit = {
+  video_id: string;
+  title: string;
+  start_ms: number;
+  clip_start_ms?: number;
+  end_ms: number;
+  excerpt?: string;
+};
+type Props = { api: Client; hit: Hit };
+export function Clip({ api, hit }: Props) {
+  const [open, setOpen] = useState(false);
+  const length = hit.end_ms - (hit.clip_start_ms ?? hit.start_ms);
+  if (!(length > 0)) return null;
+  return (
+    <>
+      <button
+        className="clip-trigger"
+        type="button"
+        onClick={() => setOpen(true)}
+      >
+        <Play size={15} fill="currentColor" />
+        Play clip <small>{+(length / 1000).toFixed(2)} s</small>
+      </button>
+      {open &&
+        createPortal(
+          <Player api={api} hit={hit} close={() => setOpen(false)} />,
+          document.body,
+        )}
+    </>
+  );
+}
+
+function Player({ api, hit, close }: Props & { close: () => void }) {
+  const { id } = useParams();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const media = useRef<HTMLVideoElement>(null);
+  const start = hit.clip_start_ms ?? hit.start_ms,
+    end = hit.end_ms;
+  const [at, seek] = useState(start);
+  const [playing, setPlaying] = useState(false);
+  const [audio, isAudio] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [error, fail] = useState(false);
+  function play() {
+    const node = media.current;
+    if (!node) return;
+    if (node.currentTime * 1000 >= end - 1 || node.currentTime * 1000 < start)
+      node.currentTime = start / 1000;
+    node.play().catch(() => setPlaying(false));
+  }
+  useEffect(() => {
+    const node = media.current!,
+      modal = dialog.current!;
+    modal.showModal();
+    const abort = new AbortController();
+    let tick = 0;
+    function update() {
+      const now = node.currentTime * 1000;
+      if (now >= end || node.ended) {
+        node.pause();
+        if (now > end) node.currentTime = end / 1000;
+        seek(end);
+      } else seek(Math.max(start, Math.round(now)));
+    }
+    function loop() {
+      update();
+      if (!node.paused) tick = requestAnimationFrame(loop);
+    }
+    node.onplaying = () => {
+      cancelAnimationFrame(tick);
+      loop();
+    };
+    node.ontimeupdate = update;
+    api<{ asset_id: string; duration_ms: number; mime: string }>(
+      "/videos/" + hit.video_id + "/playback",
+      { signal: abort.signal },
+    )
+      .then((data) => {
+        if (abort.signal.aborted) return;
+        if (!id || start < 0 || end > data.duration_ms) throw Error();
+        isAudio(data.mime.startsWith("audio/"));
+        node.src = "/api/v1/libraries/" + id + "/media/" + data.asset_id;
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) fail(true);
+      });
+    return () => {
+      abort.abort();
+      node.onplaying = node.ontimeupdate = null;
+      cancelAnimationFrame(tick);
+      node.pause();
+      node.removeAttribute("src");
+      node.load();
+      modal.close();
+    };
+  }, [api, id, hit.video_id, start, end]);
+  return (
+    <dialog
+      className="clip-player"
+      ref={dialog}
+      onCancel={close}
+      aria-label="Clip preview"
+    >
+      <header className="row">
+        <strong dir="auto">{hit.title}</strong>
+        <button className="end" onClick={close} aria-label="Close clip">
+          <X size={18} />
+        </button>
+      </header>
+      <video
+        ref={media}
+        playsInline
+        hidden={audio || error}
+        onError={() => fail(true)}
+        onLoadedMetadata={(e) => {
+          e.currentTarget.currentTime = start / 1000;
+          setReady(true);
+          play();
+        }}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      {error ? (
+        <p role="alert">
+          This clip is unavailable. Refresh search and try again.
+        </p>
+      ) : (
+        <>
+          {audio && <AudioLines size={62} />}
+          <div className="row clip-controls">
+            <button
+              className="primary"
+              disabled={!ready}
+              aria-label={
+                playing
+                  ? "Pause clip"
+                  : at >= end
+                    ? "Replay clip"
+                    : "Resume clip"
+              }
+              onClick={() => (playing ? media.current?.pause() : play())}
+            >
+              {playing ? (
+                <Pause size={18} />
+              ) : at >= end ? (
+                <RotateCcw size={18} />
+              ) : (
+                <Play size={18} />
+              )}
+            </button>
+            <input
+              aria-label="Clip position"
+              type="range"
+              min={start}
+              max={end}
+              step={1}
+              value={at}
+              disabled={!ready}
+              onChange={(e) => {
+                const ms = +e.currentTarget.value;
+                media.current!.currentTime = ms / 1000;
+                seek(ms);
+              }}
+            />
+            <time>{formatElapsed(at)}</time>
+          </div>
+          {hit.excerpt && <p dir="auto">{hit.excerpt}</p>}
+          <footer className="row">
+            <small>
+              {formatElapsed(start)} – {formatElapsed(end)}
+            </small>
+            <Link
+              className="end"
+              to={
+                "/l/" +
+                id +
+                "/video/" +
+                hit.video_id +
+                "/review?at=" +
+                hit.start_ms
+              }
+              onClick={close}
+            >
+              Open recording <ExternalLink size={15} />
+            </Link>
+          </footer>
+        </>
+      )}
+    </dialog>
+  );
+}
