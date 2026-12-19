@@ -435,3 +435,22 @@ anchors = scoped(
     col("byte_offset", BigInteger),
     unique("stream_id", "continuity_id", "pts"),
 )
+sample_requests = scoped(
+    6,
+    "sample_requests",
+    col("core_id", Uuid),
+    ref("core_id", "cores"),
+    col("target_pts", BigInteger),
+    optional("actual_pts", BigInteger),
+    col("reason"),
+    col("state"),
+)
+features = scoped(
+    6,
+    "features",
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    col("blob_ref"),
+    col("format"),
+    col("shape", JSONB),
+)
