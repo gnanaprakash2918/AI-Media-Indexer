@@ -287,13 +287,14 @@ async def matches(
     return {"items": items, "more": False}
 
 
-async def overlap_clips(db, user, result, language):
+async def overlap_clips(db, user, result, language, *, include_visual=True):
     # Join only cited subtitle intervals and the actual point of each suggested frame.
     # A surrounding preview window or an entire scene would create spurious links.
     spans: dict[UUID, list[tuple[int, int]]] = {}
     for hit in result["items"]:
         spans.setdefault(hit["video_id"], []).append((hit["start_ms"], hit["end_ms"]))
-    visual = result.get("retrieval", {}).get("visual")
+    # A visually similar frame cannot place a face or voice at an exact quote.
+    visual = result.get("retrieval", {}).get("visual") if include_visual else None
     if visual:
         for hit in visual["items"]:
             ms = hit["start_ms"]

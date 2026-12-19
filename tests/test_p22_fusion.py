@@ -68,8 +68,8 @@ async def test_all_media_includes_visual_candidates_without_claims(
         calls.append((body.query, kwargs["channels"]))
         return {"items": [], "visual": {"items": [], "frame_count": 8}, "missing": []}
 
-    async def overlap(*args):
-        pass
+    async def overlap(*args, include_visual):
+        assert include_visual == ('"' not in query)
 
     monkeypatch.setattr(search, "transcript_matches", transcript)
     monkeypatch.setattr(similar, "multimodal", ranked)

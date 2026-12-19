@@ -149,7 +149,16 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await expect(clips).toHaveCount(2);
     await expect(clips.first()).toContainText("Voice 2");
     await box.fill('"railway"');
+    const compared = page.waitForResponse(
+      (r) => r.url().endsWith("/search") && r.request().method() === "POST",
+      { timeout: 90000 },
+    );
     await button("Find moments").click();
+    const matches = await (await compared).json();
+    expect(matches.retrieval.visual.frame_count).toBeGreaterThan(0);
+    expect(
+      matches.items.some((h: { video_id: string }) => h.video_id === video),
+    ).toBe(true);
     const nearby = page.getByRole("region", { name: "Overlapping tracks" });
     await expect(nearby.locator(".track-result")).toHaveCount(2);
     await expect(nearby).toContainText("Voice 1");
