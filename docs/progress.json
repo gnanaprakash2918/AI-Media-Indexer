@@ -886,7 +886,7 @@
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {
-      "state": "blocked",
+      "state": "working",
       "last_step": 1,
       "checks": [
         {
@@ -898,14 +898,13 @@
             "tests/test_p34_evaluation.py"
           ],
           "exit": 0,
-          "seconds": 1.157
+          "seconds": 2.719
         }
       ],
       "blocked_by": [
-        "Locked authorized 500-question corpus and independent human labels",
-        "Per-language evaluation and live qualification"
+        "Static coverage does not establish runtime parity. Representative holdouts, calibrated accuracy, resource and release evidence remain open."
       ],
-      "revision_or_diff_id": "ca681a5d84a02c13afefa3304df7047c41e304c3440d5a4373fc687b9bc26132",
+      "revision_or_diff_id": "bf494ad64bbd1ffc68ef75a04f5604ce64e53193d3f9355b901602f5e20536d4",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {

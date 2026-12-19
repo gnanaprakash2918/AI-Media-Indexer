@@ -28,3 +28,36 @@ def test_unique_hits():
     assert (
         evaluate([truth], [dict(prediction, ordered_hits=[], status="abstain")])["recall@10"] == 0
     )
+
+
+def test_inventory_parses_without_importing_or_executing_branches():
+    from tools.branch_inventory import family_for, python_features, safe
+
+    routes, symbols, flags = python_features("""
+raise AssertionError("never run branch code")
+@router.post('/sequence')
+async def ordered_search():
+    parser.add_argument("--resume")
+""")
+    assert routes == {"POST /sequence"}
+    assert symbols == {"ordered_search"}
+    assert flags == {"--resume"}
+    assert safe("--resume") == "'--resume"
+    assert family_for("POST /sequence") == "Links"
+
+
+def test_pinned_branch_report_accounts_for_every_source_ref():
+    import csv
+    import json
+
+    from tools.branch_inventory import INVENTORY, ROUTES, SNAPSHOT
+
+    refs = json.loads(SNAPSHOT.read_text(encoding="utf8"))
+    with INVENTORY.open(encoding="utf8") as f:
+        rows = list(csv.DictReader(f))
+    assert len({(r["file"], r["blob"]) for r in rows}) == len(rows)
+    assert set(refs) == {name for r in rows for name in r["branches"].split(" | ")}
+    with ROUTES.open(encoding="utf8") as f:
+        routes = list(csv.DictReader(f))
+    assert routes and all(row["family"] != "Inspect" for row in routes)
+    assert all(len(sha) == 40 for sha in refs.values())

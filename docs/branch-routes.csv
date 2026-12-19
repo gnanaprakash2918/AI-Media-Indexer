@@ -1,0 +1,233 @@
+route,family,review,branches,source files
+*,Workspace,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id,Workspace,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/agent,Automation,in baseline,complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/graph,Links,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/import,Import,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/ingest,Import,in baseline,complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/jobs/:job?,Jobs,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/people,Tracking,in baseline,complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/player,Player,in baseline,complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/privacy,Governance,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/search,Retrieval,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/settings,Operations,in baseline,complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/tracking,Tracking,in baseline,complete-revamp,apps/web/src/app/Workspace.tsx
+/l/:id/video/:video/review,Player,in baseline,complete-revamp | origin/complete-revamp,apps/web/src/app/Workspace.tsx
+DELETE /faces/cluster/{cluster_id},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/faces.py
+DELETE /faces/{face_id},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+DELETE /identities/{identity_id},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+DELETE /jobs/{job_id},Jobs,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/ingest.py
+DELETE /library,Workspace,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/library.py
+DELETE /saved-searches/{key},Retrieval,in baseline,complete-revamp,src/indexer/api/routes/saved.py
+DELETE /saved-searches/{saved_id},Retrieval,see comparison,new-revamp,apps/api/routes/review.py
+DELETE /uploads/{uid},Import,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+DELETE /videos/{video_id},Player,in baseline,complete-revamp,src/indexer/api/routes/recordings.py
+DELETE /videos/{video_id}/masks/{track},Tracking,in baseline,complete-revamp,src/indexer/api/routes/masks.py
+DELETE /voices/cluster/{cluster_id},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/voices.py
+DELETE /voices/{segment_id},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/voices.py
+DELETE /{video_id},Player,see comparison,new-revamp,apps/api/routes/ingest.py
+GET (router root) [councils],Providers,see comparison,origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-I | review/pack-O | review/pack-Q,api/routes/councils.py
+GET (router root) [events],Player,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | review/pack-A | review/pack-I | review/pack-X,api/routes/events.py
+GET (router root) [ingest],Import,see comparison,new-revamp,apps/api/routes/ingest.py
+GET /,Workspace,see comparison,origin/revamp | review/hybrid,apps/api/main.py
+GET /.well-known/agent.json,Automation,see comparison,new-revamp,apps/api/routes/a2a.py
+GET /a2a/tasks/{task_id},Automation,see comparison,new-revamp,apps/api/routes/a2a.py
+GET /agent/status,Automation,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | origin/revamp | review/hybrid | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/agent.py | apps/api/routes/agent.py
+GET /api/media/masklets,Tracking,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/media.py
+GET /api/v1/auth/callback,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/session.py
+GET /api/v1/auth/login,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/session.py
+GET /ask/stream,Automation,see comparison,new-revamp,apps/api/routes/agent.py
+GET /auth/config,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/session.py
+GET /capabilities,Operations,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/session.py
+GET /config,Operations,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/library.py
+GET /config/system,Operations,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/system.py
+GET /entities,Identity,see comparison,new-revamp,apps/api/routes/entities.py
+GET /entities/{entity_id}/appearances,Identity,see comparison,new-revamp,apps/api/routes/graph.py
+GET /eval-queries,Relevance,see comparison,origin/revamp | review/hybrid,apps/api/routes/feedback.py
+GET /events,Player,in baseline,complete-revamp | origin/arch-revamp | origin/arch-revamp-experiment | origin/complete-revamp | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/system.py | src/indexer/api/routes/jobs.py
+GET /exports,Editing,see comparison,new-revamp,apps/api/routes/review.py
+GET /exports/{export_id}/download,Editing,see comparison,new-revamp,apps/api/routes/review.py
+GET /faces/clusters,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+GET /faces/named,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+GET /faces/unresolved,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+GET /feedback,Relevance,see comparison,new-revamp | origin/revamp | review/hybrid,apps/api/routes/feedback.py | apps/api/routes/review.py
+GET /graph/evidence,Links,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/review.py
+GET /graph/social,Links,see comparison,new-revamp,apps/api/routes/graph.py
+GET /health,Operations,see comparison,new-revamp | origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | origin/revamp | review/hybrid | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/system.py | apps/api/main.py | apps/encoders/service.py | asr_server.py
+GET /health/live,Operations,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/main.py
+GET /health/ready,Operations,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/main.py
+GET /identities,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+GET /identities/names,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+GET /identities/suggestions,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+GET /intake,Import,in baseline,complete-revamp,src/indexer/api/routes/recordings.py
+GET /jobs,Jobs,in baseline,complete-revamp | origin/arch-revamp | origin/arch-revamp-experiment | origin/complete-revamp | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/events.py | api/routes/ingest.py | src/indexer/api/routes/jobs.py
+GET /jobs/{job_id},Jobs,in baseline,complete-revamp | origin/arch-revamp | origin/arch-revamp-experiment | origin/complete-revamp | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/events.py | api/routes/ingest.py | api/routes/manipulation.py | src/indexer/api/routes/jobs.py
+GET /libraries,Workspace,in baseline,complete-revamp | origin/complete-revamp | origin/revamp | review/hybrid,apps/api/routes/media.py | src/indexer/api/routes/session.py
+GET /libraries/{library_id}/audit-logs,Governance,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+GET /libraries/{library_id}/cctv/search,Monitoring,see comparison,origin/revamp | review/hybrid,apps/api/routes/cctv.py
+GET /libraries/{library_id}/faces,Identity,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+GET /libraries/{library_id}/jobs,Jobs,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+GET /libraries/{library_id}/search/stream,Retrieval,see comparison,origin/revamp | review/hybrid,apps/api/routes/search.py
+GET /libraries/{library_id}/stats,Operations,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+GET /libraries/{library_id}/videos,Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/media.py
+GET /libraries/{library_id}/videos/{video_id},Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/ingest.py
+GET /libraries/{library_id}/videos/{video_id}/events/{event_id}/context,Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/overlays.py
+GET /libraries/{library_id}/videos/{video_id}/events/{event_id}/keyframe,Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/media.py
+GET /libraries/{library_id}/videos/{video_id}/overlays,Tracking,see comparison,origin/revamp | review/hybrid,apps/api/routes/overlays.py
+GET /libraries/{library_id}/videos/{video_id}/sprites.vtt,Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/media.py
+GET /libraries/{library_id}/videos/{video_id}/sprites/{sheet_name},Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/media.py
+GET /libraries/{library_id}/videos/{video_id}/thumbnail,Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/media.py
+GET /libraries/{library_id}/videos/{video_id}/timeline,Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/overlays.py
+GET /libraries/{library_id}/voices,Identity,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+GET /library,Workspace,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/library.py
+GET /masklets,Tracking,see comparison,origin/arch-revamp | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q,api/routes/grounding.py
+GET /me/permissions,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/privacy.py
+GET /media,Player,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/media.py
+GET /media/segment,Player,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/media.py
+GET /media/summary,Player,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/media.py
+GET /media/thumbnail,Player,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/media.py
+GET /media/{asset},Player,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+GET /metrics/otel,Operations,see comparison,origin/revamp | review/hybrid,apps/api/main.py
+GET /overlays/frame/{frame_id},Tracking,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/overlays.py
+GET /overlays/voice,Tracking,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/overlays.py
+GET /overlays/{video_id},Tracking,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/overlays.py
+GET /ready,Operations,see comparison,new-revamp,apps/api/main.py
+GET /saved-searches,Retrieval,in baseline,complete-revamp | new-revamp,apps/api/routes/review.py | src/indexer/api/routes/saved.py
+GET /search,Retrieval,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/search.py
+GET /search/agentic,Automation,see comparison,origin/orchestrate | origin/query-decompose | review/pack-O | review/pack-Q,api/routes/search.py
+GET /search/by-name,Retrieval,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/library.py
+GET /search/explainable,Retrieval,see comparison,origin/query-decompose | review/pack-Q,api/routes/search.py
+GET /search/feedback/stats,Relevance,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/search.py
+GET /search/hybrid,Retrieval,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/search.py
+GET /search/multimodal,Retrieval,see comparison,origin/query-decompose | review/pack-Q,api/routes/search.py
+GET /search/scenes,Retrieval,see comparison,origin/orchestrate | origin/query-decompose | review/pack-O | review/pack-Q,api/routes/search.py
+GET /search/stream,Retrieval,see comparison,new-revamp,apps/api/routes/search.py
+GET /search/unified,Retrieval,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/search.py
+GET /session,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/session.py
+GET /settings,Operations,see comparison,new-revamp,apps/api/routes/system.py
+GET /social,Links,see comparison,origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-I | review/pack-Q,api/routes/graph.py
+GET /stats,Operations,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/graph.py | api/routes/library.py
+GET /system/browse,Operations,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/system.py
+GET /system/info,Operations,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+GET /system/telemetry,Operations,see comparison,origin/revamp | review/hybrid,apps/api/main.py
+GET /thumbnails/faces/{filename},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/media.py
+GET /thumbnails/voices/{filename},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/media.py
+GET /timeline/{video_path:path},Player,see comparison,origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-I | review/pack-Q,api/routes/graph.py
+GET /tracks/{kind},Tracking,in baseline,complete-revamp,src/indexer/api/routes/tracks.py
+GET /uploads/{uid},Import,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+GET /v1/stats,Operations,see comparison,origin/revamp | review/hybrid,apps/encoders/service.py
+GET /videos,Player,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/search.py
+GET /videos/{video_id}/entities,Identity,see comparison,new-revamp,apps/api/routes/entities.py
+GET /videos/{video_id}/events,Player,see comparison,new-revamp,apps/api/routes/cctv.py
+GET /videos/{video_id}/frame,Player,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/review.py
+GET /videos/{video_id}/hierarchy,Player,see comparison,new-revamp,apps/api/routes/graph.py
+GET /videos/{video_id}/indexed-frames,Player,in baseline,complete-revamp,src/indexer/api/routes/similar.py
+GET /videos/{video_id}/masks,Tracking,in baseline,complete-revamp,src/indexer/api/routes/masks.py
+GET /videos/{video_id}/masks/{track},Tracking,in baseline,complete-revamp,src/indexer/api/routes/masks.py
+GET /videos/{video_id}/overlays,Tracking,see comparison,new-revamp,apps/api/routes/entities.py
+GET /videos/{video_id}/playback,Player,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+GET /videos/{video_id}/speakers,Identity,see comparison,new-revamp,apps/api/routes/entities.py
+GET /videos/{video_id}/timeline,Player,see comparison,new-revamp,apps/api/routes/search.py
+GET /videos/{video_id}/window,Player,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/search.py
+GET /voices,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/voices.py
+GET /voices/clusters,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/voices.py
+GET /{council_name},Providers,see comparison,origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-I | review/pack-O | review/pack-Q,api/routes/councils.py
+GET /{council_name}/enabled,Providers,see comparison,origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-I | review/pack-O | review/pack-Q,api/routes/councils.py
+GET /{video_id},Player,see comparison,new-revamp,apps/api/routes/ingest.py
+GET /{video_id}/assets/{asset_type},Player,see comparison,new-revamp,apps/api/routes/media.py
+GET /{video_id}/jobs,Jobs,see comparison,new-revamp,apps/api/routes/ingest.py
+GET /{video_id}/keyframes/{event_id},Player,see comparison,new-revamp,apps/api/routes/media.py
+GET /{video_id}/stream,Player,see comparison,new-revamp,apps/api/routes/media.py
+GET /{video_id}/subtitles.{fmt},Player,see comparison,new-revamp,apps/api/routes/media.py
+PATCH /events/{event_id},Player,see comparison,new-revamp,apps/api/routes/review.py
+PATCH /identities/{identity_id},Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+PATCH /libraries/{library_id},Workspace,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+PATCH /masklets/{masklet_id},Tracking,see comparison,origin/arch-revamp | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q,api/routes/grounding.py
+PATCH /settings,Operations,see comparison,new-revamp,apps/api/routes/system.py
+PATCH /transcripts/{segment_id},Editing,see comparison,new-revamp,apps/api/routes/review.py
+PATCH /{council_name}/models/{model_name},Providers,see comparison,origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-I | review/pack-O | review/pack-Q,api/routes/councils.py
+POST /a2a/tasks,Automation,see comparison,new-revamp,apps/api/routes/a2a.py
+POST /agent/chat,Automation,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | origin/revamp | review/hybrid | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/agent.py | apps/api/routes/agent.py
+POST /ask,Automation,see comparison,new-revamp,apps/api/routes/agent.py
+POST /clusters/approve,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+POST /clusters/create,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+POST /clusters/merge,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+POST /config/system,Operations,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/system.py
+POST /corrections,Editing,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/review.py
+POST /entities/link-speaker,Identity,see comparison,new-revamp,apps/api/routes/entities.py
+POST /entities/merge,Identity,see comparison,new-revamp,apps/api/routes/entities.py
+POST /entities/{entity_id}/enrich,Identity,see comparison,new-revamp,apps/api/routes/graph.py
+POST /entities/{entity_id}/name,Identity,see comparison,new-revamp,apps/api/routes/entities.py
+POST /events/merge,Editing,see comparison,new-revamp,apps/api/routes/review.py
+POST /events/{event_id}/split,Editing,see comparison,new-revamp,apps/api/routes/review.py
+POST /exports,Editing,see comparison,new-revamp,apps/api/routes/review.py
+POST /faces/cluster,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+POST /faces/cluster/{cluster_id}/identify,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/faces.py
+POST /faces/cluster/{cluster_id}/main,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+POST /faces/cluster/{cluster_id}/name,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py | api/routes/identities.py
+POST /faces/merge,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+POST /faces/move,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+POST /faces/new-cluster,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+POST /feedback,Relevance,see comparison,new-revamp | origin/revamp | review/hybrid,apps/api/routes/feedback.py | apps/api/routes/review.py
+POST /fixture/session,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/session.py
+POST /grounding/trigger,Providers,see comparison,origin/arch-revamp | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q,api/routes/grounding.py
+POST /identities/{identity_id}/merge,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py
+POST /ingest,Import,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/ingest.py
+POST /inpaint,Editing,see comparison,origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-I | review/pack-Q,api/routes/manipulation.py
+POST /jobs/{job_id}/actions,Jobs,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/jobs.py
+POST /jobs/{job_id}/cancel,Jobs,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/ingest.py
+POST /jobs/{job_id}/pause,Jobs,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/ingest.py
+POST /jobs/{job_id}/resume,Jobs,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/ingest.py
+POST /libraries,Workspace,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+POST /libraries/{library_id}/agent/query,Automation,see comparison,origin/revamp | review/hybrid,apps/api/routes/agent.py
+POST /libraries/{library_id}/cctv/partitions/maintain,Monitoring,see comparison,origin/revamp | review/hybrid,apps/api/routes/cctv.py
+POST /libraries/{library_id}/cctv/reid-search,Monitoring,see comparison,origin/revamp | review/hybrid,apps/api/routes/cctv.py
+POST /libraries/{library_id}/faces/merge,Identity,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+POST /libraries/{library_id}/faces/rename,Identity,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+POST /libraries/{library_id}/search,Retrieval,see comparison,origin/revamp | review/hybrid,apps/api/routes/search.py
+POST /libraries/{library_id}/videos,Player,see comparison,origin/revamp | review/hybrid,apps/api/routes/ingest.py
+POST /libraries/{library_id}/voices/merge,Identity,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+POST /libraries/{library_id}/voices/rename,Identity,see comparison,origin/revamp | review/hybrid,apps/api/routes/library_admin.py
+POST /local/session,Governance,in baseline,complete-revamp,src/indexer/api/routes/session.py
+POST /mcp,Automation,see comparison,new-revamp,apps/api/mcp_server.py
+POST /prune,Operations,see comparison,new-revamp,apps/api/routes/cctv.py
+POST /redact,Editing,see comparison,origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-I | review/pack-Q,api/routes/manipulation.py
+POST /saved-searches,Retrieval,in baseline,complete-revamp | new-revamp,apps/api/routes/review.py | src/indexer/api/routes/saved.py
+POST /scan,Import,see comparison,new-revamp | origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/ingest.py | apps/api/routes/ingest.py
+POST /search,Retrieval,in baseline,complete-revamp | new-revamp | origin/complete-revamp,apps/api/routes/search.py | src/indexer/api/routes/search.py
+POST /search/advanced,Retrieval,see comparison,origin/orchestrate | origin/query-decompose | review/pack-O | review/pack-Q,api/routes/search.py
+POST /search/feedback,Relevance,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/search.py
+POST /search/frames,Retrieval,in baseline,complete-revamp,src/indexer/api/routes/similar.py
+POST /search/granular,Retrieval,see comparison,origin/orchestrate | origin/query-decompose | review/pack-O | review/pack-Q,api/routes/search.py
+POST /search/hybrid,Retrieval,see comparison,origin/orchestrate | origin/query-decompose | review/pack-O | review/pack-Q,api/routes/search.py
+POST /search/related,Retrieval,in baseline,complete-revamp,src/indexer/api/routes/similar.py
+POST /search/unified,Retrieval,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/search.py
+POST /sequence,Links,see comparison,origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-I | review/pack-Q,api/routes/graph.py
+POST /session/logout,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/session.py
+POST /tag-object,Tracking,see comparison,origin/ingestion-pipeline-cleanup | review/pack-I,api/routes/tracking.py
+POST /transcribe,Import,see comparison,origin/orchestrate | origin/query-decompose | review/pack-O | review/pack-Q,asr_server.py
+POST /upload,Import,see comparison,new-revamp,apps/api/routes/ingest.py
+POST /uploads,Import,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+POST /uploads/{uid}/complete,Import,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+POST /v1/encode/bge-m3,Providers,see comparison,origin/revamp | review/hybrid,apps/encoders/service.py
+POST /v1/encode/clap,Providers,see comparison,origin/revamp | review/hybrid,apps/encoders/service.py
+POST /v1/encode/siglip,Providers,see comparison,origin/revamp | review/hybrid,apps/encoders/service.py
+POST /videos/{video_id}/masks,Tracking,in baseline,complete-revamp,src/indexer/api/routes/masks.py
+POST /videos/{video_id}/reindex,Import,in baseline,complete-revamp,src/indexer/api/routes/recordings.py
+POST /videos/{video_id}/review,Player,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+POST /videos/{video_id}/similar,Retrieval,in baseline,complete-revamp,src/indexer/api/routes/similar.py
+POST /videos/{video_id}/tracks/{kind},Tracking,in baseline,complete-revamp,src/indexer/api/routes/tracks.py
+POST /voices/cluster,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/voices.py
+POST /voices/cluster/{cluster_id}/main,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/query-decompose | review/pack-A | review/pack-I | review/pack-Q | review/pack-X,api/routes/voices.py
+POST /voices/cluster/{cluster_id}/name,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/identities.py | api/routes/voices.py
+POST /voices/merge,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/voices.py
+POST /voices/new-cluster,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/voices.py
+POST /withdrawals,Governance,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/privacy.py
+POST /{council_name}/models,Providers,see comparison,origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-I | review/pack-O | review/pack-Q,api/routes/councils.py
+POST /{video_id}/cancel,Jobs,see comparison,new-revamp,apps/api/routes/ingest.py
+POST /{video_id}/pause,Jobs,see comparison,new-revamp,apps/api/routes/ingest.py
+POST /{video_id}/resume,Jobs,see comparison,new-revamp,apps/api/routes/ingest.py
+PUT /faces/{face_id}/cluster,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/faces.py
+PUT /mode,Operations,see comparison,origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-I | review/pack-O | review/pack-Q,api/routes/councils.py
+PUT /uploads/{uid}/parts/{ordinal},Import,in baseline,complete-revamp | origin/complete-revamp,src/indexer/api/routes/uploads.py
+PUT /voices/{segment_id}/cluster,Identity,see comparison,origin/arch-revamp | origin/arch-revamp-experiment | origin/ingestion-pipeline-cleanup | origin/orchestrate | origin/query-decompose | review/pack-A | review/pack-I | review/pack-O | review/pack-Q | review/pack-X,api/routes/voices.py
