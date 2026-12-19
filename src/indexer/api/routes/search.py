@@ -143,6 +143,8 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         lookup = parse_subtitles(body.query)
     except ValueError:
         raise HTTPException(422) from None
+    if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
+        raise HTTPException(422, "Use All media for a combined query")
     result = await transcript_matches(body, user, db, lookup)
     if filters.channels and "frame" not in filters.channels:
         return result
@@ -151,7 +153,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
     # Quoted text stays literal for citations. Independently look for the
     # described image, including when the cue lookup cannot answer a question.
     exact = lookup.kind in ("exact", "question")
-    description = (lookup.text if exact else body.query).strip()
+    description = lookup.visual or (lookup.text if exact else body.query).strip()
     ranked = await multimodal(
         Related(query=description[:160], language=filters.language),
         user,
@@ -160,7 +162,17 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         channels=("frame",) if exact else filters.channels,
         literal=result["items"],
         limit=body.limit,
+        require_overlap=bool(lookup.visual),
     )
+    if lookup.visual:
+        ranked["constrained"] = True
+        keep = [row["cue_id"] for row in ranked["items"]]
+        for key in ("items", "citations"):
+            records = {str(record["id"]): record for record in result[key]}
+            result[key] = [records[k] for k in keep]
+        if ranked.get("has_more"):
+            result["coverage"]["complete_for_indexed_scope"] = False
+            result["state"] = "partial"
     ranked["query_shortened"] = len(description) > 160
     result["retrieval"] = ranked
     if not filters.channels:
@@ -235,7 +247,7 @@ async def transcript_matches(body, user, db, lookup):
             db, user, row.revision_id, "search", generation, user["epoch"]
         ):
             continue
-        if len(items) == body.limit:
+        if not lookup.visual and len(items) == body.limit:
             partial = True
             break
         base = {"video_id": row.video_id, "revision_id": row.revision_id}

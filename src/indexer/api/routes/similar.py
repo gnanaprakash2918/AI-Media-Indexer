@@ -1,6 +1,7 @@
 import asyncio
 import base64
 from contextlib import closing
+from itertools import batched
 from typing import Literal
 from uuid import UUID
 
@@ -115,12 +116,30 @@ def frame_candidates(video, title, duration, hits):
                 return
 
 
+def text_scores(cues, vectors, query):
+    """Validate row boundaries before packing a bounded matrix of current revisions."""
+    current = ((c, vectors[c.id, c.version]) for c in cues if (c.id, c.version) in vectors)
+    for batch in batched(current, 128):
+        if any(len(v) != 4096 for _, v in batch):
+            raise ValueError("Invalid text embedding length")
+        matrix = unpack(b"".join(v for _, v in batch), len(batch), 1024)
+        for (cue, _), score in zip(batch, matrix @ query, strict=True):
+            yield cue.start_ms, float(score), cue.id
+
+
 @library.post("/search/related")
 async def related(body: Related, user=Depends(require("read")), db=Depends(transaction)):
     return await multimodal(body, user, db)
 
 
-async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), limit=12):
+async def multimodal(
+    body, user, db, *, video_ids=(), channels=(), literal=(), limit=12, require_overlap=False
+):
+    if require_overlap:
+        # Literal rows have already passed scope, exact phrase and language filters.
+        video_ids = tuple({hit["video_id"] for hit in literal})
+        if not video_ids:
+            return {"items": [], "missing": [], "visual": None}
     visual_requested = not channels or "frame" in channels
     text_requested = not channels or "subtitle" in channels
     missing = set()
@@ -202,7 +221,8 @@ async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), l
         if hits:
             frame_count += len(hits)
             video_count += 1
-            visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
+            if not require_overlap:
+                visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
         texts = []
         if cues and text_query is not None:
             table = t.cue_vectors
@@ -228,13 +248,13 @@ async def multimodal(body, user, db, *, video_ids=(), channels=(), literal=(), l
                     )
                 except (RuntimeError, ValueError, OSError, KeyError, TypeError):
                     missing.add("multilingual")
-            for cue in cues:
-                if vector := vectors.get((cue.id, cue.version)):
-                    texts.append((cue.start_ms, float(unpack(vector, 1, 1024)[0] @ text_query)))
+            texts = list(text_scores(cues, vectors, text_query))
         if hits or texts:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
+    ranked = combine(sources, limit=limit + 1, literal=literal, require_overlap=require_overlap)
     return {
-        "items": combine(sources, limit=limit, literal=literal),
+        "items": ranked[:limit],
+        "has_more": len(ranked) > limit,
         "missing": sorted(missing),
         "visual": {
             "frame_count": frame_count,

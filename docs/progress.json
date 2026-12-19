@@ -578,7 +578,7 @@
     },
     "P22": {
       "state": "working",
-      "last_step": 2,
+      "last_step": 1,
       "checks": [
         {
           "command": [
@@ -589,13 +589,13 @@
             "tests/test_p22_fusion.py"
           ],
           "exit": 0,
-          "seconds": 4.36
+          "seconds": 3.531
         }
       ],
       "blocked_by": [
-        "Exhaustive scan durability, multilingual relevance, long video accuracy, active speaker verification and production evaluation remain open."
+        "Representative relevance evaluation, long recordings, verified identities, durable exhaustive retrieval and calibrated scores are still open."
       ],
-      "revision_or_diff_id": "2faa1b897455c6fa0525461df2d5806b4cee3bc9294fb8fc22a166aaa681720c",
+      "revision_or_diff_id": "301d454ac8c3486f69371571a8b73e3348931fa94e493cb592cb514ab4f9bdcd",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

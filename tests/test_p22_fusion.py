@@ -81,3 +81,105 @@ async def test_all_media_includes_visual_candidates_without_claims(
     text = search.Search(query=query, filters=search.Filters(channels=("subtitle",)))
     assert "retrieval" not in await search.search(text, {}, None)
     assert len(calls) == 1
+
+
+def test_temporal_fusion_respects_gaps_and_exact_ends():
+    cues = [
+        SimpleNamespace(start_ms=900, end_ms=1400, text="Hello"),
+        SimpleNamespace(start_ms=1450, end_ms=2000, text="Next"),
+    ]
+    hits = [(24000, 0.95), (1400, 0.85), (1300, 0.41), (1700, 0.37)]
+    combined = combine(
+        [("v", "Example", 28000, cues, hits, [(900, 0.78), (1450, 0.31)])],
+        literal=[{"video_id": "v", "start_ms": 900, "end_ms": 1400, "score": 1}],
+    )
+    assert combined[0]["matches"]["frame"]["at"] == 1300
+    assert combined[0]["excerpt"] == "Hello"
+    assert combined[0]["alignment"] == "overlap"
+    assert next(x for x in combined if x["excerpt"] == "Next")["matches"]["frame"]["at"] == 1700
+    for x in combined:
+        if x["matches"]["frame"]["at"] in (1400, 24000):
+            assert not x["excerpt"] and x["alignment"] == "single"
+
+
+def test_simultaneous_captions_keep_independent_ids():
+    cues = [SimpleNamespace(id=i, start_ms=1000, end_ms=2000, text=str(i)) for i in (1, 2)]
+    hits = combine(
+        [("v", "Title", 4000, cues, [(1200, 0.8)], [(1000, 0.8, 1), (1000, 0.7, 2)])],
+        literal=[{"id": 2, "video_id": "v", "start_ms": 1000, "end_ms": 2000, "score": 1}],
+    )
+    assert [x["excerpt"] for x in hits] == ["2", "1"]
+    assert "keyword" not in hits[1]["matches"]
+
+
+def test_batched_scores_validate_each_vector_and_skip_stale_versions():
+    import numpy as np
+
+    from indexer.api.routes.similar import text_scores
+
+    cues = [SimpleNamespace(id=i, version=1, start_ms=i * 1000) for i in range(266)]
+    arr = np.eye(1, 1024, dtype="<f4")[0]
+    vec = {(i, 1): arr.tobytes() for i in range(265)}
+    vec[265, 0] = arr.tobytes()
+    assert list(text_scores(cues, vec, arr)) == [(i * 1000, 1.0, i) for i in range(265)]
+    vec[2, 1] = vec[2, 1][:-4]
+    vec[3, 1] += b"0000"
+    with pytest.raises(ValueError):
+        list(text_scores(cues, vec, arr))
+
+
+async def test_visual_constraint_ranks_only_exact_caption_overlaps(monkeypatch):
+    from fastapi import HTTPException
+
+    from indexer.api.routes import search, similar, tracks
+    from indexer.search.parse import parse_subtitles
+
+    body = search.Search(query='show "blue train" during "Hello"')
+    parsed = parse_subtitles(body.query)
+    assert parsed.text == "Hello" and parsed.visual == "blue train"
+    with pytest.raises(ValueError):
+        parse_subtitles('show "blue train" during ""')
+    hits = [
+        {
+            "start_ms": i * 1000,
+            "end_ms": i * 1000 + 500,
+            "id": i,
+            "score": 1,
+            "video_id": "v",
+            "excerpt": "Hello",
+        }
+        for i in (1, 2, 3)
+    ]
+
+    async def transcript(*args):
+        return {
+            "items": hits,
+            "citations": [{"id": x["id"]} for x in hits],
+            "coverage": {},
+            "state": "complete",
+        }
+
+    async def ranked(query, *args, **kwargs):
+        assert query.query == "blue train" and kwargs["require_overlap"]
+        sources = [("v", "Title", 9000, [], [(1100, 0.1), (2100, 0.8), (3500, 0.99)], [])]
+        return {
+            "items": combine(sources, literal=kwargs["literal"], require_overlap=True),
+            "visual": None,
+            "missing": [],
+        }
+
+    async def overlap(db, user, result, language, **kwargs):
+        assert [x["id"] for x in result["items"]] == [2, 1]
+
+    monkeypatch.setattr(search, "transcript_matches", transcript)
+    monkeypatch.setattr(similar, "multimodal", ranked)
+    monkeypatch.setattr(tracks, "overlap_clips", overlap)
+    result = await search.search(body, {}, None)
+    assert [x["id"] for x in result["citations"]] == [2, 1]
+    assert result["retrieval"]["constrained"]
+    with pytest.raises(HTTPException):
+        await search.search(
+            search.Search(query=body.query, filters=search.Filters(channels=("subtitle",))),
+            {},
+            None,
+        )

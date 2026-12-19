@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 QUOTE = r'(?:"([^"]+)"|“([^”]+)”)'
+COMBINED = re.compile(rf"show\s+{QUOTE}\s+during\s+{QUOTE}", re.IGNORECASE)
 QUESTION = re.compile(
     rf"(?:(?:when|where) (?:do the subtitles mention|does the transcript mention) {QUOTE}"
     rf"|(?:when|where) (?:is|was) {QUOTE} mentioned(?: in the subtitles)?)\??",
@@ -16,12 +17,18 @@ QUESTION = re.compile(
 class Lookup:
     kind: Literal["question", "exact", "terms", "unsupported"]
     text: str
+    visual: str | None = None
 
 
 def parse_subtitles(raw: str) -> Lookup:
     query = raw.strip()
     if not query or len(query) > 4096:
         raise ValueError("Invalid query length")
+    if paired := COMBINED.fullmatch(query):
+        scene, phrase = (v for v in paired.groups() if v is not None)
+        if not phrase.strip() or not 0 < len(scene.strip()) <= 160:
+            raise ValueError("Invalid combined query")
+        return Lookup("exact", phrase, scene.strip())
     question = QUESTION.fullmatch(query)
     if match := question or re.fullmatch(QUOTE, query):
         phrase = next(group for group in match.groups() if group is not None)
