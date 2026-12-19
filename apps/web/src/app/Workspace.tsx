@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, Routes, Route } from "react-router-dom";
-import { client, type Library, type Session } from "../api/client";
+import {
+  Library,
+  Search,
+  Workflow,
+  ShieldCheck,
+  ListChecks,
+  Plus,
+} from "lucide-react";
+import { NavLink, Routes, Route } from "react-router-dom";
+import {
+  client,
+  type Library as LibraryInfo,
+  type Session,
+} from "../api/client";
 import { Home } from "../features/library/Home";
 import { ImportWizard } from "../features/ingest/ImportWizard";
 import { SearchPage } from "../features/search/SearchPage";
@@ -14,7 +26,7 @@ export function Workspace({
   session,
   invalidate,
 }: {
-  library: Library;
+  library: LibraryInfo;
   session: Session;
   invalidate: () => void;
 }) {
@@ -37,21 +49,37 @@ export function Workspace({
   }, [controller, prefix]);
   return (
     <>
-      <nav>
-        <Link to={root}>{library.title}</Link>
+      <nav aria-label="Library navigation">
+        <NavLink end to={root}>
+          <Library size={17} />
+          {library.title}
+        </NavLink>
         {library.actions.includes("read") && (
           <>
-            <Link to={root + "/search"}>Search</Link>
-            <Link to={root + "/graph"}>Graph</Link>
-            <Link to={root + "/privacy"}>Privacy</Link>
+            <NavLink to={root + "/search"}>
+              <Search size={17} />
+              Search
+            </NavLink>
+            <NavLink to={root + "/graph"}>
+              <Workflow size={17} />
+              Graph
+            </NavLink>
+            <NavLink to={root + "/privacy"}>
+              <ShieldCheck size={17} />
+              Privacy
+            </NavLink>
           </>
         )}
         {library.actions.includes("import") && (
           <>
-            <Link to={root + "/jobs"}>Jobs</Link>
-            <Link className="primary" to={root + "/import"}>
+            <NavLink to={root + "/jobs"}>
+              <ListChecks size={17} />
+              Jobs
+            </NavLink>
+            <NavLink className="add-source" to={root + "/import"}>
+              <Plus size={17} />
               Import
-            </Link>
+            </NavLink>
           </>
         )}
         <span>

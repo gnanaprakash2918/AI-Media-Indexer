@@ -1,0 +1,36 @@
+<svg viewBox="0 0 960 510" xmlns="http://www.w3.org/2000/svg" aria-label="Illustrated train platform with a passenger and a moving suitcase" role="img">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#30455c"/><stop offset="1" stop-color="#9fbbb6"/></linearGradient>
+<linearGradient id="train" x2="0" y2="1"><stop stop-color="#83999b"/><stop offset=".55" stop-color="#668387"/><stop offset="1" stop-color="#374359"/></linearGradient>
+<linearGradient id="floor" x2="0" y2="1"><stop stop-color="#536972"/><stop offset=".66" stop-color="#2f424e"/><stop offset="1" stop-color="#21303b"/></linearGradient>
+<linearGradient id="jacket" x2=".9" y2=".5"><stop stop-color="#2a4051"/><stop offset="1" stop-color="#527183"/></linearGradient>
+<linearGradient id="case" x2="1" y2="0"><stop stop-color="#ad5526"/><stop offset=".25" stop-color="#f6a456"/><stop offset="1" stop-color="#ce6526"/></linearGradient>
+<pattern id="win" width="180" height="166" patternUnits="userSpaceOnUse"><rect x="13" y="15" width="150" height="85" rx="9" stroke="#b8c9c9" stroke-width="3" fill="#1b3440"/><path d="M18 20h140v7H18zm8 43h14v32H26zm83-11h16v43h-16z" fill="#a1ded4" opacity=".45"/><path d="M22 19h77L43 96H18z" fill="#e2ecde" opacity=".09"/><rect x="106" y="29" width="25" height="5" rx="2" fill="#ffe1a3"/></pattern>
+<pattern id="ribs" width="90" height="22" patternUnits="userSpaceOnUse"><path d="M0 1h90" stroke="#a7bbbb" stroke-width="1" opacity=".45"/></pattern>
+<pattern id="dashes" width="47" height="14" patternUnits="userSpaceOnUse"><rect width="37" height="6" y="3" fill="#eabd6f"/></pattern>
+</defs>
+<rect width="960" height="510" fill="url(#sky)"/>
+<path d="M0 0h960v49L0 120Z" fill="#213340"/><path d="M0 20L960 0v10L0 84Z" fill="#0c1823"/>
+<path d="M0 115L960 47m-960 83l960-71" stroke="#b0c0b5" stroke-width="5"/><path d="M0 93L960 28" stroke="#d7ffed" stroke-width="8"/>
+<rect x="-15" y="138" width="1000" height="210" rx="46" fill="url(#train)"/><rect y="166" width="960" height="108" fill="url(#win)"/><rect y="271" width="960" height="51" fill="url(#ribs)"/>
+<path d="M0 278h960v14H0z" fill="#964634"/><path d="M0 328h960v29H0z" fill="#12212a"/>
+<g id="doors"><rect x="698" y="157" width="142" height="174" rx="9" fill="#364e59" stroke="#abb7b7" stroke-width="3"/><rect x="710" y="178" width="47" height="84" rx="4" fill="#20323a"/><rect x="781" y="178" width="47" height="84" rx="4" fill="#20323a"/><path d="M769 158v171" stroke="#172931" stroke-width="4"/></g>
+<path d="M0 344h960v166H0z" fill="url(#floor)"/><rect y="353" width="960" height="15" fill="url(#dashes)"/><path d="M0 372h960M0 427h960M0 489h960M100 344L0 510m244-166l-72 166m216-166l-22 166m166-166l18 166m126-166l62 166m82-166l114 166" stroke="#799199" fill="none" opacity=".48"/>
+<g fill="#24383f"><rect x="112" y="66" width="41" height="302"/><rect x="98" y="355" width="70" height="18" rx="3"/><rect x="74" y="62" width="345" height="66" rx="4"/></g>
+<rect x="85" y="73" width="48" height="44" rx="3" fill="#f0cb82"/><g font-family="system-ui" font-weight="700" font-size="25"><text x="94" y="104" fill="#17263a">04</text><text x="154" y="103" fill="#fbfaf6">Northbound</text><text x="362" y="103" fill="#fbfaf6">→</text></g>
+<g transform="translate(548 0)"><ellipse cx="-8" cy="447" rx="94" ry="11" fill="#08111e" opacity=".5"/>
+<path d="M-33 319l-14 107h22l19-72 23 77h24L31 315z" fill="#152637"/><path d="M-49 423h25l16 13v7h-44zm66 3h25l17 12v6H16z" fill="#0d1820"/>
+<path d="M-18 219v-37H9l6 40" fill="#a86b55"/><path d="M-26 206q41-7 60 26l4 92-77 2-2-82z" fill="url(#jacket)"/>
+<path d="M-18 217q-35 13-40 36l-20 51 13 6 37-48" fill="#314f60"/><path d="M8 220l19 50 35 15-4 15-45-10-22-42" fill="#557588"/>
+<path d="M-25 201q5 14 39 7l-4 16-42-8z" fill="#b5553e"/><path d="M-19 180q-10-32 23-31 20 1 21 31l4 9-7 1-6 13h-20z" fill="#d69671"/>
+<path d="M-20 188q-17-38 10-46 28-10 37 18l-24 8-1 14-9-4-5 17Z" fill="#2a212b"/>
+
+
+</g>
+<g transform="translate(474 0)"><ellipse cx="3" cy="449" rx="54" ry="8" fill="#0f1927" opacity=".55"/>
+<path d="M-18 350v-39h32v39" fill="none" stroke="#cad6cd" stroke-width="6"/><rect x="-26" y="304" width="46" height="10" rx="4" fill="#1a2229"/>
+<rect x="-38" y="343" width="76" height="95" rx="12" fill="url(#case)" stroke="#733c23" stroke-width="3"/><path d="M-17 357v68M-1 357v68M15 357v68" stroke="#a2512c" stroke-width="4" opacity=".7"/><g fill="#111d29"><circle cx="-22" cy="442" r="7"/><circle cx="22" cy="442" r="7"/></g>
+
+</g>
+
+</svg>

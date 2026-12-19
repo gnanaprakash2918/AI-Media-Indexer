@@ -13,5 +13,13 @@ export function Health() {
       });
     return () => controller.abort();
   }, []);
-  return <span role="status">{status}</span>;
+  return (
+    <span
+      role="status"
+      className="health"
+      data-online={status === "API online"}
+    >
+      {status}
+    </span>
+  );
 }

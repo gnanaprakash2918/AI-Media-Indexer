@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, matchPath } from "react-router-dom";
-import { ArrowRight, Layers, LogOut } from "lucide-react";
+import {
+  ArrowRight,
+  Library,
+  LogOut,
+  ChevronRight,
+  Clapperboard,
+} from "lucide-react";
 import { Health } from "../Health";
 import { client, post, RequestError, type Session } from "../api/client";
 import { Workspace } from "./Workspace";
@@ -9,6 +15,7 @@ export function App() {
   const [session, setSession] = useState<Session | null>();
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
+  const [mode, setMode] = useState<"fixture" | "oidc">();
   const [role, setRole] = useState("reviewer");
   const [busy, setBusy] = useState(false);
   const request = useRef(new AbortController());
@@ -26,6 +33,13 @@ export function App() {
       setError("");
       const api = client("", next.signal, session?.csrf);
       try {
+        if (action === "refresh") {
+          const config = await api<{ mode: "fixture" | "oidc" }>(
+            "/auth/config",
+          );
+          if (next.signal.aborted) return;
+          setMode(config.mode);
+        }
         if (action === "logout") {
           await api("/session/logout", post({}));
           setSession(null);
@@ -72,19 +86,14 @@ export function App() {
     <>
       <header>
         <Link to="/" className="brand">
-          <svg
-            width="26"
-            height="26"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            <path d="M2 8V3h5m10 0h5v5m0 8v5h-5M7 21H2v-5M8 7v10l9-5z" />
-          </svg>
+          <img width="30" height="30" src="/indexer.svg" alt="" />
           Media Indexer
         </Link>
-        {library && <Link to="/">Libraries</Link>}
+        {library && (
+          <Link className="crumb" to="/">
+            <ChevronRight size={16} /> Libraries
+          </Link>
+        )}
         <div className="row end">
           <Health />
           {session && (
@@ -104,27 +113,52 @@ export function App() {
         {busy ? (
           <p role="status">Checking session…</p>
         ) : !session ? (
-          <section className="signin panel">
-            <Layers size={32} className="accent" />
-            <h1>Open your workspace</h1>
-            <p>Use a local fixture account to review synthetic recordings.</p>
-            <label>
-              Fixture role
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
-                {["reviewer", "viewer", "operator", "administrator"].map(
-                  (r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-            <button className="primary" onClick={() => authorize("login")}>
-              Enter studio <ArrowRight size={18} />
-            </button>
-            <a href="/api/v1/auth/login">Sign in with your organization</a>
-          </section>
+          mode === "fixture" ? (
+            <section className="welcome panel">
+              <figure>
+                <img
+                  src="/platform.svg"
+                  alt="Illustration of a traveler at platform four with an orange suitcase"
+                />
+                <figcaption>
+                  <Clapperboard size={16} /> Platform 04{" "}
+                  <span className="end">Sample illustration</span>
+                </figcaption>
+              </figure>
+              <div className="signin">
+                <h1>Open your workspace</h1>
+                <p>
+                  Search timed subtitles and review the matching frames. This
+                  local studio uses synthetic recordings.
+                </p>
+                <label>
+                  Fixture role
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                  >
+                    {["reviewer", "viewer", "operator", "administrator"].map(
+                      (r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <button className="primary" onClick={() => authorize("login")}>
+                  Enter studio <ArrowRight size={18} />
+                </button>
+              </div>
+            </section>
+          ) : mode === "oidc" ? (
+            <section className="signin panel">
+              <h1>Open your workspace</h1>
+              <a className="primary" href="/api/v1/auth/login">
+                Sign in with your organization
+              </a>
+            </section>
+          ) : null
         ) : !id ? (
           <>
             <div className="row">
@@ -141,22 +175,32 @@ export function App() {
             <p>
               {session.memberships.length} accessible · {session.profile}
             </p>
-            <div className="cards">
+            <div className="collections">
               {session.memberships
                 .filter((r) =>
                   r.title.toLowerCase().includes(filter.toLowerCase()),
                 )
                 .map((r) => (
-                  <Link key={r.id} className="panel card" to={"/l/" + r.id}>
-                    <Layers className="accent" />
+                  <Link key={r.id} className="collection" to={"/l/" + r.id}>
+                    <Library className="accent" size={22} />
                     <h2>{r.title}</h2>
-                    <small>
-                      {r.role} · {r.actions.join(" · ")}
-                    </small>
+                    <small>{r.role}</small>
+                    <ArrowRight size={18} />
                   </Link>
                 ))}
             </div>
-            {!session.memberships.length && <p>No library memberships</p>}
+            {!session.memberships.length ? (
+              <p>No library memberships</p>
+            ) : (
+              !session.memberships.some((r) =>
+                r.title.toLowerCase().includes(filter.toLowerCase()),
+              ) && (
+                <div className="row">
+                  <p>No matching libraries</p>
+                  <button onClick={() => setFilter("")}>Clear filter</button>
+                </div>
+              )
+            )}
           </>
         ) : library ? (
           <Workspace

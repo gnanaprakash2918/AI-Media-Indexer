@@ -21,6 +21,11 @@ from indexer.db import tables as t
 from indexer.db.session import settings
 
 
+@router.get("/auth/config")
+def auth_config() -> dict[str, Literal["fixture", "oidc"]]:
+    return {"mode": settings.auth_mode}
+
+
 class Actor(BaseModel):
     alias: Literal["viewer", "reviewer", "operator", "administrator"]
 

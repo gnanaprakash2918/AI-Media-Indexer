@@ -24,3 +24,28 @@ test("late library data stays out of the next session", async ({ page }) => {
   await expect(page.getByText("Workshop")).toHaveCount(0);
   await expect(page.getByText("Obsolete record")).toHaveCount(0);
 });
+
+test("sign-in and library controls fit narrow screens and match configured access", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Enter studio" }),
+  ).toBeVisible();
+  await expect(page.getByText("Sign in with your organization")).toHaveCount(0);
+  for (const width of [320, 820, 1340]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: "../../.local/screens/signin-" + width + ".png",
+      fullPage: true,
+    });
+  }
+  await page.getByRole("button", { name: "Enter studio" }).click();
+  await page.getByRole("searchbox").fill("absent");
+  await expect(page.getByText("No matching libraries")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await expect(page.getByRole("link", { name: /Studio/ })).toBeVisible();
+});
