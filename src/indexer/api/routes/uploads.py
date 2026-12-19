@@ -20,6 +20,7 @@ from indexer.db.session import settings
 from indexer.media.intake import inspect_upload
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, speech_enabled
+from indexer.search.coverage import coverage
 from indexer.storage import store
 from indexer.worker.scheduler import enqueue
 
@@ -432,10 +433,10 @@ async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(tra
         "asset_id": row.id,
         "mime": row.mime,
         "speech": speech_enabled(),
-        "frame_count": await db.scalar(
-            select(
-                func.coalesce(func.sum(func.jsonb_array_length(t.frame_batches.c.times_ms)), 0)
-            ).where(t.frame_batches.c.revision_id == row.revision)
+        **(
+            await coverage(db, user, row.revision)
+            if await decide(db, user, row.revision, "search", None, user["epoch"])
+            else {}
         ),
         "local_retrieval": enabled(),
         "revision_id": row.revision,

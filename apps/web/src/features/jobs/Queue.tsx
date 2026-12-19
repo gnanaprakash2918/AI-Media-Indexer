@@ -59,6 +59,7 @@ const labels: Record<string, string> = {
   transcribe: "Whisper transcription",
   reindex: "Refresh transcript and frames",
   frames: "Frame indexing",
+  embeddings: "Rebuild search index",
   subtitle: "Subtitle indexing",
   playback: "Video processing",
 };
@@ -122,19 +123,23 @@ function Details({
         : 3
       : j.step === "job.frames"
         ? 3
-        : j.step === "job.analyzing"
+        : j.step === "job.analyzing" || j.step === "job.embedding"
           ? 2
           : 1;
   const steps = [
     ["Upload verified", "Recording and permissions checked"],
     ["Prepare playback", "Check streams and preserve audio"],
     [
-      labels[j.stage] ?? "Process recording",
-      j.stage === "transcribe" || j.stage === "reindex"
-        ? "Detect speech and align captions"
-        : j.stage === "subtitle"
-          ? "Read and time supplied captions"
-          : "Prepare the video for review",
+      j.step === "job.embedding"
+        ? "BGE-M3 transcript index"
+        : (labels[j.stage] ?? "Process recording"),
+      j.step === "job.embedding"
+        ? "Encoding transcript cues for multilingual search"
+        : j.stage === "transcribe" || j.stage === "reindex"
+          ? "Detect speech and align captions"
+          : j.stage === "subtitle"
+            ? "Read and time supplied captions"
+            : "Prepare the video for review",
     ],
     ...(vision
       ? [

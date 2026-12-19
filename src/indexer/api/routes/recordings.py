@@ -19,6 +19,7 @@ from indexer.worker.scheduler import enqueue, event
 class Reindex(BaseModel):
     language: Literal["und", "en", "ta", "te", "hi", "ar", "ml", "kn"] = "und"
     frames_only: bool = False
+    embeddings_only: bool = False
 
 
 @library.post("/videos/{video_id}/reindex", status_code=202)
@@ -38,7 +39,9 @@ async def reindex(
     )
     if not rev or not await decide(db, user, rev, "process", None, user["epoch"]):
         raise HTTPException(404)
-    if body.frames_only:
+    if body.frames_only and body.embeddings_only:
+        raise HTTPException(422)
+    if body.frames_only or body.embeddings_only:
         if not enabled():
             raise HTTPException(503)
     else:
@@ -66,7 +69,7 @@ async def reindex(
         db,
         user,
         user["epoch"],
-        "frames" if body.frames_only else "reindex",
+        "frames" if body.frames_only else "embeddings" if body.embeddings_only else "reindex",
         body.language + ":" + str(idempotency_key),
         rev,
     )
@@ -160,6 +163,7 @@ async def delete_recording(
     await erase(t.attempts, t.attempts.c.job_id.in_(jobs))
     await erase(t.maps, t.maps.c.stream_id.in_(related(t.streams)))
     await erase(t.publications, t.publications.c.partition_id.in_(related(t.partitions)))
+    await erase(t.cue_vectors, t.cue_vectors.c.observation_id.in_(related(t.observations)))
     await erase(t.links, t.links.c.observation_id.in_(related(t.observations)))
     await erase(t.corrections, t.corrections.c.target_ref.in_(related(t.observations)))
     for table in (

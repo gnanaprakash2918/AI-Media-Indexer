@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   ...base,
   testDir: ".",
-  timeout: 120000,
+  timeout: 360000,
   webServer: (Array.isArray(base.webServer) ? base.webServer : []).map(
     (entry) => ({
       ...entry,

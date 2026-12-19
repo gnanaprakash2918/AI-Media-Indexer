@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { type Client, post, RequestError } from "../../api/client";
+import { formatElapsed } from "./clock";
 export function Reindex({
   api,
   root,
@@ -16,6 +17,11 @@ export function Reindex({
   manifest: {
     local_retrieval: boolean;
     frame_count: number;
+    cue_count?: number;
+    automatic?: boolean;
+    embedded_cues?: number;
+    first_frame_ms?: number;
+    last_frame_ms?: number;
     speech: boolean;
     mime: string;
   };
@@ -28,13 +34,13 @@ export function Reindex({
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const vision = manifest.local_retrieval && manifest.mime === "video/mp4";
-  async function start(frames_only: boolean) {
+  async function start(embeddings_only: boolean) {
     setBusy(true);
     setError("");
     try {
       const data = await api<{ job_id: string }>(
         "/videos/" + video + "/reindex",
-        post({ language: choice, frames_only }),
+        post({ language: choice, embeddings_only }),
       );
       navigate(root + "/jobs/" + data.job_id);
     } catch (e) {
@@ -46,18 +52,50 @@ export function Reindex({
       setBusy(false);
     }
   }
-  if (!vision && !automatic) return null;
+  const spoken = automatic || manifest.automatic;
+  const total = manifest.cue_count ?? 0;
+  const saved = manifest.embedded_cues ?? 0;
+  if (!vision && !spoken && !total) return null;
   return (
     <>
       <hr />
-      <h2>Local models</h2>
-      {vision && <p>SigLIP 2 · {manifest.frame_count ?? 0} indexed frames</p>}
-      {vision && !manifest.frame_count && (
-        <button disabled={busy} onClick={() => start(true)}>
-          Index video frames
-        </button>
+      <h2>Search index</h2>
+      {manifest.mime === "video/mp4" && (
+        <p>SigLIP 2 · {manifest.frame_count ?? 0} indexed frames</p>
       )}
-      {automatic && manifest.speech && (
+      {manifest.first_frame_ms != null && manifest.last_frame_ms != null && (
+        <small>
+          Sampled from {formatElapsed(manifest.first_frame_ms)} to{" "}
+          {formatElapsed(manifest.last_frame_ms)}. Short events between samples
+          may be missed.
+        </small>
+      )}
+      {total > 0 && (
+        <p>
+          BGE-M3 · {saved} of {total} transcript cues indexed
+        </p>
+      )}
+      {spoken && total === 0 && (
+        <p role="status">
+          Whisper returned no transcript. Check the audio or retry with a
+          language selected.
+        </p>
+      )}
+      {manifest.local_retrieval && (vision || total > 0) ? (
+        <>
+          <button disabled={busy} onClick={() => start(true)}>
+            {vision && !manifest.frame_count && !total
+              ? "Index video frames"
+              : "Rebuild search index"}
+          </button>
+          <small>Preserves the transcript and your corrections.</small>
+        </>
+      ) : (
+        !manifest.local_retrieval && (
+          <p>Local semantic search is unavailable.</p>
+        )
+      )}
+      {spoken && manifest.speech && (
         <>
           <p>
             Whisper ·{" "}

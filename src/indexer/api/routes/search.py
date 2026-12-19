@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 from fastapi import Depends, HTTPException
 from pydantic import Field
-from sqlalchemy import Text, func, literal_column, select
+from sqlalchemy import Text, func, literal_column, select, true
 
 from indexer.api.deps import library, require, transaction, within
 from indexer.db import tables as t
@@ -95,6 +95,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         else func.to_tsvector(config, projected_text()).op("@@")(
             func.plainto_tsquery(config, query)
         )
+        | func.lower(projected_text()).contains(query.lower(), autoescape=True)
     )
     sql = (
         select(
@@ -228,7 +229,7 @@ async def window(
             pub.generation_id == generation,
             o.revision_id == rev,
             o.end_ms > start_ms,
-            o.start_ms < (end_ms if end_ms is not None else 86400000),
+            o.start_ms < end_ms if end_ms is not None else true(),
         )
         .order_by(o.start_ms, o.id)
     )

@@ -12,7 +12,9 @@ test("rank approved frames and subtitles with local CUDA", async ({ page }) => {
   await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
   await page.getByLabel("Compare with").selectOption("subtitle");
   await page.getByLabel("Describe a moment").fill("blue light");
-  const bge=page.waitForResponse(r=>r.url().endsWith("/similar"),{timeout:80000});
+  const bge = page.waitForResponse((r) => r.url().endsWith("/similar"), {
+    timeout: 80000,
+  });
   await page.getByRole("button", { name: "Compare samples" }).click();
   expect((await bge).status()).toBe(200);
   await expect(page.getByRole("button", { name: /BGE-M3/ })).toContainText(

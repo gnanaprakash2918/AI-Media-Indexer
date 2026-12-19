@@ -848,3 +848,15 @@ frame_batches = scoped(
         "jsonb_array_length(times_ms) between 1 and 16 and octet_length(embeddings)=jsonb_array_length(times_ms)*3072"
     ),
 )
+
+cue_vectors = scoped(
+    19,
+    "cue_vectors",
+    col("observation_id", Uuid),
+    ref("observation_id", "observations"),
+    col("space"),
+    col("version", BigInteger),
+    col("embedding", LargeBinary),
+    unique("observation_id", "space"),
+    CheckConstraint("octet_length(embedding)=4096"),
+)

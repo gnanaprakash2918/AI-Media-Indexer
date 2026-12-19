@@ -30,7 +30,13 @@ def listing(user):
             .where(
                 within(t.outbox, user),
                 t.outbox.c.topic.in_(
-                    ["job.preparing", "job.analyzing", "job.frames", "job.publishing"]
+                    [
+                        "job.preparing",
+                        "job.analyzing",
+                        "job.embedding",
+                        "job.frames",
+                        "job.publishing",
+                    ]
                 ),
                 t.outbox.c.payload["resource"].astext == func.cast(j.id, Text),
                 t.outbox.c.created_at >= t.attempts.c.started_at,

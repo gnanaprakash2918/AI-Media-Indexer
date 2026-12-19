@@ -1,4 +1,5 @@
 import "./search.css";
+import { Related } from "./Related";
 import { FrameSearch } from "./FrameSearch";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -54,6 +55,7 @@ export function SearchPage({
   root: string;
   memory: { current: SearchState | null };
 }) {
+  const [onlyText, setOnlyText] = useState(false);
   const [visual, showVisual] = useState(false);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [notice, setNotice] = useState("");
@@ -172,7 +174,22 @@ export function SearchPage({
       </h1>
       <p>Search transcripts and subtitles, or describe a scene.</p>
       <div className="row search-modes">
-        <button aria-pressed={!visual} onClick={() => showVisual(false)}>
+        <button
+          aria-pressed={!visual && !onlyText}
+          onClick={() => {
+            showVisual(false);
+            setOnlyText(false);
+          }}
+        >
+          All media
+        </button>
+        <button
+          aria-pressed={!visual && onlyText}
+          onClick={() => {
+            showVisual(false);
+            setOnlyText(true);
+          }}
+        >
           Transcript
         </button>
         <button aria-pressed={visual} onClick={() => showVisual(true)}>
@@ -197,7 +214,11 @@ export function SearchPage({
                 dir="auto"
                 role="searchbox"
                 aria-label="Search subtitles"
-                placeholder={'When do the subtitles mention "Blue Lantern"?'}
+                placeholder={
+                  onlyText
+                    ? "Find words in transcripts"
+                    : "Describe a scene or search spoken words"
+                }
                 maxLength={4096}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -345,8 +366,18 @@ export function SearchPage({
                       (response.items.length === 1 ? " moment" : " moments")
                   : response.state === "insufficient_evidence"
                     ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
-                    : "No indexed moment matched. Try fewer terms or another language."}
+                    : "No literal transcript match."}
               </p>
+              {!onlyText && memory.current &&
+                !/["“”]/.test(memory.current.query) &&
+                memory.current.query.trim().length <= 160 && (
+                  <Related
+                    api={api}
+                    query={memory.current.query}
+                    language={memory.current.language}
+                    root={root}
+                  />
+                )}
               <div className="matches">
                 {response.items.map((hit) => (
                   <article className="panel match-card" key={hit.id}>

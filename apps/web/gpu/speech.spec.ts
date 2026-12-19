@@ -66,7 +66,20 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     await page
       .getByRole("searchbox", { name: "Search subtitles" })
       .fill("train");
+    const semantic = page.waitForResponse(
+      (r) => r.url().endsWith("/search/related"),
+      { timeout: 90000 },
+    );
     await page.getByRole("button", { name: "Find moments" }).click();
+    const related = await semantic;
+    expect(related.status()).toBe(200);
+    const scenes = await related.json();
+    expect(scenes.missing).toEqual([]);
+    const scene = scenes.items.find(
+      (item: { video_id: string }) => item.video_id === video,
+    );
+    expect(scene.matches.frame).toBeTruthy();
+    expect(scene.matches.transcript).toBeTruthy();
     await page
       .locator('a[href*="/video/' + video + '/review"]')
       .first()
@@ -86,6 +99,14 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
       )
       .toBeGreaterThan(0);
     await expect(page.getByText(/SigLIP 2 · 6 indexed frames/)).toBeVisible();
+    await expect(
+      page.getByText(/BGE-M3 · [1-9]\d* of [1-9]\d* transcript cues indexed/),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Rebuild search index" }).click();
+    await expect(page.getByText("committed", { exact: true })).toBeVisible({
+      timeout: 90000,
+    });
+    await expect(page.getByText("Rebuild search index").first()).toBeVisible();
     await page.getByRole("link", { name: "Search", exact: true }).click();
     await page.getByRole("button", { name: "Video frames" }).click();
     await page.getByLabel("Describe a scene").fill("a plain green screen");

@@ -272,6 +272,11 @@
       },
       "Reindex": {
         "properties": {
+          "embeddings_only": {
+            "default": false,
+            "title": "Embeddings Only",
+            "type": "boolean"
+          },
           "frames_only": {
             "default": false,
             "title": "Frames Only",
@@ -294,6 +299,33 @@
           }
         },
         "title": "Reindex",
+        "type": "object"
+      },
+      "Related": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "query": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "Related",
         "type": "object"
       },
       "Review": {
@@ -1227,6 +1259,54 @@
           }
         },
         "summary": "Find Frames"
+      }
+    },
+    "/api/v1/libraries/{library_id}/search/related": {
+      "post": {
+        "operationId": "related_api_v1_libraries__library_id__search_related_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Related"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Related"
       }
     },
     "/api/v1/libraries/{library_id}/uploads": {

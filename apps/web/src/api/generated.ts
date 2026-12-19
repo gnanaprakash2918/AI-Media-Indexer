@@ -277,6 +277,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/search/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Related */
+        post: operations["related_api_v1_libraries__library_id__search_related_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/uploads": {
         parameters: {
             query?: never;
@@ -701,6 +718,11 @@ export interface components {
         /** Reindex */
         Reindex: {
             /**
+             * Embeddings Only
+             * @default false
+             */
+            embeddings_only: boolean;
+            /**
              * Frames Only
              * @default false
              */
@@ -711,6 +733,13 @@ export interface components {
              * @enum {string}
              */
             language: "und" | "en" | "ta" | "te" | "hi" | "ar" | "ml" | "kn";
+        };
+        /** Related */
+        Related: {
+            /** Language */
+            language?: string | null;
+            /** Query */
+            query: string;
         };
         /** Review */
         Review: {
@@ -1327,6 +1356,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FrameQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    related_api_v1_libraries__library_id__search_related_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Related"];
             };
         };
         responses: {

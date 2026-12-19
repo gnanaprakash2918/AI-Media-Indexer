@@ -13,7 +13,9 @@ from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.policy.decide import decide
-from indexer.providers.local import enabled, image_space, rank, unpack
+from indexer.providers.local import enabled, image_space, rank, text_space, unpack
+from indexer.search.moments import combine
+from indexer.worker.stages import text as captions
 
 from .review import playback_path
 from .search import window
@@ -78,13 +80,101 @@ async def visual_matches(db, user, revision, question):
 
 async def question_vector(query):
     try:
-        return (await rank({"channel": "image", "operation": "question", "query": query}, [0]))[0]
+        return (
+            await rank(
+                {"channel": "image", "operation": "question", "query": query, "retain": True}, [0]
+            )
+        )[0]
     except (RuntimeError, ValueError, OSError, KeyError, TypeError):
         raise HTTPException(503, "Local frame encoder unavailable") from None
 
 
 class FrameQuery(Contract):
     query: str = Field(min_length=1, max_length=160)
+
+
+class Related(FrameQuery):
+    language: str | None = None
+
+
+@library.post("/search/related")
+async def related(body: Related, user=Depends(require("read")), db=Depends(transaction)):
+    if not enabled():
+        return {"items": [], "missing": ["visual", "multilingual"]}
+    if not body.query.strip():
+        raise HTTPException(422)
+    sources = []
+    missing = set()
+    # Score only the authorized active projection. Never persist changes at query time.
+    visual = None
+    text_query = None
+    try:
+        if not body.language:
+            visual = await question_vector(body.query)
+    except HTTPException:
+        missing.add("visual")
+
+    async def check():
+        if user["epoch"] != await db.scalar(
+            select(t.libraries.c.epoch).where(t.libraries.c.id == user["library_id"])
+        ):
+            raise HTTPException(409)
+
+    try:
+        text_query = unpack((await captions.encode([body.query], check))[0], 1, 1024)[0]
+    except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+        missing.add("multilingual")
+    candidates = (
+        select(
+            t.revisions.c.id,
+            t.sources.c.id.label("video"),
+            t.sources.c.title,
+            t.revisions.c.duration_ms,
+        )
+        .join(t.sources, t.revisions.c.video_id == t.sources.c.id)
+        .where(within(t.revisions, user), t.sources.c.state == "published")
+        .order_by(t.sources.c.created_at.desc())
+    )
+    for row in (await db.execute(candidates)).all():
+        if not await decide(db, user, row.id, "search", None, user["epoch"]) or not await decide(
+            db, user, row.id, "playback", None, user["epoch"]
+        ):
+            continue
+        hits = await visual_matches(db, user, row.id, visual) if visual is not None else []
+        cues = (await window(row.video, 0, None, user, db))["items"]
+        if body.language:
+            cues = [c for c in cues if c.language == body.language]
+        texts = []
+        if cues and text_query is not None:
+            table = t.cue_vectors
+            records = await db.execute(
+                select(table)
+                .join(t.observations, table.c.observation_id == t.observations.c.id)
+                .where(
+                    within(table, user),
+                    t.observations.c.revision_id == row.id,
+                    table.c.space == text_space(),
+                )
+            )
+            vectors = {(v.observation_id, v.version): v.embedding for v in records}
+            fallback = [c for c in cues if (c.id, c.version) not in vectors]
+            if len(fallback) > 128:
+                missing.add("unindexed transcript cues")
+                fallback = fallback[:128]
+            if fallback:
+                try:
+                    data = await captions.encode([c.text for c in fallback], check)
+                    vectors.update(
+                        {(c.id, c.version): v for c, v in zip(fallback, data, strict=True)}
+                    )
+                except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+                    missing.add("multilingual")
+            for cue in cues:
+                if vector := vectors.get((cue.id, cue.version)):
+                    texts.append((cue.start_ms, float(unpack(vector, 1, 1024)[0] @ text_query)))
+        if hits or texts:
+            sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
+    return {"items": combine(sources), "missing": sorted(missing)}
 
 
 @library.post("/search/frames")

@@ -17,10 +17,12 @@ from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
 from indexer.providers.local import SPEECH_PYTHON, enabled, speech_enabled
+from indexer.search.coverage import active_cues
 from indexer.storage import store
 from indexer.storage.local import Local
 
 from ..scheduler import commit, digest, event, fenced
+from . import text as captions
 from . import vision
 
 
@@ -194,7 +196,8 @@ async def index(job):
 
     await progress("job.preparing")
     backend = store()
-    rebuilding = job.stage in ("reindex", "frames")
+    rebuilding = job.stage in ("reindex", "frames", "embeddings")
+    projected: list = []
     if rebuilding:
         if (
             not existing
@@ -206,6 +209,13 @@ async def index(job):
         rendition = dict(existing._mapping)
         language = job.input_version.split(":")[0]
         cues = []
+        if job.stage == "embeddings":
+            if not enabled():
+                raise RuntimeError("Missing encoders")
+            async with engine.begin() as db:
+                if not await decide(db, job, rev.id, "process", None, job.epoch):
+                    raise Conflict
+                projected = list(await db.execute(active_cues(job, rev.id)))
         if job.stage == "reindex":
             await progress("job.analyzing")
             language, cues = await asyncio.to_thread(
@@ -220,6 +230,17 @@ async def index(job):
     method = (
         "srt-1" if side else "playback" if job.stage == "playback" else "whisper-large-v3-turbo"
     )
+    caption_vectors = []
+    if enabled() and (cues or projected):
+        await progress("job.embedding")
+        try:
+            caption_vectors = await captions.encode(
+                [r.text for r in projected] if projected else [c[2] for c in cues], progress
+            )
+        finally:
+            from indexer.providers.local import stop
+
+            stop()
     vectors = []
     if enabled() and isinstance(backend, Local) and rendition["mime"] == "video/mp4":
         await progress("job.frames")
@@ -234,6 +255,13 @@ async def index(job):
         source = dict(**scope(job), revision_id=rev.id)
         if vectors:
             await vision.save(db, job, vectors)
+        if job.stage == "embeddings":
+            if (await db.execute(active_cues(job, rev.id))).all() != projected:
+                raise ValueError("Transcript changed while encoding")
+            await captions.save(
+                db, job, [c.id for c in projected], [c.version for c in projected], caption_vectors
+            )
+            return
         if job.stage == "frames":
             return
         if not rebuilding:
@@ -304,9 +332,11 @@ async def index(job):
             )
             .returning(t.partitions.c.id)
         )
+        ids = []
         for start, end, text in rows:
             bounds = span(start, end)
             segment, observation = uuid4(), uuid4()
+            ids.append(observation)
             await db.execute(
                 t.segments.insert().values(
                     **source, **bounds, id=segment, level="cue", segmentation_version=method
@@ -334,6 +364,7 @@ async def index(job):
                     **scope(job), segment_id=segment, observation_id=observation
                 )
             )
+        await captions.save(db, job, ids, [0] * len(ids), caption_vectors)
         await db.execute(
             t.coverage.insert().values(
                 **source,
@@ -393,4 +424,4 @@ async def index(job):
         )
         await event(db, job, "generation.published", generation)
 
-    await commit(job, cues, publish)
+    await commit(job, [(c.id, c.version) for c in projected] if projected else cues, publish)

@@ -1,0 +1,71 @@
+"""Count only evidence that the current generation can actually retrieve."""
+
+from sqlalchemy import func, select
+
+from indexer.api.deps import within
+from indexer.api.routes.review import projected_revision, projected_text
+from indexer.db import tables as t
+from indexer.providers.local import image_space, text_space
+
+
+def active_cues(actor, revision):
+    o, pub, lib = t.observations.c, t.publications.c, t.libraries.c
+    return (
+        select(o.id, projected_revision().label("version"), projected_text().label("text"))
+        .join(t.publications, pub.partition_id == o.partition_id)
+        .join(t.libraries, lib.active_generation_id == pub.generation_id)
+        .where(
+            within(t.observations, actor),
+            lib.id == o.library_id,
+            o.revision_id == revision,
+            o.channel == "subtitle",
+        )
+        .order_by(o.start_ms, o.id)
+    )
+
+
+async def coverage(db, actor, revision):
+    cues = active_cues(actor, revision).order_by(None).subquery()
+    vectors = t.cue_vectors.c
+    total, saved = (
+        await db.execute(
+            select(func.count(), func.count(vectors.observation_id))
+            .select_from(cues)
+            .outerjoin(
+                t.cue_vectors,
+                (vectors.observation_id == cues.c.id)
+                & (vectors.version == cues.c.version)
+                & within(t.cue_vectors, actor)
+                & (vectors.space == text_space()),
+            )
+        )
+    ).one()
+    f = t.frame_batches.c
+    count, first, last = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(func.jsonb_array_length(f.times_ms)), 0),
+                func.min(f.times_ms[0].as_integer()),
+                func.max(f.times_ms[-1].as_integer()),
+            ).where(
+                within(t.frame_batches, actor), f.revision_id == revision, f.space == image_space()
+            )
+        )
+    ).one()
+    auto = await db.scalar(
+        select(t.streams.c.id)
+        .where(
+            within(t.streams, actor),
+            t.streams.c.revision_id == revision,
+            t.streams.c.codec == "whisper-large-v3-turbo",
+        )
+        .limit(1)
+    )
+    return {
+        "cue_count": total,
+        "embedded_cues": saved,
+        "frame_count": count,
+        "first_frame_ms": first,
+        "last_frame_ms": last,
+        "automatic": auto is not None,
+    }

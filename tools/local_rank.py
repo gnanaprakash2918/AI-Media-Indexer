@@ -28,6 +28,9 @@ def compare(model, request):
             return {"vectors": base64.b64encode(matrix.astype("<f4").tobytes()).decode()}
         vector = model.questions([query])[0]
     else:
+        if request.get("operation") == "text_vectors":
+            vectors = np.stack([row[0] for row in model.encode(samples)])
+            return {"vectors": base64.b64encode(vectors.astype("<f4").tobytes()).decode()}
         encoded = model.encode([query, *samples])
         matrix = np.stack([row[0] for row in encoded[1:]])
         vector = encoded[0][0]
@@ -45,7 +48,7 @@ def main():
         data = json.loads(line)
         key = data["channel"]
         if key not in owners:
-            owners.clear()  # Release the previous CUDA session before loading the other tower.
+            owners.clear()
             owners[key] = Siglip(check("image")) if key == "image" else BGE(check("text_index"))
         result = compare(owners[key], data)
         del data, line

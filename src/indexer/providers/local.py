@@ -91,7 +91,12 @@ async def rank(request, times):
             assert _process.stdin and _process.stdout
             _process.stdin.write(json.dumps(request).encode() + b"\n")
             await _process.stdin.drain()
-            row = json.loads(await _process.stdout.readline())
+            line = await _process.stdout.readline()
+            if not line:
+                raise RuntimeError("Local encoder exited without a result")
+            row = json.loads(line)
+            if request.get("operation") == "text_vectors":
+                return unpack(base64.b64decode(row["vectors"], validate=True), len(times), 1024)
             if request.get("operation") in ("question", "frames"):
                 return unpack(base64.b64decode(row["vectors"], validate=True), len(times))
             return validate_result(row, times)
@@ -99,11 +104,11 @@ async def rank(request, times):
             stop()
             raise
         finally:
-            _timer = asyncio.get_running_loop().call_later(90, stop)
+            _timer = asyncio.get_running_loop().call_later(5, stop)
 
 
-def unpack(raw, count):
-    matrix = np.frombuffer(raw, dtype="<f4").reshape(count, 768)
+def unpack(raw, count, dimension=768):
+    matrix = np.frombuffer(raw, dtype="<f4").reshape(count, dimension)
     if not np.isfinite(matrix).all() or not np.allclose(
         np.linalg.norm(matrix, axis=1), 1, atol=0.002
     ):
@@ -115,4 +120,11 @@ def image_space():
     return (
         "siglip2-224-normalized/"
         + json.loads(Path("profiles/weights.json").read_bytes())["image"]["revision"]
+    )
+
+
+def text_space():
+    return (
+        "bge-m3-normalized/"
+        + json.loads(Path("profiles/weights.json").read_bytes())["text_index"]["revision"]
     )
