@@ -64,6 +64,11 @@ export function Settings({ api, root }: ToolProps) {
               ["Whisper large-v3-turbo", "Speech", value.speech],
               ["SigLIP 2", "Video frames", value.local_retrieval],
               ["BGE-M3", "Transcript similarity", value.local_retrieval],
+              [
+                "SAM 2.1 Tiny",
+                "Object tracking and masks",
+                value.channels.includes("mask"),
+              ],
               ["YuNet", "Face tracking", value.channels.includes("face")],
               [
                 "Pyannote + 3D-Speaker",

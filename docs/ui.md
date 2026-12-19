@@ -22,7 +22,7 @@ Choose **Play clip** on a search result to watch it without leaving search. Capt
 3. Under **Voices**, choose **Separate voices**. Select a track to play its intervals. Overlapping and short turns can be unassigned. **Filter** matches overlapping caption text, including corrections. This cannot prove which person said a particular word.
 4. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording and comparison restarts every five minutes.
 
-**All media** also returns playable face and voice clips that overlap exact captions and the sampled instant of a visual match. These suggestions are limited to three clips per channel. Open **Faces & voices** to see all intervals.
+**All media** also returns playable face, voice and tracked object clips that overlap exact captions and the sampled instant of a visual match. These suggestions are limited to three clips per channel. Open **Faces & voices** to see all intervals.
 
 The test recording shows [two face appearances](face-clips.png) separated by a blank interval. Its [speaker view](voice-clips.png) shows the three turns assigned to Voice 1.
 
@@ -38,6 +38,31 @@ uv pip install --python .local/people/Scripts/python.exe sherpa-onnx==2.0.4 open
 uv run python -m tools.track_models install
 ```
 
+## Track an object and inspect its mask
+
+[See the editor with a synthetic moving subject](sam-tracking.png).
+
+Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/tracking) or follow **Tracking & masks** in the player to work at the current playhead. Only use reviewed non-personal video.
+
+1. Choose **Detect scenes** to measure hard cuts locally. Each scene is playable. Select a scene number to position the playhead. Long shots split into clips of up to 30 seconds.
+2. Pause on the object. Drag a box or use **Center box** and **Adjust box in pixels**. Select **Include** or **Exclude** to refine the prompt with up to 16 points. Click the picture or use **Enter a point in pixels**.
+3. Give the object a name. Choose direction and duration, review the selection and choose **Track & mask**. The worker processes up to 120 native frames or five seconds. Start with 0.25 s to check the selection. CPU inference can take several seconds per frame.
+4. Use **Highlight**, **Outline**, **Blur**, **Cover** or **Off**. The outline shows the mask bounds. The other effects follow the segmented pixels. Frames without a result have no overlay. Watch for errors at occlusions, fast motion and cuts.
+5. **Edit as new** restores the original prompt for another run. The previous result stays available until removed. Delete individual previews using the trash button. **Search** accepts `objects`, `masks`, `object named backpack` and `scenes`. Open a tracked object's title to see its overlay.
+
+These are local previews. The original video and audio stay intact. Preview blur and cover are unsuitable for sharing or redaction. There is no protective export.
+
+### Install the optional mask processor on Windows
+
+The worker reads five pinned files from [SAM 2.1 Tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5) and verifies their digests before loading. The installer runs only on explicit request. Reuse an existing environment if present.
+
+```powershell
+uv venv --python 3.12 .local/masks
+uv pip install --python .local/masks/Scripts/python.exe torch==2.16.0 torchvision==0.29.2 transformers==5.27.1 pillow==13.0.0 numpy==2.5.5 av==19.1.0 safetensors==0.8.0
+uv pip install --python .local/masks/Scripts/python.exe --no-deps --editable .
+uv run python -m indexer.providers.mask install
+```
+
 ## What works and what remains
 
 Every UI phase from P24 to P33 is partially implemented. A working control does not certify its entire phase. The links below use the fixed seed ID of the local Studio library.
@@ -50,7 +75,7 @@ Every UI phase from P24 to P33 is partially implemented. A working control does 
 | P27 | Click a matching frame, inspect the reason, ask a bounded question and save a private search | Large result sets, full context recovery and general grounded answers |
 | P28 | Open a recording or citation for source playback, stepping, sampled frames, index repair and time entry | Proxy and variable-rate playback matrix, audio and stills |
 | P29 | In review, click a timeline cue or filter the transcript | Word follow, waveform, long-window navigation and diaries |
-| P30 | Refine the test clip's color transition | Track overlays, speaker attribution, masks and corrections |
+| P30 | Select a box, refine points, track and preview masks on short clips, find scene cuts | Speaker attribution, performance on difficult footage and verified redaction |
 | P31 | Edit a supplied subtitle, save and undo | Track edits, conflicts, publication lineage and crash recovery |
 | P32 | [Graph](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/graph) offers a network, synchronized table, scoped citations and player return | Entity resolution, alias review, verified personal links and private diaries |
 | P33 | [Privacy](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/privacy) shows restrictions and withdrawal for a bound participant | Complete purge, redaction, exports, administration and restore validation |
@@ -76,7 +101,7 @@ Search for all terms or enclose a literal subtitle in double quotes. For the dem
 
 Use Tab and Shift+Tab to navigate, Enter to search and Shift+Enter to insert a line break. In review, use the frame buttons or comma and period outside text fields and the native player. The generated video changes from black to blue at four seconds. The caption proves what the sidecar says. There is no recorded speech. A reviewer can correct a subtitle and undo that correction. A visual similarity score ranks samples and cannot verify a person's identity.
 
-Diarization edits, masking, individual exclusions and exports are unavailable. Do not ingest personal media or rely on this profile to sanitize a file. On the seeded viewer account, **Privacy** can request withdrawal when a participant binding is current. This restricts the library and schedules cleanup. It does not certify that deletion has completed. Ask the responsible operator to verify cleanup before any reuse.
+Diarization edits, protective redaction, individual exclusions and exports are unavailable. Do not ingest personal media or rely on this profile to sanitize a file. On the seeded viewer account, **Privacy** can request withdrawal when a participant binding is current. This restricts the library and schedules cleanup. It does not certify that deletion has completed. Ask the responsible operator to verify cleanup before any reuse.
 
 ## Local data boundary
 

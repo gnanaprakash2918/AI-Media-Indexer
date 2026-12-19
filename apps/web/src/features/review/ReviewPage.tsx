@@ -173,6 +173,11 @@ export function ReviewPage({
     <>
       <div className="row">
         {!recording && <h1>Review moment</h1>}
+        {editable && video && data?.manifest.mime.startsWith("video/") && (
+          <Link to={root + "/tracking?source=" + video + "&at=" + clock}>
+            Tracking &amp; masks
+          </Link>
+        )}
         {editable && video && (
           <Link to={root + "/people?source=" + video}>Faces &amp; voices</Link>
         )}

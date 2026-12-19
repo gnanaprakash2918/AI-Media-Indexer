@@ -9,6 +9,7 @@ import { Home } from "../features/library/Home";
 import { ImportWizard } from "../features/ingest/ImportWizard";
 import { Tracks } from "../features/search/Tracks";
 import { SearchPage, type SearchState } from "../features/search/SearchPage";
+import { TrackingPage } from "../features/review/TrackingPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { Queue } from "../features/jobs/Queue";
 import { Explorer, type GraphContext } from "../features/graph/Explorer";
@@ -109,6 +110,23 @@ export function Workspace({
               path="/l/:id/settings"
               element={<Settings api={api} root={root} />}
             />
+            {library.actions.includes("review") && (
+              <Route
+                path="/l/:id/tracking"
+                element={
+                  <RecordingTool api={api} root={root} title="Tracking & masks">
+                    {(v) => (
+                      <TrackingPage
+                        key={v.id}
+                        api={api}
+                        root={root}
+                        video={v}
+                      />
+                    )}
+                  </RecordingTool>
+                }
+              />
+            )}
             <Route
               path="/l/:id/player"
               element={

@@ -777,7 +777,7 @@
     },
     "P30": {
       "state": "working",
-      "last_step": 0,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -790,13 +790,13 @@
             "p30"
           ],
           "exit": 0,
-          "seconds": 12.875
+          "seconds": 12.829
         }
       ],
       "blocked_by": [
-        "Track rendering, speaker decisions, interactive mask and stale-response tests"
+        "Active-speaker association, per-frame manual repair and holes, full-screen and multi-DPI verification, real footage and protective rendering remain open."
       ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "4ffa42134a172f8f046bbdcfabdc6532970b9662e8881bd922ccf376678586f1",
       "receipt": "docs/receipts/P30.md"
     },
     "P31": {

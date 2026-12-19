@@ -69,15 +69,15 @@ def inspect_video(row, at_ms, direction):
         for time, frame in decoded:
             item = {
                 "pts": str(frame.pts),
-                "elapsed_ms": int(time),
+                "elapsed_ms": round(time),
                 "tb_num": frame.time_base.numerator,
                 "tb_den": frame.time_base.denominator,
             }
-            if time < at_ms:
+            if round(time) < at_ms:
                 previous = item
             elif direction == "previous":
                 break
-            elif time > at_ms or direction == "at-or-after":
+            elif round(time) > at_ms or direction == "at-or-after":
                 return item
         if previous and direction == "previous":
             return previous

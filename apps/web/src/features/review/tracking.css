@@ -1,0 +1,195 @@
+.tracking {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.tracking-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(295px, 340px);
+  gap: 16px;
+  align-items: start;
+}
+.tracking-monitor {
+  min-width: 0;
+  overflow: hidden;
+}
+.tracking-stage {
+  display: grid;
+  place-items: center;
+  background: #030507;
+  min-height: 140px;
+}
+.tracking-canvas {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+  overflow: hidden;
+}
+.tracking-canvas video,
+.tracked-pixels {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  object-fit: fill;
+}
+.tracked-pixels {
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+.tracked-pixels.highlight {
+  background: #34f2c77d;
+}
+.tracked-pixels.blur {
+  backdrop-filter: blur(16px);
+}
+.tracked-pixels.cover {
+  background: #171923;
+}
+.selection-rect {
+  pointer-events: none;
+  position: absolute;
+  border: 2px solid #57ffcf;
+  box-shadow:
+    0 0 0 1px #12121250,
+    0 0 0 1200px #0003;
+}
+.prompt-dot {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  border-radius: 50%;
+  width: 19px;
+  height: 19px;
+  color: white;
+  line-height: 14px;
+  text-align: center;
+  font-style: normal;
+  font-weight: 700;
+}
+.prompt-dot.yes {
+  background: #04785d;
+}
+.prompt-dot.no {
+  background: #c03155;
+}
+.track-transport,
+.tracking-options {
+  display: grid;
+  gap: 11px;
+}
+.track-transport {
+  padding: 16px;
+}
+.track-transport input {
+  width: 100%;
+  accent-color: var(--accent);
+  padding: 0;
+}
+.track-transport time,
+.saved-mask small {
+  font-variant-numeric: tabular-nums;
+}
+.track-transport button,
+.tracking-options button,
+.tracking-bar select {
+  padding: 7px 10px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.tracking .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tracking h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.tracking-options .prompt-tools {
+  gap: 4px;
+  margin-top: 3px;
+}
+.tracking-options .prompt-tools button {
+  padding: 8px;
+  gap: 4px;
+  flex: 1;
+}
+.tracking-options label:not(.confirm-mask) {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 0;
+}
+.tracking-options :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  padding: 9px;
+  min-width: 0;
+}
+.tracking-options summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.tracking-options .primary {
+  min-height: 41px;
+  font-size: 14px;
+}
+.confirm-mask {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  font-size: 13px;
+}
+.confirm-mask input {
+  width: 17px;
+  height: 17px;
+}
+.pixels,
+.tracking-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.tracking-bar {
+  padding: 12px 16px;
+}
+.preview-status {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mint);
+  gap: 8px;
+}
+.saved-mask,
+.shot-row {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.saved-mask button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.tracking .shot-row small {
+  font-variant-numeric: tabular-nums;
+}
+.tracking .shot-row .clip-trigger {
+  margin-left: auto;
+}
+@media (max-width: 1000px) {
+  .tracking-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .tracking-monitor .track-transport .row small {
+    display: block;
+  }
+  .tracking-desk .tracking-options {
+    padding: 16px;
+  }
+  .tracking .row .end {
+    margin-left: 0;
+  }
+}

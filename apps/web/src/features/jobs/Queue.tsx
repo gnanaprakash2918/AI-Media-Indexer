@@ -56,6 +56,8 @@ const filters: Record<string, string[]> = {
   Finished: ["committed", "cancelled"],
 };
 const labels: Record<string, string> = {
+  mask: "SAM 2.1 object tracking",
+  scene: "Scene segmentation",
   face: "Face tracking",
   voice: "Speaker diarization",
   transcribe: "Whisper transcription",
@@ -113,7 +115,7 @@ function Details({
   children: React.ReactNode;
 }) {
   const complete = j.state === "committed";
-  const tracking = j.stage === "voice" || j.stage === "face";
+  const tracking = ["voice", "face", "mask", "scene"].includes(j.stage);
   const vision =
     !tracking &&
     (!!j.frame_count || j.step === "job.frames" || j.stage === "frames");
@@ -137,17 +139,21 @@ function Details({
       j.step === "job.embedding"
         ? "BGE-M3 transcript index"
         : (labels[j.stage] ?? "Process recording"),
-      tracking
-        ? j.stage === "face"
-          ? "Locate visible faces and separate observations at cuts"
-          : "Separate local voices and mark uncertain turns"
-        : j.step === "job.embedding"
-          ? "Encoding transcript cues for multilingual search"
-          : j.stage === "transcribe" || j.stage === "reindex"
-            ? "Detect speech and align captions"
-            : j.stage === "subtitle"
-              ? "Read and time supplied captions"
-              : "Prepare the video for review",
+      j.stage === "mask"
+        ? "Segment selected pixels on each measured frame"
+        : j.stage === "scene"
+          ? "Measure cuts in the reviewed video"
+          : tracking
+            ? j.stage === "face"
+              ? "Locate visible faces and separate observations at cuts"
+              : "Separate local voices and mark uncertain turns"
+            : j.step === "job.embedding"
+              ? "Encoding transcript cues for multilingual search"
+              : j.stage === "transcribe" || j.stage === "reindex"
+                ? "Detect speech and align captions"
+                : j.stage === "subtitle"
+                  ? "Read and time supplied captions"
+                  : "Prepare the video for review",
     ],
     ...(vision
       ? [
@@ -161,9 +167,15 @@ function Details({
       : []),
     ["Publish to library", "Make the recording available for review"],
   ];
-  const open = tracking
-    ? root + "/people?kind=" + j.stage + "&source=" + j.video_id
-    : root + "/video/" + j.video_id + "/review";
+  const open =
+    j.stage === "mask" || j.stage === "scene"
+      ? root +
+        "/tracking?source=" +
+        j.video_id +
+        (j.stage === "mask" ? "&track=" + j.id : "")
+      : tracking
+        ? root + "/people?kind=" + j.stage + "&source=" + j.video_id
+        : root + "/video/" + j.video_id + "/review";
   return (
     <>
       <article className="panel card job-focus">
