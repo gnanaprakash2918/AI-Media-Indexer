@@ -189,7 +189,7 @@
             "typecheck"
           ],
           "exit": 0,
-          "seconds": 4.328
+          "seconds": 3.25
         },
         {
           "command": [
@@ -202,13 +202,13 @@
             "p05"
           ],
           "exit": 0,
-          "seconds": 9.703
+          "seconds": 9.312
         }
       ],
       "blocked_by": [
-        "Guarded feature routes, component states, pseudo-locale and access revalidation matrix"
+        "Feature routes and accessibility states, history and offline transitions"
       ],
-      "revision_or_diff_id": "5418e895a60f30171ab1466ded975bd854989efdb0672233772196ffb1239e3f",
+      "revision_or_diff_id": "57d72b4ee2c6b4c935dcd92210b3e65b13c156f1321158c7164d310e4abcd45f",
       "receipt": "docs/receipts/P05.md"
     },
     "P06": {

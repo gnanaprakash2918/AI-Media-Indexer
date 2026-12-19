@@ -13,7 +13,9 @@ test("late library data stays out of the next session", async ({ page }) => {
       .fulfill({ json: { items: [{ title: "Obsolete record" }] } })
       .catch(() => {});
   });
+  const loading=page.waitForRequest(r=>r.url().endsWith('/videos'))
   await page.getByRole("link", { name: /Workshop/ }).press("Enter");
+  await loading
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByLabel("Fixture role").selectOption("viewer");
   await page.getByRole("button", { name: "Enter studio" }).click();
