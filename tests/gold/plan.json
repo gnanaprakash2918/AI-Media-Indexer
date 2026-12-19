@@ -1,0 +1,17 @@
+{
+  "version":1,"output":"moments","group_by":"occurrence",
+  "alternatives":[{
+    "anchor":"a",
+    "bindings":[
+      {"id":"o","channel":"ocr","match":{"exact":"GO"}},
+      {"id":"a","channel":"asr","unit":"turn","match":{"phrase":"Blue Lantern","entity_alias":"Mira","role":"spoke"}},
+      {"id":"b","channel":"image","match":{"entity_alias":"Mira","role":"seen"}}
+    ],
+    "rules":[
+      {"op":"before","a":"o","b":"a","min_ms":100,"max_ms":250},
+      {"op":"overlaps","a":"a","b":"b"},
+      {"op":"same_entity","a":"a","b":"b"},
+      {"op":"without","channel":"sound","match":{"class":"alarm"},"from":"o.start","to":"a.end"}
+    ]
+  }]
+}

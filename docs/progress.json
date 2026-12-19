@@ -556,11 +556,25 @@
       "receipt": "docs/receipts/P20.md"
     },
     "P21": {
-      "state": "pending",
-      "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p21_predicates.py"
+          ],
+          "exit": 0,
+          "seconds": 2.422
+        }
+      ],
+      "blocked_by": [
+        "Alias resolution and natural language integration, aggregate and fuzz tests"
+      ],
+      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {
