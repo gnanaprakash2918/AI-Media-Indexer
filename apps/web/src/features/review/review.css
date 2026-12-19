@@ -5,6 +5,13 @@
 .review {
   align-items: start;
 }
+.player-review .monitor {
+  grid-column: 1 / -1;
+}
+.player-review .transcript {
+  max-height: 70vh;
+  overflow-y: auto;
+}
 .samples {
   min-width: 0;
   overflow: hidden;
@@ -26,6 +33,7 @@
   outline: 2px solid var(--accent);
 }
 .monitor .stage {
+  grid-template-columns: minmax(0, 1fr);
   border-radius: 11px 11px 0 0;
 }
 .monitor video {

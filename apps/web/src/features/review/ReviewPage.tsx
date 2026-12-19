@@ -169,6 +169,42 @@ export function ReviewPage({
       c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()),
     ) ?? [];
   const active = (cue: Cue) => cue.start_ms <= clock && clock < cue.end_ms;
+  const transcript = (
+    <section className="panel card transcript">
+      <div className="row">
+        <h2 className="row">
+          <ListVideo size={19} />
+          Transcript
+        </h2>
+        <input
+          type="search"
+          aria-label="Filter transcript"
+          value={filter}
+          placeholder="Filter transcript"
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+      {!visibleCues.length && <p>No matching subtitles in this window</p>}
+      {visibleCues.map((c) => (
+        <button
+          key={c.id}
+          aria-pressed={active(c)}
+          onClick={() => {
+            setSelected(c.id);
+            seek(c.start_ms);
+          }}
+        >
+          <FileText size={16} />
+          <time className="timecode">
+            {formatElapsed(c.start_ms)} – {formatElapsed(c.end_ms)}
+          </time>
+          <span dir="auto" lang={c.language}>
+            {c.text}
+          </span>
+        </button>
+      ))}
+    </section>
+  );
   return (
     <>
       <div className="row">
@@ -191,7 +227,7 @@ export function ReviewPage({
       {error && <p role="alert">{error}</p>}
       {data && (
         <>
-          <div className="review">
+          <div className={recording ? "review player-review" : "review"}>
             <section className="panel monitor" aria-label="Source player">
               <div className="stage">
                 <video
@@ -262,6 +298,7 @@ export function ReviewPage({
                 seek={seek}
               />
             </section>
+            {recording && transcript}
             <aside className="panel card">
               <h2 className="row">
                 <ScanLine className="accent" size={19} />
@@ -377,40 +414,7 @@ export function ReviewPage({
               seek={seek}
             />
           )}
-          <section className="panel card transcript">
-            <div className="row">
-              <h2 className="row">
-                <ListVideo size={19} />
-                Transcript
-              </h2>
-              <input
-                type="search"
-                aria-label="Filter transcript"
-                value={filter}
-                placeholder="Filter transcript"
-                onChange={(e) => setFilter(e.target.value)}
-              />
-            </div>
-            {!visibleCues.length && <p>No matching subtitles in this window</p>}
-            {visibleCues.map((c) => (
-              <button
-                key={c.id}
-                aria-pressed={active(c)}
-                onClick={() => {
-                  setSelected(c.id);
-                  seek(c.start_ms);
-                }}
-              >
-                <FileText size={16} />
-                <time className="timecode">
-                  {formatElapsed(c.start_ms)} – {formatElapsed(c.end_ms)}
-                </time>
-                <span dir="auto" lang={c.language}>
-                  {c.text}
-                </span>
-              </button>
-            ))}
-          </section>
+          {!recording && transcript}
         </>
       )}
     </>

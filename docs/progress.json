@@ -742,13 +742,13 @@
             "p28"
           ],
           "exit": 0,
-          "seconds": 10.235
+          "seconds": 13.015
         }
       ],
       "blocked_by": [
         "Proxy map, still, VFR, keyboard, audio and playback state matrix"
       ],
-      "revision_or_diff_id": "c0c8f309869093e2efce31e0c5c9115a31ed2b4c7c36035be857032b0be99ce9",
+      "revision_or_diff_id": "24cc8b23d6b4616664ff8134abfba094afc1062c11779c4d8b74073012c440c7",
       "receipt": "docs/receipts/P28.md"
     },
     "P29": {
