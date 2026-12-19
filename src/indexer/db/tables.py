@@ -646,3 +646,22 @@ mask_reviews = scoped(
     col("state"),
     col("reviewer", Uuid),
 )
+av_decisions = scoped(
+    12,
+    "av_decisions",
+    col("turn_id", Uuid),
+    ref("turn_id", "turns"),
+    optional("face_track_id", Uuid),
+    ref("face_track_id", "tracks"),
+    *span(),
+    col("verdict"),
+    col("confidence", Float),
+    CheckConstraint("confidence between 0 and 1"),
+    col("margin", Float),
+    CheckConstraint("margin between 0 and 1"),
+    col("sync_ms", BigInteger),
+    col("coverage", Float),
+    CheckConstraint("coverage between 0 and 1"),
+    col("evidence_ids", JSONB),
+    col("calibration"),
+)
