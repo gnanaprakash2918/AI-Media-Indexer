@@ -22,7 +22,7 @@ METHODS = {
     "face": "yunet-2023mar/iou-v1",
     "voice": "pyannote-3.0+eres2net-16k/turns-v1",
 }
-STREAMS = {"scene": "video", "face": "video", "voice": "audio"}
+STREAMS = {"mask": "video", "scene": "video", "face": "video", "voice": "audio"}
 
 
 def installed(kind):

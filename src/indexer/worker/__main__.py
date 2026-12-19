@@ -20,6 +20,11 @@ async def renew(job):
 
 
 async def dispatch(job):
+    if job.stage == "mask":
+        from .stages.mask import analyze as mask
+
+        await mask(job)
+        return
     if job.stage in ("voice", "face", "scene"):
         from .stages.tracks import analyze
 

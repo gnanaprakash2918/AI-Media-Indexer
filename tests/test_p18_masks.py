@@ -11,3 +11,54 @@ def test_masks():
     assert np.array_equal(decode(encode(mask)), mask)
     with pytest.raises(PermissionError):
         protect([True, None, True], 3, True)
+
+
+def test_native_bounds_and_mask_prompt():
+    from pydantic import ValidationError
+
+    from indexer.api.routes.masks import Prompt
+    from indexer.api.routes.tracks import track_query
+    from indexer.worker.stages.mask import validate
+    from tools.local_mask import encode
+
+    params = {
+        "at_ms": 400,
+        "duration_ms": 1000,
+        "box": [0.1, 0.3, 0.9, 0.7],
+        "points": [[0.4, 0.6, 1]],
+        "decision": "reviewed_local_nonpersonal",
+        "label": "Ball",
+    }
+    body = Prompt(**params)
+    for invalid in [
+        {"box": [1, 0, 0, 1]},
+        {"duration_ms": 5001},
+        {"points": [[-1, 0, 0]]},
+        {"points": [[0, 0, 4]]},
+        {"label": " "},
+    ]:
+        with pytest.raises(ValidationError):
+            Prompt(**{**params, **invalid})
+    assert track_query("objects") == ("mask", None, "")
+    assert track_query("scene 2") == ("scene", 2, "")
+    png = encode(np.eye(4, dtype=bool))
+    frame = {"pts": "36", "at": 400, "end": 440, "png": png, "box": body.box}
+    data = {"tb": [1, 90], "reason": "end", "frames": [frame]}
+    assert len(validate(data, params | {"reverse": False}, 450)) == 1
+    for invalid in [[], [frame] * 121, [frame, frame], [dict(frame, pts="999")]]:
+        with pytest.raises(ValueError):
+            validate(dict(data, frames=invalid), params | {"reverse": False}, 450)
+
+
+def test_native_window_follows_direction_and_stops_at_cut(tmp_path):
+    from tools.local_mask import window
+    from tools.make_fixture import make
+
+    make(tmp_path)
+    movie = tmp_path / "lantern.mp4"
+    before, tb, reason = window(movie, 3600, 1600, False)
+    assert reason == "cut" and before[0][0] == 3600 and before[-1][1] == 4000
+    after, _, reason = window(movie, 4400, 1000, True)
+    assert reason == "cut" and after[0][0] == 4400 and after[-1][0] == 4000
+    assert len(window(movie, 5000, 5000, False)[0]) == 120
+    assert tb[0] / tb[1] > 0

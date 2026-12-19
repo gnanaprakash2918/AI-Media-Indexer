@@ -62,17 +62,18 @@ async def test_local_capabilities_are_current_and_scoped(monkeypatch):
     from indexer.api.routes.session import capabilities
     from indexer.db.session import settings
     from indexer.policy import tracks
-    from indexer.providers import local
+    from indexer.providers import local, mask
     from indexer.providers.capabilities import inspect_profile
 
     monkeypatch.setattr(settings, "auth_mode", "local")
     monkeypatch.setattr(settings, "object_backend", "local")
     monkeypatch.setattr(local, "enabled", lambda: True)
     monkeypatch.setattr(local, "speech_enabled", lambda: True)
+    monkeypatch.setattr(mask, "installed", lambda: True)
     monkeypatch.setattr(tracks, "installed", lambda kind: kind == "face")
     actor = {"role": "reviewer", "epoch": 0}
     channels = (await capabilities(actor))["channels"]
-    assert channels == ["subtitle", "speech", "frame", "text_index", "face"]
+    assert channels == ["subtitle", "speech", "frame", "text_index", "face", "scene", "mask"]
     assert inspect_profile("fixture", settings.model_root)[0] == channels
     monkeypatch.setattr(settings, "auth_mode", "fixture")
     assert (await capabilities(actor))["channels"] == ["subtitle"]

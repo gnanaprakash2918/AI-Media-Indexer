@@ -155,8 +155,11 @@ async def delete_recording(
                 )
             )
         )
+    from .masks import purge_masks
+
+    keys.update(await purge_masks(db, user, rev))
     task = await schedule(db, scope(user), keys)
-    await erase_tracks(db,user,rev)
+    await erase_tracks(db, user, rev)
 
     await erase(t.parts, t.parts.c.upload_id.in_(uploads))
     await erase(

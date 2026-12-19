@@ -47,6 +47,7 @@ def local_channels():
     from indexer.db.session import settings
     from indexer.policy.tracks import installed
     from indexer.providers.local import enabled, speech_enabled
+    from indexer.providers.mask import installed as masks_installed
 
     if settings.auth_mode != "local" or settings.profile != "fixture":
         return []
@@ -57,4 +58,7 @@ def local_channels():
         channels.extend(["frame", "text_index"])
     if settings.object_backend == "local":
         channels.extend(kind for kind in ("face", "voice") if installed(kind))
+        channels.append("scene")
+        if masks_installed():
+            channels.append("mask")
     return channels

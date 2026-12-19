@@ -1,0 +1,231 @@
+import hashlib
+import json
+from typing import Literal
+from uuid import UUID
+
+from fastapi import Depends, Header, HTTPException
+from pydantic import Field, model_validator
+from sqlalchemy import select
+
+from indexer.api.deps import library, require, scope, transaction, within
+from indexer.db import tables as t
+from indexer.domain.types import Contract
+from indexer.media.tracking import validate_box
+from indexer.policy.tracks import permitted
+from indexer.providers.mask import installed
+from indexer.storage import store
+from indexer.storage.purge import schedule, sweep
+from indexer.worker.scheduler import enqueue
+from indexer.worker.stages.mask import MAX_BYTES
+
+from .tracks import recordings
+
+k = t.tracks.c
+p = t.mask_prompts.c
+c = t.mask_chunks.c
+j = t.jobs.c
+
+
+class Prompt(Contract):
+    at_ms: int = Field(strict=True, ge=0)
+    duration_ms: int = Field(strict=True, ge=100, le=5000)
+    reverse: bool = False
+    box: tuple[float, float, float, float]
+    points: tuple[tuple[float, float, Literal[0, 1]], ...] = Field(default=(), max_length=16)
+    label: str = Field(min_length=1, max_length=64)
+    decision: Literal["reviewed_local_nonpersonal"]
+
+    @model_validator(mode="after")
+    def bounds(self):
+        validate_box(self.box)
+        x, y, r, b = self.box
+        if (
+            not self.label.strip()
+            or min(r - x, b - y) < 0.005
+            or any(not (0 <= a <= 1 and 0 <= v <= 1) for a, v, _ in self.points)
+        ):
+            raise ValueError("Invalid prompt")
+        return self
+
+
+async def source(db, user, video, lock=False):
+    sql = recordings(user, "face").where(t.sources.c.id == video)
+    if lock:
+        sql = sql.with_for_update(of=t.revisions)
+    row = (await db.execute(sql)).first()
+    if not row or not await permitted(db, user, row.id):
+        raise HTTPException(404)
+    return row
+
+
+@library.post("/videos/{video_id}/masks", status_code=202)
+async def start(
+    video_id: UUID,
+    body: Prompt,
+    idempotency_key: UUID = Header(),
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    row = await source(db, user, video_id, True)
+    if body.at_ms >= row.duration_ms:
+        raise HTTPException(422)
+    if not installed():
+        raise HTTPException(503)
+    if not await permitted(db, user, row.id, "mask"):
+        await db.execute(
+            t.reviews.insert().values(
+                **scope(user),
+                revision_id=row.id,
+                reviewer=user["principal_id"],
+                purpose="mask",
+                modality="video",
+                decision="nonpersonal",
+                start_ms=0,
+                end_ms=row.duration_ms,
+                epoch=user["epoch"],
+            )
+        )
+    job = await enqueue(db, user, user["epoch"], "mask", str(idempotency_key), row.id)
+    args = body.model_dump(mode="json")
+    old = await db.scalar(select(p.points).where(within(t.mask_prompts, user), p.track_id == job))
+    if old is not None:
+        if old != args:
+            raise HTTPException(409)
+    else:
+        await db.execute(
+            t.tracks.insert().values(
+                **scope(user),
+                id=job,
+                kind="mask",
+                session_id=job,
+                revision_id=row.id,
+                label=body.label.strip(),
+                birth_key="selection",
+                state="pending",
+            )
+        )
+        await db.execute(
+            t.mask_prompts.insert().values(
+                **scope(user),
+                track_id=job,
+                revision=1,
+                anchor_pts=body.at_ms,
+                points=args,
+                box=args["box"],
+            )
+        )
+    return {"job_id": job}
+
+
+def query(user, rev):
+    return (
+        select(
+            k.id,
+            k.label,
+            j.state,
+            k.state.label("reason"),
+            p.points.label("prompt"),
+            c.start_ms,
+            c.end_ms,
+            c.object_ref,
+            c.codec,
+        )
+        .join(t.jobs, j.id == k.id)
+        .join(t.mask_prompts, p.track_id == k.id)
+        .outerjoin(t.mask_chunks, c.prompt_id == p.id)
+        .where(
+            within(t.tracks, user),
+            within(t.jobs, user),
+            within(t.mask_prompts, user),
+            k.kind == "mask",
+            k.revision_id == rev,
+            j.revision_id == rev,
+            j.epoch == user["epoch"],
+            j.stage == "mask",
+        )
+    )
+
+
+@library.get("/videos/{video_id}/masks")
+async def listing(video_id: UUID, user=Depends(require("review")), db=Depends(transaction)):
+    row = await source(db, user, video_id)
+    items = []
+    if await permitted(db, user, row.id, "mask"):
+        for item in (
+            await db.execute(query(user, row.id).order_by(k.created_at.desc()))
+        ).mappings():
+            items.append(
+                {key: value for key, value in item.items() if key not in ("object_ref", "codec")}
+            )
+    return {"available": installed(), "items": items}
+
+
+@library.get("/videos/{video_id}/masks/{track}")
+async def overlay(
+    video_id: UUID, track: UUID, user=Depends(require("review")), db=Depends(transaction)
+):
+    row = await source(db, user, video_id)
+    if not await permitted(db, user, row.id, "mask"):
+        raise HTTPException(404)
+    item = (
+        await db.execute(query(user, row.id).where(k.id == track, j.state == "committed"))
+    ).first()
+    if not item or not item.object_ref:
+        raise HTTPException(404)
+    backend = store()
+    size, version = backend.stat(item.object_ref)
+    if not 0 < size <= MAX_BYTES:
+        raise HTTPException(409)
+    data = backend.read_range(item.object_ref, 0, size, version)
+    if item.codec != "png-alpha/" + hashlib.sha256(data).hexdigest():
+        raise HTTPException(409)
+    return json.loads(data)
+
+
+@library.delete("/videos/{video_id}/masks/{track}", status_code=204)
+async def remove(
+    video_id: UUID, track: UUID, user=Depends(require("review")), db=Depends(transaction)
+):
+    row = await source(db, user, video_id, True)
+    item = (
+        await db.execute(query(user, row.id).where(k.id == track).with_for_update(of=t.jobs))
+    ).first()
+    if not item or not await permitted(db, user, row.id, "mask"):
+        raise HTTPException(404)
+    if item.state not in ("committed", "cancelled", "failed"):
+        raise HTTPException(409)
+    task = await schedule(db, scope(user), {item.object_ref} if item.object_ref else set())
+    await purge_masks(db, user, row.id, track)
+    await db.execute(
+        t.fragments.delete().where(within(t.fragments, user), t.fragments.c.track_id == track)
+    )
+    await db.execute(t.tracks.delete().where(within(t.tracks, user), k.id == track))
+    await db.execute(
+        t.attempts.delete().where(within(t.attempts, user), t.attempts.c.job_id == track)
+    )
+    await db.execute(
+        t.receipts.delete().where(
+            within(t.receipts, user),
+            t.receipts.c.work_key.in_(select(j.work_key).where(j.id == track)),
+        )
+    )
+    await db.execute(t.jobs.delete().where(within(t.jobs, user), j.id == track))
+    await db.commit()
+    await sweep(task)
+
+
+async def purge_masks(db, user, rev, track=None):
+    ids = select(k.id).where(within(t.tracks, user), k.revision_id == rev, k.kind == "mask")
+    if track:
+        ids = ids.where(k.id == track)
+    prompts = select(p.id).where(within(t.mask_prompts, user), p.track_id.in_(ids))
+    chunks = select(c.id).where(within(t.mask_chunks, user), c.prompt_id.in_(prompts))
+    keys = list(await db.scalars(select(c.object_ref).where(c.id.in_(chunks))))
+    await db.execute(
+        t.mask_reviews.delete().where(
+            within(t.mask_reviews, user), t.mask_reviews.c.chunk_id.in_(chunks)
+        )
+    )
+    await db.execute(t.mask_chunks.delete().where(c.id.in_(chunks)))
+    await db.execute(t.mask_prompts.delete().where(p.id.in_(prompts)))
+    return keys

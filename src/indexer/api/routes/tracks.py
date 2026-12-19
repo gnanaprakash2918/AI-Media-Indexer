@@ -167,13 +167,19 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
 
 def track_query(query):
     parsed = re.fullmatch(
-        r"(?:show\s+)?(voices?|speakers?|faces?|scenes?)(?:\s+(\d{1,6}))?(?:\s+(saying|with)\s+(.{1,160}))?",
+        r"(?:show\s+)?(voices?|speakers?|faces?|scenes?|objects?|masks?)(?:\s+(\d{1,6}))?(?:\s+(saying|with)\s+(.{1,160}))?",
         query.strip(),
         re.IGNORECASE,
     )
     if not parsed:
         return None
-    kind = next((k for k in ("face", "scene") if parsed[1].lower().startswith(k)), "voice")
+    kind = (
+        "mask"
+        if parsed[1].lower().startswith(("object", "mask"))
+        else next((k for k in ("face", "scene") if parsed[1].lower().startswith(k)), "voice")
+    )
+    if kind == "mask" and parsed[2]:
+        return None
     if kind != "voice" and (parsed[3] or "").lower() == "saying":
         return None
     return kind, int(parsed[2]) if parsed[2] else None, (parsed[4] or "").strip('" ')

@@ -489,8 +489,8 @@
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
-      "state": "blocked",
-      "last_step": 0,
+      "state": "working",
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -501,13 +501,13 @@
             "tests/test_p18_masks.py"
           ],
           "exit": 0,
-          "seconds": 1.984
+          "seconds": 4.593
         }
       ],
       "blocked_by": [
-        "SAM 2 integration, editing and per-frame review"
+        "Personal sources, identity association, full-rate accuracy and per-frame protective review remain open. This implementation produces previews only."
       ],
-      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "revision_or_diff_id": "720a3c0549b87f25c1415cc700b7fb2967319009a71b8a2073d09b10f6c4fe3b",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {
