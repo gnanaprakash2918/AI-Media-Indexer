@@ -838,11 +838,27 @@
       "receipt": "docs/receipts/P32.md"
     },
     "P33": {
-      "state": "pending",
+      "state": "working",
       "last_step": 0,
-      "checks": [],
-      "blocked_by": [],
-      "revision_or_diff_id": null,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p33"
+          ],
+          "exit": 0,
+          "seconds": 9.734
+        }
+      ],
+      "blocked_by": [
+        "Purge completion, active revocation, redaction, export, administration and restored backup"
+      ],
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {

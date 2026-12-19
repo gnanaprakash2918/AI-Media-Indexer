@@ -69,6 +69,56 @@
         "title": "Complete",
         "type": "object"
       },
+      "Edit": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "subtitle",
+              "undo"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_epoch": {
+            "title": "Expected Epoch",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "reason_code": {
+            "enum": [
+              "reviewed_text",
+              "revert"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "expected_epoch",
+          "expected_revision",
+          "action",
+          "reason_code",
+          "text"
+        ],
+        "title": "Edit",
+        "type": "object"
+      },
       "Filters": {
         "additionalProperties": false,
         "properties": {
@@ -463,6 +513,74 @@
         "summary": "Capabilities"
       }
     },
+    "/api/v1/libraries/{library_id}/corrections": {
+      "post": {
+        "operationId": "edit_api_v1_libraries__library_id__corrections_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "schema": {
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Edit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit"
+      }
+    },
     "/api/v1/libraries/{library_id}/events": {
       "get": {
         "operationId": "events_api_v1_libraries__library_id__events_get",
@@ -499,6 +617,44 @@
           }
         },
         "summary": "Events"
+      }
+    },
+    "/api/v1/libraries/{library_id}/graph/evidence": {
+      "get": {
+        "operationId": "evidence_api_v1_libraries__library_id__graph_evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evidence"
       }
     },
     "/api/v1/libraries/{library_id}/jobs": {
@@ -653,6 +809,44 @@
           }
         },
         "summary": "Action"
+      }
+    },
+    "/api/v1/libraries/{library_id}/me/permissions": {
+      "get": {
+        "operationId": "permissions_api_v1_libraries__library_id__me_permissions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Permissions"
       }
     },
     "/api/v1/libraries/{library_id}/media/{asset}": {
@@ -1069,6 +1263,78 @@
         "summary": "Videos"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/frame": {
+      "get": {
+        "operationId": "frame_api_v1_libraries__library_id__videos__video_id__frame_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at_ms",
+            "required": true,
+            "schema": {
+              "title": "At Ms",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": true,
+            "schema": {
+              "enum": [
+                "previous",
+                "next",
+                "at-or-after",
+                "refine"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Frame"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/playback": {
       "get": {
         "operationId": "playback_api_v1_libraries__library_id__videos__video_id__playback_get",
@@ -1251,6 +1517,54 @@
           }
         },
         "summary": "Window"
+      }
+    },
+    "/api/v1/libraries/{library_id}/withdrawals": {
+      "post": {
+        "operationId": "withdraw_api_v1_libraries__library_id__withdrawals_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw"
       }
     },
     "/api/v1/session": {

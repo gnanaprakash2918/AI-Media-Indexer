@@ -7,6 +7,7 @@ import { SearchPage } from "../features/search/SearchPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { Queue } from "../features/jobs/Queue";
 import { Explorer } from "../features/graph/Explorer";
+import { Permissions } from "../features/privacy/Permissions";
 
 export function Workspace({
   library,
@@ -41,7 +42,7 @@ export function Workspace({
         {library.actions.includes("read") && (
           <><Link to={root + "/search"}>Search</Link>
           <Link to={root + "/graph"}>Graph</Link>
-          </>
+          <Link to={root + "/privacy"}>Privacy</Link></>
         )}
         {library.actions.includes("import") && (
           <>
@@ -52,7 +53,7 @@ export function Workspace({
           </>
         )}
         <span>
-          {session.profile} Â· {library.role}
+          {session.profile} · {library.role}
         </span>
       </nav>
       <Routes>
@@ -96,6 +97,7 @@ export function Workspace({
               element={<ReviewPage api={api} root={root} prefix={prefix} editable={library.actions.includes("edit")} epoch={library.epoch}/>}
             />
             <Route path="/l/:id/graph" element={<Explorer api={api} root={root}/>}/>
+            <Route path="/l/:id/privacy" element={<Permissions api={api} invalidate={invalidate}/>}/>
           </>
         )}
         <Route

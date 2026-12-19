@@ -793,3 +793,42 @@ rebuilds = scoped(
     ref("next_partition_id", "partitions"),
     col("status"),
 )
+exports = scoped(
+    17,
+    "exports",
+    col("principal_id", Uuid),
+    col("purpose"),
+    col("manifest_ref"),
+    col("epoch", BigInteger),
+    col("expires_at", DateTime(timezone=True)),
+    col("state"),
+)
+audit = scoped(
+    17,
+    "audit",
+    col("actor_ref"),
+    col("action"),
+    col("resource_ref"),
+    col("outcome"),
+    col("time", DateTime(timezone=True)),
+)
+purge_tasks = scoped(
+    17,
+    "purge_tasks",
+    col("denial_id", Uuid),
+    ref("denial_id", "denials"),
+    col("sink"),
+    col("cursor"),
+    col("status"),
+    optional("last_attempt", DateTime(timezone=True)),
+    unique("denial_id", "sink"),
+)
+purge_receipts = scoped(
+    17,
+    "purge_receipts",
+    col("task_id", Uuid),
+    ref("task_id", "purge_tasks"),
+    col("confirmed_count", BigInteger),
+    col("completed_at", DateTime(timezone=True)),
+    unique("task_id"),
+)
