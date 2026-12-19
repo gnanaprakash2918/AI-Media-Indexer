@@ -6,17 +6,24 @@ from pathlib import Path
 
 
 def init():
+    from cryptography.fernet import Fernet
+
     for folder in ("objects", "models", "fixtures"):
         Path(".local", folder).mkdir(parents=True, exist_ok=True)
+    key = Path(".local/query.key")
+    if not key.exists():
+        with key.open("xb") as target:
+            target.write(Fernet.generate_key())
+        key.chmod(0o600)
     if Path(".env").exists():
         print("Keeping existing configuration")
         return
-    for port in (5432, 6333, 9000, 8000, 5173):
+    for port in (5432, 6333, 9000, 18001, 5173):
         with socket.socket() as sock:
             try:
                 sock.bind(("127.0.0.1", port))
             except OSError:
-                if port in (8000, 5173):
+                if port in (18001, 5173):
                     print(f"Port {port} busy. Use the documented alternate ports.")
                 else:
                     raise
@@ -45,7 +52,7 @@ S3_BUCKET=indexer-development
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["init", "seed", "smoke"])
-    parser.add_argument("--base", default="http://127.0.0.1:8000")
+    parser.add_argument("--base", default="http://127.0.0.1:18001")
     args = parser.parse_args()
     if args.action == "init":
         init()

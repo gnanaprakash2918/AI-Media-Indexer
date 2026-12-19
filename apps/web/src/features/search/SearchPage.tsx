@@ -1,7 +1,15 @@
 import "./search.css";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Captions, ArrowUpRight, Play, FileText } from "lucide-react";
+import {
+  Search,
+  Captions,
+  ArrowUpRight,
+  Play,
+  FileText,
+  Bookmark,
+  Trash2,
+} from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 interface Hit {
@@ -19,6 +27,12 @@ export interface SearchState {
   language: string;
   mode: string;
   scroll: number;
+}
+interface Saved {
+  id: string;
+  query: string;
+  language: string;
+  mode: string;
 }
 interface Result {
   answer?: {
@@ -38,6 +52,9 @@ export function SearchPage({
   root: string;
   memory: { current: SearchState | null };
 }) {
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState(memory.current?.query ?? "");
   const [language, setLanguage] = useState(memory.current?.language ?? "");
   const [mode, setMode] = useState(memory.current?.mode ?? "fast");
@@ -46,9 +63,46 @@ export function SearchPage({
   const [error, setError] = useState("");
   const request = useRef(new AbortController());
   useEffect(() => {
+    const controller = new AbortController();
+    api<{ items: Saved[] }>("/saved-searches", { signal: controller.signal })
+      .then((data) => setSaved(data.items))
+      .catch(() => {
+        if (!controller.signal.aborted) setNotice("Saved searches unavailable");
+      });
     if (memory.current) void submit(memory.current.scroll);
-    return () => request.current.abort();
+    return () => {
+      controller.abort();
+      request.current.abort();
+    };
   }, []);
+  async function changeSaved(remove?: string) {
+    setSaving(true);
+    try {
+      if (remove) {
+        await api("/saved-searches/" + remove, { method: "DELETE" });
+        setSaved((rows) => rows.filter((item) => item.id !== remove));
+        setNotice("Search removed");
+      } else {
+        const entry = await api<Saved>(
+          "/saved-searches",
+          post({ query, language, mode }),
+        );
+        setSaved((rows) => [entry, ...rows].slice(0, 100));
+        setNotice("Search saved");
+      }
+    } catch {
+      setNotice("Could not update saved searches. Check your query or retry.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  function rerun(saved: Saved) {
+    reset();
+    setQuery(saved.query);
+    setLanguage(saved.language);
+    setMode(saved.mode);
+    void submit(0, saved);
+  }
   function reset() {
     request.current.abort();
     memory.current = null;
@@ -70,8 +124,9 @@ export function SearchPage({
   function remember() {
     if (memory.current) memory.current.scroll = window.scrollY;
   }
-  async function submit(scroll = 0) {
-    if (!query.trim()) return;
+  async function submit(scroll = 0, definition = { query, mode, language }) {
+    const { query: submitted, language: lang, mode: searchMode } = definition;
+    if (!submitted.trim()) return;
     request.current.abort();
     const controller = (request.current = new AbortController());
     setPending(true);
@@ -79,12 +134,21 @@ export function SearchPage({
     setResponse(undefined);
     try {
       const data = await api<Result>("/search", {
-        ...post({ query, mode, filters: language ? { language } : {} }),
+        ...post({
+          query: submitted,
+          mode: searchMode,
+          filters: lang ? { language: lang } : {},
+        }),
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
         setResponse(data);
-        memory.current = { query, language, mode, scroll };
+        memory.current = {
+          query: submitted,
+          language: lang,
+          mode: searchMode,
+          scroll,
+        };
         if (scroll)
           requestAnimationFrame(() => {
             if (!controller.signal.aborted) window.scrollTo(0, scroll);
@@ -154,7 +218,16 @@ export function SearchPage({
                 ? "Question"
                 : "All terms"}
           </small>
-          <button className="primary end" disabled={pending || !query.trim()}>
+          <button
+            className="end"
+            type="button"
+            disabled={saving || !query.trim()}
+            onClick={() => changeSaved()}
+          >
+            <Bookmark size={16} />
+            Save search
+          </button>
+          <button className="primary" disabled={pending || !query.trim()}>
             <Search size={16} />
             Find moments
           </button>
@@ -177,6 +250,34 @@ export function SearchPage({
               {sample}
               <ArrowUpRight size={15} />
             </button>
+          ))}
+        </div>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {saved.length > 0 && (
+        <div className="saved">
+          <h2>Saved searches</h2>
+          {saved.map((item) => (
+            <div key={item.id} className="row">
+              <button
+                className="definition"
+                dir="auto"
+                aria-label={"Run saved search " + item.query}
+                onClick={() => rerun(item)}
+              >
+                {item.query}
+              </button>
+              <small>
+                {item.mode} · {item.language || "All languages"}
+              </small>
+              <button
+                disabled={saving}
+                aria-label={"Delete saved search " + item.query}
+                onClick={() => changeSaved(item.id)}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
           ))}
         </div>
       )}

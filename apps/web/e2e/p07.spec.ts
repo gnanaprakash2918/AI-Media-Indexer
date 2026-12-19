@@ -21,7 +21,7 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
   await expect(page.getByText("committed", { exact: true })).toBeVisible({
     timeout: 30000,
   });
-  await page.getByRole("link", { name: "Search" }).click();
+  await page.getByRole("link", { name: "Search", exact: true }).click();
   await page
     .getByRole("searchbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');

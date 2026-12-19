@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
 test("Present results, explanations and grounded answers", async ({ page }) => {
   await enter(page);
-  await page.getByRole("link", { name: "Search" }).click();
+  await page.getByRole("link", { name: "Search", exact: true }).click();
   await page
     .getByRole("searchbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
@@ -13,7 +13,7 @@ test("Present results, explanations and grounded answers", async ({ page }) => {
 
 test("answer only questions supported by authorized cues", async ({ page }) => {
   await enter(page);
-  await page.getByRole("link", { name: "Search" }).click();
+  await page.getByRole("link", { name: "Search", exact: true }).click();
   const box = page.getByRole("searchbox", { name: "Search subtitles" });
   await box.fill('When do the subtitles mention "Blue Lantern"?');
   await box.press("Enter");
@@ -31,4 +31,25 @@ test("answer only questions supported by authorized cues", async ({ page }) => {
   await box.press("Enter");
   await expect(answer).toHaveCount(0);
   await expect(page.getByText(/cannot establish/)).toBeVisible();
+});
+
+test("saved definitions reload and rerun under the current account", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill('"Blue Lantern"');
+  await page.getByRole("button", { name: "Save search" }).click();
+  const rerun = page.getByRole("button", { name: /Run saved search/ }).first();
+  await expect(rerun).toBeVisible();
+  await page.reload();
+  await rerun.click();
+  await expect(box).toHaveValue('"Blue Lantern"');
+  await expect(page.getByRole("article").first()).toBeVisible();
+  await page
+    .getByRole("button", { name: /Delete saved search/ })
+    .first()
+    .click();
+  await expect(page.getByText("Search removed")).toBeVisible();
 });

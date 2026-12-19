@@ -13,7 +13,7 @@ from indexer.storage.s3 import S3
 from indexer.telemetry import record
 
 from .deps import library, router
-from .routes import jobs, privacy, review, search, similar, uploads  # noqa: F401 - register library endpoints
+from .routes import jobs, privacy, review, saved, search, similar, uploads  # noqa: F401 - register library endpoints
 from .routes.session import configure_oidc
 
 

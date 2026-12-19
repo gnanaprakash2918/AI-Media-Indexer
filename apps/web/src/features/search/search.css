@@ -109,3 +109,41 @@
     display: none;
   }
 }
+
+.saved {
+  margin-block: 18px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 4px;
+}
+.saved h2 {
+  margin: 0 0 8px;
+}
+.saved .row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.saved .definition {
+  display: block;
+  text-align: start;
+  flex: 1;
+  min-width: 100px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--blue);
+  background: none;
+  border-color: transparent;
+  padding-inline: 4px;
+}
+.saved .definition:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .saved small {
+    display: none;
+  }
+  .filters button {
+    width: 100%;
+  }
+}
