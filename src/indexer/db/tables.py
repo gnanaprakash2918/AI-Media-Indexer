@@ -409,3 +409,29 @@ publications = scoped(
     moment("published_at"),
     unique("generation_id", "partition_id"),
 )
+
+cores = scoped(
+    5,
+    "cores",
+    col("revision_id", Uuid),
+    ref("revision_id", "revisions"),
+    col("stream_id", Uuid),
+    ref("stream_id", "streams"),
+    col("ordinal", BigInteger),
+    col("start_pts", BigInteger),
+    col("end_pts", BigInteger),
+    col("read_start", BigInteger),
+    col("read_end", BigInteger),
+    col("cursor", BigInteger),
+    unique("stream_id", "ordinal"),
+)
+anchors = scoped(
+    5,
+    "anchors",
+    col("stream_id", Uuid),
+    ref("stream_id", "streams"),
+    col("continuity_id"),
+    col("pts", BigInteger),
+    col("byte_offset", BigInteger),
+    unique("stream_id", "continuity_id", "pts"),
+)

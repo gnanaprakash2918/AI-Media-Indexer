@@ -11,6 +11,7 @@ from pathlib import Path
 NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
 SUITES = {
+    "P08": ["tests/test_p08_decode.py"],
     "P06": ["tests/test_p06_upload.py"],
     "P07": ["tests/test_p07_subtitles.py"],
     "P05": [],
