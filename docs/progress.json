@@ -723,9 +723,10 @@
         }
       ],
       "blocked_by": [
-        "Virtualization, saved queries, grounded answers, context restoration"
+        "Large result virtualization and navigation, broader grounded claims and verified context recovery",
+        "Saved search deployment keys, rotation and migration outside the fixture profile"
       ],
-      "revision_or_diff_id": "f1635ab1122c1bd824259e1f99b517232dda2d19009a785b9737fa0c3256f8c6",
+      "revision_or_diff_id": "aca82c5e495858dff54e65e885fe0d068309838883d94d4cde0742ffea6b2734",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
