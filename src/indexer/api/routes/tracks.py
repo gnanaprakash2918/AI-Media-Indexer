@@ -166,6 +166,12 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
 
 
 def track_query(query):
+    named = re.fullmatch(
+        r"(?:show\s+)?(?:objects?|masks?)\s+named\s+(.{1,66})", query.strip(), re.IGNORECASE
+    )
+    if named:
+        label = named[1].strip('" ')
+        return ("mask", label, "") if 0 < len(label) <= 64 else None
     parsed = re.fullmatch(
         r"(?:show\s+)?(voices?|speakers?|faces?|scenes?|objects?|masks?)(?:\s+(\d{1,6}))?(?:\s+(saying|with)\s+(.{1,160}))?",
         query.strip(),
@@ -192,7 +198,7 @@ async def matches(
     *,
     video_ids=(),
     track_id=None,
-    number=None,
+    selector=None,
     words="",
     language=None,
     limit=24,
@@ -259,8 +265,10 @@ async def matches(
             )
         if track_id:
             query = query.where(k.id == track_id)
-        if number is not None:
-            query = query.where(k.label == f"{kind.title()} {number}")
+        if isinstance(selector, str):
+            query = query.where(func.lower(k.label).contains(selector.lower(), autoescape=True))
+        elif selector is not None:
+            query = query.where(k.label == f"{kind.title()} {selector}")
         if words or language:
             query = query.where(cue.exists())
         if offset:
@@ -294,7 +302,7 @@ async def overlap_clips(db, user, result, language):
         return
     clips = []
     more = False
-    for kind in ("face", "voice"):
+    for kind in ("face", "voice", "mask"):
         page = await matches(
             db, user, kind, video_ids=list(spans), spans=spans, language=language, limit=3
         )

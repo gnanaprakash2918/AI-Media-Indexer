@@ -114,14 +114,14 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
     parsed = track_query(body.query)
     filters = body.filters
     if parsed and (not filters.channels or parsed[0] in filters.channels):
-        kind, number, words = parsed
+        kind, selector, words = parsed
         found = await matches(
             db,
             user,
             kind,
             video_ids=filters.video_ids,
             track_id=filters.track_id,
-            number=number,
+            selector=selector,
             words=words,
             language=filters.language,
             limit=body.limit,

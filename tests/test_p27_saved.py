@@ -70,8 +70,21 @@ async def test_overlap_clips_use_cue_and_sample_only(monkeypatch):
         },
     }
     await tracks.overlap_clips(None, {}, result, "ta")
-    assert seen == ["face", "voice"]
-    assert result["overlap_clips"] == {"items": [{"kind": "face"}, {"kind": "voice"}], "more": True}
+    assert seen == ["face", "voice", "mask"]
+    assert result["overlap_clips"] == {
+        "items": [{"kind": "face"}, {"kind": "voice"}, {"kind": "mask"}],
+        "more": True,
+    }
     seen.clear()
     await tracks.overlap_clips(None, {}, {"items": []}, "ta")
     assert not seen
+
+
+def test_named_mask_uses_label_instead_of_captions():
+    from indexer.api.routes.tracks import track_query
+
+    assert track_query('object named "Camera 2"') == ("mask", "Camera 2", "")
+    assert track_query("show masks named लाल") == ("mask", "लाल", "")
+    assert track_query("objects with camera") == ("mask", None, "camera")
+    assert track_query('mask named ""') is None
+    assert track_query("object on a desk") is None

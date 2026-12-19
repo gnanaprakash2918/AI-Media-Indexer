@@ -1,4 +1,5 @@
 import "./tracks.css";
+import { Layers3, Scissors } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -25,13 +26,14 @@ type Source = {
 };
 type Catalog = { available: boolean; items: Source[] };
 type Hit = {
+  id: string;
   fragment_id: string;
   video_id: string;
   title: string;
   start_ms: number;
   end_ms: number;
   label: string;
-  kind: Kind;
+  kind: Kind | "mask" | "scene";
   overlap: boolean;
   excerpt?: string;
   box?: { xyxy: number[] };
@@ -467,7 +469,11 @@ export function TrackResults({
       {page.items.map((hit) => (
         <article key={hit.fragment_id} className="panel track-result">
           <Link
-            to={root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms}
+            to={
+              hit.kind === "mask"
+                ? root + "/tracking?source=" + hit.video_id + "&track=" + hit.id
+                : root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms
+            }
           >
             <Preview
               api={api}
@@ -476,18 +482,26 @@ export function TrackResults({
               box={hit.box?.xyxy}
             />
             <div className="row">
-              {hit.kind === "voice" ? (
+              {hit.kind === "mask" ? (
+                <Layers3 size={18} />
+              ) : hit.kind === "scene" ? (
+                <Scissors size={18} />
+              ) : hit.kind === "voice" ? (
                 <AudioLines size={18} />
               ) : (
                 <ScanFace size={18} />
               )}{" "}
               <b>{hit.label}</b>
               <small className="end">
-                {hit.overlap
-                  ? "Overlapping voices"
-                  : hit.kind === "face"
-                    ? "Visible"
-                    : "Speech"}
+                {hit.kind === "scene"
+                  ? "Scene"
+                  : hit.kind === "mask"
+                    ? "Open mask"
+                    : hit.overlap
+                      ? "Overlapping voices"
+                      : hit.kind === "face"
+                        ? "Visible"
+                        : "Speech"}
               </small>
             </div>
             <strong dir="auto">{hit.title}</strong>

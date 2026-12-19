@@ -302,7 +302,7 @@ export function SearchPage({
               <span>Try searching for</span>
               {[
                 '"Blue Lantern"',
-                ...(!onlyText ? ["Voice 1", "Faces"] : []),
+                ...(!onlyText ? ["Voice 1", "Faces", "Objects", "Scenes"] : []),
                 'When do the subtitles mention "Blue Lantern"?',
               ].map((sample) => (
                 <button
@@ -377,11 +377,12 @@ export function SearchPage({
           {response?.overlap_clips && (
             <section aria-label="Overlapping tracks">
               <div className="row">
-                <h2>Faces and voices at matching moments</h2>
+                <h2>Tracks at matching moments</h2>
                 {response.overlap_clips.more && (
-                  <Link className="end" to={root + "/people"}>
-                    Browse all tracks
-                  </Link>
+                  <div className="row end">
+                    <Link to={root + "/people"}>Faces &amp; voices</Link>
+                    <Link to={root + "/tracking"}>Tracking &amp; masks</Link>
+                  </div>
                 )}
               </div>
               <small>
@@ -399,24 +400,46 @@ export function SearchPage({
             <section>
               <div className="row">
                 <h2>
-                  {response.track_kind === "voice"
-                    ? "Speech turns"
-                    : "Face appearances"}
+                  {response.track_kind === "scene"
+                    ? "Video scenes"
+                    : response.track_kind === "mask"
+                      ? "Tracked objects"
+                      : response.track_kind === "voice"
+                        ? "Speech turns"
+                        : "Face appearances"}
                 </h2>
                 <Link
                   className="end"
-                  to={root + "/people?kind=" + response.track_kind}
+                  to={
+                    response.track_kind === "scene" ||
+                    response.track_kind === "mask"
+                      ? root + "/tracking"
+                      : root + "/people?kind=" + response.track_kind
+                  }
                 >
                   Browse and index tracks <ArrowUpRight size={16} />
                 </Link>
               </div>
               <small>
                 Labels are local to a recording. Overlapping captions are
-                context only.
+                context only.{" "}
+                {response.track_kind === "mask" && (
+                  <>
+                    Filter by name with a query like{" "}
+                    <b>object named backpack</b>.
+                  </>
+                )}
               </small>
               <TrackResults api={api} root={root} page={response.tracks} />
               {response.tracks.more && (
-                <Link to={root + "/people?kind=" + response.track_kind}>
+                <Link
+                  to={
+                    response.track_kind === "scene" ||
+                    response.track_kind === "mask"
+                      ? root + "/tracking"
+                      : root + "/people?kind=" + response.track_kind
+                  }
+                >
                   See more clips by recording
                 </Link>
               )}
