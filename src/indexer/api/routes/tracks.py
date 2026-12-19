@@ -16,7 +16,7 @@ from indexer.worker.scheduler import enqueue
 from .review import projected_text
 from .search import snapshot
 
-Kind = Literal["voice", "face"]
+Kind = Literal["voice", "face", "scene"]
 r = t.revisions.c
 v = t.sources.c
 k = t.tracks.c
@@ -167,14 +167,14 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
 
 def track_query(query):
     parsed = re.fullmatch(
-        r"(?:show\s+)?(voices?|speakers?|faces?)(?:\s+(\d{1,6}))?(?:\s+(saying|with)\s+(.{1,160}))?",
+        r"(?:show\s+)?(voices?|speakers?|faces?|scenes?)(?:\s+(\d{1,6}))?(?:\s+(saying|with)\s+(.{1,160}))?",
         query.strip(),
         re.IGNORECASE,
     )
     if not parsed:
         return None
-    kind = "face" if parsed[1].lower().startswith("face") else "voice"
-    if kind == "face" and (parsed[3] or "").lower() == "saying":
+    kind = next((k for k in ("face", "scene") if parsed[1].lower().startswith(k)), "voice")
+    if kind != "voice" and (parsed[3] or "").lower() == "saying":
         return None
     return kind, int(parsed[2]) if parsed[2] else None, (parsed[4] or "").strip('" ')
 

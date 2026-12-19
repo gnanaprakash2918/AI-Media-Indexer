@@ -20,7 +20,7 @@ async def renew(job):
 
 
 async def dispatch(job):
-    if job.stage in ("voice","face"):
+    if job.stage in ("voice", "face", "scene"):
         from .stages.tracks import analyze
 
         await analyze(job)

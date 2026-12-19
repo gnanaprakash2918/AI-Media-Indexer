@@ -17,11 +17,17 @@ MODELS = {
         "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913,
     },
 }
-METHODS = {"face": "yunet-2023mar/iou-v1", "voice": "pyannote-3.0+eres2net-16k/turns-v1"}
-STREAMS = {"face": "video", "voice": "audio"}
+METHODS = {
+    "scene": "rgb-cut-64x36/v1",
+    "face": "yunet-2023mar/iou-v1",
+    "voice": "pyannote-3.0+eres2net-16k/turns-v1",
+}
+STREAMS = {"scene": "video", "face": "video", "voice": "audio"}
 
 
 def installed(kind):
+    if kind == "scene":
+        return True
     try:
         return PYTHON.is_file() and all(
             (Path(".local/models/people") / name).stat().st_size == size

@@ -402,7 +402,7 @@
     },
     "P14": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 2,
       "checks": [
         {
           "command": [
@@ -413,13 +413,13 @@
             "tests/test_p14_segments.py"
           ],
           "exit": 0,
-          "seconds": 1.515
+          "seconds": 3.343
         }
       ],
       "blocked_by": [
-        "Segmentation integration, loss and race injection, rollback publication"
+        "Fade detection, cut calibration, full long-duration tests and publication rollback remain open."
       ],
-      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "revision_or_diff_id": "578a2368276984850f5ada6f337974df5f4512a0984b1fb8a7f49ffe563aa104",
       "receipt": "docs/receipts/P14.md"
     },
     "P15": {

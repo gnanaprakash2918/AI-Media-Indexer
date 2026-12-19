@@ -1353,7 +1353,8 @@
             "schema": {
               "enum": [
                 "voice",
-                "face"
+                "face",
+                "scene"
               ],
               "title": "Kind",
               "type": "string"
@@ -2147,7 +2148,8 @@
             "schema": {
               "enum": [
                 "voice",
-                "face"
+                "face",
+                "scene"
               ],
               "title": "Kind",
               "type": "string"

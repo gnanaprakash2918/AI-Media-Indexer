@@ -138,13 +138,15 @@ async def publish(db, job, rows):
                 track_id=keys[key],
                 start_ms=a,
                 end_ms=b,
-                start_pts=a,
-                end_pts=b,
-                continuity_id="rendition-ms",
+                start_pts=row.get("start_pts", a),
+                end_pts=row.get("end_pts", b),
+                continuity_id="rendition-" + row.get("time_base", "ms"),
                 confidence=0.0,
                 method=METHODS[kind],
             )
         )
+        if kind == "scene":
+            continue
         if kind == "face":
             detections.extend(
                 dict(**scope(job), fragment_id=fragment, **d) for d in row["detections"]
@@ -197,6 +199,22 @@ async def analyze(job):
                 .where(within(t.renditions, job), r.revision_id == job.revision_id)
             )
         ).one()
+    if job.stage == "scene":
+        from indexer.media.scenes import scan
+
+        loop = asyncio.get_running_loop()
+
+        def review():
+            asyncio.run_coroutine_threadsafe(check(), loop).result()
+
+        if backend.stat(row.object_ref) != (row.size, row.version):
+            raise ValueError("Rendition changed")
+        scenes = await asyncio.to_thread(
+            scan, backend.path(row.object_ref), row.duration_ms, review
+        )
+        await check("job.publishing")
+        await commit(job, scenes, publish)
+        return
     rows = []
     for start in range(0, row.duration_ms, 300000):
         end = min(start + 300000, row.duration_ms)
