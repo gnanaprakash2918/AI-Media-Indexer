@@ -9,6 +9,8 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+from tools.branch_decisions import decision
+
 SNAPSHOT = Path("docs/branch-heads.json")
 INVENTORY = Path("docs/branch-features.csv")
 SOURCE = {
@@ -164,12 +166,21 @@ def summarize(rows):
             entries[route][1].add(path)
     with ROUTES.open("w", encoding="utf8", newline="") as out:
         writer = csv.writer(out, lineterminator="\n")
-        writer.writerow(["route", "family", "review", "branches", "source files"])
+        writer.writerow(
+            ["route", "family", "review", "workflow or gap", "branches", "source files"]
+        )
         for route, (refs, files) in sorted(entries.items()):
             family = family_for(route)
-            review = "in baseline" if "complete-revamp" in refs else "see comparison"
+            review, note = decision(route, family, "complete-revamp" in refs)
             writer.writerow(
-                [safe(route), family, review, " | ".join(sorted(refs)), " | ".join(sorted(files))]
+                [
+                    safe(route),
+                    family,
+                    review,
+                    note,
+                    " | ".join(sorted(refs)),
+                    " | ".join(sorted(files)),
+                ]
             )
     print(f"{len(entries)} distinct route signatures")
 

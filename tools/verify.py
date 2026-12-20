@@ -11,7 +11,7 @@ from pathlib import Path
 NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
 SUITES = {
-    "P34": ["tests/test_p34_evaluation.py"],
+    "P34": ["tests/test_p34_evaluation.py", "tests/test_p34_inventory.py"],
     "P35": ["tests/test_p35_budget.py"],
     "P36": ["tests/test_p36_restore.py"],
     "P37": ["tests/test_p37_telemetry.py"],

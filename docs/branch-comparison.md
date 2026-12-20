@@ -1,10 +1,20 @@
 # Branch comparison and integration record
 
-The starting point for this review was `complete-revamp` at `e3565d1`. [The revision list](branch-heads.json) pins all 11 local branches and all nine origin heads checked against `git ls-remote --heads origin`. Local and remote main resolve to the same commit. The review branches contain the isolated pack work. No divergent histories were merged.
+The starting point for this review was `complete-revamp` at `ef7ca88`. [The revision list](branch-heads.json) pins all 11 local branches and all nine origin heads checked against `git ls-remote --heads origin`. Local and remote main resolve to the same commit. The review branches contain the isolated pack work. No divergent histories were merged.
 
-[Source inventory](branch-features.csv) contains 1,387 distinct path and Git blob combinations across 19 revisions. [Route inventory](branch-routes.csv) groups 232 static route signatures by feature family. Each row links a signature to the matching refs and source paths. A shared path, route name or symbol does not establish equivalent behavior. Compare the files using `git show <sha>:<path>` or inspect the exact version with `git cat-file -p <blob>`. Run `uv run python -m tools.branch_inventory` to regenerate both tables from the pinned refs. Use `--refresh` only when intentionally replacing the snapshot.
+[Source inventory](branch-features.csv) contains 1,406 distinct path and Git blob combinations across 19 revisions. [Route inventory](branch-routes.csv) groups 236 static route signatures by feature family. Each row links a signature to the matching refs and source paths. A shared path, route name or symbol does not establish equivalent behavior. Compare the files using `git show <sha>:<path>` or inspect the exact version with `git cat-file -p <blob>`. Run `uv run python -m tools.branch_inventory` to regenerate both tables from the pinned refs. Use `--refresh` only when intentionally replacing the snapshot.
 
-The scanner reads application and test source, styles, selected infrastructure manifests and scripts. Python extraction uses the syntax tree with a fallback for unparseable files. The other languages use patterns. The inventory excludes binary weights, video, database files, documentation, editor metadata and installed dependencies. Dynamic registration, nested router prefixes, inline behavior and runtime readiness require separate checks. The route table includes 61 signatures in the starting checkout. That count includes pages and shared handlers. The remaining signatures include alternate spellings and incompatible services. They are not 171 verified missing features.
+The scanner reads application and test source, styles, selected infrastructure manifests and scripts. Python extraction uses the syntax tree with a fallback for unparseable files. The other languages use patterns. The inventory excludes binary weights, video, database files, documentation, editor metadata and installed dependencies. Dynamic registration, nested router prefixes, inline behavior and runtime readiness require separate checks. The route table includes 65 signatures in the starting checkout. That count includes pages and shared handlers. The 171 other signatures include alternate spellings and incompatible services. The **workflow or gap** column gives the reason for each decision.
+
+| Review | Count | Meaning |
+| --- | ---: | --- |
+| in baseline | 65 | Static signature present at the pinned integration revision |
+| related | 39 | An existing or newly added local workflow serves a similar purpose |
+| partial | 86 | Some of the behavior is available with a narrower input, output or operating scope |
+| open | 43 | No corresponding workflow was established |
+| excluded | 3 | Camera and re-identification services outside the reviewed local profile |
+
+These counts describe static signatures. They cannot measure completed features or establish runtime compatibility. The scanner emits an unreviewed result for unfamiliar families. The inventory test checks the branch set, signature uniqueness and consistency with the decision table.
 
 ## Source lines
 
@@ -12,9 +22,9 @@ Counts below are files and route signatures at the pinned revisions. The two cou
 
 | Refs | Files | Routes | Distinct work and decision |
 | --- | ---: | ---: | --- |
-| complete-revamp | 252 | 61 | Keep the single-owner workspace, uploads, policy reviews, jobs, local providers, clip player, search, correction history, graph, tracking and erasure. This is the integration target. |
+| complete-revamp | 265 | 65 | Keep the single-owner workspace, uploads, policy reviews, jobs, local providers, clip player, search, correction history, graph, tracking and erasure. This is the integration target. |
 | origin/complete-revamp | 185 | 38 | Earlier contracts, migration chain and P00–P39 harness. Keep the current implementations and receipts. |
-| main and origin/main | 39 | 0 | CLI scan, metadata, transcription, file sidecars, semantic search and agent tools. Reuse the current upload path. Folder discovery, promptable CLI agents and a remote tool server remain separate. |
+| main and origin/main | 39 | 0 | CLI scan, metadata, transcription, file sidecars, semantic search and agent tools. Batch upload accepts folder selections and matches sibling sidecars. Automatic filesystem discovery, promptable CLI agents and a remote tool server remain separate. |
 | review/pack-M | 48 | 0 | Long-media CLI sampling, span checks and recovery work. Native timestamp handling exists locally. Full-rate 120-hour validation remains open. |
 | origin/sprint-2-docker-transcribe and review/pack-S | 22 / 23 | 0 | Container transcription and alternate audio providers. Current local speech uses Whisper. No equivalence claim for alternate ASR models. |
 | origin/orchestrate and review/pack-O | 175 / 177 | 71 / 71 | Dashboard, tagging, OCR, model councils, feedback, speaker and face workflows. Integrated searchable local text recognition. Council voting, lyrics, enrichment and feedback learning remain open. |
@@ -30,24 +40,24 @@ Counts below are files and route signatures at the pinned revisions. The two cou
 | Family in the route table | Current path | Remaining difference |
 | --- | --- | --- |
 | Workspace | Dashboard, library selector, settings, one automatic local owner | Additional interactive user pickers conflict with the single-owner requirement. |
-| Import | Ingest media, resumable upload, sidecar, speech, periodic and scene-change frames, rebuild controls | No unrestricted folder crawl, remote fetch or continuous stream intake. |
+| Import | Ingest media, multiple files, folder queue, resumable upload, sidecar, speech, periodic and scene-change frames, rebuild controls | No unrestricted folder crawl, remote fetch or continuous stream intake. |
 | Jobs | Progress, attempts, event history, pause, resume, cancel | Full crash recovery and multi-host resource isolation need load tests. |
 | Retrieval | All media, Transcript, Video frames, Scene + speech, saved scopes, two-stage Sequence | General plans with negative evidence, arbitrary multi-step chains, learned reranking and streaming agents remain incomplete. |
-| Player | Preview, clip playback, frame seek, cue correction, timeline, frame-index inspection | Sprite generation, a complete editor and every old timeline view remain open. |
+| Player | Preview, clip playback, frame seek, cue correction, sampled face boxes, voice turns, mask previews, frame-index inspection | Sprite generation, a complete editor and every old timeline view remain open. |
 | Tracking | Tracking & masks, approved screen text, scenes, tracked object labels and playable fragments | No claim of model equivalence across SAM versions, full-video propagation or export-quality coverage. |
-| Identity | Faces & voices, anonymous local appearances, diarization, overlapping captions | A voice number cannot name a person. Identity merges, cross-video biometric linking and naming require current opt-in and independent verification. |
+| Identity | Faces & voices, reviewed per-recording labels, SFace and speaker comparison, group suggestions, reviewed group removal, diarization, overlapping captions | Cross-video identity merges and verified speaker attribution require current opt-in and independent verification. |
 | Links | Evidence graph and Sequence search | Timing overlap provides context. It cannot validate speaker identity, friendship or absence. |
 | Providers | Local CUDA speech and embedding runtimes, local CPU OCR, optional face, speaker and mask packages | Alternative model councils, visual caption models, audio event encoders, vLLM serving and language qualification remain open. |
 | Automation | Local question and evidence workflow | Network agent interoperability, remote MCP, A2A and arbitrary external actions remain separate. |
-| Editing | Reversible subtitle changes and mask previews | Event merge and split, generative inpainting, transcoded redaction and downloadable exports are incomplete. |
-| Governance | Scoped session, approvals, visibility checks, withdrawal and deletion | Production identity, policy enforcement and independent privacy review remain open. |
-| Relevance | Ranked evidence and offline evaluation harness | User feedback, training and independent multilingual holdout measurements remain open. |
-| Operations | Health, local model checks, jobs, resource limits and verification tools | Central monitoring, full metrics dashboards, hardware control and cluster deployment are incomplete. |
+| Editing | Reversible subtitle changes, mask previews and approved transcript downloads | Event merge and split, generative inpainting and transcoded redaction are incomplete. |
+| Governance | Scoped session, approvals, visibility checks, export activity history, withdrawal and deletion | Production identity, policy enforcement and independent privacy review remain open. |
+| Relevance | Per-channel clip ratings, ranked evidence and offline evaluation harness | Training and independent multilingual holdout measurements remain open. |
+| Operations | Health, per-channel index coverage, local model checks, jobs, resource limits and verification tools | Central monitoring, full metrics dashboards, hardware control and cluster deployment are incomplete. |
 | Monitoring | No camera search or re-identification enabled | Requires a separate permitted deployment, policies and evidence. |
 
 ## Verification and rollback
 
-The candidate uses synthetic media in a disposable store. [Encoder timings and setup](models.md) distinguish cold from repeated work. The relevant receipts are [P13](receipts/P13.md), [P21](receipts/P21.md), [P22](receipts/P22.md), [P27](receipts/P27.md), [P32](receipts/P32.md), [P34](receipts/P34.md) and [P35](receipts/P35.md). A test passing on this branch does not validate another revision. No production accuracy, language certification, peak memory, storage per media hour or time-to-search guarantee follows from these results.
+The candidate uses synthetic media in a disposable store. [Encoder timings and setup](models.md) distinguish cold from repeated work. The relevant receipts are [P07](receipts/P07.md), [P13](receipts/P13.md), [P17](receipts/P17.md), [P18](receipts/P18.md), [P21](receipts/P21.md), [P22](receipts/P22.md), [P24](receipts/P24.md), [P27](receipts/P27.md), [P28](receipts/P28.md), [P32](receipts/P32.md), [P33](receipts/P33.md), [P34](receipts/P34.md), [P35](receipts/P35.md) and [P37](receipts/P37.md). A test passing on this branch does not validate another revision. No production accuracy, language certification, peak memory, storage per media hour or time-to-search guarantee follows from these results.
 
 To reverse a code change, review the individual phase commit and revert only that change in dependency order. Preserve current permissions, withdrawals and the media store. Disable affected channels pending an approved index rebuild. Do not roll back the policy epoch.
 
@@ -82,7 +92,48 @@ uv run python -m tools.score_bench
 uv run python -m tools.fusion_bench
 ```
 
-### Result
+### Current tracking and interface checks
+
+The integration review began at `ef7ca88`. Commit `ee7f71f` uses one SAM 2.1 Tiny session per approved clip. The prior adapter started a new session every 23 frames. Both versions followed a generated disk on a simple background. The following results apply only to generated media on this workstation.
+
+| Probe | Frames | Minimum visible-mask IoU | Seconds |
+| --- | ---: | ---: | ---: |
+| Previous forward run | 52 | 0.9339 | 27.34 |
+| Current forward run | 52 | 0.9327 | 24.48 |
+| Current reverse run | 52 | 0.9344 | 25.53 |
+| Current forward run with a post covering part of the subject | 52 | 0.8910 | 26.29 |
+
+The score measures intersection divided by union with the known visible disk area. The forward run got faster in this comparison and its minimum overlap fell by 0.0012. Neither result establishes an accuracy improvement on real footage. The partial occlusion case had a maximum centroid error of 0.83 pixels. In a separate disappearance check the adapter stopped after 25 frames. The editor retains a five-second and 120-frame limit, stops at gaps or loss, and requires a new approval for each extension. Full occlusion and reacquisition remain open.
+
+Run the measurements after setting up [the local GPU adapter](ui.md). Each invocation generates its own recording in a temporary directory.
+
+```powershell
+$python = ".local/masks-gpu/Scripts/python.exe"
+& $python -m tools.check_motion
+& $python -m tools.check_motion --reverse
+& $python -m tools.check_motion --disappear
+& $python -m tools.check_motion --occlusion
+```
+
+The search scoring benchmark on 8,192 generated 1,024-dimensional vectors produced identical top 20 results. The five-run medians were 517.874 ms for scalar scoring and 26.623 ms for batched scoring. These measurements exclude query encoding and storage.
+
+A separate run used a 32-second, 25 fps generated video with a blue interval starting at 16 seconds. It produced 33 visual samples in 7.139 seconds. The best match was at 16,000 ms. The first image and text query pair took 12.065 seconds and two repeats took 0.027 and 0.025 seconds. This result excludes upload and publication. There is no accuracy estimate for real recordings or languages from this test.
+
+### Current integration results
+
+| Local change | Evidence and limits |
+| --- | --- |
+| Batch intake | The browser test pairs subtitle sidecars, applies one batch review and follows two independent indexing jobs. Ambiguous sidecars are excluded. |
+| Mask and face review | Selecting a face in the player opens its measured sample. The player highlights approved saved masks. The editor supports outline, blur, cover and refinement. No protective export was issued. |
+| Group changes | The test removes one face and keeps the second face, the voice group and an independent SAM mask. It then removes the named voice group. Reanalysis can rediscover appearances. |
+| Coverage | Settings distinguishes installed encoders from the recorded frame, cue, scene, OCR, face, voice and mask counts. The GPU test checks channel counts before removal and denies reads after deletion. |
+| Ratings | The service validates source access and the requested time. A repeat with the same key does not double count. It retains the channel, outcome and account scope without the query, source ID or moment. |
+| Transcript downloads | Previews expire after five minutes. Correction invalidation, replay rejection, current corrected text, audit history and formula-safe CSV tests passed. These approvals cover non-personal transcript text only. |
+| Concurrent deletion | A playback request deadlocked during one deletion, despite the browser assertions succeeding. The API now locks the library before a revision. The regression sends twelve concurrent byte-range reads while removing the source. Each returns partial content or becomes unavailable. |
+
+The current application changes run from `ef7ca880344d390df8413d18bba0f9ceea3e6ce9` through `a229658`. The final local runs passed 102 Python tests, 7 Vitest cases, 35 standard Chromium scenarios and 6 model-backed Chromium scenarios with no skips. The final test-server logs contained no deadlock, ASGI exception or React key warnings. Ruff, formatting, mypy, type checking, OpenAPI generation, the frontend build, the isolated wheel check and a repeated inventory comparison passed. No private recording was used. P03 remains the first open release gate. These checks cover the local candidate only.
+
+### Earlier comparison
 
 The application changes run from `e3565d1ab284975757af61e48e13a8dd60cf0c75` through `8a4a22f2ca8ad7061547d075abebba8d5489ab0a`. The final suite runs passed 89 Python tests, 6 Vitest cases, 31 standard Chromium tests and 6 model-backed Chromium scenarios. No tests were skipped in these runs. The graph checks also passed three consecutive repetitions. Ruff, formatting, mypy, the frontend build, schema generation and the Python wheel build succeeded. Repeating the source inventory from the snapshot produced no tracked differences. Only the integration branch advanced.
 
