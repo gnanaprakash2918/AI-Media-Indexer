@@ -15,7 +15,7 @@ from indexer.storage.local import Local
 _busy = asyncio.Semaphore(1)
 
 
-async def compare(db, user, source, kind, fragment, window_ms, query):
+async def compare(db, user, source, kind, fragment, window_ms, query, *, offset=0):
     k, f, d = t.tracks.c, t.fragments.c, t.detections.c
     query = (
         query.join(t.fragments, f.track_id == k.id)
@@ -44,18 +44,16 @@ async def compare(db, user, source, kind, fragment, window_ms, query):
         if not anchor:
             raise HTTPException(404)
         inputs.append(anchor)
-        window_ms = anchor.start_ms
         candidates = candidates.where(
             k.id != anchor.id, (f.start_ms >= anchor.end_ms) | (f.end_ms <= anchor.start_ms)
         )
-    if window_ms >= source.duration_ms:
-        raise HTTPException(422)
-    start = window_ms // 300000 * 300000
+    else:
+        if offset or window_ms >= source.duration_ms:
+            raise HTTPException(422)
+        start = window_ms // 300000 * 300000
+        candidates = candidates.where(f.start_ms >= start, f.end_ms <= start + 300000)
     candidates = (
-        candidates.where(f.start_ms >= start, f.end_ms <= start + 300000)
-        .distinct(k.id)
-        .order_by(k.id, (f.end_ms - f.start_ms).desc(), f.id)
-        .subquery()
+        candidates.distinct(k.id).order_by(k.id, (f.end_ms - f.start_ms).desc(), f.id).subquery()
     )
     candidates = (
         select(candidates)
@@ -63,17 +61,13 @@ async def compare(db, user, source, kind, fragment, window_ms, query):
         .order_by(candidates.c.group_id, candidates.c.start_ms, candidates.c.id)
         .subquery()
     )
-    seen = {item.group_id for item in inputs}
-    for item in await db.execute(
-        select(candidates).order_by(candidates.c.start_ms, candidates.c.id).limit(513)
-    ):
-        if item.group_id not in seen:
-            seen.add(item.group_id)
-            inputs.append(item)
-            if len(inputs) > 512:
-                break
-    limited = len(inputs) > 512
-    inputs = inputs[:512]
+    page = select(candidates).order_by(candidates.c.start_ms, candidates.c.id)
+    size = 64 if fragment else 512
+    if fragment:
+        page = page.where(candidates.c.group_id != inputs[0].group_id)
+    rows = (await db.execute(page.offset(offset).limit(size + 1))).all()
+    limited = len(rows) > size
+    inputs.extend(rows[:size])
     if len(inputs) < 2:
         return {"items": [], "clusters": [], "limited": limited}
     r = t.renditions.c
@@ -150,4 +144,6 @@ async def compare(db, user, source, kind, fragment, window_ms, query):
         "items": result[0] if fragment else [],
         "clusters": [] if fragment else result,
         "limited": limited,
+        "next_offset": offset + size if fragment and limited else None,
+        "compared": len(rows[:size]),
     }

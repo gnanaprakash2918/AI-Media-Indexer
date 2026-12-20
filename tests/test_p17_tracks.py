@@ -1,6 +1,24 @@
 from indexer.media.tracking import Tracker
 
 
+def test_cross_window_anchor_preserves_sample_order_and_bounds(monkeypatch):
+    from tools import track_compare
+
+    played = []
+
+    def extract(path, samples):
+        played.append(samples)
+        return [s["start_ms"] for s in samples], 0.65
+
+    monkeypatch.setattr(track_compare, "voices", extract)
+    rows = [{"start_ms": start, "end_ms": start + 12000} for start in [3600000, 0, 13000, 300000]]
+    vectors, threshold = track_compare.representatives("voice", "synthetic", rows)
+    assert vectors == [3600000, 0, 13000, 300000]
+    assert threshold == 0.65
+    assert [len(batch) for batch in played] == [2, 1, 1]
+    assert all(batch[-1]["end_ms"] - batch[0]["start_ms"] <= 23000 for batch in played)
+
+
 def test_ambiguity():
     for rate in [30, 60, 120, 240]:
         tracker = Tracker("session")

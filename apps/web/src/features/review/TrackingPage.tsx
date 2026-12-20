@@ -1068,6 +1068,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 onChange={(e) => setDuration(+e.target.value)}
               >
                 <option value="0">Until cut or loss</option>
+                <option value="250">0.25 s preview</option>
                 {[500, 1000, 2000, 5000].map((t) => (
                   <option key={t} value={t}>
                     {t / 1000} s

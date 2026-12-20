@@ -1392,6 +1392,12 @@
             ],
             "title": "Fragment Id"
           },
+          "offset": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
           "window_ms": {
             "default": 0,
             "minimum": 0.0,

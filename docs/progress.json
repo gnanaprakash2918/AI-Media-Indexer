@@ -478,13 +478,13 @@
             "tests/test_p17_tracks.py"
           ],
           "exit": 0,
-          "seconds": 3.547
+          "seconds": 3.328
         }
       ],
       "blocked_by": [
-        "Motion prediction, long-window track checkpoints, measured category accuracy and real-world evaluation remain open."
+        "Reviewed nonpersonal footage only. One eligible representative per group, projection drift between comparison pages, motion prediction, accuracy on independent recordings and identity qualification remain open."
       ],
-      "revision_or_diff_id": "a0a3ce5f5c103cc5d3d4094ea97851bc58e10d6e26ff869c553e7649ed0895b1",
+      "revision_or_diff_id": "b811e98c324bcac110016ee32272dd1d07a0758d037f88be904b56deaea67f91",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

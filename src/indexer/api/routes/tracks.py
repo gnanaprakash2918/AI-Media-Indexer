@@ -107,6 +107,7 @@ def published(user, revision, kind):
 class Comparison(Approval):
     fragment_id: UUID | None = None
     window_ms: int = Field(default=0, ge=0, strict=True)
+    offset: int = Field(default=0, ge=0, strict=True)
 
 
 @library.post("/videos/{video_id}/tracks/{kind}/similar")
@@ -130,6 +131,7 @@ async def similar_tracks(
         body.fragment_id,
         body.window_ms,
         published(user, source.id, kind).add_columns(labels.group_id(user)),
+        offset=body.offset,
     )
 
 

@@ -1490,6 +1490,11 @@ export interface components {
             /** Fragment Id */
             fragment_id?: string | null;
             /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
              * Window Ms
              * @default 0
              */

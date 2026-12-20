@@ -2,6 +2,7 @@
 
 import json
 import sys
+from functools import cache
 
 import numpy as np
 
@@ -58,8 +59,8 @@ def compare(vectors, threshold):
     return [i for _, i in sorted(scores, reverse=True)]
 
 
-def faces(path, rows):
-    import av
+@cache
+def face_models():
     import cv2
 
     if not ready("comparison"):
@@ -67,6 +68,13 @@ def faces(path, rows):
     cv2.setNumThreads(2)
     detector = cv2.FaceDetectorYN.create(str(BASE / "yunet.onnx"), "", (320, 320), 0.8, 0.3, 100)
     encoder = cv2.FaceRecognizerSF.create(str(BASE / "sface.onnx"), "")
+    return detector, encoder
+
+
+def faces(path, rows):
+    import av
+
+    detector, encoder = face_models()
     times: dict[int, list[int]] = {}
     for i, row in enumerate(rows):
         times.setdefault(row["start_ms"], []).append(i)
@@ -103,15 +111,20 @@ def faces(path, rows):
     return vectors, 0.55
 
 
-def voices(path, rows):
+@cache
+def voice_model():
     import sherpa_onnx as s
 
     if not ready("voice"):
         raise ValueError("Missing weights")
+    config = s.SpeakerEmbeddingExtractorConfig(model=str(BASE / "speaker.onnx"), num_threads=2)
+    return s.SpeakerEmbeddingExtractor(config)
+
+
+def voices(path, rows):
+    encoder = voice_model()
     start = min(r["start_ms"] for r in rows)
     end = max(r["end_ms"] for r in rows)
-    config = s.SpeakerEmbeddingExtractorConfig(model=str(BASE / "speaker.onnx"), num_threads=2)
-    encoder = s.SpeakerEmbeddingExtractor(config)
     samples = audio_window(path, start, end)
 
     def vector(row):
@@ -126,16 +139,43 @@ def voices(path, rows):
     return [vector(row) for row in rows], 0.65
 
 
+def representatives(kind, path, rows):
+    """Seek to sparse appearances. Keep only a bounded audio/video span in memory."""
+    extract = {"face": faces, "voice": voices}[kind]
+    order = sorted(range(len(rows)), key=lambda i: rows[i]["start_ms"])
+    vectors = [None] * len(rows)
+    first = 0
+    while first < len(order):
+        start = rows[order[first]]["start_ms"]
+        end = start
+        stop = first
+        samples = []
+        while stop < len(order):
+            row = rows[order[stop]]
+            a, b = row["start_ms"], row["end_ms"]
+            if not 0 <= a < b:
+                raise ValueError("Invalid sample")
+            # SFace uses one measured frame. The speaker encoder needs at most ten seconds.
+            b = min(b, a + (10000 if kind == "voice" else 1))
+            if b - start > 300000 or a - end > 5000:
+                break
+            samples.append({**row, "end_ms": b})
+            end = max(end, b)
+            stop += 1
+        batch, threshold = extract(path, samples)
+        for i, vec in zip(order[first:stop], batch, strict=True):
+            vectors[i] = vec
+        first = stop
+    return vectors, threshold
+
+
 if __name__ == "__main__":
     kind, path = sys.argv[1:3]
     mode = sys.argv[3] if len(sys.argv) > 3 else "anchor"
     rows = json.load(sys.stdin)
-    if (
-        not 0 < len(rows) <= 512
-        or max(r["end_ms"] for r in rows) - min(r["start_ms"] for r in rows) > 300000
-    ):
+    if not 0 < len(rows) <= 512 or mode not in ("clusters", "anchor"):
         raise ValueError("Invalid window")
-    vectors, threshold = {"face": faces, "voice": voices}[kind](path, rows)
+    vectors, threshold = representatives(kind, path, rows)
     result = (
         clusters(rows, vectors, threshold) if mode == "clusters" else compare(vectors, threshold)
     )

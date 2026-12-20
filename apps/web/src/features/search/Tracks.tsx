@@ -638,8 +638,11 @@ function Suggestions({
     clusters?: Hit[][];
     unusable?: boolean;
     limited: boolean;
+    next_offset?: number;
+    compared?: number;
   };
   const [page, show] = useState<Comparison>();
+  const [checked, progress] = useState(0);
   const [index, step] = useState(0);
   const batches = anchor
     ? [[anchor, ...(page?.items ?? [])]]
@@ -655,20 +658,41 @@ function Suggestions({
     show(undefined);
     fail(false);
     select([]);
-    api<Comparison>("/videos/" + video + "/tracks/" + kind + "/similar", {
-      ...post({
-        decision: "reviewed_local_nonpersonal",
-        fragment_id: anchor?.fragment_id,
-        window_ms: windowMs,
-      }),
-      signal: abort.signal,
-    })
-      .then((data) => {
-        if (!abort.signal.aborted) show(data);
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) fail(true);
-      });
+    progress(0);
+    async function scan() {
+      const hits = new Map<string, Hit>();
+      let offset = 0;
+      while (!abort.signal.aborted) {
+        const data = await api<Comparison>(
+          "/videos/" + video + "/tracks/" + kind + "/similar",
+          {
+            ...post({
+              decision: "reviewed_local_nonpersonal",
+              fragment_id: anchor?.fragment_id,
+              window_ms: windowMs,
+              offset,
+            }),
+            signal: abort.signal,
+          },
+        );
+        if (abort.signal.aborted) return;
+        for (const h of data.items) hits.set(h.group_id, h);
+        progress(offset + (data.compared ?? 0));
+        if (!anchor || !data.next_offset || data.unusable) {
+          show({
+            ...data,
+            items: [...hits.values()].sort((a, b) => a.start_ms - b.start_ms),
+          });
+          return;
+        }
+        if (data.next_offset <= offset)
+          throw new Error("Invalid comparison page");
+        offset = data.next_offset;
+      }
+    }
+    scan().catch(() => {
+      if (!abort.signal.aborted) fail(true);
+    });
     return () => abort.abort();
   }, [api, anchor, kind, video, windowMs]);
   return (
@@ -697,8 +721,9 @@ function Suggestions({
       </div>
       <small>
         {kind === "face" ? "SFace · Appearance" : "3D-Speaker · Sound"}{" "}
-        similarity in the same five-minute window. Review each match before
-        grouping. No reference vectors are saved.
+        similarity{" "}
+        {anchor ? "across this recording" : "in this five-minute window"}.
+        Review each match before grouping. No reference vectors are saved.
       </small>
       {error ? (
         <p role="alert">
@@ -706,13 +731,18 @@ function Suggestions({
           comparisons finish.
         </p>
       ) : !page ? (
-        <p role="status">Comparing tracks on this device…</p>
+        <p role="status">
+          Comparing tracks on this device…{" "}
+          {checked > 0 && checked + " groups checked"}
+        </p>
       ) : page.unusable ? (
         <p role="status">
           No clear sample in this clip. Try another appearance.
         </p>
       ) : choices.length < 2 ? (
-        <p role="status">No similar groups found in this window.</p>
+        <p role="status">
+          No similar groups found in this {anchor ? "recording" : "window"}.
+        </p>
       ) : (
         <>
           {!anchor && (
