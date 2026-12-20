@@ -586,6 +586,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Timeline */
+        get: operations["timeline_api_v1_libraries__library_id__videos__video_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}": {
         parameters: {
             query?: never;
@@ -1999,6 +2016,7 @@ export interface operations {
             query?: {
                 at_ms?: number;
                 fragment_id?: string | null;
+                detection_id?: string | null;
             };
             header?: never;
             path: {
@@ -2355,6 +2373,40 @@ export interface operations {
                 "application/json": components["schemas"]["indexer__api__routes__similar__Comparison"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    timeline_api_v1_libraries__library_id__videos__video_id__timeline_get: {
+        parameters: {
+            query?: {
+                start_ms?: number;
+            };
+            header?: never;
+            path: {
+                video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

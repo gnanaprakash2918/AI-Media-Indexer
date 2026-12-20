@@ -23,6 +23,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     search,
     sequence,
     similar,
+    timeline,
     tracks,
     uploads,
 )

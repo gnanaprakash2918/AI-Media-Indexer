@@ -341,6 +341,18 @@ test("locate separate face appearances and returning voices, play clips, remove 
       timeout: 150000,
     });
     expect((await lookup("object named Atlas")).tracks.items).toHaveLength(1);
+    const root = page.url().split("/tracking")[0];
+    await page.goto(root + "/video/" + video + "/review?at=0");
+    await button("Show tracks").click();
+    const visible = page.getByRole("region", { name: "Recording tracks" });
+    await expect(
+      visible.getByRole("link", { name: "Mask · Atlas" }),
+    ).toBeVisible();
+    await expect(page.locator(".face-overlay rect")).toHaveCount(1);
+    await expect(page.locator(".cue-voices").first()).toContainText("Stale");
+    await visible.getByRole("link", { name: "Track Atlas" }).click();
+    await expect(page.getByLabel("Track name")).toHaveValue("Atlas");
+    await expect(page.locator(".selection-rect")).toBeVisible();
     expect(
       (
         await page.request.delete(api + "/videos/" + video, {

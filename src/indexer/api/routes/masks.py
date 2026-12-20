@@ -77,6 +77,16 @@ def measurements(user, rev):
     )
 
 
+def measurement_clock():
+    d = t.detections.c
+    return (
+        d.pts
+        * cast(d.box["tb"][0].astext, BigInteger)
+        * 1000
+        / cast(d.box["tb"][1].astext, BigInteger)
+    )
+
+
 def measured_ms(row):
     num, den = row.box["tb"]
     return round(row.pts * num * 1000 / den)
@@ -87,6 +97,7 @@ async def anchors(
     video_id: UUID,
     at_ms: int = 0,
     fragment_id: UUID | None = None,
+    detection_id: UUID | None = None,
     user=Depends(require("review")),
     db=Depends(transaction),
 ):
@@ -97,16 +108,13 @@ async def anchors(
         return {"items": [], "available": False}
     query = measurements(user, row.id)
     f, d = t.fragments.c, t.detections.c
+    if detection_id:
+        query = query.where(d.id == detection_id)
     if fragment_id:
         query = query.where(f.id == fragment_id).order_by(d.pts).limit(1)
     else:
         # Show measured faces only within this fragment. Selecting one snaps to its sample.
-        ms = (
-            d.pts
-            * cast(d.box["tb"][0].astext, BigInteger)
-            * 1000
-            / cast(d.box["tb"][1].astext, BigInteger)
-        )
+        ms = measurement_clock()
         query = query.where(
             f.start_ms <= at_ms, f.end_ms > at_ms, ms.between(at_ms - 201, at_ms + 1)
         ).order_by(d.pts.desc(), k.id)

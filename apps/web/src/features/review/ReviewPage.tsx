@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Reindex } from "./Reindex";
 import { IndexedFrames } from "./IndexedFrames";
+import { PlayerTracks, useTimeline } from "./PlayerTracks";
 import { CueTrack } from "./CueTrack";
 import "./review.css";
 import { Compare } from "./Compare";
@@ -163,10 +164,23 @@ export function ReviewPage({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  const [tracks, showTracks] = useState(false);
+  const timeline = useTimeline(
+    api,
+    video,
+    !!data && editable && tracks,
+    clock,
+    media,
+  );
   const editorCue = data?.cues.find((c) => c.id === selected) ?? data?.cues[0];
   const visibleCues =
-    data?.cues.filter((c) =>
-      c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()),
+    data?.cues.filter(
+      (c) =>
+        c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()) ||
+        timeline
+          .overlap(c)
+          .toLocaleLowerCase()
+          .includes(filter.toLocaleLowerCase()),
     ) ?? [];
   const active = (cue: Cue) => cue.start_ms <= clock && clock < cue.end_ms;
   const transcript = (
@@ -199,6 +213,11 @@ export function ReviewPage({
             {formatElapsed(c.start_ms)} – {formatElapsed(c.end_ms)}
           </time>
           <span dir="auto" lang={c.language}>
+            {timeline.overlap(c) && (
+              <small className="cue-voices">
+                Overlapping speech · {timeline.overlap(c)}
+              </small>
+            )}
             {c.text}
           </span>
         </button>
@@ -244,6 +263,7 @@ export function ReviewPage({
                     setError("Playback unavailable");
                   }}
                 />
+                {timeline.overlay}
                 {captions &&
                   data.cues.filter(active).map((c) => (
                     <span key={c.id} dir="auto" className="caption">
@@ -290,6 +310,14 @@ export function ReviewPage({
                 >
                   <Captions size={18} /> Captions
                 </button>
+                {editable && (
+                  <button
+                    aria-pressed={tracks}
+                    onClick={() => showTracks(!tracks)}
+                  >
+                    Show tracks
+                  </button>
+                )}
               </div>
               <CueTrack
                 duration={data.manifest.duration_ms}
@@ -297,6 +325,14 @@ export function ReviewPage({
                 cues={data.cues}
                 seek={seek}
               />
+              {video && editable && tracks && (
+                <PlayerTracks
+                  state={timeline}
+                  video={video}
+                  root={root}
+                  seek={seek}
+                />
+              )}
             </section>
             {recording && transcript}
             <aside className="panel card">

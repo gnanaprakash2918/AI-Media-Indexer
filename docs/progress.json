@@ -728,7 +728,7 @@
     },
     "P28": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -741,13 +741,13 @@
             "p28"
           ],
           "exit": 0,
-          "seconds": 13.015
+          "seconds": 13.609
         }
       ],
       "blocked_by": [
-        "Proxy map, still, VFR, keyboard, audio and playback state matrix"
+        "Verify long dense recordings and calibrated active-speaker attribution."
       ],
-      "revision_or_diff_id": "24cc8b23d6b4616664ff8134abfba094afc1062c11779c4d8b74073012c440c7",
+      "revision_or_diff_id": "5156972423c202783f8cc2e6891279e8bf6d7da1050784479941704b1f0e3c72",
       "receipt": "docs/receipts/P28.md"
     },
     "P29": {

@@ -2188,6 +2188,23 @@
               ],
               "title": "Fragment Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "detection_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Detection Id"
+            }
           }
         ],
         "responses": {
@@ -2806,6 +2823,64 @@
           }
         },
         "summary": "Similar"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/timeline": {
+      "get": {
+        "operationId": "timeline_api_v1_libraries__library_id__videos__video_id__timeline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_ms",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Start Ms",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Timeline"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}": {

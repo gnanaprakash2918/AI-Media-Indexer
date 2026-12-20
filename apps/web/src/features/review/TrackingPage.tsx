@@ -244,6 +244,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [catalogError, catalogFail] = useState("");
   const [problem, warn] = useState("");
   const fragment = params.get("face");
+  const sampleId = params.get("sample");
   const faceUrl = "/videos/" + video.id + "/face-anchors";
   const [picking, pick] = useState(false);
   const [anchors, found] = useState<Anchors>();
@@ -418,9 +419,15 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     if (!fragment || !size[0]) return;
     const ac = new AbortController();
     const position = ticket.current;
-    api<Anchors>(faceUrl + "?fragment_id=" + encodeURIComponent(fragment), {
-      signal: ac.signal,
-    })
+    api<Anchors>(
+      faceUrl +
+        "?fragment_id=" +
+        encodeURIComponent(fragment) +
+        (sampleId ? "&detection_id=" + encodeURIComponent(sampleId) : ""),
+      {
+        signal: ac.signal,
+      },
+    )
       .then((data) => {
         if (ac.signal.aborted || position !== ticket.current) return;
         if (data.items[0]) selectFace(data.items[0]);
@@ -439,7 +446,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
         if (!ac.signal.aborted) loading(false);
       });
     return () => ac.abort();
-  }, [api, faceUrl, fragment, size[0]]);
+  }, [api, faceUrl, fragment, sampleId, size[0]]);
   useEffect(() => {
     found(undefined);
     if (!picking || scrubbing || playing) return;
