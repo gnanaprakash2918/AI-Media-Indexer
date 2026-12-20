@@ -467,7 +467,7 @@
     },
     "P17": {
       "state": "working",
-      "last_step": 4,
+      "last_step": 5,
       "checks": [
         {
           "command": [
@@ -478,13 +478,13 @@
             "tests/test_p17_tracks.py"
           ],
           "exit": 0,
-          "seconds": 3.516
+          "seconds": 3.735
         }
       ],
       "blocked_by": [
-        "Comparison is bounded to 512 samples in a five-minute window. No biometric vectors are persisted. No benchmark of real identity accuracy or long occlusions. General object detection and tracking recovery are open."
+        "Group removal deletes indexed tracks and associated label history only. Separate masks, source media and transcript remain. New analysis may detect the same group. Independent accuracy validation, recovery across long occlusions and general detection remain open."
       ],
-      "revision_or_diff_id": "325de45b5579b68f02f78dab679d78969105bf8f6430f1ebb6fec0337fb546cc",
+      "revision_or_diff_id": "ac783886a2cd4ba22930ee2e9e6afd56d5b5c7debd566832499fb992d8f18211",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

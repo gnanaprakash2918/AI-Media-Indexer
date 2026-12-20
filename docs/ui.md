@@ -101,16 +101,16 @@ Every UI phase from P24 to P33 is partially implemented. A working control does 
 
 | Phase | Available in this checkout | Still missing or incomplete |
 | --- | --- | --- |
-| P24 | [Dashboard](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203) with list and grid, filtering, visible-only playback previews, [Ingest media](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/import) with resumable parts, optional SRT, non-personal review and deletion | General media approval, full intake checklist, coverage, stream selection, long recordings and other processing profiles |
+| P24 | [Dashboard](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203) with list and grid, filtering, visible-only playback previews, [Ingest media](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/import) with multiple files, folders, resumable parts, optional SRT, non-personal review and deletion | General media approval, full intake checklist, coverage, stream selection, long recordings and other processing profiles |
 | P25 | [Jobs](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/jobs) with activity filters, detail and state-specific actions | Live source controls, lag, retention and recovery timelines |
 | P26 | [Search](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/search) with visual, transcript and combined lookup and language controls | Complex clauses, visual references and language validation |
-| P27 | Click a matching frame, inspect the reason, ask a bounded question and save a private search | Large result sets, full context recovery and general grounded answers |
-| P28 | Open a recording or citation for source playback, stepping, sampled frames, index repair and time entry | Proxy and variable-rate playback matrix, audio and stills |
+| P27 | Click a matching frame, inspect the reason, rate a clip, ask a bounded question and save a private search | Large result sets, full context recovery and general grounded answers |
+| P28 | Open a recording or citation for source playback, stepping, sampled frames, face selection, mask highlights, voice turns, index repair and time entry | Proxy and variable-rate playback matrix, audio and stills |
 | P29 | In review, click a timeline cue or filter the transcript | Word follow, waveform, long-window navigation and diaries |
 | P30 | Select a box, refine points, track and preview masks on short clips, find scene cuts | Speaker attribution, performance on difficult footage and verified redaction |
 | P31 | Edit a supplied subtitle, save and undo | Track edits, conflicts, publication lineage and crash recovery |
 | P32 | [Graph](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/graph) offers a network, synchronized table, scoped citations and player return | Entity resolution, alias review, verified personal links and private diaries |
-| P33 | [Privacy](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/privacy) shows restrictions and withdrawal for a bound participant | Complete purge, redaction, exports, administration and restore validation |
+| P33 | [Privacy](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/privacy) shows restrictions, transcript export history and withdrawal for a bound participant | Complete purge, redaction, media exports, administration and restore validation |
 
 ## Graph controls
 
@@ -143,8 +143,18 @@ The local web client, API, worker and services use loopback addresses. The searc
 
 From **Ingest media**, select multiple recordings or choose a folder. The queue pairs a sidecar only with an unambiguous match in its directory. Review the batch settings before indexing. Keep this page open for pending transfers. Each accepted recording has its own job.
 
-Open **Show tracks** in the player to see available face positions, speaker turns and surrounding events. A face box opens Tracking & masks at the selected sample. Overlapping speaker turns are shown independently. Temporal overlap alone cannot identify a speaker.
+Open **Show tracks** in the player to see available face positions, speaker turns and surrounding events. Click a face box to open Tracking & masks at that exact sample. Choose **Highlight** beside a saved mask to jump to the first covered frame and see the segmented region during playback. Click again to hide it. Gaps stay transparent. Overlapping speaker turns are shown independently. Temporal overlap alone cannot identify a speaker.
 
 ### Transcript downloads
 
 Use **Export transcript** on a reviewed local recording to preview the cue count and time range in SRT, VTT, text, CSV or JSON. Only approve a non-personal copy after checking the text. The server checks the source, current permissions and correction versions again when delivering the file. A preview expires in five minutes and can be used once. The limit is 10,000 cues and 8 MiB of cue text. Downloaded copies remain on the computer after library deletion. **Privacy → View export history** lists the last 30 previews and approved downloads for the current reviewer.
+
+### Index coverage and feedback
+
+Open **Settings → Index coverage** to inspect the reviewed library or select one recording. Indexed frame totals count current image embeddings. The local models panel reports which providers can be loaded. A provider can be installed before a recording has any matching index data.
+
+Select **Play clip** on a result to review its evidence and rate the match. Ratings retain an outcome and a channel for the current account. They do not retain the query, source identifier, clip time or transcript and do not retrain the models.
+
+### Removing an indexed group
+
+In **Faces & voices**, open a group with **Edit group**, **Name face** or **Name voice**. Select **Remove indexed group** and check the number of appearances or turns before confirming. To keep the other members, use **Review original tracks** and detach one track first. Removal clears indexed detections or turns for that group and its label history. The source recording, transcript and separately approved masks remain. A later analysis of that source may detect those appearances again.

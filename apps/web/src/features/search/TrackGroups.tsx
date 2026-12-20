@@ -50,6 +50,7 @@ export function useGroups(
   const [selected, pick] = useState<string[]>([]);
   const [name, write] = useState("");
   const [query, search] = useState("");
+  const [confirmRemove, askRemoval] = useState(false);
   const [saving, wait] = useState(false);
   const [problem, fail] = useState("");
   const [message, notify] = useState("");
@@ -67,6 +68,7 @@ export function useGroups(
     if (ids[0] !== selected[0])
       write(first && first.original !== first.label ? first.label : "");
     pick(ids);
+    askRemoval(false);
     fail("");
     notify("");
     if (focus) requestAnimationFrame(() => entry.current?.focus());
@@ -105,6 +107,36 @@ export function useGroups(
     );
   }
   function panel(current: string, filter: (id: string) => void) {
+    async function remove() {
+      if (saving || !confirmRemove || selected.length !== 1 || !rows.length)
+        return;
+      wait(true);
+      fail("");
+      try {
+        await api(
+          "/videos/" + video + "/tracks/" + kind + "/remove",
+          post({
+            group_id: selected[0],
+            members: rows.map(({ id, revision }) => ({ id, revision })),
+            decision: "remove_indexed_group",
+          }),
+        );
+        choose([]);
+        search("");
+        filter("");
+        notify("Indexed group removed.");
+        reload();
+      } catch (e) {
+        askRemoval(false);
+        fail(
+          e instanceof RequestError && e.status === 409
+            ? "The group changed or a related job is active. Check jobs and refresh."
+            : "Could not remove this group. Check recording permissions and refresh.",
+        );
+      } finally {
+        wait(false);
+      }
+    }
     async function save(detach?: Track[]) {
       if (saving || !rows.length) return;
       wait(true);
@@ -265,6 +297,44 @@ export function useGroups(
                 ))}
               </details>
             )}
+            {selected.length === 1 &&
+              (confirmRemove ? (
+                <div
+                  className="group-remove"
+                  role="group"
+                  aria-label="Confirm group removal"
+                >
+                  <p>
+                    Remove {rows[0].label} and{" "}
+                    {rows.reduce((n, t) => n + t.count, 0)} indexed{" "}
+                    {kind === "voice" ? "speech turns" : "face appearances"}{" "}
+                    from this recording? This deletes the group and its label
+                    history. The original media, captions and saved masks
+                    remain. Running this analysis again can detect these tracks
+                    again.
+                  </p>
+                  <div className="row">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => askRemoval(false)}
+                    >
+                      Keep group
+                    </button>
+                    <button type="button" disabled={saving} onClick={remove}>
+                      Confirm removal
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => askRemoval(true)}
+                >
+                  Remove indexed group
+                </button>
+              ))}
             {problem && (
               <p role="alert">
                 {problem}{" "}

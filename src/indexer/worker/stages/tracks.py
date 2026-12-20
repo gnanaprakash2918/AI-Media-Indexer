@@ -87,10 +87,14 @@ def unpack(kind, data, start, end):
     return rows
 
 
-async def erase(db, user, rev, kind=None):
+async def erase(db, user, rev, kind=None, *, selected=None):
     tracks = select(t.tracks.c.id).where(within(t.tracks, user), t.tracks.c.revision_id == rev)
     if kind:
         tracks = tracks.where(t.tracks.c.kind == kind)
+    if selected is not None:
+        if not selected or kind not in ("face", "voice"):
+            raise ValueError("Expected selected face or voice tracks")
+        tracks = tracks.where(t.tracks.c.id.in_(selected))
     fragments = select(t.fragments.c.id).where(
         within(t.fragments, user), t.fragments.c.track_id.in_(tracks)
     )

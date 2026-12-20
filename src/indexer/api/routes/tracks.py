@@ -13,7 +13,7 @@ from indexer.api.deps import latest_revision, library, require, transaction, wit
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.tracks import STREAMS, Kind, approve_track, installed, permitted
-from indexer.worker.scheduler import enqueue
+from indexer.worker.scheduler import enqueue, event
 
 from . import track_labels as labels
 from .review import projected_text
@@ -148,6 +148,66 @@ async def edit_tracks(
     if not row or not await permitted(db, user, row.id, kind):
         raise HTTPException(404)
     return await labels.apply(db, user, published(user, row.id, kind), kind, body, idempotency_key)
+
+
+class RemoveGroup(Contract):
+    group_id: UUID
+    members: tuple[labels.Member, ...] = Field(min_length=1, max_length=1000)
+    decision: Literal["remove_indexed_group"]
+
+
+def check_removal(body, rows):
+    expected = {m.id: m.revision for m in body.members}
+    if len(expected) != len(body.members):
+        raise HTTPException(422)
+    if not rows:
+        raise HTTPException(404)
+    if expected != {row.id: row.revision for row in rows}:
+        raise HTTPException(409)
+    return list(expected)
+
+
+@library.post("/videos/{video_id}/tracks/{kind}/remove", status_code=204)
+async def remove_group(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    body: RemoveGroup,
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    from indexer.worker.stages.tracks import erase
+
+    source = (
+        await db.execute(
+            recordings(user, kind).where(v.id == video_id).with_for_update(of=t.revisions)
+        )
+    ).first()
+    if not source or not await permitted(db, user, source.id, kind):
+        raise HTTPException(404)
+    # Rebuilding a channel replaces all its tracks. Require a fresh review afterwards.
+    if await db.scalar(
+        select(j.id)
+        .where(
+            within(t.jobs, user),
+            j.revision_id == source.id,
+            j.stage.in_([kind, "reindex", "mask"]),
+            j.state.in_(["running", "ready", "paused", "retry_wait"]),
+        )
+        .limit(1)
+    ):
+        raise HTTPException(409)
+    rows = (
+        await db.execute(
+            published(user, source.id, kind)
+            .add_columns(labels.revision(user))
+            .where(labels.group_id(user) == str(body.group_id))
+            .order_by(k.id)
+            .with_for_update(of=t.tracks)
+        )
+    ).all()
+    ids = check_removal(body, rows)
+    await erase(db, user, source.id, kind, selected=ids)
+    await event(db, user, "track.group_removed", video_id)
 
 
 @library.get("/tracks/{kind}")

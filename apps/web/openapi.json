@@ -474,6 +474,37 @@
         "title": "Related",
         "type": "object"
       },
+      "RemoveGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "const": "remove_indexed_group",
+            "title": "Decision",
+            "type": "string"
+          },
+          "group_id": {
+            "format": "uuid",
+            "title": "Group Id",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "group_id",
+          "members",
+          "decision"
+        ],
+        "title": "RemoveGroup",
+        "type": "object"
+      },
       "Review": {
         "properties": {
           "analyses": {
@@ -3423,6 +3454,72 @@
           }
         },
         "summary": "Edit Tracks"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/remove": {
+      "post": {
+        "operationId": "remove_group_api_v1_libraries__library_id__videos__video_id__tracks__kind__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Group"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/similar": {

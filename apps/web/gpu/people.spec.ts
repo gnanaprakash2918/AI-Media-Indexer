@@ -369,6 +369,38 @@ test("locate separate face appearances and returning voices, play clips, remove 
     const counts = await (await page.request.get(stats)).json();
     for (const key of ["mask", "face", "detections", "voice"])
       expect(counts[key]).toBeGreaterThan(0);
+    await page.goto(root + "/people?source=" + video);
+    await clips
+      .filter({ hasText: "Atlas" })
+      .first()
+      .getByRole("button", { name: "Edit group" })
+      .click();
+    await button("Remove indexed group").click();
+    await button("Keep group").click();
+    expect((await lookup("face named Atlas")).tracks.items).toHaveLength(1);
+    await button("Remove indexed group").click();
+    const removing = page.waitForResponse((r) =>
+      r.url().endsWith("/face/remove"),
+    );
+    await button("Confirm removal").click();
+    expect((await removing).status()).toBe(204);
+    await expect(clips.locator("b")).toHaveText(["Face 2"]);
+    expect((await lookup("face named Atlas")).tracks.items).toHaveLength(0);
+    expect((await lookup("object named Atlas")).tracks.items).toHaveLength(1);
+    expect((await lookup("voice named Stale")).tracks.items).toHaveLength(3);
+    await button("Voices").click();
+    await clips
+      .filter({ hasText: "Stale" })
+      .first()
+      .getByRole("button", { name: "Edit group" })
+      .click();
+    await button("Remove indexed group").click();
+    const removedVoice = page.waitForResponse((r) =>
+      r.url().endsWith("/voice/remove"),
+    );
+    await button("Confirm removal").click();
+    expect((await removedVoice).status()).toBe(204);
+    expect((await lookup("voice named Stale")).tracks.items).toHaveLength(0);
     expect(
       (
         await page.request.delete(api + "/videos/" + video, {

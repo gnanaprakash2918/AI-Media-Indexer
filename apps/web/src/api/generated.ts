@@ -739,6 +739,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Group */
+        post: operations["remove_group_api_v1_libraries__library_id__videos__video_id__tracks__kind__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/similar": {
         parameters: {
             query?: never;
@@ -1058,6 +1075,21 @@ export interface components {
             query: string;
             /** Video Id */
             video_id?: string | null;
+        };
+        /** RemoveGroup */
+        RemoveGroup: {
+            /**
+             * Decision
+             * @constant
+             */
+            decision: "remove_indexed_group";
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Members */
+            members: components["schemas"]["Member"][];
         };
         /** Review */
         Review: {
@@ -2829,6 +2861,41 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_group_api_v1_libraries__library_id__videos__video_id__tracks__kind__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveGroup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

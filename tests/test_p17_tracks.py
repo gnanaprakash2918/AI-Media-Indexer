@@ -96,3 +96,33 @@ def test_cluster_review_rejects_simultaneous_faces_and_transitive_bridges():
     rows[4]["start_ms"] = 3800
     assert clusters(rows, vectors, 0.65) == [[0, 1]]
     assert clusters(rows, [None] * 6, 0.65) == []
+
+
+def test_group_removal_requires_all_current_versions():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import pytest
+    from fastapi import HTTPException
+
+    from indexer.api.routes.tracks import RemoveGroup, check_removal
+
+    first = SimpleNamespace(id=uuid4(), revision=4)
+    second = SimpleNamespace(id=uuid4(), revision=3)
+
+    def request(*members):
+        return RemoveGroup(
+            group_id=first.id, decision="remove_indexed_group", members=[vars(m) for m in members]
+        )
+
+    rows = [first, second]
+    assert set(check_removal(request(second, first), rows)) == {first.id, second.id}
+    for body, actual, code in [
+        (request(first, first), rows, 422),
+        (request(first), rows, 409),
+        (request(*rows), [], 404),
+        (request(*rows), [first, SimpleNamespace(id=second.id, revision=4)], 409),
+    ]:
+        with pytest.raises(HTTPException) as error:
+            check_removal(body, actual)
+        assert error.value.status_code == code
