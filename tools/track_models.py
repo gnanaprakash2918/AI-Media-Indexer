@@ -10,7 +10,17 @@ from urllib.request import urlopen
 BASE = Path(".local/models/people")
 SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 SEG = "sherpa-onnx-pyannote-segmentation-3-0"
+SOUND = "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15"
+SOUND_URL = SHERPA + "audio-tagging-models/" + SOUND + ".tar.bz2"
 FILES = {
+    SOUND + "/model.onnx": (
+        "e61bdfaab92b48bc51209c0da91621fb8d89d1564bb5bb38be6e4a4380c1ed34",
+        SOUND_URL,
+    ),
+    SOUND + "/class_labels_indices.csv": (
+        "cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429",
+        SOUND_URL,
+    ),
     "sface.onnx": (
         "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
         "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
@@ -30,6 +40,7 @@ FILES = {
     ),
 }
 WEIGHTS = {
+    "sound": [SOUND + "/model.onnx", SOUND + "/class_labels_indices.csv"],
     "comparison": ["sface.onnx", "yunet.onnx"],
     "face": ["yunet.onnx"],
     "voice": [SEG + "/model.onnx", "speaker.onnx"],
@@ -48,16 +59,20 @@ def ready(kind):
 
 
 def install():
+    archives = {}
     for name, (expected, url) in FILES.items():
         path = BASE / name
         if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == expected:
             continue
-        with urlopen(url, timeout=90) as response:
-            payload = response.read(64 * 1024**2)
+        if url not in archives:
+            with urlopen(url, timeout=90) as response:
+                archives[url] = response.read(120 * 1024**2)
+        payload = archives[url]
         if url.endswith(".tar.bz2"):
-            if (
-                hashlib.sha256(payload).hexdigest()
-                != "24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"
+            if hashlib.sha256(payload).hexdigest() != (
+                "07e2fafcdcbc461f2816188d9b0bbafced12584030cf67d5652e549ef256a2c6"
+                if url == SOUND_URL
+                else "24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488"
             ):
                 raise ValueError("Unexpected archive")
             with tarfile.open(fileobj=io.BytesIO(payload), mode="r:bz2") as archive:

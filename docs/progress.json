@@ -368,13 +368,13 @@
             "tests/test_p12_local.py"
           ],
           "exit": 0,
-          "seconds": 4.329
+          "seconds": 4.313
         }
       ],
       "blocked_by": [
-        "Real-world visual recall, continuous-motion and gradual transitions, long-duration budgets, production manifests and language evaluation remain open."
+        "Open-vocabulary audio embeddings, multilingual calibration, undownmixed audio and real-world evaluation remain open."
       ],
-      "revision_or_diff_id": "c83fe27f46c54450a6a8e1ce0a506d4254240d687395382663dfd93be8d6c3ee",
+      "revision_or_diff_id": "032de77ca9e16605eed69f404f0654a8542e6f6876d416ae15510b7497bd2837",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {

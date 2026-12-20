@@ -23,7 +23,7 @@ from .tracks import matches
 
 
 class Step(Contract):
-    channel: Literal["frame", "subtitle", "ocr", "mask", "face", "voice"]
+    channel: Literal["frame", "subtitle", "ocr", "mask", "sound", "face", "voice"]
     query: ID = Field(max_length=160)
 
     @model_validator(mode="after")

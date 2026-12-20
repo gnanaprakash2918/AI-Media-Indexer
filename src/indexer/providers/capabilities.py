@@ -61,7 +61,7 @@ def local_channels():
         channels.append("text_index")
     if settings.object_backend == "local":
         channels.extend(
-            kind for kind in ("face", "voice", "ocr", "face_comparison") if installed(kind)
+            kind for kind in ("face", "voice", "ocr", "sound", "face_comparison") if installed(kind)
         )
         channels.append("scene")
         if rag_available():

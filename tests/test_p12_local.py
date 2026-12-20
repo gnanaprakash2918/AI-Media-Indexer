@@ -46,3 +46,32 @@ def test_fast_cut_between_samples_and_strobe_budget(tmp_path):
     assert samples("steady", "0") == [0, 1000]
     assert samples("flash", "eq(n,3)") == [0, 120, 160, 1000]
     assert samples("strobe", "mod(n,2)") == [0, 40, 80, 120, 160, 1000, 1040, 1080, 1120, 1160]
+
+
+def test_sound_events_fenced_and_merge_only_overlapping_same_labels():
+    import pytest
+
+    from indexer.worker.stages.tracks import unpack
+
+    raw = [
+        [100, 3100, "Music", 0.7],
+        [100, 3100, "Dog", 0.51],
+        [1600, 4600, "Music", 0.9],
+        [5000, 5400, "Music", 0.72],
+    ]
+    rows = unpack("sound", raw, 100, 5500)
+    assert [(r["label"], r["start_ms"], r["end_ms"]) for r in rows] == [
+        ("Music", 100, 4600),
+        ("Dog", 100, 3100),
+        ("Music", 5000, 5400),
+    ]
+    assert rows[0]["confidence"] == 0.7
+    for bad in [
+        [0, 120, "Dog", 0.6],
+        [100, 6000, "Dog", 0.6],
+        [100, 450, "", 0.8],
+        [100, 550, "Dog", float("nan")],
+        [100, 550, "Dog", 0.01],
+    ]:
+        with pytest.raises(ValueError):
+            unpack("sound", [bad], 100, 5500)

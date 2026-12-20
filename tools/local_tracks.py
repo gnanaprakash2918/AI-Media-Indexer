@@ -6,7 +6,7 @@ import sys
 
 import numpy as np
 
-from tools.track_models import BASE, SEG, ready
+from tools.track_models import BASE, SEG, SOUND, ready
 
 
 def audio_window(path, start, end):
@@ -40,6 +40,40 @@ def audio_window(path, start, end):
         timeout=120,
     ).stdout
     return np.frombuffer(audio, dtype="<f4")
+
+
+def sounds(path, start, end):
+    import sherpa_onnx as s
+
+    samples = audio_window(path, start, end)
+    if not np.isfinite(samples).all():
+        raise ValueError("Nonfinite samples")
+    config = s.AudioTaggingConfig(
+        model=s.AudioTaggingModelConfig(
+            zipformer=s.OfflineZipformerAudioTaggingModelConfig(
+                model=str(BASE / SOUND / "model.onnx")
+            ),
+            num_threads=2,
+        ),
+        labels=str(BASE / SOUND / "class_labels_indices.csv"),
+        top_k=5,
+    )
+    engine = s.AudioTagging(config)
+    output = []
+    for i in range(0, len(samples), 24000):
+        chunk = samples[i : i + 48000]
+        if i and len(chunk) <= 24000:
+            break
+        a = start + i // 16
+        b = min(end, a + len(chunk) // 16)
+        if b <= a or np.max(np.abs(chunk)) < 1e-5:
+            continue
+        stream = engine.create_stream()
+        stream.accept_waveform(16000, np.pad(chunk, (0, 48000 - len(chunk))))
+        for event in engine.compute(stream):
+            if event.prob >= 0.35:
+                output.append([a, b, event.name, event.prob])
+    return output
 
 
 def voices(path, start, end):
@@ -180,5 +214,5 @@ if __name__ == "__main__":
     start, end = int(first), int(last)
     if start < 0 or not 0 < end - start <= 300000 or not ready(kind):
         raise ValueError("Invalid model or window")
-    detect = faces if kind == "face" else voices
+    detect = {"face": faces, "voice": voices, "sound": sounds}[kind]
     print(json.dumps(detect(path, start, end), allow_nan=False))

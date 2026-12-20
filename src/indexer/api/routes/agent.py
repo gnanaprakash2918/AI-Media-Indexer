@@ -193,7 +193,7 @@ async def retrieve(db, user, body, action, query, generation):
             words=words,
             video_ids=ids,
             limit=10,
-            exact_name=isinstance(selector, str) and kind != "ocr",
+            exact_name=isinstance(selector, str) and kind not in ("ocr", "sound"),
         )
         if page["more"]:
             missing.add("limited")

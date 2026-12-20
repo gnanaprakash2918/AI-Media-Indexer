@@ -886,7 +886,8 @@
                 "voice",
                 "face",
                 "scene",
-                "ocr"
+                "ocr",
+                "sound"
               ],
               "type": "string"
             },
@@ -1096,6 +1097,7 @@
               "subtitle",
               "ocr",
               "mask",
+              "sound",
               "face",
               "voice"
             ],
@@ -2490,7 +2492,8 @@
                 "voice",
                 "face",
                 "scene",
-                "ocr"
+                "ocr",
+                "sound"
               ],
               "title": "Kind",
               "type": "string"
@@ -3785,7 +3788,8 @@
                 "voice",
                 "face",
                 "scene",
-                "ocr"
+                "ocr",
+                "sound"
               ],
               "title": "Kind",
               "type": "string"

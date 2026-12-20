@@ -266,7 +266,7 @@ async def evidence(
         return {"items": [], "limited": False, "epoch": str(user["epoch"])}
     # Graph labels and intervals use the same current approvals as clip search.
     # None of the track keys represent identity across recordings.
-    for channel in ("face", "voice", "mask", "scene", "ocr"):
+    for channel in ("face", "voice", "mask", "scene", "ocr", "sound"):
         page = await matches(db, user, channel, video_ids=[video_id] if video_id else [], limit=16)
         limited |= page["more"]
         for hit in page["items"]:

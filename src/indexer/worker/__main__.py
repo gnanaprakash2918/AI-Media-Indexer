@@ -5,6 +5,7 @@ from contextlib import suppress
 from uuid import uuid4
 
 from indexer.domain.errors import Conflict
+from indexer.policy.tracks import METHODS
 from indexer.storage.purge import sweep
 from indexer.telemetry import record
 
@@ -25,7 +26,7 @@ async def dispatch(job):
 
         await mask(job)
         return
-    if job.stage in ("voice", "face", "scene", "ocr"):
+    if job.stage in METHODS:
         from .stages.tracks import analyze
 
         await analyze(job)

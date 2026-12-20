@@ -10,10 +10,14 @@ from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
 
-Kind = Literal["voice", "face", "scene", "ocr"]
+Kind = Literal["voice", "face", "scene", "ocr", "sound"]
 OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
 PYTHON = Path(".local/people/Scripts/python.exe")
 MODELS = {
+    "sound": {
+        "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/model.onnx": 91932865,
+        "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/class_labels_indices.csv": 14675,
+    },
     "face": {"yunet.onnx": 232589},
     "face_comparison": {"sface.onnx": 38696353, "yunet.onnx": 232589},
     "voice": {
@@ -22,12 +26,20 @@ MODELS = {
     },
 }
 METHODS = {
+    "sound": "zipformer-small-20240415/3s-hop1.5",
     "ocr": "pp-ocrv4/rapidocr-1.4.4-sampled",
     "scene": "rgb-cut-64x36/v1",
     "face": "yunet-2023mar/iou-v1",
     "voice": "pyannote-3.0+eres2net-16k/turns-v1",
 }
-STREAMS = {"ocr": "video", "mask": "video", "scene": "video", "face": "video", "voice": "audio"}
+STREAMS = {
+    "sound": "audio",
+    "ocr": "video",
+    "mask": "video",
+    "scene": "video",
+    "face": "video",
+    "voice": "audio",
+}
 
 
 def installed(kind):

@@ -57,7 +57,44 @@ def face_spans(data, start, end):
     return list(rows.values())
 
 
+def sound_spans(data, start, end):
+    rows = []
+    active: dict[str, dict] = {}
+    previous = start
+    for a, b, label, score in data:
+        if not (
+            type(a) is int
+            and type(b) is int
+            and previous <= a < b <= end
+            and b - a <= 3000
+            and isinstance(label, str)
+            and label.strip()
+            and len(label) <= 128
+            and type(score) is float
+            and 0.35 <= score <= 1
+        ):
+            raise ValueError("Invalid sound detection")
+        previous = a
+        current = active.get(label)
+        if current and a < current["end_ms"] and b - current["start_ms"] <= 12000:
+            current["end_ms"] = max(current["end_ms"], b)
+            current["confidence"] = min(current["confidence"], score)
+        else:
+            active[label] = {
+                "key": f"sound/{label}",
+                "start_ms": a,
+                "end_ms": b,
+                "label": label,
+                "uncertain": False,
+                "confidence": score,
+            }
+            rows.append(active[label])
+    return rows
+
+
 def unpack(kind, data, start, end):
+    if kind == "sound":
+        return sound_spans(data, start, end)
     if kind == "ocr":
         from indexer.providers.ocr import screen_spans
 
@@ -158,11 +195,11 @@ async def publish(db, job, rows):
                 start_pts=row.get("start_pts", a),
                 end_pts=row.get("end_pts", b),
                 continuity_id="rendition-" + row.get("time_base", "ms"),
-                confidence=0.0,
+                confidence=row.get("confidence", 0.0),
                 method=METHODS[kind],
             )
         )
-        if kind == "scene":
+        if kind in ("scene", "sound"):
             continue
         if kind in ("face", "ocr"):
             detections.extend(
