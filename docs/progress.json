@@ -723,9 +723,9 @@
         }
       ],
       "blocked_by": [
-        "Broader usability, accessibility and release evaluation remain open. One mask error-path test in the first full GPU run needs a clean rerun."
+        "Broader usability, accessibility and release evaluation remain open."
       ],
-      "revision_or_diff_id": "28b45e2d3cab9ef52a158f8a174f6b6a6b8edf0b0b60788f8130dc98a1bc7547",
+      "revision_or_diff_id": "616a363f1fef08888a8d23e6cc331f7295c95a57c9a59ffd6e59f4b88169f229",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
