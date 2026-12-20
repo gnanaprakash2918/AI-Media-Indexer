@@ -1,7 +1,7 @@
 import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
 import { TrackResults, type TrackPage } from "./Tracks";
-import { Clip } from "./Clip";
+import { Clip, ClipLink } from "./Clip";
 import { AnswerBasis, EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Related, type Results } from "./Related";
 import { FrameSearch } from "./FrameSearch";
@@ -726,7 +726,10 @@ export function SearchPage({
                     <q dir="auto">{evidence.excerpt}</q>.
                   </p>
                   <AnswerBasis info={evidence.explanation} />
-                  <Link
+                  <ClipLink
+                    hit={evidence}
+                    api={api}
+                    channel="transcript"
                     className="citation"
                     onClick={remember}
                     to={link(evidence)}
@@ -735,7 +738,7 @@ export function SearchPage({
                     <time className="timecode">
                       {formatElapsed(evidence.start_ms)}
                     </time>
-                  </Link>
+                  </ClipLink>
                   <small>
                     This is the start of the subtitle cue. Speech timing is
                     unverified.
@@ -755,7 +758,10 @@ export function SearchPage({
               <div className="matches">
                 {response.items.map((hit) => (
                   <article className="panel match-card" key={hit.id}>
-                    <Link
+                    <ClipLink
+                      hit={hit}
+                      api={api}
+                      channel="transcript"
                       aria-label={
                         "Play moment in " +
                         hit.title +
@@ -778,7 +784,7 @@ export function SearchPage({
                         {formatElapsed(hit.start_ms)} –{" "}
                         {formatElapsed(hit.end_ms)}
                       </time>
-                    </Link>
+                    </ClipLink>
                     <p className="excerpt" dir="auto" lang={hit.language}>
                       {hit.excerpt}
                     </p>

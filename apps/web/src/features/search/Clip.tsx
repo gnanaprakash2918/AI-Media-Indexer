@@ -1,7 +1,13 @@
 import "./clip.css";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useParams } from "react-router-dom";
+import {
+  Link,
+  useParams,
+  useLocation,
+  useNavigate,
+  type LinkProps,
+} from "react-router-dom";
 import {
   Play,
   Pause,
@@ -23,8 +29,74 @@ type Hit = {
 };
 type Channel = "visual" | "transcript" | "combined" | "tracks";
 type Props = { api: Client; hit: Hit; channel?: Channel };
-export function Clip({ api, hit, channel }: Props) {
-  const [open, setOpen] = useState(false);
+// Push only an opaque key. Back closes the dialog without reloading search or
+// putting the query, media identifiers or excerpts in browser history.
+function usePreview(props: Props, destination?: LinkProps["to"]) {
+  const [key] = useState(() => crypto.randomUUID());
+  const location = useLocation();
+  const navigate = useNavigate();
+  const open = () =>
+    navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+        hash: location.hash,
+      },
+      { state: { ...location.state, preview: key }, preventScrollReset: true },
+    );
+  const player =
+    location.state?.preview === key &&
+    createPortal(
+      <Player
+        {...props}
+        destination={destination}
+        close={() => navigate(-1)}
+      />,
+      document.body,
+    );
+  return { open, player };
+}
+
+export function ClipLink({
+  api,
+  hit,
+  channel,
+  onClick,
+  to,
+  ...link
+}: Props & LinkProps) {
+  const { open, player } = usePreview({ api, hit, channel }, to);
+  const playable = hit.end_ms > (hit.clip_start_ms ?? hit.start_ms);
+  return (
+    <>
+      <Link
+        {...link}
+        to={to}
+        aria-haspopup={playable ? "dialog" : undefined}
+        onClick={(e) => {
+          onClick?.(e);
+          if (
+            !playable ||
+            e.defaultPrevented ||
+            e.button !== 0 ||
+            e.altKey ||
+            e.shiftKey ||
+            e.metaKey ||
+            e.ctrlKey
+          )
+            return;
+          e.preventDefault();
+          open();
+        }}
+      />
+      {player}
+    </>
+  );
+}
+
+export function Clip(props: Props) {
+  const { hit } = props;
+  const { open, player } = usePreview(props);
   const length = hit.end_ms - (hit.clip_start_ms ?? hit.start_ms);
   if (!(length > 0)) return null;
   return (
@@ -32,21 +104,13 @@ export function Clip({ api, hit, channel }: Props) {
       <button
         className="clip-trigger"
         type="button"
-        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        onClick={open}
       >
         <Play size={15} fill="currentColor" />
         Play clip <small>{+(length / 1000).toFixed(2)} s</small>
       </button>
-      {open &&
-        createPortal(
-          <Player
-            api={api}
-            hit={hit}
-            channel={channel}
-            close={() => setOpen(false)}
-          />,
-          document.body,
-        )}
+      {player}
     </>
   );
 }
@@ -56,7 +120,8 @@ function Player({
   hit,
   channel = "combined",
   close,
-}: Props & { close: () => void }) {
+  destination,
+}: Props & { close: () => void; destination?: LinkProps["to"] }) {
   const { id } = useParams();
   const dialog = useRef<HTMLDialogElement>(null);
   const media = useRef<HTMLVideoElement>(null);
@@ -74,7 +139,7 @@ function Player({
       node.currentTime = start / 1000;
     node.play().catch(() => setPlaying(false));
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = media.current!,
       modal = dialog.current!;
     modal.showModal();
@@ -124,7 +189,10 @@ function Player({
     <dialog
       className="clip-player"
       ref={dialog}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
       aria-label="Clip preview"
     >
       <header className="row">
@@ -198,15 +266,16 @@ function Player({
             </small>
             <Link
               className="end"
+              replace
               to={
+                destination ??
                 "/l/" +
-                id +
-                "/video/" +
-                hit.video_id +
-                "/review?at=" +
-                hit.start_ms
+                  id +
+                  "/video/" +
+                  hit.video_id +
+                  "/review?at=" +
+                  hit.start_ms
               }
-              onClick={close}
             >
               Open recording <ExternalLink size={15} />
             </Link>

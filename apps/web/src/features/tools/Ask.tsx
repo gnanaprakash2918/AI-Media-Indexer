@@ -9,11 +9,10 @@ import {
   LoaderCircle,
   History,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 import type { components } from "../../api/generated";
 import { post, RequestError } from "../../api/client";
 import { Preview } from "../library/Preview";
-import { Clip } from "../search/Clip";
+import { Clip, ClipLink } from "../search/Clip";
 import { formatElapsed } from "../review/clock";
 import { moment, type ToolProps, useLoad, type Video } from "./RecordingTool";
 import { EvidenceScore, AnswerBasis } from "../search/EvidenceScore";
@@ -302,7 +301,10 @@ export function Ask({
               </small>
               <p dir="auto">{answer.text}</p>
               <AnswerBasis info={citation.explanation} />
-              <Link
+              <ClipLink
+                hit={citation}
+                api={api}
+                channel={clipChannel(citation)}
                 className="row accent"
                 to={moment(
                   root,
@@ -313,7 +315,7 @@ export function Ask({
                 <BookOpen size={16} /> [{citation.reference}] {citation.title} ·{" "}
                 {formatElapsed(citation.frame_ms ?? citation.start_ms)}{" "}
                 <ChevronRight size={15} />
-              </Link>
+              </ClipLink>
             </div>
           ) : (
             <p role="status">
@@ -340,7 +342,10 @@ export function Ask({
           {ordered.map((h, i) => (
             <section key={h.reference} className="agent-hit">
               {i === 1 && citation && <h3>Other candidates</h3>}
-              <Link
+              <ClipLink
+                hit={h}
+                api={api}
+                channel={clipChannel(h)}
                 to={moment(root, h.video_id, h.frame_ms ?? h.start_ms)}
                 aria-label={"Review source " + h.reference}
               >
@@ -363,7 +368,7 @@ export function Ask({
                     <p dir="auto">{h.excerpt ?? h.label}</p>
                   )}
                 </div>
-              </Link>
+              </ClipLink>
               <TrackIdentity
                 kind={h.channel}
                 id={h.track_id}
@@ -377,19 +382,7 @@ export function Ask({
                 link={(ms) => moment(root, h.video_id, ms)}
               />
               <div className="row">
-                <Clip
-                  api={api}
-                  hit={h}
-                  channel={
-                    h.channel === "frame"
-                      ? "visual"
-                      : h.channel === "subtitle"
-                        ? "transcript"
-                        : h.label
-                          ? "tracks"
-                          : "combined"
-                  }
-                />
+                <Clip api={api} hit={h} channel={clipChannel(h)} />
                 {h.cue_id && (
                   <>
                     <button onClick={() => ask(h, "previous")}>
@@ -447,4 +440,14 @@ export function Ask({
       )}
     </section>
   );
+}
+
+function clipChannel(h: Hit) {
+  return h.channel === "frame"
+    ? "visual"
+    : h.channel === "subtitle"
+      ? "transcript"
+      : h.label
+        ? "tracks"
+        : "combined";
 }

@@ -102,6 +102,10 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
       .locator('a[href*="/video/' + video + '/review"]')
       .first()
       .click();
+    await page
+      .getByRole("dialog", { name: "Clip preview" })
+      .getByRole("link", { name: "Open recording" })
+      .click();
     await expect(page.locator("video")).toHaveJSProperty("videoWidth", 640);
     await page.locator("video").evaluate(async (v: HTMLVideoElement) => {
       v.muted = true;

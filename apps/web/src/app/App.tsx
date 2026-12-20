@@ -16,10 +16,13 @@ export function App() {
   const defaultLibrary =
     session?.memberships.find((r) => r.title === "Studio") ??
     session?.memberships[0];
-  const refresh = useCallback(async () => {
+  const refreshSession = useCallback(async (retain: boolean) => {
     request.current?.abort();
     const controller = (request.current = new AbortController());
-    setSession(undefined);
+    // Revalidate on Back, keeping a mounted result list when dismissing
+    // a same-page preview. A changed principal, epoch or generation still
+    // replaces the workspace, and errors revoke access to the whole view.
+    if (!retain) setSession(undefined);
     setError(false);
     const api = client("", controller.signal);
     try {
@@ -39,6 +42,17 @@ export function App() {
       if (!controller.signal.aborted) setError(true);
     }
   }, []);
+  const refresh = useCallback(() => refreshSession(false), [refreshSession]);
+  useEffect(() => {
+    const onBack = (event: PopStateEvent) => {
+      const preview = location.state?.preview || event.state?.usr?.preview;
+      void refreshSession(
+        Boolean(preview && location.pathname === window.location.pathname),
+      );
+    };
+    window.addEventListener("popstate", onBack, true);
+    return () => window.removeEventListener("popstate", onBack, true);
+  }, [location, refreshSession]);
   useEffect(() => {
     const restore = (e: PageTransitionEvent) => {
       if (e.persisted) void refresh();
@@ -47,13 +61,11 @@ export function App() {
     window.addEventListener("pageshow", restore);
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
-    window.addEventListener("popstate", refresh);
     return () => {
       request.current?.abort();
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", refresh);
-      window.removeEventListener("popstate", refresh);
     };
   }, [refresh]);
   async function logout() {

@@ -1,4 +1,4 @@
-import { Clip } from "./Clip";
+import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Link } from "react-router-dom";
 import type { VisualResult } from "./FrameSearch";
@@ -90,7 +90,10 @@ export function Related({
           <div className="frame-strip">
             {frames.items.map((hit) => (
               <article key={hit.video_id + "/" + hit.start_ms}>
-                <Link
+                <ClipLink
+                  hit={hit}
+                  api={api}
+                  channel="visual"
                   className="frame-match"
                   to={
                     root +
@@ -106,7 +109,7 @@ export function Related({
                   {!hit.explanation && (
                     <small>Visual similarity {hit.score.toFixed(3)}</small>
                   )}
-                </Link>
+                </ClipLink>
                 <EvidenceScore info={hit.explanation} />
                 <Clip api={api} hit={hit} channel="visual" />
               </article>
@@ -218,10 +221,10 @@ export function Related({
                   key={item.id ?? item.video_id + item.start_ms}
                   className="panel card"
                 >
-                  <Link to={link + at}>
+                  <ClipLink hit={item} api={api} to={link + at}>
                     <Preview api={api} video={item.video_id} at={at} />
                     <h2 style={{ marginTop: 12 }}>{item.title}</h2>
-                  </Link>
+                  </ClipLink>
                   <small>
                     {formatElapsed(item.start_ms)} –{" "}
                     {formatElapsed(item.end_ms)}

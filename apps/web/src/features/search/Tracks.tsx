@@ -13,7 +13,7 @@ import {
 import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 import { Preview } from "../library/Preview";
-import { Clip } from "./Clip";
+import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import type { ToolProps } from "../tools/RecordingTool";
 
@@ -527,12 +527,11 @@ export function TrackResults({
     <div className="track-results">
       {page.items.map((hit) => (
         <article key={hit.fragment_id} className="panel track-result">
-          <Link
-            to={
-              hit.kind === "mask"
-                ? root + "/tracking?source=" + hit.video_id + "&track=" + hit.id
-                : root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms
-            }
+          <ClipLink
+            api={api}
+            hit={hit}
+            channel="tracks"
+            to={root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms}
           >
             <Preview
               api={api}
@@ -563,7 +562,7 @@ export function TrackResults({
                       : hit.kind === "scene"
                         ? "Scene"
                         : hit.kind === "mask"
-                          ? "Open mask"
+                          ? "Mask"
                           : hit.overlap
                             ? "Overlapping voices"
                             : hit.kind === "face"
@@ -575,7 +574,17 @@ export function TrackResults({
             <time>
               {formatElapsed(hit.start_ms)} – {formatElapsed(hit.end_ms)}
             </time>
-          </Link>
+          </ClipLink>
+          {hit.kind === "mask" && (
+            <Link
+              className="track-face"
+              to={
+                root + "/tracking?source=" + hit.video_id + "&track=" + hit.id
+              }
+            >
+              Open mask
+            </Link>
+          )}
           {hit.excerpt && (
             <p dir="auto">
               <small>Overlapping caption</small>

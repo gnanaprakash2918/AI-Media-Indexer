@@ -79,3 +79,18 @@
   font-size: 0.84rem;
   min-height: 32px;
 }
+
+body:has(.clip-player[open]) {
+  overflow: hidden;
+}
+a[aria-haspopup="dialog"]:hover h2 {
+  color: var(--accent);
+}
+.clip-player {
+  max-height: 94dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.clip-player p {
+  overflow-wrap: anywhere;
+}

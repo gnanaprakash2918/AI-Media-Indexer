@@ -149,6 +149,10 @@ test("silent upload retrieves blue at four seconds without text or audio", async
     const target = page.locator('a[href*="' + id + '/review"]').first();
     await expect(target).toContainText("00:00:04.000", { timeout: 60000 });
     await target.click();
+    await page
+      .getByRole("dialog", { name: "Clip preview" })
+      .getByRole("link", { name: "Open recording" })
+      .click();
     await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
     await page
       .getByRole("button", { name: "Seek to indexed frame 00:00:01.000" })

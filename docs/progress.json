@@ -706,7 +706,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.328
+          "seconds": 4.125
         },
         {
           "command": [
@@ -719,13 +719,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 28.828
+          "seconds": 28.406
         }
       ],
       "blocked_by": [
         "Production calibration, long-library virtualization, full multilingual coverage, personal consent and independent human review remain open."
       ],
-      "revision_or_diff_id": "8aa577a9dc86f5a19ee7652156bb26c858c5eab76fd0de228b8709023510cd16",
+      "revision_or_diff_id": "ab05da24174b446ef989c9eb83f3c2ea052ea4b3730216181e21596d7525d84c",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

@@ -30,6 +30,10 @@ test("answer only questions supported by authorized cues", async ({ page }) => {
     fullPage: true,
   });
   await answer.getByRole("link").click();
+  await page
+    .getByRole("dialog", { name: "Clip preview" })
+    .getByRole("link", { name: "Open recording" })
+    .click();
   await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
   await page.getByRole("link", { name: "Back to search" }).click();
   await expect(answer).toBeVisible();
@@ -77,10 +81,8 @@ test("Play and replay a bounded cue without losing the search", async ({
   const box = page.getByRole("searchbox", { name: "Search subtitles" });
   await box.fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
-  await page
-    .getByRole("button", { name: /Play clip/ })
-    .first()
-    .click();
+  const result = page.getByRole("link", { name: /Play moment in/ }).first();
+  await result.click();
   const dialog = page.getByRole("dialog", { name: "Clip preview" });
   await expect(dialog).toBeVisible();
   await expect(
@@ -96,6 +98,12 @@ test("Play and replay a bounded cue without losing the search", async ({
   ).toBeGreaterThanOrEqual(4);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(result).toBeFocused();
+  await result.click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(result).toBeVisible();
   await expect(box).toHaveValue('"Blue Lantern"');
 });
 

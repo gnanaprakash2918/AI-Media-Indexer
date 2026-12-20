@@ -1,7 +1,6 @@
-import { Clip } from "./Clip";
+import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
@@ -109,7 +108,10 @@ export function FrameSearch({
                 className="panel card"
                 key={r.video_id + ":" + r.start_ms}
               >
-                <Link
+                <ClipLink
+                  hit={r}
+                  api={api}
+                  channel="visual"
                   to={
                     root + "/video/" + r.video_id + "/review?at=" + r.start_ms
                   }
@@ -120,7 +122,7 @@ export function FrameSearch({
                   {!r.explanation && (
                     <small>· Similarity {r.score.toFixed(3)}</small>
                   )}
-                </Link>
+                </ClipLink>
                 <EvidenceScore info={r.explanation} />
                 <Clip api={api} hit={r} channel="visual" />
               </article>

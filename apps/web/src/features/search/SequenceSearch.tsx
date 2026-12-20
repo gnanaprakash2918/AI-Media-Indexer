@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
-import { Clip } from "./Clip";
+import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 
 const channels = {
@@ -177,7 +177,19 @@ export function SequenceSearch({
           <div className="cards">
             {result.items.map((hit) => (
               <article key={hit.video_id + hit.start_ms} className="panel card">
-                <h2 dir="auto">{hit.title}</h2>
+                <ClipLink
+                  api={api}
+                  hit={hit}
+                  to={
+                    root +
+                    "/video/" +
+                    hit.video_id +
+                    "/review?at=" +
+                    hit.start_ms
+                  }
+                >
+                  <h2 dir="auto">{hit.title}</h2>
+                </ClipLink>
                 <div className="sequence-pair">
                   {[hit.first, hit.then].map((point, i) => (
                     <Link
