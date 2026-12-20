@@ -113,6 +113,13 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
       path: "../../.local/screens/sam-tracking.png",
       fullPage: true,
     });
+    await button("Play track").click();
+    await expect(pixels).toHaveAttribute("data-pts", masks.frames[2].pts);
+    await expect(
+      page.getByRole("button", { name: "Play video" }),
+    ).toBeVisible();
+    await button("Go to mask").click();
+    await expect(pixels).toHaveAttribute("data-pts", masks.frames[0].pts);
     await button("Next frame").click();
     await expect(pixels).toHaveAttribute("data-pts", masks.frames[1].pts);
     await page.getByLabel("Mask style").selectOption("Blur");
@@ -120,6 +127,12 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await button("Scene 2").click();
     await expect(pixels).toHaveCount(0);
     await button("Go to mask").click();
+    await expect(pixels).toBeVisible();
+    await button("Extend forward").click();
+    await expect(page.locator(".selection-rect")).toBeVisible();
+    await expect(page.getByLabel("Track name")).toHaveValue("Moving avatar");
+    await expect(button("Track & mask")).toBeDisabled();
+    await button("Moving avatar").click();
     await expect(pixels).toBeVisible();
     await button("Rename").click();
     await page.getByLabel("Mask name").fill("Blue avatar");

@@ -500,13 +500,13 @@
             "tests/test_p18_masks.py"
           ],
           "exit": 0,
-          "seconds": 5.391
+          "seconds": 5.0
         }
       ],
       "blocked_by": [
-        "No personal library inspected. Original mask failure status unknown. Clips are limited to five seconds or 120 frames. Long stitched masks, protective export and accuracy on actual footage remain open."
+        "The simple baseline also tracked the subject. Private footage not checked. Long uninterrupted propagation, challenging occlusions, independent accuracy labels and release quality remain open."
       ],
-      "revision_or_diff_id": "ac343e3cb5a7c4c6adbec42441c2684790669b689a8c9264fee092c9470f2879",
+      "revision_or_diff_id": "35a37408662b6db94669128f129aea8f02aa28d281711da7b3e744ba8160df43",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {

@@ -67,7 +67,8 @@ Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428
 2. For a face, use **Track this face** on its clip. Or pause the video, choose **Select a face**, then click an outline or a face name. The editor seeks to the measured frame and fills in the box and label. If there are no detections, check the Faces index. For any other object, pause on it. Drag a box or use **Center box** and **Adjust box in pixels**. Select **Include** or **Exclude** to refine the prompt with up to 16 points. Click the picture or use **Enter a point in pixels**.
 3. Give the object a name. Choose direction and duration, review the selection and choose **Track & mask**. The worker processes up to 120 native frames or five seconds. Start with 0.25 s to check the selection. CPU inference can take several seconds per frame.
 4. Use **Highlight**, **Outline**, **Blur**, **Cover** or **Off**. The outline shows the mask bounds. The other effects follow the segmented pixels. Frames without a result have no overlay. Watch for errors at occlusions, fast motion and cuts.
-5. Use **Rename** to change a saved mask name without rerunning SAM. This changes the mask label independently of the face or voice groups. **Edit as new** restores the prompt with the current name for another run. The previous result stays available until removed. Delete individual previews using the trash button. **Search** accepts `objects`, `masks`, `object named backpack` and `scenes`. Open a tracked object's title to see its overlay.
+5. Use **Play track** for playback that stops on the last masked frame. **Refine here** opens the measured frame and its box as a new prompt. **Extend forward** and **Extend backward** start at the tracked boundary. Inspect the selection and approve the next clip. Each approved clip keeps its own overlay.
+6. Use **Rename** to change a saved mask name without rerunning SAM. This changes the mask label independently of the face or voice groups. **Edit as new** restores the prompt with the current name for another run. The previous result stays available until removed. Delete individual previews using the trash button. **Search** accepts `objects`, `masks`, `object named backpack` and `scenes`. Open a tracked object's title to see its overlay.
 
 These are local previews. The original video and audio stay intact. Preview blur and cover are unsuitable for sharing or redaction. There is no protective export.
 
@@ -80,6 +81,18 @@ uv venv --python 3.12 .local/masks
 uv pip install --python .local/masks/Scripts/python.exe torch==2.16.0 torchvision==0.29.2 transformers==5.27.1 pillow==13.0.0 numpy==2.5.5 av==19.1.0 safetensors==0.8.0
 uv pip install --python .local/masks/Scripts/python.exe --no-deps --editable .
 uv run python -m indexer.providers.mask install
+```
+
+For an optional NVIDIA runtime, use a separate environment. Run these commands from the checkout after the model setup. Runtime selection prefers a verified GPU installation and uses CPU when the GPU has less than 2,500 MiB free.
+
+```powershell
+uv venv --python 3.12 .local/masks-gpu
+$python = ".local/masks-gpu/Scripts/python.exe"
+uv pip install --python $python --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0 torchvision==0.25.0
+uv pip install --python $python transformers==5.27.1 pillow==13.0.0 numpy==2.5.5 av==19.1.0 safetensors==0.8.0
+uv pip install --python $python --no-deps --editable .
+& $python -m tools.check_motion
+if ($LASTEXITCODE -eq 0) { Set-Content -LiteralPath .local/masks-gpu/verified -Value "motion fixture passed" }
 ```
 
 ## What works and what remains

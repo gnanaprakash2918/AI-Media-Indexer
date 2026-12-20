@@ -87,6 +87,51 @@ def encode(mask):
     return base64.b64encode(out.getvalue()).decode("ascii")
 
 
+def plausible(mask, last, prompt):
+    """Reject empty masks, jumps to another subject and sudden scale changes."""
+    area = int(mask.sum())
+    if area < 4:
+        return False
+    if last is None:
+        h, w = mask.shape
+        x, y, r, b = prompt
+        inside = mask[int(y * h) : int(np.ceil(b * h)), int(x * w) : int(np.ceil(r * w))]
+        return int(inside.sum()) >= 0.35 * area
+    before = int(last.sum())
+    if not before / 4 <= area <= before * 4:
+        return False
+    if (mask & last).sum() >= 0.05 * min(area, before):
+        return True
+    y0, x0 = np.where(last)
+    y1, x1 = np.where(mask)
+    # Fast subjects can move entirely outside their last silhouette.
+    displacement = np.hypot(x1.mean() - x0.mean(), y1.mean() - y0.mean())
+    return bool(displacement <= max(12, 2 * np.sqrt(before)))
+
+
+def propagate(processor, model, frames, args, device, dtype):
+    """Stream one bounded clip in propagation order. Keep SAM memory across input batches."""
+    session = processor.init_video_session(
+        video=[frames[0][3]],
+        inference_device=device,
+        video_storage_device="cpu",
+        processing_device="cpu",
+        dtype=dtype,
+    )
+    processor.add_inputs_to_inference_session(
+        inference_session=session, frame_idx=0, obj_ids=1, **args
+    )
+    yield model(session, frame_idx=0)
+    for offset in range(1, len(frames), 8):
+        pixels = processor.video_processor(
+            videos=[f[3] for f in frames[offset : offset + 8]], device="cpu", return_tensors="pt"
+        ).pixel_values_videos[0]
+        for index, pixel in enumerate(pixels, offset):
+            yield model(session, frame_idx=index, frame=pixel)
+            # The model keeps temporal features and pointers separately from input RGB.
+            session.processed_frames.pop(index - 1, None)
+
+
 def infer(path, request):
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
@@ -100,7 +145,13 @@ def infer(path, request):
     model = Sam2VideoModel.from_pretrained(
         str(ROOT), local_files_only=True, use_safetensors=True
     ).eval()
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = (
+        "cuda"
+        if torch.cuda.is_available() and torch.cuda.mem_get_info()[0] >= 2500 * 1024**2
+        else "cpu"
+    )
+    if device == "cuda":
+        torch.set_float32_matmul_precision("high")
     model.to(device)
     width, height = frames[0][3].size
     x, y, r, b = request["box"]
@@ -112,58 +163,42 @@ def infer(path, request):
     results: list[dict] = []
     last = None
     with torch.inference_mode():
-        for offset in range(0, len(frames), 23):
-            batch = frames[offset : offset + 24]
-            if offset and len(batch) == 1:
+        for index, output in enumerate(
+            propagate(processor, model, frames, args, device, torch.float32)
+        ):
+            if index != int(output.frame_idx):
+                raise ValueError("Frame skipped")
+            ms, stop, pts, _ = frames[index]
+            logits = processor.post_process_masks(
+                [output.pred_masks], original_sizes=[[height, width]], binarize=False
+            )[0]
+            scores = logits.float().cpu().numpy().reshape(height, width)
+            if not np.isfinite(scores).all():
+                raise ValueError("Invalid mask output")
+            mask = scores > 0
+            if output.object_score_logits.item() <= 0 or not plausible(mask, last, request["box"]):
+                reason = "lost"
                 break
-            session = processor.init_video_session(
-                video=[f[3] for f in batch], inference_device=device, dtype=torch.float32
+            yy, xx = np.where(mask)
+            box = [
+                float(xx.min() / width),
+                float(yy.min() / height),
+                float((xx.max() + 1) / width),
+                float((yy.max() + 1) / height),
+            ]
+            results.append(
+                {"at": ms, "end": stop, "pts": str(pts), "png": encode(mask), "box": box}
             )
-            if offset:
-                args = {"input_masks": [last.astype(np.float32)]}
-            processor.add_inputs_to_inference_session(
-                inference_session=session, frame_idx=0, obj_ids=1, **args
-            )
-            predicted = model.propagate_in_video_iterator(
-                session, start_frame_idx=0, max_frame_num_to_track=len(batch)
-            )
-            for index, output in enumerate(predicted):
-                if index != int(output.frame_idx) or index >= len(batch):
-                    raise ValueError("Inconsistent propagation")
-                if offset and not index:
-                    continue
-                if offset + index != len(results):
-                    raise ValueError("Frame skipped")
-                ms, stop, pts, _ = batch[index]
-                logits = processor.post_process_masks(
-                    [output.pred_masks], original_sizes=[[height, width]], binarize=False
-                )[0]
-                scores = logits.float().cpu().numpy().reshape(height, width)
-                if not np.isfinite(scores).all():
-                    raise ValueError("Invalid mask output")
-                mask = scores > 0
-                area = int(mask.sum())
-                if area < 4 or (last is not None and area > last.sum() * 6):
-                    reason = "lost"
-                    break
-                yy, xx = np.where(mask)
-                box = [
-                    float(xx.min() / width),
-                    float(yy.min() / height),
-                    float((xx.max() + 1) / width),
-                    float((yy.max() + 1) / height),
-                ]
-                results.append(
-                    {"at": ms, "end": stop, "pts": str(pts), "png": encode(mask), "box": box}
-                )
-                last = mask
-                print(f"frames {len(results)} {len(frames)}", flush=True)
-            if reason == "lost":
-                break
-            if len(results) != offset + len(batch):
-                raise ValueError("Incomplete prediction")
-            del session, predicted
-    return {"tb": tb, "reason": reason, "frames": sorted(results, key=lambda f: f["at"])}
+            last = mask
+            print(f"frames {len(results)} {len(frames)}", flush=True)
+        if reason != "lost" and len(results) != len(frames):
+            raise ValueError("Incomplete prediction")
+    return {
+        "device": device,
+        "tb": tb,
+        "reason": reason,
+        "frames": sorted(results, key=lambda f: f["at"]),
+    }
 
 
 if __name__ == "__main__":

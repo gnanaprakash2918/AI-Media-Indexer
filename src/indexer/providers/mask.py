@@ -21,7 +21,12 @@ def verify(root):
 
 
 ROOT = Path(".local/models/sam2-tiny")
-PYTHON = Path(".local/masks/Scripts/python.exe")
+GPU = Path(".local/masks-gpu/Scripts/python.exe")
+PYTHON = (
+    GPU
+    if GPU.is_file() and (GPU.parents[1] / "verified").is_file()
+    else Path(".local/masks/Scripts/python.exe")
+)
 
 
 def installed():

@@ -61,6 +61,7 @@ interface Overlay {
   box: Box;
 }
 interface Result {
+  device?: "cuda" | "cpu";
   frames: Overlay[];
   reason: string;
 }
@@ -259,6 +260,16 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [mode, style] = useState<Style>("Highlight");
   const [selection, select] = useState(params.get("track") ?? "");
   const [result, display] = useState<Result>();
+  const stopAt = useRef<Overlay | undefined>(undefined);
+  const warmMasks = useRef(new Map<Overlay, HTMLImageElement>());
+  const handleTime = (ms: number) => {
+    const end = stopAt.current;
+    if (end && ms >= end.end) {
+      seek(end.at);
+      return;
+    }
+    time(ms);
+  };
   const [previewAttempt, retryPreview] = useState(0);
   const [remove, confirm] = useState("");
   const drag = useRef<number[]>([]);
@@ -330,13 +341,30 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     if (!v.requestVideoFrameCallback) return;
     let id = 0;
     const shown: VideoFrameRequestCallback = (_, meta) => {
-      if (!v.seeking) time(Math.round(meta.mediaTime * 1000));
+      if (!v.seeking) handleTime(Math.round(meta.mediaTime * 1000));
       id = v.requestVideoFrameCallback(shown);
     };
     id = v.requestVideoFrameCallback(shown);
     return () => v.cancelVideoFrameCallback(id);
-  }, []);
+  }, [video.duration_ms]);
+  useEffect(() => {
+    const cache = warmMasks.current;
+    const idx = result?.frames.findIndex((f) => f.end > at) ?? -1;
+    const upcoming =
+      result && idx >= 0 && at + 500 >= result.frames[idx].at
+        ? result.frames.slice(idx, idx + 6)
+        : [];
+    for (const key of cache.keys())
+      if (!upcoming.includes(key)) cache.delete(key);
+    for (const sample of upcoming)
+      if (!cache.has(sample)) {
+        const im = new Image();
+        im.src = "data:image/png;base64," + sample.png;
+        cache.set(sample, im);
+      }
+  }, [at, result]);
   function seek(ms: number) {
+    stopAt.current = undefined;
     const v = movie.current;
     if (!v) return;
     ticket.current++;
@@ -346,6 +374,27 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     time(target);
     // Move inside the measured frame even when its PTS rounded down to a millisecond.
     v.currentTime = target === 0 ? 0 : (target + 0.5) / 1000;
+  }
+  async function playTrack() {
+    if (!result || !movie.current) return;
+    seek(result.frames[0].at);
+    stopAt.current = result.frames[result.frames.length - 1];
+    try {
+      await movie.current.play();
+    } catch {
+      stopAt.current = undefined;
+      warn("Could not play this track.");
+    }
+  }
+  function fromMeasurement(sample: Overlay, reverse: boolean) {
+    if (!selected) return;
+    reset();
+    anchorAt(sample.at);
+    seek(sample.at);
+    draw(sample.box);
+    name(selected.label);
+    backwards(reverse);
+    setDuration(selected.prompt.duration_ms);
   }
   async function step(direction: "previous" | "next") {
     movie.current?.pause();
@@ -422,6 +471,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     name(face.label);
   }
   function reset() {
+    stopAt.current = undefined;
     pick(false);
     bind(undefined);
     faceFail("");
@@ -617,7 +667,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                   if (
                     !("requestVideoFrameCallback" in HTMLVideoElement.prototype)
                   )
-                    time(Math.floor(e.currentTarget.currentTime * 1000));
+                    handleTime(Math.floor(e.currentTarget.currentTime * 1000));
                 }}
                 onError={() => {
                   warn("Video unavailable.");
@@ -709,21 +759,23 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
               <small>/ {formatElapsed(video.duration_ms)}</small>
             </div>
             {result ? (
-              <div className="row">
+              <div className="row track-inspect">
                 <small>
                   {frame
                     ? "Mask at frame PTS " + frame.pts
                     : "No mask at this frame"}
                 </small>
                 <small>
-                  · {result.frames.length} frames{" "}
+                  · {result.frames.length} frames {result.device?.toUpperCase()}{" "}
                   {result.reason === "cut"
                     ? "· Stopped at scene cut"
                     : result.reason === "lost"
                       ? "· Tracking lost"
                       : result.reason === "gap"
                         ? "· Timestamp gap"
-                        : ""}
+                        : result.reason === "limit"
+                          ? "· Clip limit reached"
+                          : ""}
                 </small>
                 <button
                   className="end"
@@ -731,6 +783,46 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 >
                   Go to mask
                 </button>
+                <div className="row track-playback">
+                  <button onClick={playTrack} disabled={playing}>
+                    <Play size={15} /> Play track
+                  </button>
+                  <button
+                    onClick={() =>
+                      frame &&
+                      fromMeasurement(frame, !!selected?.prompt.reverse)
+                    }
+                    disabled={!frame || playing || busy}
+                  >
+                    Refine here
+                  </button>
+                  <button
+                    onClick={() => fromMeasurement(result.frames[0], true)}
+                    disabled={playing || busy || result.frames[0].at === 0}
+                  >
+                    Extend backward
+                  </button>
+                  <button
+                    onClick={() =>
+                      fromMeasurement(
+                        result.frames[result.frames.length - 1],
+                        false,
+                      )
+                    }
+                    disabled={
+                      playing ||
+                      busy ||
+                      result.frames[result.frames.length - 1].end >=
+                        video.duration_ms
+                    }
+                  >
+                    Extend forward
+                  </button>
+                </div>
+                <small>
+                  Extension starts a new selection at the edge of this track.
+                  Check the box and approve it before running.
+                </small>
               </div>
             ) : (
               <small>Pause the video and drag a box around one object.</small>
@@ -941,7 +1033,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
             </label>
           </div>
           <small>
-            Up to 120 frames per run. Tracking stops at a cut or gap.
+            Up to 120 frames per run. Tracking stops at a cut, gap or lost
+            subject.
           </small>
           {box && (
             <label className="row confirm-mask">

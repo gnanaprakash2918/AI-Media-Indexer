@@ -125,3 +125,51 @@ def test_face_anchor_uses_recorded_timebase_and_prompt_provenance():
     )
     assert prompt.at_ms == 100
     assert prompt.model_dump(mode="json")["detection_id"] == str(detection)
+
+
+def test_jump_shrink_and_prompt_rejection():
+    from tools.local_mask import plausible
+
+    prompt = (0.05, 0.05, 0.26, 0.26)
+    frame = np.zeros((100, 100), dtype=bool)
+    frame[6:25, 6:25] = True
+    distant = np.roll(frame, 55, axis=1)
+    assert plausible(frame, None, prompt)
+    assert not plausible(distant, None, prompt)
+    assert plausible(np.roll(frame, 8, axis=1), frame, prompt)
+    assert not plausible(distant, frame, prompt)
+    assert not plausible(np.ones_like(frame), frame, prompt)
+    assert not plausible(frame, np.ones_like(frame), prompt)
+
+
+def test_continuous_session_across_input_batches():
+    from types import SimpleNamespace
+
+    from tools.local_mask import propagate
+
+    class Processor:
+        prompts = 0
+        sessions = 0
+
+        def init_video_session(self, **kwargs):
+            self.sessions += 1
+            return SimpleNamespace(processed_frames={0: kwargs["video"][0]})
+
+        def add_inputs_to_inference_session(self, **kwargs):
+            self.prompts += 1
+
+        def video_processor(self, videos, **kwargs):
+            assert len(videos) <= 8
+            return SimpleNamespace(pixel_values_videos=[videos])
+
+    def model(session, frame_idx, frame=None):
+        if frame_idx:
+            assert frame == frame_idx
+            assert list(session.processed_frames) == [frame_idx - 1]
+            session.processed_frames[frame_idx] = frame
+        return frame_idx
+
+    processor = Processor()
+    frames = [(0, 0, 0, i) for i in range(120)]
+    assert list(propagate(processor, model, frames, {}, "cpu", None)) == list(range(120))
+    assert processor.prompts == processor.sessions == 1
