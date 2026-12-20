@@ -5,15 +5,23 @@ from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import and_, select
 
 from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
+from indexer.policy.tracks import METHODS
 from indexer.providers.local import enabled, speech_enabled
 from indexer.storage.purge import schedule, sweep
 from indexer.worker.scheduler import enqueue, event
+
+
+def ingest_analysis():
+    # These jobs read the committed rendition and only write inside a fenced
+    # transaction. They cannot substitute for a rebuild or outlive deletion.
+    j = t.jobs.c
+    return and_(j.stage.in_(tuple(METHODS)), j.input_version.startswith("analysis/"))
 
 
 class Reindex(BaseModel):
@@ -60,6 +68,7 @@ async def reindex(
     current = await db.scalar(
         select(t.jobs.c.id).where(
             t.jobs.c.revision_id == rev,
+            ~ingest_analysis(),
             t.jobs.c.state.in_(["ready", "running", "retry_wait", "paused"]),
         )
     )
@@ -136,8 +145,14 @@ async def delete_recording(
     from indexer.worker.stages.tracks import erase as erase_tracks
 
     jobs = related(t.jobs)
-    states = await db.scalars(select(t.jobs.c.state).where(t.jobs.c.id.in_(jobs)).with_for_update())
-    if any(state in ("running", "ready", "retry_wait") for state in states):
+    # Lock even queued analyses against claim. Deleting their job rows under
+    # the library lock invalidates any existing lease before publish can run.
+    states = await db.execute(
+        select(t.jobs.c.state, ingest_analysis()).where(t.jobs.c.id.in_(jobs)).with_for_update()
+    )
+    if any(
+        not automatic and state in ("running", "ready", "retry_wait") for state, automatic in states
+    ):
         raise HTTPException(409, "Cancel the job first")
 
     uploads = related(t.uploads)

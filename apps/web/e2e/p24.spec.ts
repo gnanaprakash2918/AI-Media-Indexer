@@ -103,10 +103,14 @@ test("recover and delete an owner recording, including evidence and media", asyn
     (r) => r.url().endsWith("/review") && r.request().method() === "POST",
   );
   await page.getByRole("button", { name: "Approve and index" }).click();
-  const video = (await (await reviewed).json()).video_id;
+  const { video_id: video, job_id: parent } = await (await reviewed).json();
   await expect(page.getByText("committed", { exact: true })).toBeVisible({
     timeout: 30000,
   });
+  const children = (
+    await (await page.request.get(root + "/jobs/" + parent)).json()
+  ).analyses;
+  expect(children.length).toBeGreaterThan(0);
   const url = "/videos/" + video;
   const playback = root + url + "/playback";
   const asset =
@@ -156,6 +160,8 @@ test("recover and delete an owner recording, including evidence and media", asyn
   await expect(remove).toHaveCount(0);
   for (const path of [asset, playback, root + url + "/window"])
     expect((await page.request.get(path)).status()).toBe(404);
+  for (const { id } of children)
+    expect((await page.request.get(root + "/jobs/" + id)).status()).toBe(404);
   expect(await hits()).toHaveLength(0);
   expect(await graph()).not.toContain(id);
 });

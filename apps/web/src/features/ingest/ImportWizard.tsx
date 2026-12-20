@@ -568,6 +568,17 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               Remove subtitles
             </button>
           )}
+          {video &&
+            reviewer &&
+            access?.local_import &&
+            available.length > 0 && (
+              <AnalysisOptions
+                available={available}
+                disabled={active}
+                selected={selected}
+                change={(items) => chooseAnalysis({ video, items })}
+              />
+            )}
         </section>
         <section className="panel card">
           <h2>
@@ -612,20 +623,9 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           </h2>
           <p>
             {video
-              ? "By choosing Approve and index, you confirm you reviewed the full recording and any subtitles, they contain no personal data, and you approve local indexing, search, playback and each selected analysis."
+              ? "By approving, you confirm the recording and subtitles contain no personal data. You authorize local playback, search and the selected analyses."
               : "Review the recording before indexing. The installed analyses are selected by default. You can change them before approval."}
           </p>
-          {video &&
-            reviewer &&
-            access?.local_import &&
-            available.length > 0 && (
-              <AnalysisOptions
-                available={available}
-                disabled={active}
-                selected={selected}
-                change={(items) => chooseAnalysis({ video, items })}
-              />
-            )}
           {access && (!access.local_import || !reviewer) && (
             <p role="alert">Local ingestion requires the local owner.</p>
           )}

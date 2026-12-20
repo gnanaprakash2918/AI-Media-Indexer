@@ -623,7 +623,7 @@
     },
     "P24": {
       "state": "working",
-      "last_step": 2,
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -636,13 +636,13 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 22.313
+          "seconds": 23.516
         }
       ],
       "blocked_by": [
-        "Verify large-library contention, recovery, long input and the remaining intake and review criteria."
+        "Arbitrary codecs, original stream selection, long recordings and production media permissions remain open."
       ],
-      "revision_or_diff_id": "ac783886a2cd4ba22930ee2e9e6afd56d5b5c7debd566832499fb992d8f18211",
+      "revision_or_diff_id": "8ba910e38b713b84e120cef41d1c2c2321cb9e0a80abdb70838222a169755625",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {
