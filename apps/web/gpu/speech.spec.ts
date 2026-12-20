@@ -80,6 +80,14 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     expect(scene.matches.frame).toBeTruthy();
     expect(scene.matches.keyword).toBeTruthy();
     expect(scene.matches.transcript).toBeTruthy();
+    expect(scene.explanation.rerank).toMatchObject({
+      method: "minilm",
+      logit: expect.any(Number),
+    });
+    await page.getByText("Why this ranked").first().click();
+    await expect(
+      page.getByText(/Second pass · candidate/).first(),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Scene + speech" }).click();
     await page.getByLabel("Recording", { exact: true }).selectOption(video);
     await page.getByLabel("Scene description").fill("a green screen");

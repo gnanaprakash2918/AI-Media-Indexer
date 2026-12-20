@@ -451,6 +451,9 @@
             "title": "Reason",
             "type": "string"
           },
+          "rerank": {
+            "$ref": "#/components/schemas/Rerank"
+          },
           "score": {
             "title": "Score",
             "type": "number"
@@ -942,6 +945,46 @@
           "decision"
         ],
         "title": "RemoveGroup",
+        "type": "object"
+      },
+      "Rerank": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "logit": {
+            "title": "Logit",
+            "type": "number"
+          },
+          "method": {
+            "enum": [
+              "signals",
+              "minilm",
+              "facets"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "prior": {
+            "title": "Prior",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "weakest_rank": {
+            "title": "Weakest Rank",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method",
+          "prior",
+          "score"
+        ],
+        "title": "Rerank",
         "type": "object"
       },
       "Review": {

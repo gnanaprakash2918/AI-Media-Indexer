@@ -135,7 +135,11 @@ export function EvidenceScore({
     <details className="evidence-score">
       <summary>
         <Confidence value={info.confidence} />
-        <span>{score(info)}</span>
+        <span>
+          {info.rerank
+            ? "Rerank score " + info.rerank.score.toFixed(3)
+            : score(info)}
+        </span>
         <span className="evidence-toggle">
           {label}
           <ChevronDown size={14} aria-hidden="true" />
@@ -143,6 +147,28 @@ export function EvidenceScore({
       </summary>
       <div className="evidence-details">
         <span>{reasons[info.reason]}</span>
+        {info.rerank && (
+          <>
+            <strong>Second pass · candidate #{info.rerank.prior}</strong>
+            <small>
+              {info.rerank.method === "facets"
+                ? "Balanced visual details · weakest requested detail ranked #" +
+                  info.rerank.weakest_rank
+                : (info.rerank.method === "minilm"
+                    ? "Local MiniLM · text relevance " +
+                      info.rerank.logit?.toFixed(2) +
+                      " (raw)"
+                    : "Indexed signals only") +
+                  " · " +
+                  Math.round((info.rerank.coverage ?? 0) * 100) +
+                  "% of query words in the text or labels"}
+            </small>
+            <small>
+              {score(info)} before reranking. Scores compare candidates for this
+              search only. Confidence reflects the evidence checks.
+            </small>
+          </>
+        )}
         {children}
         {info.signals.map((s, index) => {
           const line = (
@@ -177,8 +203,9 @@ export function EvidenceScore({
               </span>
             ))}
             <small>
-              Each list contributes 1 ÷ (60 + position). The sum ranks
-              candidates. A cited clip or a different source can be shown first.
+              Each list contributes 1 ÷ (60 + position). The sum gives the
+              initial rank score. A cited clip or a different source can be
+              shown first.
             </small>
           </>
         )}

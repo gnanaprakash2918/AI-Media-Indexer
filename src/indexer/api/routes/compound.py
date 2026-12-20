@@ -15,7 +15,7 @@ from indexer.db.session import engine
 from indexer.policy.tracks import approved_purposes, permitted
 from indexer.providers import grounding
 from indexer.providers.local import enabled, image_space, rank, unpack
-from indexer.search import compound, explain
+from indexer.search import compound, explain, rerank
 from indexer.search.agent import evaluate, evaluate_action
 from indexer.search.track_ids import TrackRef
 
@@ -169,6 +169,7 @@ def ranked(rows, facets, limit):
         item["explanation"] = dict(explanation, reason="compound", confidence=1)
         output.append(item)
     output.sort(key=lambda x: (-x["rank_score"], x["frame_ms"], x["id"]))
+    rerank.balance(output)
     result: list[dict] = []
     for item in output:
         if any(

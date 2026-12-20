@@ -15,7 +15,7 @@ from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
-from indexer.search import explain
+from indexer.search import explain, rerank
 from indexer.search.moments import combine
 from indexer.worker.stages import text as captions
 
@@ -305,14 +305,17 @@ async def multimodal(
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
     ranked = combine(
         sources,
-        limit=limit + 1,
+        limit=max(limit + 1, rerank.window_size()),
         literal=literal,
         require_overlap=require_overlap,
         screen=screen["items"],
         events=events,
     )
-    for hit in ranked[:limit]:
+    for hit in ranked:
         hit["explanation"] = explain.combined(hit, require_overlap)
+    if not require_overlap and (not channels or "subtitle" in channels):
+        ranked = await rerank.rerank(body.query, ranked, language=body.language, limit=limit)
+        await check()
     return {
         "items": ranked[:limit],
         "has_more": len(ranked) > limit,

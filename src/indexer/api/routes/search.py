@@ -10,7 +10,7 @@ from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide
 from indexer.providers.local import image_space
-from indexer.search import explain
+from indexer.search import explain, rerank
 from indexer.search.parse import parse_subtitles
 from indexer.search.track_ids import TrackRef
 
@@ -172,8 +172,29 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
         raise HTTPException(422) from None
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
-    result = await transcript_matches(body, user, db, lookup)
-    if filters.channels and "frame" not in filters.channels:
+    text_only = bool(filters.channels) and "frame" not in filters.channels
+    rescore = text_only and lookup.kind == "terms"
+    request = (
+        body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
+        if rescore
+        else body
+    )
+    result = await transcript_matches(request, user, db, lookup)
+    if text_only:
+        if rescore and result["items"]:
+            ordered = await rerank.rerank(
+                body.query, result["items"], language=filters.language, limit=body.limit
+            )
+            if user["epoch"] != await db.scalar(
+                select(t.libraries.c.epoch).where(t.libraries.c.id == user["library_id"])
+            ):
+                raise HTTPException(409)
+            if len(ordered) > body.limit:
+                result["coverage"]["complete_for_indexed_scope"] = False
+                result["state"] = "partial"
+            by_id = {c["id"]: c for c in result["citations"]}
+            result["items"] = ordered[: body.limit]
+            result["citations"] = [by_id[hit["id"]] for hit in result["items"]]
         return result
     from .similar import Related, multimodal
 

@@ -95,5 +95,20 @@
         "oid": "b1879d702821e753ffe4245048eee415d54a9385"
       }
     }
+  },
+  "reranker": {
+    "repo": "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+    "license": "apache-2.0",
+    "files": {
+      "onnx/model_quint8_avx2.onnx": {
+        "size": 23200716,
+        "oid": "c80a8b34256ea453093d612e3ac48d3d965a0c0a48c7906709af8b8e28461bf9"
+      },
+      "tokenizer.json": {
+        "size": 711396,
+        "oid": "688882a79f44442ddc1f60d70334a7ff5df0fb47"
+      }
+    }
   }
 }

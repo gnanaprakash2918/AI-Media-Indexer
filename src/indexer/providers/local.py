@@ -43,7 +43,7 @@ def enabled(channel: str = "image"):
         settings.profile == "fixture"
         and settings.local_retrieval
         and PYTHON.is_file()
-        and channel in ("image", "text_index")
+        and channel in ("image", "text_index", "reranker")
         and installed(channel)
     )
 
@@ -72,7 +72,8 @@ def stop():
 
 async def rank(request, times):
     global _process, _timer
-    if not enabled("image" if request["channel"] == "image" else "text_index"):
+    channel = request["channel"]
+    if not enabled(channel if channel in ("image", "reranker") else "text_index"):
         raise ValueError
     async with asyncio.timeout(70), _lock:
         if _timer:
@@ -95,6 +96,11 @@ async def rank(request, times):
             if not line:
                 raise RuntimeError("Local encoder exited without a result")
             row = json.loads(line)
+            if channel == "reranker":
+                scores = np.asarray(row["scores"], dtype=float)
+                if scores.shape != (len(times),) or not np.isfinite(scores).all():
+                    raise ValueError("Invalid cross-encoder result")
+                return scores.tolist()
             if request.get("operation") == "text_vectors":
                 return unpack(base64.b64decode(row["vectors"], validate=True), len(times), 1024)
             if request.get("operation") in ("question", "questions", "frames"):

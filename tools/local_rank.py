@@ -75,22 +75,35 @@ def make_room(owners, channel, free_mib):
 
 def main():
     handles = setup()
-    from src.indexer.providers.onnx import BGE, Siglip
 
     owners = {}
+    reranker = None
     for line in sys.stdin.buffer:
         data = json.loads(line)
         key = data["channel"]
-        if key not in owners:
-            if owners:
-                make_room(owners, key, free_memory())
-            owners[key] = Siglip(check("image")) if key == "image" else BGE(check("text_index"))
-        result = compare(owners[key], data)
+        if key == "reranker":
+            from .local_rerank import MiniLM
+
+            if reranker is None:
+                reranker = MiniLM(check("reranker"))
+            result = {"scores": reranker.score(data["query"], data["passages"])}
+        else:
+            result = encode(owners, key, data)
         del data, line
         print(json.dumps(result, allow_nan=False), flush=True)
         del result
     for handle in handles:
         handle.close()
+
+
+def encode(owners, key, data):
+    from src.indexer.providers.onnx import BGE, Siglip
+
+    if key not in owners:
+        if owners:
+            make_room(owners, key, free_memory())
+        owners[key] = Siglip(check("image")) if key == "image" else BGE(check("text_index"))
+    return compare(owners[key], data)
 
 
 if __name__ == "__main__":

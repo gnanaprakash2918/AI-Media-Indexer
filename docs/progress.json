@@ -587,16 +587,17 @@
             "pytest",
             "-q",
             "tests/test_p22_fusion.py",
-            "tests/test_p22_agent.py"
+            "tests/test_p22_agent.py",
+            "tests/test_p22_rerank.py"
           ],
           "exit": 0,
-          "seconds": 5.656
+          "seconds": 3.718
         }
       ],
       "blocked_by": [
-        "Three frames cannot establish a real-world action or brand with certainty. Real holdout accuracy, active-speaker attribution, multilingual grammar and large-library latency remain open. Personal media remains out of scope."
+        "Synthetic evidence only. Real multilingual holdout accuracy, end-to-end latency at scale, action accuracy and active-speaker attribution remain open."
       ],
-      "revision_or_diff_id": "871c8a37cf67fcce2296f8027d86439da49ed587b99a5d12b40bae32b777bf84",
+      "revision_or_diff_id": "183f4da953ff8703ce09b45bf98d02628799236fc74e772274c4f09b57de519e",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

@@ -64,13 +64,15 @@ export function Related({
   language: string;
 }) {
   const frames = result.visual;
-  const scenes = result.items.filter(
+  const mixed = result.items.filter(
     ({ matches: m }) =>
       m.ocr ||
       m.transcript ||
       (m.keyword && m.frame) ||
       eventTypes.some((kind) => m[kind]),
   );
+  const reranked = mixed.some((s) => s.explanation?.rerank);
+  const scenes = reranked ? result.items : mixed;
   const hasEvents = scenes.some((s) => eventTypes.some((k) => s.matches[k]));
   const visualPanel = frames && !result.constrained && (
     <section className="visual-results" aria-label="Visual matches">
@@ -145,7 +147,7 @@ export function Related({
           used the full query.
         </p>
       )}
-      {!hasEvents && visualPanel}
+      {!hasEvents && !reranked && visualPanel}
       {!!result.limited_channels?.length && (
         <p role="status">
           Showing a limited selection of {result.limited_channels.join(", ")}{" "}
@@ -204,6 +206,12 @@ export function Related({
                   ? "Combined matches"
                   : "Related scenes"}
           </h2>
+          {reranked && (
+            <small>
+              Reranked locally · Expand “Why this ranked” to see the original
+              position and evidence.
+            </small>
+          )}
           <small>
             {hasEvents
               ? "Open the ranking details to see which signals matched at this time. Captions and detector labels can be wrong."
@@ -313,7 +321,7 @@ export function Related({
           </div>
         </>
       )}
-      {hasEvents && visualPanel}
+      {(hasEvents || reranked) && visualPanel}
     </>
   );
 }

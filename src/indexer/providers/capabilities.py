@@ -59,6 +59,8 @@ def local_channels():
         channels.append("frame")
     if enabled("text_index"):
         channels.append("text_index")
+    if enabled("reranker"):
+        channels.append("reranker")
     if settings.object_backend == "local":
         channels.extend(
             kind

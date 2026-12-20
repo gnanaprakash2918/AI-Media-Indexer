@@ -16,7 +16,17 @@ class RankVote(TypedDict):
     rank: int
 
 
+class Rerank(TypedDict):
+    method: Literal["signals", "minilm", "facets"]
+    prior: int
+    score: float
+    logit: NotRequired[float]
+    coverage: NotRequired[float]
+    weakest_rank: NotRequired[int]
+
+
 class Explanation(TypedDict):
+    rerank: NotRequired[Rerank]
     metric: Literal["fusion", "similarity", "filter", "sequence"]
     score: float
     confidence: int
@@ -118,7 +128,7 @@ def merge(rows, votes, score, *, retry=False) -> Explanation:
                 signals.append(signal)
     only_retry = retry and not parts
     best = rows[0]["explanation"] if only_retry else max(parts, key=lambda p: p["confidence"])
-    return {
+    merged: Explanation = {
         "metric": "fusion",
         "score": score,
         "votes": votes,
@@ -126,6 +136,11 @@ def merge(rows, votes, score, *, retry=False) -> Explanation:
         "reason": "retry" if only_retry else best["reason"],
         "confidence": min(best["confidence"], 1 if only_retry else 2),
     }
+    for part in parts:
+        if "rerank" in part:
+            merged["rerank"] = part["rerank"]
+            break
+    return merged
 
 
 def final(hit, *, cited=False, literal=False) -> Explanation:

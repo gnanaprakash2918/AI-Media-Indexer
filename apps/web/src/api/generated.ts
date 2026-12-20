@@ -1143,6 +1143,7 @@ export interface components {
             metric: "fusion" | "similarity" | "filter" | "sequence";
             /** Reason */
             reason: string;
+            rerank?: components["schemas"]["Rerank"];
             /** Score */
             score: number;
             /** Signals */
@@ -1322,6 +1323,24 @@ export interface components {
             group_id: string;
             /** Members */
             members: components["schemas"]["Member"][];
+        };
+        /** Rerank */
+        Rerank: {
+            /** Coverage */
+            coverage?: number;
+            /** Logit */
+            logit?: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "signals" | "minilm" | "facets";
+            /** Prior */
+            prior: number;
+            /** Score */
+            score: number;
+            /** Weakest Rank */
+            weakest_rank?: number;
         };
         /** Review */
         Review: {

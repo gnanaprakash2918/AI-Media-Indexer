@@ -146,6 +146,7 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
         for event in events:
             tracks[event["video_id"]].append(event)
     for video, title, duration, cues, frames, texts in sources:
+        languages = {str(getattr(c, "id", c.start_ms)): getattr(c, "language", None) for c in cues}
         base = moments(cues, frames, texts, keywords[video], duration, visible[video])
         for uid, start, end, excerpt, matches in supported(base, tracks[video], frames):
             aligned = "frame" in matches and len(matches) > 1
@@ -163,6 +164,8 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
                 "id": key,
                 "alignment": "overlap" if aligned else "single",
             }
+            if language := languages.get(groups[key]["cue_id"]):
+                groups[key]["language"] = language
             for channel, match in matches.items():
                 # Use the same precision and stable source order as frame_candidates.
                 # Otherwise ONNX batch-size noise reverses the two result lists.
