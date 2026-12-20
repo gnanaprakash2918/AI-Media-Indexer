@@ -350,7 +350,19 @@ test("locate separate face appearances and returning voices, play clips, remove 
     ).toBeVisible();
     await expect(page.locator(".face-overlay rect")).toHaveCount(1);
     await expect(page.locator(".cue-voices").first()).toContainText("Stale");
-    await visible.getByRole("link", { name: "Track Atlas" }).click();
+    await visible.getByRole("button", { name: /Highlight Atlas/ }).click();
+    await expect(page.getByTestId("player-mask")).toBeVisible();
+    await expect(page.getByTestId("player-mask")).toHaveAttribute(
+      "href",
+      /^data:image\/png;base64,/,
+    );
+    await button("Next frame").click();
+    await expect(page.getByTestId("player-mask")).toBeVisible();
+    await button("Previous frame").click();
+    await expect(
+      visible.getByRole("link", { name: "Track Atlas" }),
+    ).toBeVisible();
+    await page.locator(".face-overlay rect").click();
     await expect(page.getByLabel("Track name")).toHaveValue("Atlas");
     await expect(page.locator(".selection-rect")).toBeVisible();
     const stats = api + "/stats?video_id=" + video;

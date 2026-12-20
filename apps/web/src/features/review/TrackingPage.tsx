@@ -22,7 +22,12 @@ import { type Selected, type Manifest, useLoad } from "../tools/RecordingTool";
 import { formatElapsed } from "./clock";
 import { Clip } from "../search/Clip";
 
-type Box = [number, number, number, number];
+import {
+  type Box,
+  type Result,
+  type Overlay,
+  useMaskFrame,
+} from "./useMaskFrame";
 type Point = [number, number, 0 | 1];
 interface Prompt {
   label: string;
@@ -52,18 +57,6 @@ interface MaskRun {
 interface Catalog {
   available: boolean;
   items: MaskRun[];
-}
-interface Overlay {
-  at: number;
-  end: number;
-  pts: string;
-  png: string;
-  box: Box;
-}
-interface Result {
-  device?: "cuda" | "cpu";
-  frames: Overlay[];
-  reason: string;
 }
 const pending = ["ready", "running", "paused", "retry_wait"];
 const modes = ["Highlight", "Outline", "Blur", "Cover", "Off"] as const;
@@ -262,7 +255,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [selection, select] = useState(params.get("track") ?? "");
   const [result, display] = useState<Result>();
   const stopAt = useRef<Overlay | undefined>(undefined);
-  const warmMasks = useRef(new Map<Overlay, HTMLImageElement>());
+
   const handleTime = (ms: number) => {
     const end = stopAt.current;
     if (end && ms >= end.end) {
@@ -278,8 +271,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [reviewed, approve] = useState(false);
   const ticket = useRef(0);
   const selected = catalog?.items.find((item) => item.id === selection);
-  const frame =
-    !scrubbing && result?.frames.find((f) => f.at <= at && at < f.end);
+  const measured = useMaskFrame(result, at);
+  const frame = !scrubbing && measured;
   const visibleBox =
     frame && mode === "Outline"
       ? frame.box
@@ -348,22 +341,6 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     id = v.requestVideoFrameCallback(shown);
     return () => v.cancelVideoFrameCallback(id);
   }, [video.duration_ms]);
-  useEffect(() => {
-    const cache = warmMasks.current;
-    const idx = result?.frames.findIndex((f) => f.end > at) ?? -1;
-    const upcoming =
-      result && idx >= 0 && at + 500 >= result.frames[idx].at
-        ? result.frames.slice(idx, idx + 6)
-        : [];
-    for (const key of cache.keys())
-      if (!upcoming.includes(key)) cache.delete(key);
-    for (const sample of upcoming)
-      if (!cache.has(sample)) {
-        const im = new Image();
-        im.src = "data:image/png;base64," + sample.png;
-        cache.set(sample, im);
-      }
-  }, [at, result]);
   function seek(ms: number) {
     stopAt.current = undefined;
     const v = movie.current;

@@ -285,3 +285,18 @@
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+
+.face-overlay a rect {
+  pointer-events: all;
+  cursor: crosshair;
+}
+.face-overlay a:hover rect,
+.face-overlay a:focus-visible rect {
+  stroke: #fff;
+  stroke-width: 3px;
+  fill: #67ffca26;
+}
+.player-chapters button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--soft);
+}

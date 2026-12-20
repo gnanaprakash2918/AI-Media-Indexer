@@ -170,6 +170,7 @@ export function ReviewPage({
     api,
     video,
     !!data && editable && tracks,
+    root,
     clock,
     media,
   );
@@ -433,7 +434,7 @@ export function ReviewPage({
           </div>
           {editable && video && data.cues.length > 0 && (
             <TranscriptExport
-              key={video + ":" + data.cues.map((c) => c.version).join()}
+              key={"export:" + video + ":" + data.cues.map((c) => c.version).join()}
               api={api}
               video={video}
             />

@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
+import { type Result, useMaskFrame } from "./useMaskFrame";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { formatElapsed } from "./clock";
@@ -25,10 +26,25 @@ type Slice = {
   more: boolean;
 };
 
+function faceURL(root: string, video: string, item: Span, point: Sample) {
+  return (
+    root +
+    "/tracking?source=" +
+    video +
+    "&at=" +
+    point.at +
+    "&face=" +
+    item.fragment_id +
+    "&sample=" +
+    point.detection_id
+  );
+}
+
 export function useTimeline(
   api: Client,
   video: string | undefined,
   enabled: boolean,
+  root: string,
   clock: number,
   media: RefObject<HTMLVideoElement | null>,
 ) {
@@ -96,21 +112,55 @@ export function useTimeline(
     return item.kind === "face" && point ? [{ item, point }] : [];
   });
   const [width, height] = size;
-  const overlay = !!width && faces.length > 0 && (
+  const [selection, chooseMask] = useState("");
+  const [preview, showMask] = useState<{ id: string; data: Result }>();
+  const [maskFailed, maskError] = useState(false);
+  useEffect(() => chooseMask(""), [video, enabled]);
+  const maskId = visible?.items.find(
+    (t) => t.kind === "mask" && t.id === selection,
+  )?.id;
+  useEffect(() => {
+    maskError(false);
+    showMask(undefined);
+    if (!enabled || !video || !maskId) return;
+    const ac = new AbortController();
+    api<Result>("/videos/" + video + "/masks/" + maskId, { signal: ac.signal })
+      .then((data) => {
+        if (!ac.signal.aborted) showMask({ id: maskId, data });
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) maskError(true);
+      });
+    return () => ac.abort();
+  }, [maskId, api, video, enabled]);
+  const currentMask = useMaskFrame(
+    preview?.id === maskId ? preview?.data : undefined,
+    ms,
+  );
+  const overlay = !!width && video && (faces.length > 0 || !!currentMask) && (
     <svg
       className="face-overlay"
       viewBox={"0 0 " + width + " " + height}
       preserveAspectRatio="xMidYMid meet"
-      aria-label="Sampled faces"
+      aria-label="Tracked regions"
     >
-      {faces.map(
-        ({
-          item,
-          point: {
-            box: [x, y, r, b],
-          },
-        }) => (
-          <g key={item.fragment_id}>
+      {currentMask && (
+        <image
+          data-testid="player-mask"
+          width={width}
+          height={height}
+          opacity={0.48}
+          href={"data:image/png;base64," + currentMask.png}
+        />
+      )}
+      {faces.map(({ item, point }) => {
+        const [x, y, r, b] = point.box;
+        return (
+          <a
+            key={item.fragment_id}
+            href={faceURL(root, video, item, point)}
+            aria-label={"Select face " + item.label}
+          >
             <rect
               x={width * x}
               y={height * y}
@@ -132,9 +182,9 @@ export function useTimeline(
             >
               {item.label}
             </text>
-          </g>
-        ),
-      )}
+          </a>
+        );
+      })}
     </svg>
   );
   const voices = visible?.items.filter((t) => t.kind === "voice") ?? [];
@@ -147,7 +197,18 @@ export function useTimeline(
       ),
     ].join(", ");
   }
-  return { visible, failed, active, faces, overlay, overlap };
+  return {
+    visible,
+    failed,
+    active,
+    faces,
+    overlay,
+    overlap,
+    chooseMask,
+    maskId,
+    maskFailed,
+    loading: !!maskId && !preview && !maskFailed,
+  };
 }
 
 export function PlayerTracks({
@@ -171,20 +232,7 @@ export function PlayerTracks({
     <section className="player-tracks" aria-label="Recording tracks">
       <div className="row">
         {faces.map(({ item, point }) => (
-          <Link
-            key={item.fragment_id}
-            to={
-              root +
-              "/tracking?source=" +
-              video +
-              "&at=" +
-              point.at +
-              "&face=" +
-              item.fragment_id +
-              "&sample=" +
-              point.detection_id
-            }
-          >
+          <Link key={item.fragment_id} to={faceURL(root, video, item, point)}>
             Track {item.label}
           </Link>
         ))}
@@ -210,6 +258,33 @@ export function PlayerTracks({
             ),
           )}
       </div>
+      {visible.items.some((t) => t.kind === "mask") && (
+        <div className="row player-chapters">
+          {visible.items
+            .filter((t) => t.kind === "mask")
+            .map((t) => (
+              <button
+                key={t.id}
+                aria-pressed={state.maskId === t.id}
+                onClick={() => {
+                  if (state.maskId === t.id) state.chooseMask("");
+                  else {
+                    state.chooseMask(t.id);
+                    seek(t.start_ms);
+                  }
+                }}
+              >
+                Highlight {t.label} · {formatElapsed(t.start_ms)}
+              </button>
+            ))}
+          {state.loading && <small role="status">Loading mask…</small>}
+          {state.maskFailed && (
+            <small role="alert">
+              Mask preview unavailable. Check the track or reload the recording.
+            </small>
+          )}
+        </div>
+      )}
       <small>
         {formatElapsed(visible.start_ms)} – {formatElapsed(visible.end_ms)} ·{" "}
         {visible.more
