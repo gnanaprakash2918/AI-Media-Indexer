@@ -62,3 +62,41 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
   await page.reload();
   await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
 });
+
+test("batch pairs subtitles, uploads each approved recording and links independent jobs", async ({
+  page,
+}) => {
+  const { readFileSync } = await import("node:fs");
+  await enter(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Ingest media", exact: true })
+    .click();
+  const fixture = (name: string, ext: string) => ({
+    name: name + "." + ext,
+    mimeType: ext === "mp4" ? "video/mp4" : "text/plain",
+    buffer: readFileSync(path.resolve("../../.local/fixtures/lantern." + ext)),
+  });
+  await page
+    .getByLabel("Media file", { exact: true })
+    .setInputFiles([
+      fixture("A", "mp4"),
+      fixture("B", "mp4"),
+      fixture("B", "srt"),
+      fixture("A", "srt"),
+    ]);
+  await expect(page.locator(".batch-item").first()).toContainText("A.srt");
+  const upload = page.getByRole("button", {
+    name: "Upload and index 2 recordings",
+  });
+  await expect(upload).toBeDisabled();
+  await page.getByRole("checkbox", { name: /I reviewed all/ }).check();
+  await upload.click();
+  const jobs = page
+    .locator(".batch-item")
+    .getByRole("link", { name: "View job" });
+  await expect(jobs).toHaveCount(2, { timeout: 30000 });
+  expect(await jobs.first().getAttribute("href")).not.toBe(
+    await jobs.last().getAttribute("href"),
+  );
+});

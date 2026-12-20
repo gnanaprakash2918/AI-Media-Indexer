@@ -233,7 +233,7 @@
     },
     "P07": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -244,7 +244,7 @@
             "tests/test_p07_subtitles.py"
           ],
           "exit": 0,
-          "seconds": 3.968
+          "seconds": 2.781
         },
         {
           "command": [
@@ -257,13 +257,13 @@
             "p07"
           ],
           "exit": 0,
-          "seconds": 21.891
+          "seconds": 20.656
         }
       ],
       "blocked_by": [
-        "Long input and live recovery, production approvals and provider quality remain open."
+        "Keep the page open for batch transfer. A background watch folder, remote ingest and long interrupted batch qualification remain open."
       ],
-      "revision_or_diff_id": "69287c1f064120a0c7859bbd08043e21fda091ee35d2cc027bd403b4a7559596",
+      "revision_or_diff_id": "aac2b6881df92b1f01697a149caa52cb3d974dcd806308cab25b0b7a16ae549f",
       "receipt": "docs/receipts/P07.md"
     },
     "P08": {

@@ -130,3 +130,41 @@
   line-height: 1.5;
   color: var(--muted);
 }
+
+.batch-heading,
+.batch-list,
+.batch-options {
+  margin: 18px 0;
+}
+.batch-options {
+  display: grid;
+  gap: 14px;
+}
+.batch-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.batch-options input {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: var(--mint);
+}
+.batch-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.batch-item div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.batch-item span {
+  font-variant-numeric: tabular-nums;
+}
+.batch-list {
+  max-height: 50vh;
+  overflow: auto;
+}

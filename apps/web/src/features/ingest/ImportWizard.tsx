@@ -11,6 +11,15 @@ import {
   UploadCloud,
 } from "lucide-react";
 import "./ingest.css";
+import { pairFiles, type Pair } from "./files";
+
+type Entry = Pair & {
+  id: string;
+  video?: string;
+  job?: string;
+  message?: string;
+  error?: string;
+};
 interface Transfer {
   id: string;
   received_parts: Record<string, string>;
@@ -29,6 +38,94 @@ interface Props {
   root: string;
   reviewer: boolean;
   user: string;
+}
+
+async function transferRecording(
+  api: Client,
+  media: File,
+  subtitle: File | undefined,
+  language: string,
+  key: string,
+  paused: { current: boolean },
+  setProgress: (n: number) => void,
+  setStatus: (msg: string) => void,
+) {
+  let count = 0;
+  async function transfer(file: File, kind: string, parent?: string) {
+    const saved = sessionStorage.getItem(key + kind);
+    const row = saved
+      ? await api<Transfer>("/uploads/" + saved)
+      : await api<Transfer>(
+          "/uploads",
+          post({
+            display_name: file.name,
+            size_bytes: file.size,
+            media_kind: kind,
+            source_binding: parent,
+            language,
+          }),
+        );
+    sessionStorage.setItem(key + kind, row.id);
+    const digests: string[] = [];
+    if (Number(row.size_bytes) !== file.size)
+      throw Error("Reselect the original files or cancel the transfer.");
+    for (let offset = 0; offset < file.size; offset += row.part_bytes) {
+      if (paused.current)
+        throw Error("Transfer paused. Reselect the same files to resume.");
+      const part = file.slice(offset, offset + row.part_bytes);
+      const hash = await crypto.subtle.digest(
+        "SHA-256",
+        await part.arrayBuffer(),
+      );
+      const digest = Array.from(new Uint8Array(hash), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
+      const n = digests.length;
+      const previous = row.received_parts[n];
+      if (previous && previous !== digest)
+        throw Error(
+          "File contents changed. Cancel this transfer to start again.",
+        );
+      if (!previous)
+        await api("/uploads/" + row.id + "/parts/" + n, {
+          method: "PUT",
+          body: part,
+          headers: {
+            Digest: digest,
+            "Content-Range":
+              "bytes " +
+              offset +
+              "-" +
+              (offset + part.size - 1) +
+              "/" +
+              file.size,
+          },
+        });
+      digests.push(digest);
+      count += part.size;
+      setProgress(count);
+    }
+    return { id: row.id, digests };
+  }
+  setStatus("Transferring media");
+  const movie = await transfer(media, "media");
+  const sidecars: string[] = [];
+  if (subtitle) {
+    const text = await transfer(subtitle, "subtitle", movie.id);
+    await api(
+      "/uploads/" + text.id + "/complete",
+      post({ digests: text.digests }),
+    );
+    sidecars.push(text.id);
+  }
+  setStatus("Checking the recording");
+  const result = await api<{ video_id: string }>(
+    "/uploads/" + movie.id + "/complete",
+    post({ digests: movie.digests, sidecar_ids: sidecars }),
+  );
+  sessionStorage.removeItem(key + "media");
+  sessionStorage.removeItem(key + "subtitle");
+  return result.video_id;
 }
 
 export function ImportWizard({ api, root, reviewer, user }: Props) {
@@ -56,6 +153,10 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     return () => controller.abort();
   }, [api]);
   const [media, pick] = useState<File>();
+  const [batch, queue] = useState<Entry[]>([]);
+  const [approved, review] = useState(false);
+  const [extra, analyses] = useState<string[]>([]);
+  const folder = useRef<HTMLInputElement>(null);
   const [subtitle, attach] = useState<File>();
   const [language, setLanguage] = useState("und");
   const [status, setStatus] = useState("");
@@ -84,6 +185,11 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   }, [access, api, reviewer, video]);
   const [progress, setProgress] = useState(0);
   const paused = useRef(false);
+  useEffect(() => {
+    return () => {
+      paused.current = true;
+    };
+  }, []);
   const navigate = useNavigate();
   const key = "pending/" + user + root;
   async function start() {
@@ -98,83 +204,19 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     setActive(true);
     setError("");
     paused.current = false;
-    let count = 0;
-    async function transfer(file: File, kind: string, parent?: string) {
-      const saved = sessionStorage.getItem(key + kind);
-      const row = saved
-        ? await api<Transfer>("/uploads/" + saved)
-        : await api<Transfer>(
-            "/uploads",
-            post({
-              display_name: file.name,
-              size_bytes: file.size,
-              media_kind: kind,
-              source_binding: parent,
-              language,
-            }),
-          );
-      sessionStorage.setItem(key + kind, row.id);
-      const digests: string[] = [];
-      if (Number(row.size_bytes) !== file.size)
-        throw Error("Reselect the original files or cancel the transfer.");
-      for (let offset = 0; offset < file.size; offset += row.part_bytes) {
-        if (paused.current)
-          throw Error("Transfer paused. Reselect the same files to resume.");
-        const part = file.slice(offset, offset + row.part_bytes);
-        const hash = await crypto.subtle.digest(
-          "SHA-256",
-          await part.arrayBuffer(),
-        );
-        const digest = Array.from(new Uint8Array(hash), (b) =>
-          b.toString(16).padStart(2, "0"),
-        ).join("");
-        const n = digests.length;
-        const previous = row.received_parts[n];
-        if (previous && previous !== digest)
-          throw Error(
-            "File contents changed. Cancel this transfer to start again.",
-          );
-        if (!previous)
-          await api("/uploads/" + row.id + "/parts/" + n, {
-            method: "PUT",
-            body: part,
-            headers: {
-              Digest: digest,
-              "Content-Range":
-                "bytes " +
-                offset +
-                "-" +
-                (offset + part.size - 1) +
-                "/" +
-                file.size,
-            },
-          });
-        digests.push(digest);
-        count += part.size;
-        setProgress(count);
-      }
-      return { id: row.id, digests };
-    }
     try {
-      setStatus("Transferring media");
-      const movie = await transfer(media, "media");
-      const sidecars: string[] = [];
-      if (subtitle) {
-        const text = await transfer(subtitle, "subtitle", movie.id);
-        await api(
-          "/uploads/" + text.id + "/complete",
-          post({ digests: text.digests }),
-        );
-        sidecars.push(text.id);
-      }
-      setStatus("Checking the recording");
-      const result = await api<{ video_id: string }>(
-        "/uploads/" + movie.id + "/complete",
-        post({ digests: movie.digests, sidecar_ids: sidecars }),
+      setVideo(
+        await transferRecording(
+          api,
+          media,
+          subtitle,
+          language,
+          key,
+          paused,
+          setProgress,
+          setStatus,
+        ),
       );
-      setVideo(result.video_id);
-      sessionStorage.removeItem(key + "media");
-      sessionStorage.removeItem(key + "subtitle");
       setStatus("Upload complete. Approve this recording to begin indexing.");
     } catch (e) {
       setError((e as Error).message);
@@ -229,15 +271,221 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   }
   const size = (media?.size ?? 0) + (subtitle?.size ?? 0);
   const locked = !!video || active;
-  function choose(files: FileList | null) {
+  function change(id: string, patch: Partial<Entry>) {
+    queue((current) =>
+      current.map((entry) =>
+        entry.id === id ? { ...entry, ...patch } : entry,
+      ),
+    );
+  }
+  async function runBatch() {
+    if (active || !approved) return;
+    setActive(true);
+    paused.current = false;
+    try {
+      for (const entry of batch) {
+        if (paused.current) break;
+        if (entry.job || entry.ambiguous) continue;
+        change(entry.id, { message: "Preparing upload", error: undefined });
+        const size = entry.media.size + (entry.subtitle?.size ?? 0);
+        try {
+          if (!entry.media.size || entry.subtitle?.size === 0)
+            throw Error("Empty file");
+          const videoId =
+            entry.video ??
+            (await transferRecording(
+              api,
+              entry.media,
+              entry.subtitle,
+              language,
+              key + "/batch/" + entry.id + "/",
+              paused,
+              (n) =>
+                change(entry.id, {
+                  message: "Uploading " + Math.floor((100 * n) / size) + "%",
+                }),
+              (message) => change(entry.id, { message }),
+            ));
+          change(entry.id, { video: videoId, message: "Waiting for approval" });
+          if (paused.current) break;
+          const audio = /\.(mp3|m4a|wav)$/i.test(entry.media.name);
+          const job = await api<{ job_id: string }>(
+            "/videos/" + videoId + "/review",
+            post({
+              decision: "reviewed_local_nonpersonal",
+              expected_revision: 0,
+              analyses: extra.filter((k) => !audio || k === "voice"),
+            }),
+          );
+          change(entry.id, { job: job.job_id, message: "Queued" });
+        } catch (e) {
+          change(entry.id, {
+            message: paused.current ? "Paused" : "Needs attention",
+            error: paused.current ? undefined : (e as Error).message,
+          });
+        }
+      }
+    } finally {
+      setActive(false);
+    }
+  }
+  function choose(files: FileList | null, fromFolder = false) {
     if (!files?.length || locked) return;
     setError("");
+    const pairs = pairFiles(Array.from(files));
+    if (fromFolder || pairs.length > 1 || files.length > 2) {
+      if (!pairs.length) {
+        setError("No supported recordings found.");
+        return;
+      }
+      if (sessionStorage.getItem(key + "media")) {
+        setError("Resume or cancel the current upload first.");
+        return;
+      }
+      review(false);
+      analyses([]);
+      queue(pairs.map((row) => ({ ...row, id: crypto.randomUUID() })));
+      return;
+    }
     for (const file of Array.from(files)) {
       if (/\.(mp4|m4v|mov|mkv|webm|mp3|m4a|wav)$/i.test(file.name)) pick(file);
       else if (file.name.toLowerCase().endsWith(".srt")) attach(file);
       else
         setError("Choose a supported audio or video file and an optional SRT.");
     }
+  }
+  if (batch.length) {
+    const ready = batch.filter((row) => !row.ambiguous && !row.job);
+    return (
+      <section className="ingest">
+        <h1>Import recordings</h1>
+        <p>
+          {batch.length} recordings ·{" "}
+          {batch.filter((row) => row.subtitle).length} paired SRT files ·{" "}
+          {batch.filter((row) => row.job).length} indexing jobs
+        </p>
+        <section className="panel card batch-list">
+          <h2>Review queue</h2>
+          <small>
+            Only supported recordings and SRT files with the same folder and
+            name are included. Ambiguous pairs are skipped.
+          </small>
+          {batch.map((row) => (
+            <article className="row batch-item" key={row.id}>
+              <div>
+                <strong dir="auto">
+                  {row.media.webkitRelativePath || row.media.name}
+                </strong>
+                <small>
+                  {row.subtitle?.name ??
+                    (row.ambiguous
+                      ? "Multiple possible matches. Import separately."
+                      : "No subtitles attached")}
+                </small>
+                {row.error && <small role="alert">{row.error}</small>}
+              </div>
+              <span className="end">{row.message}</span>
+              {row.job ? (
+                <Link to={root + "/jobs/" + row.job}>View job</Link>
+              ) : (
+                !row.video &&
+                !row.message && (
+                  <button
+                    disabled={active}
+                    onClick={() => {
+                      review(false);
+                      queue(batch.filter((x) => x !== row));
+                    }}
+                  >
+                    Remove
+                  </button>
+                )
+              )}
+            </article>
+          ))}
+        </section>
+        {ready.length > 0 && (
+          <section className="panel card batch-options">
+            <h2>Local indexing</h2>
+            <p>
+              Video frames and available subtitles or speech use the standard
+              indexer. Choose additional analysis for this batch.
+            </p>
+            <div className="row">
+              {Object.entries(enrichments)
+                .filter(([k]) => access?.channels?.includes(k))
+                .map(([k, title]) => (
+                  <label key={k}>
+                    <input
+                      disabled={active}
+                      type="checkbox"
+                      checked={extra.includes(k)}
+                      onChange={(e) => {
+                        review(false);
+                        analyses(
+                          e.target.checked
+                            ? [...extra, k]
+                            : extra.filter((x) => x !== k),
+                        );
+                      }}
+                    />
+                    {title}
+                  </label>
+                ))}
+            </div>
+            <label>
+              <input
+                type="checkbox"
+                disabled={active}
+                checked={approved}
+                onChange={(e) => review(e.target.checked)}
+              />
+              I reviewed all selected recordings and subtitles. They contain no
+              personal data. I approve local indexing, search, playback and the
+              selected analyses.
+            </label>
+            <div className="row">
+              {active ? (
+                <button
+                  onClick={() => {
+                    paused.current = true;
+                  }}
+                >
+                  Pause batch
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={!approved || !reviewer || !access?.local_import}
+                  onClick={runBatch}
+                >
+                  Upload and index {ready.length} recordings
+                </button>
+              )}
+              {active && (
+                <small role="status">
+                  Keep this page open during the transfer.
+                </small>
+              )}
+            </div>
+          </section>
+        )}
+        <div className="row">
+          <button
+            disabled={active}
+            onClick={() => {
+              queue([]);
+              review(false);
+              pick(undefined);
+              attach(undefined);
+            }}
+          >
+            Back to ingest
+          </button>
+          <Link to={root + "/jobs"}>All jobs</Link>
+        </div>
+      </section>
+    );
   }
   return (
     <section className="ingest">
@@ -246,6 +494,26 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
         Add a recording to your library. Uploads and indexing stay on this
         computer.
       </p>
+      <div className="row batch-heading">
+        <button disabled={locked} onClick={() => folder.current?.click()}>
+          Choose folder
+        </button>
+        <small>
+          Or select several recordings together. Matching SRT files are paired
+          by name.
+        </small>
+        <input
+          hidden
+          type="file"
+          multiple
+          aria-label="Recording folder"
+          ref={(el) => {
+            folder.current = el;
+            el?.setAttribute("webkitdirectory", "");
+          }}
+          onChange={(e) => choose(e.target.files, true)}
+        />
+      </div>
       <div
         className="ingest-form"
         onDragOver={(e) => e.preventDefault()}
@@ -271,8 +539,9 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               disabled={locked}
               type="file"
               ref={picker}
+              multiple
               aria-label="Media file"
-              accept=".mp4,.m4v,.mov,.mkv,.webm,.mp3,.m4a,.wav"
+              accept=".mp4,.m4v,.mov,.mkv,.webm,.mp3,.m4a,.wav,.srt"
               onChange={(e) => choose(e.target.files)}
             />
           </label>
