@@ -176,7 +176,13 @@ export function Workspace({
             />
             <Route
               path="/l/:id/privacy"
-              element={<Permissions api={api} invalidate={invalidate} />}
+              element={
+                <Permissions
+                  api={api}
+                  reviewer={library.actions.includes("review")}
+                  invalidate={invalidate}
+                />
+              }
             />
           </>
         )}

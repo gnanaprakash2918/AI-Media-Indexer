@@ -861,8 +861,19 @@
     },
     "P33": {
       "state": "working",
-      "last_step": 0,
+      "last_step": 3,
       "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p33_exports.py"
+          ],
+          "exit": 0,
+          "seconds": 3.36
+        },
         {
           "command": [
             "npm",
@@ -874,13 +885,13 @@
             "p33"
           ],
           "exit": 0,
-          "seconds": 9.734
+          "seconds": 16.406
         }
       ],
       "blocked_by": [
-        "Purge completion, active revocation, redaction, export, administration and restored backup"
+        "Verify purge, active revocation, redaction, media exports, administration and restored backups."
       ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "7eaffeb75af856b515173adcb45f4df541854be798a97be41e3b832821f1d679",
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {

@@ -8,6 +8,7 @@ import {
   ListVideo,
 } from "lucide-react";
 import { Reindex } from "./Reindex";
+import { TranscriptExport } from "./TranscriptExport";
 import { IndexedFrames } from "./IndexedFrames";
 import { PlayerTracks, useTimeline } from "./PlayerTracks";
 import { CueTrack } from "./CueTrack";
@@ -430,6 +431,13 @@ export function ReviewPage({
                   ))}
             </aside>
           </div>
+          {editable && video && data.cues.length > 0 && (
+            <TranscriptExport
+              key={video + ":" + data.cues.map((c) => c.version).join()}
+              api={api}
+              video={video}
+            />
+          )}
           {video && data.manifest.frame_count > 0 && (
             <IndexedFrames
               key={video}

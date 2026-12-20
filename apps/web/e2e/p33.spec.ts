@@ -10,3 +10,73 @@ test("Finish privacy controls, exports and administration", async ({
     page.getByRole("button", { name: "Withdraw participation" }),
   ).toHaveCount(0);
 });
+
+import path from "node:path";
+import { readFile } from "node:fs/promises";
+test("approve one corrected transcript, reject stale grants and replay, view audit", async ({
+  page,
+}) => {
+  await enter(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Ingest media", exact: true })
+    .click();
+  const fixture = path.resolve("../../.local/fixtures");
+  await page
+    .getByLabel("Media file")
+    .setInputFiles(path.join(fixture, "lantern.mp4"));
+  await page
+    .getByLabel("Subtitle file")
+    .setInputFiles(path.join(fixture, "lantern.srt"));
+  await page.getByRole("button", { name: "Start upload" }).click();
+  const reviewed = page.waitForResponse(
+    (r) => r.url().endsWith("/review") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Approve and index" }).click();
+  const id = (await (await reviewed).json()).video_id;
+  await expect(page.getByText("committed", { exact: true })).toBeVisible({
+    timeout: 30000,
+  });
+  const library = await page
+    .getByLabel("Library", { exact: true })
+    .inputValue();
+  const api = "/api/v1/libraries/" + library + "/videos/" + id;
+  const { csrf } = await (await page.request.get("/api/v1/session")).json();
+  const headers = { "X-CSRF": csrf };
+  const stale = await page.request.post(api + "/exports", {
+    headers,
+    data: { format: "json" },
+  });
+  expect(stale.status()).toBe(201);
+  const approve = (url: string) =>
+    page.request.post(url, {
+      headers,
+      data: { decision: "reviewed_local_nonpersonal" },
+    });
+  await page.goto("/l/" + library + "/video/" + id + "/review?at=4000");
+  await page.getByLabel("Correct subtitle").fill("Reviewed Blue Lantern");
+  await page.getByRole("button", { name: "Save correction" }).click();
+  await expect(
+    page.getByRole("button", { name: /Reviewed Blue Lantern/ }),
+  ).toBeVisible();
+  expect(
+    (
+      await approve(api + "/exports/" + (await stale.json()).id + "/download")
+    ).status(),
+  ).toBe(409);
+  await page.getByText("Export transcript", { exact: true }).click();
+  await page.getByRole("button", { name: "Preview export" }).click();
+  const downloaded = page.waitForEvent("download");
+  const used = page.waitForResponse((r) => r.url().endsWith("/download"));
+  await page.getByRole("button", { name: "Approve and download" }).click();
+  const download = await downloaded;
+  expect(download.suggestedFilename()).toBe("transcript.srt");
+  expect(await readFile(await download.path(), "utf8")).toContain(
+    "Reviewed Blue Lantern",
+  );
+  expect((await approve((await used).url())).status()).toBe(404);
+  await page.getByRole("link", { name: "Privacy" }).click();
+  await page.getByRole("button", { name: "View export history" }).click();
+  await expect(page.getByText(/Download approved/).first()).toBeVisible();
+  expect((await page.request.delete(api, { headers })).ok()).toBeTruthy();
+});

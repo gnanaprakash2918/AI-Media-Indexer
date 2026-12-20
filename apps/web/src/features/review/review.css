@@ -268,3 +268,20 @@
   min-height: 32px;
   overflow-wrap: anywhere;
 }
+
+.export-text {
+  margin-block: 1rem;
+}
+.export-text summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.export-text summary svg {
+  vertical-align: middle;
+  margin-inline: 0.4rem;
+}
+.export-text .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}

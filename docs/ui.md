@@ -138,3 +138,13 @@ Diarization edits, protective redaction, individual exclusions and exports are u
 ## Local data boundary
 
 The local web client, API, worker and services use loopback addresses. The search and review paths use the local database, media files and optional local model processes. The browser loads fonts from the application. Dependency installs, image builds and the explicit model fetch contact the relevant public registries. They do not require sending the test recording or search text. Keep the development API, browser server, environment files, decryption key, data directories and backups private. No cloud inference, external export or production identity provider is configured in this demo.
+
+### Batch intake and player tracks
+
+From **Ingest media**, select multiple recordings or choose a folder. The queue pairs a sidecar only with an unambiguous match in its directory. Review the batch settings before indexing. Keep this page open for pending transfers. Each accepted recording has its own job.
+
+Open **Show tracks** in the player to see available face positions, speaker turns and surrounding events. A face box opens Tracking & masks at the selected sample. Overlapping speaker turns are shown independently. Temporal overlap alone cannot identify a speaker.
+
+### Transcript downloads
+
+Use **Export transcript** on a reviewed local recording to preview the cue count and time range in SRT, VTT, text, CSV or JSON. Only approve a non-personal copy after checking the text. The server checks the source, current permissions and correction versions again when delivering the file. A preview expires in five minutes and can be used once. The limit is 10,000 cues and 8 MiB of cue text. Downloaded copies remain on the computer after library deletion. **Privacy → View export history** lists the last 30 previews and approved downloads for the current reviewer.
