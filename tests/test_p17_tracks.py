@@ -1,6 +1,45 @@
 from indexer.media.tracking import Tracker
 
 
+def test_batched_track_permissions_preserve_whole_record_requirements():
+    from types import SimpleNamespace
+
+    from indexer.policy.tracks import reviewed_purposes
+
+    def review(key, purpose, **changes):
+        values = {
+            "revision_id": key,
+            "purpose": purpose,
+            "participant_id": None,
+            "decision": "nonpersonal",
+            "start_ms": 0,
+            "end_ms": 1000,
+            "epoch": 7,
+        }
+        return SimpleNamespace(**(values | changes))
+
+    rows = [
+        review(key, purpose)
+        for key in range(8)
+        for purpose in ("process", "search", "playback", "face")
+    ]
+    rows.extend(
+        [
+            review(1, "face", start_ms=1),
+            review(2, "playback", end_ms=999),
+            review(3, "voice", epoch=6, participant_id="p"),
+            review(4, "voice", decision="denied"),
+            review(5, "voice", epoch=6),
+            review(0, "voice"),
+            review(8, "face"),
+        ]
+    )
+    permitted = reviewed_purposes(rows, {key: 1000 for key in range(6)} | {6: 1001}, 7)
+    core = {"process", "search", "playback"}
+    assert permitted == {0: core | {"face", "voice"}, 1: core, 5: core | {"face"}}
+    assert not reviewed_purposes(rows, {key: 1000 for key in range(7)}, 8)
+
+
 def test_cross_window_anchor_preserves_sample_order_and_bounds(monkeypatch):
     from tools import track_compare
 

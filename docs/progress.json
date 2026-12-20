@@ -467,7 +467,7 @@
     },
     "P17": {
       "state": "working",
-      "last_step": 3,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -478,13 +478,13 @@
             "tests/test_p17_tracks.py"
           ],
           "exit": 0,
-          "seconds": 3.328
+          "seconds": 4.594
         }
       ],
       "blocked_by": [
-        "Reviewed nonpersonal footage only. One eligible representative per group, projection drift between comparison pages, motion prediction, accuracy on independent recordings and identity qualification remain open."
+        "One representative per group and a local nonpersonal profile only. Independent calibration, long-run stress, identity qualification and production consent remain open."
       ],
-      "revision_or_diff_id": "b811e98c324bcac110016ee32272dd1d07a0758d037f88be904b56deaea67f91",
+      "revision_or_diff_id": "a8aaf32ad225417dc5d33f3da635a7de0b7a63dfcf4af08c830fc053cdd4b48d",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

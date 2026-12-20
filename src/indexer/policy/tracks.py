@@ -8,7 +8,6 @@ from sqlalchemy import select
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import settings
-from indexer.policy.decide import decide
 
 Kind = Literal["voice", "face", "scene", "ocr", "sound", "object"]
 OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
@@ -62,32 +61,67 @@ def installed(kind):
         return False
 
 
-async def permitted(db, user, revision, kind=None):
+def reviewed_purposes(reviews, durations, epoch):
+    """Apply the whole-record rule to each purpose in a single locked snapshot."""
+    allowed: dict = {}
+    incomplete: set = set()
+    blocked: set = set()
+    for review in reviews:
+        key = review.revision_id
+        if key not in durations:
+            continue
+        # A participant or withdrawal on any interval overrides all analyses.
+        if review.participant_id is not None or review.decision != "nonpersonal":
+            blocked.add(key)
+        elif review.epoch == epoch:
+            if review.start_ms != 0 or review.end_ms != durations[key]:
+                incomplete.add((key, review.purpose))
+            else:
+                allowed.setdefault(key, set()).add(review.purpose)
+    for revision, purpose in incomplete:
+        if revision in allowed:
+            allowed[revision].discard(purpose)
+    return {
+        key: purposes
+        for key, purposes in allowed.items()
+        if key not in blocked and {"process", "search", "playback"} <= purposes
+    }
+
+
+async def approved_purposes(db, user, revisions):
+    """No permission is cached across transactions, requests or pages."""
     if (
-        settings.auth_mode != "local"
+        not revisions
+        or settings.auth_mode != "local"
         or settings.profile != "fixture"
         or settings.object_backend != "local"
     ):
-        return False
-    if await db.scalar(select(t.denials.c.id).where(within(t.denials, user)).limit(1)):
-        return False
-    # A purpose-specific analysis review cannot override a participant record,
-    # an unknown interval, or a withdrawal.
-    r = t.reviews.c
-    if await db.scalar(
-        select(r.id)
-        .where(
-            within(t.reviews, user),
-            r.revision_id == revision,
-            (r.participant_id.is_not(None)) | (r.decision != "nonpersonal"),
-        )
-        .limit(1)
+        return {}
+    r, lib = t.revisions.c, t.libraries.c
+    current = await db.execute(
+        select(r.id, r.duration_ms)
+        .select_from(t.libraries.join(t.revisions, lib.id == r.library_id))
+        .where(within(t.revisions, user), r.id.in_(revisions), lib.epoch == user["epoch"])
+        .order_by(r.id)
+        .with_for_update(read=True)
+    )
+    durations = {row.id: row.duration_ms for row in current}
+    if not durations or await db.scalar(
+        select(t.denials.c.id).where(within(t.denials, user)).limit(1)
     ):
-        return False
-    for purpose in ("process", "search", "playback", *([kind] if kind else [])):
-        if not await decide(db, user, revision, purpose, None, user["epoch"]):
-            return False
-    return True
+        return {}
+    c = t.reviews.c
+    reviews = await db.execute(
+        select(
+            c.revision_id, c.epoch, c.participant_id, c.decision, c.purpose, c.start_ms, c.end_ms
+        ).where(within(t.reviews, user), c.revision_id.in_(durations.keys()))
+    )
+    return reviewed_purposes(reviews, durations, user["epoch"])
+
+
+async def permitted(db, user, revision, kind=None):
+    approved = await approved_purposes(db, user, [revision])
+    return revision in approved and (kind is None or kind in approved[revision])
 
 
 async def approve_track(db, user, revision, duration, kind: Kind):

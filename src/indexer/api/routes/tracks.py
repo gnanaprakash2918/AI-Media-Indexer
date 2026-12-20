@@ -12,7 +12,14 @@ from sqlalchemy import and_, func, or_, select
 from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
-from indexer.policy.tracks import STREAMS, Kind, approve_track, installed, permitted
+from indexer.policy.tracks import (
+    STREAMS,
+    Kind,
+    approve_track,
+    approved_purposes,
+    installed,
+    permitted,
+)
 from indexer.search import explain
 from indexer.search.track_ids import TrackRef, reference
 from indexer.worker.scheduler import enqueue, event
@@ -88,16 +95,19 @@ async def schedule_tracks(
 
 
 def published(user, revision, kind):
+    return published_tracks(user, kind).where(k.revision_id == revision)
+
+
+def published_tracks(user, kind):
     return (
         select(k.id, k.label, k.state, k.kind)
         .join(t.jobs, j.id == k.session_id)
         .where(
             within(t.tracks, user),
             within(t.jobs, user),
-            k.revision_id == revision,
             k.kind == kind,
             j.stage == kind,
-            j.revision_id == revision,
+            j.revision_id == k.revision_id,
             j.epoch == user["epoch"],
             j.state == "committed",
         )
@@ -216,59 +226,56 @@ async def remove_group(
 
 @library.get("/tracks/{kind}")
 async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transaction)):
+    from itertools import batched
+
     results = []
-    for row in await db.execute(recordings(user, kind)):
-        if not await permitted(db, user, row.id):
-            continue
-        tracks = []
-        job = None
-        if await permitted(db, user, row.id, kind):
-            job = (
-                (
-                    await db.execute(
-                        select(j.id, j.state)
-                        .where(
-                            within(t.jobs, user),
-                            j.revision_id == row.id,
-                            j.stage == kind,
-                            j.epoch == user["epoch"],
-                        )
-                        .order_by(j.created_at.desc())
-                        .limit(1)
-                    )
+    for page in batched(await db.execute(recordings(user, kind)), 512):
+        approved = await approved_purposes(db, user, [row.id for row in page])
+        eligible = [key for key, purposes in approved.items() if kind in purposes]
+        jobs = {}
+        tracks: dict = {}
+        if eligible:
+            latest = await db.execute(
+                select(j.id, j.state, j.revision_id)
+                .where(
+                    within(t.jobs, user),
+                    j.revision_id.in_(eligible),
+                    j.stage == kind,
+                    j.epoch == user["epoch"],
                 )
-                .mappings()
-                .first()
+                .distinct(j.revision_id)
+                .order_by(j.revision_id, j.created_at.desc(), j.id)
             )
-            tracks = (
-                (
-                    await db.execute(
-                        published(user, row.id, kind)
-                        .add_columns(
-                            func.count(f.id).label("count"),
-                            func.min(f.start_ms).label("first_ms"),
-                            labels.original(user),
-                            labels.revision(user),
-                            labels.group_id(user),
-                        )
-                        .join(t.fragments, f.track_id == k.id)
-                        .where(within(t.fragments, user))
-                        .group_by(k.id)
-                        .order_by(func.min(f.start_ms), k.id)
-                    )
+            jobs = {row.revision_id: {"id": row.id, "state": row.state} for row in latest}
+            current = await db.execute(
+                published_tracks(user, kind)
+                .add_columns(
+                    k.revision_id,
+                    func.count(f.id).label("count"),
+                    func.min(f.start_ms).label("first_ms"),
+                    labels.original(user),
+                    labels.revision(user),
+                    labels.group_id(user),
                 )
-                .mappings()
-                .all()
+                .join(t.fragments, f.track_id == k.id)
+                .where(within(t.fragments, user), k.revision_id.in_(eligible))
+                .group_by(k.id)
+                .order_by(k.revision_id, func.min(f.start_ms), k.id)
             )
-        results.append(
-            {
-                "video_id": row.video_id,
-                "title": row.title,
-                "duration_ms": row.duration_ms,
-                "job": job,
-                "tracks": tracks,
-            }
-        )
+            for item in current.mappings():
+                entry = dict(item)
+                tracks.setdefault(entry.pop("revision_id"), []).append(entry)
+        for row in page:
+            if row.id in approved:
+                results.append(
+                    {
+                        "video_id": row.video_id,
+                        "title": row.title,
+                        "duration_ms": row.duration_ms,
+                        "job": jobs.get(row.id),
+                        "tracks": tracks.get(row.id, []),
+                    }
+                )
     return {"available": installed(kind), "items": results}
 
 
