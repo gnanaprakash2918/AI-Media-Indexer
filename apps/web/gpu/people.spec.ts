@@ -83,6 +83,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
     const approved = page.waitForResponse(
       (r) => r.url().endsWith("/review") && r.request().method() === "POST",
     );
+    await button("Core only").click();
     await button("Approve and index").click();
     const response = await approved;
     const api = response.url().split("/videos/")[0];

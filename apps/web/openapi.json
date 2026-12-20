@@ -879,6 +879,11 @@
       },
       "Review": {
         "properties": {
+          "adapt_to_streams": {
+            "default": false,
+            "title": "Adapt To Streams",
+            "type": "boolean"
+          },
           "analyses": {
             "default": [],
             "items": {
@@ -892,7 +897,7 @@
               ],
               "type": "string"
             },
-            "maxItems": 4,
+            "maxItems": 6,
             "title": "Analyses",
             "type": "array"
           },

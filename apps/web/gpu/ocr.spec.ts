@@ -32,6 +32,7 @@ test("read lettering in silent footage and delete the search evidence", async ({
     const approved = page.waitForResponse(
       (r) => r.url().endsWith("/review") && r.request().method() === "POST",
     );
+    await button("Core only").click();
     await button("Approve and index").click();
     const video = (await (await approved).json()).video_id;
     await expect(page.getByText("committed", { exact: true })).toBeVisible({

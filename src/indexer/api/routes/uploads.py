@@ -43,7 +43,8 @@ class Complete(BaseModel):
 class Review(BaseModel):
     decision: Literal["reviewed_synthetic_nonpersonal", "reviewed_local_nonpersonal"]
     expected_revision: int
-    analyses: tuple[tracks.Kind, ...] = Field(default=(), max_length=4)
+    analyses: tuple[tracks.Kind, ...] = Field(default=(), max_length=len(tracks.METHODS))
+    adapt_to_streams: bool = Field(default=False, strict=True)
 
 
 def approved_analyses(body: Review, streams: set[str]):
@@ -52,6 +53,8 @@ def approved_analyses(body: Review, streams: set[str]):
         raise HTTPException(403)
     if len(set(requested)) != len(requested):
         raise HTTPException(422)
+    if body.adapt_to_streams:
+        requested = tuple(k for k in requested if tracks.STREAMS[k] in streams)
     for kind in requested:
         if tracks.STREAMS[kind] not in streams:
             raise HTTPException(422, "Selected analysis requires a missing media stream")
@@ -396,7 +399,13 @@ async def review(
         await tracks.approve_track(db, user, rev.id, duration, kind)
     stage = "subtitle" if side else "transcribe" if audio else "playback"
     job = await enqueue(db, user, user["epoch"], stage, rev.content_digest + (side or ""), rev.id)
-    return {"video_id": video_id, "job_id": job, "state": "ready"}
+    return {
+        "video_id": video_id,
+        "job_id": job,
+        "state": "ready",
+        "analyses": analyses,
+        "missing_stream": [kind for kind in body.analyses if kind not in analyses],
+    }
 
 
 def byte_range(value, size):

@@ -16,6 +16,8 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
     .setInputFiles(path.join(fixture, "lantern.srt"));
   await page.getByRole("button", { name: "Start upload" }).click();
   const scenes = page.getByRole("checkbox", { name: "Detect scenes" });
+  await expect(scenes).toBeChecked();
+  await page.getByRole("button", { name: "Core only" }).click();
   await expect(scenes).not.toBeChecked();
   await scenes.check();
   const reviewed = page.waitForResponse(
@@ -90,6 +92,8 @@ test("batch pairs subtitles, uploads each approved recording and links independe
     name: "Upload and index 2 recordings",
   });
   await expect(upload).toBeDisabled();
+  await expect(page.getByLabel("Detect scenes")).toBeChecked();
+  await page.getByRole("button", { name: "Core only" }).click();
   await page.getByRole("checkbox", { name: /I reviewed all/ }).check();
   await upload.click();
   const jobs = page

@@ -1265,6 +1265,11 @@ export interface components {
         /** Review */
         Review: {
             /**
+             * Adapt To Streams
+             * @default false
+             */
+            adapt_to_streams: boolean;
+            /**
              * Analyses
              * @default []
              */

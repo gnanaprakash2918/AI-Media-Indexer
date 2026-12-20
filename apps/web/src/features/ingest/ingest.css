@@ -168,3 +168,19 @@
   max-height: 50vh;
   overflow: auto;
 }
+
+.additional-analysis button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.signal-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+  margin-block: 5px;
+}
+.signal-options label {
+  min-width: 0;
+  line-height: 1.4;
+}

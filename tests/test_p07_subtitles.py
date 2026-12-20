@@ -35,3 +35,26 @@ def test_track_selection_only_for_explicit_local_review(monkeypatch):
         )
     with pytest.raises(ValidationError):
         uploads.Review(**args, analyses=["mask"])
+
+
+def test_review_all_installed_analyses_adapts_to_actual_streams(monkeypatch):
+    from fastapi import HTTPException
+
+    from indexer.api.routes import uploads
+    from indexer.policy import tracks
+
+    config = {
+        "expected_revision": 0,
+        "decision": "reviewed_local_nonpersonal",
+        "adapt_to_streams": True,
+    }
+    review = uploads.Review(**config, analyses=list(tracks.METHODS))
+    monkeypatch.setattr(tracks, "installed", lambda _: True)
+    assert set(uploads.approved_analyses(review, {"video"})) == {"scene", "face", "object", "ocr"}
+    assert set(uploads.approved_analyses(review, {"audio"})) == {"sound", "voice"}
+    assert set(uploads.approved_analyses(review, {"audio", "video"})) == set(tracks.METHODS)
+    assert uploads.approved_analyses(uploads.Review(**config), {"video"}) == ()
+    monkeypatch.setattr(tracks, "installed", lambda k: k != "object")
+    with pytest.raises(HTTPException) as error:
+        uploads.approved_analyses(review, {"video"})
+    assert error.value.status_code == 503

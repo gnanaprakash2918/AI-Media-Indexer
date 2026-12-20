@@ -29,6 +29,8 @@ interface Transfer {
 }
 const enrichments = {
   scene: "Detect scenes",
+  object: "Detect and track objects",
+  sound: "Recognize sound events",
   ocr: "Read on-screen text",
   face: "Track face appearances",
   voice: "Separate voices",
@@ -155,7 +157,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   const [media, pick] = useState<File>();
   const [batch, queue] = useState<Entry[]>([]);
   const [approved, review] = useState(false);
-  const [extra, analyses] = useState<string[]>([]);
+  const [customBatch, analyses] = useState<string[]>();
   const folder = useRef<HTMLInputElement>(null);
   const [subtitle, attach] = useState<File>();
   const [language, setLanguage] = useState("und");
@@ -167,12 +169,15 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     video: string;
     items: string[];
   }>({ video: "", items: [] });
-  const selected = selection.video === video ? selection.items : [];
-  const available = Object.entries(enrichments).filter(
-    ([kind]) =>
-      access?.channels?.includes(kind) &&
-      (kind === "voice" || !media?.type.startsWith("audio/")),
+  const installed = Object.keys(enrichments).filter((kind) =>
+    access?.channels?.includes(kind),
   );
+  const extra = customBatch ?? installed;
+  const available = installed.filter(
+    (kind) =>
+      kind === "voice" || kind === "sound" || !media?.type.startsWith("audio/"),
+  );
+  const selected = selection.video === video ? selection.items : available;
   useEffect(() => {
     if (!access?.local_import || !reviewer || video) return;
     const ac = new AbortController();
@@ -248,7 +253,8 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
         post({
           decision: "reviewed_local_nonpersonal",
           expected_revision: 0,
-          ...(id === video && selected.length ? { analyses: selected } : {}),
+          analyses: selected,
+          adapt_to_streams: true,
         }),
       );
       navigate(root + "/jobs/" + result.job_id);
@@ -308,13 +314,13 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             ));
           change(entry.id, { video: videoId, message: "Waiting for approval" });
           if (paused.current) break;
-          const audio = /\.(mp3|m4a|wav)$/i.test(entry.media.name);
           const job = await api<{ job_id: string }>(
             "/videos/" + videoId + "/review",
             post({
               decision: "reviewed_local_nonpersonal",
               expected_revision: 0,
-              analyses: extra.filter((k) => !audio || k === "voice"),
+              analyses: extra,
+              adapt_to_streams: true,
             }),
           );
           change(entry.id, { job: job.job_id, message: "Queued" });
@@ -343,7 +349,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
         return;
       }
       review(false);
-      analyses([]);
+      analyses(undefined);
       queue(pairs.map((row) => ({ ...row, id: crypto.randomUUID() })));
       return;
     }
@@ -408,31 +414,18 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           <section className="panel card batch-options">
             <h2>Local indexing</h2>
             <p>
-              Video frames and available subtitles or speech use the standard
-              indexer. Choose additional analysis for this batch.
+              Index available frames and captions. Each selected analysis runs
+              on recordings that contain its stream.
             </p>
-            <div className="row">
-              {Object.entries(enrichments)
-                .filter(([k]) => access?.channels?.includes(k))
-                .map(([k, title]) => (
-                  <label key={k}>
-                    <input
-                      disabled={active}
-                      type="checkbox"
-                      checked={extra.includes(k)}
-                      onChange={(e) => {
-                        review(false);
-                        analyses(
-                          e.target.checked
-                            ? [...extra, k]
-                            : extra.filter((x) => x !== k),
-                        );
-                      }}
-                    />
-                    {title}
-                  </label>
-                ))}
-            </div>
+            <AnalysisOptions
+              available={installed}
+              disabled={active}
+              selected={extra}
+              change={(items) => {
+                review(false);
+                analyses(items);
+              }}
+            />
             <label>
               <input
                 type="checkbox"
@@ -619,41 +612,19 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           </h2>
           <p>
             {video
-              ? "By choosing Approve and index, you confirm you reviewed the full recording and any subtitles, they contain no personal data, and you authorize local indexing, search and playback."
-              : "Upload one recording, then review it before indexing. No separate sign-in is needed."}
+              ? "By choosing Approve and index, you confirm you reviewed the full recording and any subtitles, they contain no personal data, and you approve local indexing, search, playback and each selected analysis."
+              : "Review the recording before indexing. The installed analyses are selected by default. You can change them before approval."}
           </p>
           {video &&
             reviewer &&
             access?.local_import &&
             available.length > 0 && (
-              <fieldset className="additional-analysis" disabled={active}>
-                <legend>Optional analysis</legend>
-                <small>
-                  Approve each task for this non-personal recording only.
-                  Selected tasks start after indexing and appear in Jobs.
-                </small>
-                {available.map(([kind, label]) => (
-                  <label key={kind}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(kind)}
-                      onChange={(event) => {
-                        chooseAnalysis({
-                          video,
-                          items: event.target.checked
-                            ? [...selected, kind]
-                            : selected.filter((item) => item !== kind),
-                        });
-                      }}
-                    />
-                    {label}
-                  </label>
-                ))}
-                <small>
-                  Face and voice numbers stay separate. They do not identify
-                  people.
-                </small>
-              </fieldset>
+              <AnalysisOptions
+                available={available}
+                disabled={active}
+                selected={selected}
+                change={(items) => chooseAnalysis({ video, items })}
+              />
             )}
           {access && (!access.local_import || !reviewer) && (
             <p role="alert">Local ingestion requires the local owner.</p>
@@ -771,5 +742,69 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
         </section>
       )}
     </section>
+  );
+}
+
+function AnalysisOptions({
+  available,
+  selected,
+  disabled,
+  change,
+}: {
+  available: string[];
+  selected: string[];
+  disabled: boolean;
+  change: (items: string[]) => void;
+}) {
+  if (!available.length) return null;
+  return (
+    <fieldset className="additional-analysis" disabled={disabled}>
+      <legend>Multimodal indexing</legend>
+      <div className="row">
+        <button
+          type="button"
+          aria-pressed={selected.length === available.length}
+          onClick={() => change(available)}
+        >
+          All available
+        </button>
+        <button
+          type="button"
+          aria-pressed={!selected.length}
+          onClick={() => change([])}
+        >
+          Core only
+        </button>
+        <small className="end">
+          {selected.length} of {available.length} selected
+        </small>
+      </div>
+      <small>
+        Frames and captions use the core index. Choose which other signals to
+        include. Jobs shows progress for each available stream.
+      </small>
+      <div className="signal-options">
+        {available.map((kind) => (
+          <label key={kind}>
+            <input
+              type="checkbox"
+              checked={selected.includes(kind)}
+              onChange={(e) =>
+                change(
+                  e.target.checked
+                    ? [...selected, kind]
+                    : selected.filter((k) => k !== kind),
+                )
+              }
+            />
+            {enrichments[kind as keyof typeof enrichments]}
+          </label>
+        ))}
+      </div>
+      <small>
+        Face and voice tracks stay separate. Silent videos skip audio analysis.
+        Select a target in Tracking &amp; masks to create a SAM mask.
+      </small>
+    </fieldset>
   );
 }
