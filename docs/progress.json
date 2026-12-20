@@ -707,7 +707,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.125
+          "seconds": 4.406
         },
         {
           "command": [
@@ -720,13 +720,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 28.406
+          "seconds": 28.719
         }
       ],
       "blocked_by": [
-        "Production calibration, long-library virtualization, full multilingual coverage, personal consent and independent human review remain open."
+        "Tests used generated recordings. External results are unverified and never support a citation. Production calibration, long-library virtualization, full multilingual coverage, personal consent and independent human review remain open."
       ],
-      "revision_or_diff_id": "ab05da24174b446ef989c9eb83f3c2ea052ea4b3730216181e21596d7525d84c",
+      "revision_or_diff_id": "3ac52b38db2a21231d669e7cdef59fec7e5ae9fec6f4f0db12be5f15818ccc33",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

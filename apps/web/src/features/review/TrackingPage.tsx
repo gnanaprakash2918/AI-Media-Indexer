@@ -1,3 +1,4 @@
+import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracking.css";
 import { useState, useRef, useEffect, type PointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -249,6 +250,12 @@ function RecordingAnalysis({
             {formatElapsed(item.start_ms)} – {formatElapsed(item.end_ms)}
           </small>
           <Clip api={api} hit={item} />
+          {(screen || kind === "object") && (
+            <ObjectLookup
+              category={kind === "object" ? item.label : undefined}
+              ocr={screen ? item.label : undefined}
+            />
+          )}
         </div>
       ))}
       {(offset > 0 || page?.more) && (
@@ -1044,6 +1051,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
               </div>
             </details>
           )}
+          <ObjectLookup key={video.id} />
           <label>
             Track name
             <input

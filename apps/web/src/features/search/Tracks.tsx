@@ -1,3 +1,4 @@
+import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracks.css";
 import { TrackIdentity } from "./TrackIdentity";
 import { Layers3, Scissors, ScanLine } from "lucide-react";
@@ -625,6 +626,14 @@ export function TrackResults({
           )}
           {controls?.(hit)}
           <Clip api={api} hit={hit} channel="tracks" />
+          {(hit.kind === "ocr" ||
+            hit.kind === "object" ||
+            hit.kind === "mask") && (
+            <ObjectLookup
+              category={hit.kind === "object" ? hit.label : undefined}
+              ocr={hit.kind === "ocr" ? hit.label : undefined}
+            />
+          )}
         </article>
       ))}
     </div>

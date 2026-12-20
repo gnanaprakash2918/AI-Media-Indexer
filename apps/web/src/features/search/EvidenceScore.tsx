@@ -27,7 +27,7 @@ const reasons: Record<string, string> = {
   event:
     "The query matches a recorded label. Check the detected event or reviewed name in this clip.",
   event_alignment:
-    "Matching labels and other signals share a time in this recording. This does not establish who spoke.",
+    "Matching labels and other signals share a time in this recording. Check the detected events in playback.",
   screen:
     "Recognized screen text matched the query. Check the lettering in the image.",
   overlap:
@@ -146,7 +146,14 @@ export function EvidenceScore({
         </span>
       </summary>
       <div className="evidence-details">
-        <span>{reasons[info.reason]}</span>
+        <span>
+          {reasons[info.reason]}
+          {info.reason === "event_alignment" &&
+            info.signals.some(
+              (s) => s.channel === "voice" || s.channel === "face",
+            ) &&
+            " Overlap cannot establish who spoke."}
+        </span>
         {info.rerank && (
           <>
             <strong>Second pass · candidate #{info.rerank.prior}</strong>

@@ -24,6 +24,12 @@ Search **All media** for a description. **Combined matches** shows clips with ma
 
 Try `clock sine wave` for the generated example. `detected objects with clock` returns detected tracks, `sounds with music` filters sound events, and `objects` continues to list saved mask tracks. The detector uses English category labels. **Sequence** supports both sound and object categories. Search considers up to 100 matching intervals per auxiliary channel. Narrow the recording or use a direct channel search to page through more hits.
 
+### Look up an unfamiliar object
+
+Open **Identify an object** on a visual result, a detected object, a recognized screen label or in **Tracking & masks**. Choose a suggested category or product code when available. You can also type a description. Check the exact text in **Public search terms** and remove private details.
+
+**Search the web** opens DuckDuckGo in another tab. Only click it if you want to share those words with the public search service. The browser makes a normal web request and may save it in your browsing history. The app sends no media files, account details or library links. The lookup does not add labels or evidence to the recording. Local indexing and search continue to work without the lookup.
+
 ## Check a video index
 
 1. On the dashboard, check the frame and cue counts beside the recording. A restricted upload has no search results until it is reviewed and indexed. Only approve material that meets the local non-personal review requirements.
@@ -57,7 +63,7 @@ The English query parser recognizes a speech clause followed by a simultaneous v
 
 ## Play clips and find faces or voices
 
-Choose **Play clip** on a search result to watch it without leaving search. Caption and scene results use their displayed interval. A visual match plays up to two seconds before and four seconds after the sample. Choose **Open recording** for the full context.
+Select the thumbnail or title of a result, its **Play clip** button or an answer citation to watch it without leaving search. Use **Close clip**, Escape or browser Back to dismiss the preview and keep your results. Caption and scene results use their displayed interval. A visual match plays up to two seconds before and four seconds after the sample. Choose **Open recording** for the full context.
 
 1. Open [Faces & voices](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/people) from the sidebar or player. Choose a reviewed, non-personal recording. Each analysis needs separate approval. Use these controls for existing uploads if you skipped an option during ingest.
 2. Under **Faces**, choose **Index faces**. Green outlines on thumbnails show the first detection. A cut, gap or ambiguous crossing can create a new track. Face numbers describe appearances and carry no identity.
@@ -220,6 +226,8 @@ The answer links to its cited clip. **Play clip** previews a bounded interval. *
 ## Why a clip appeared
 
 Open **Why this clip**, **Why this matched** or **Why this ranked** on a result. **Why this answer** expands the cited source in Ask AI. The card shows which evidence supports the match and how the score was calculated. Where a time link is available, select it to inspect the caption or sampled frame. A revised search can bring a clip into the list even when the original search missed it.
+
+**Rerank score** compares the strongest candidates for this request. Expand the details to see the original position, the initial score and which second pass ran. **Local MiniLM** checks relevant text against the query. **Indexed signals only** uses the existing matches. Joint searches check how well the weakest requested visual detail ranked. Individual score scales differ. See [second-pass ranking](evaluation.md#local-second-pass-ranking).
 
 **Confidence** uses a four-level evidence scale. A score of 0/3 means the check failed or similarity was nonpositive. A score of 1/3 marks a suggestion, 2/3 marks a matching condition, and 3/3 marks a checked source. For an exact quote, 3/3 means the text appears in the current caption. Playback is still needed to check whether the caption accurately reflects speech. The evidence level cannot establish who spoke or turned up in a scene. See [score calculations](evaluation.md#auditing-result-scores).
 

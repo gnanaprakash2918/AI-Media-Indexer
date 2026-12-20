@@ -80,6 +80,35 @@ test("read lettering in silent footage and delete the search evidence", async ({
       expect(result.citations).toHaveLength(0);
       expect(result.retrieval.items[0].matches.ocr.text).toBe("ORBIT 73");
       await expect(page.getByText("Frame + on-screen text")).toBeVisible();
+      const card = page
+        .locator("section.card")
+        .filter({ hasText: "Frame + on-screen text" })
+        .first();
+      const lookupBox = card.locator(".object-lookup");
+      await page.evaluate(() => {
+        window.open = (...args) => {
+          Reflect.set(window, "publicSearchRequest", args);
+          return null;
+        };
+      });
+      await lookupBox.locator("summary").click();
+      const searchWeb = lookupBox.getByRole("button", {
+        name: "Search the web",
+      });
+      await expect(searchWeb).toBeDisabled();
+      await lookupBox.getByRole("button", { name: "ORBIT 73" }).click();
+      const terms = lookupBox.getByLabel("Public search terms");
+      await expect(terms).toHaveValue("ORBIT 73");
+      await terms.fill("camera ORBIT 73");
+      const request = () =>
+        page.evaluate(() => Reflect.get(window, "publicSearchRequest"));
+      expect(await request()).toBeUndefined();
+      await searchWeb.click();
+      expect(await request()).toEqual([
+        "https://duckduckgo.com/?q=camera+ORBIT+73",
+        "_blank",
+        "noopener,noreferrer",
+      ]);
     } finally {
       expect(
         (

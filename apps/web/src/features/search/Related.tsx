@@ -1,3 +1,4 @@
+import { ObjectLookup } from "../search/ObjectLookup";
 import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Link } from "react-router-dom";
@@ -114,6 +115,7 @@ export function Related({
                 </ClipLink>
                 <EvidenceScore info={hit.explanation} />
                 <Clip api={api} hit={hit} channel="visual" />
+                <ObjectLookup />
               </article>
             ))}
           </div>
@@ -206,16 +208,12 @@ export function Related({
                   ? "Combined matches"
                   : "Related scenes"}
           </h2>
-          {reranked && (
-            <small>
-              Reranked locally · Expand “Why this ranked” to see the original
-              position and evidence.
-            </small>
-          )}
           <small>
-            {hasEvents
-              ? "Open the ranking details to see which signals matched at this time. Captions and detector labels can be wrong."
-              : "Similarity suggests a match. Play the clip to check what appears on screen."}
+            {reranked
+              ? "Reranked locally. Expand a score to see the original position and supporting evidence."
+              : hasEvents
+                ? "Open the ranking details to check which signals matched at this time."
+                : "Play the clip to check what appears on screen."}
           </small>
           <div className="cards">
             {scenes.map((item) => {
@@ -264,6 +262,14 @@ export function Related({
                   )}
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
                   <Clip api={api} hit={item} />
+                  {(ocr ||
+                    item.matches.object ||
+                    (frame && !transcript && !keyword)) && (
+                    <ObjectLookup
+                      category={item.matches.object?.text}
+                      ocr={ocr?.text}
+                    />
+                  )}
                   {item.explanation ? (
                     <EvidenceScore
                       info={item.explanation}

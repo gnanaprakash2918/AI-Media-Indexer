@@ -1,0 +1,53 @@
+.object-lookup {
+  min-width: 0;
+  width: 100%;
+  margin: 6px 0;
+  font-size: 0.875rem;
+}
+.object-lookup summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  min-height: 32px;
+}
+.object-lookup summary:hover,
+.object-lookup[open] summary {
+  color: var(--accent);
+}
+.object-lookup[open] {
+  padding: 8px 12px 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+}
+.object-lookup label {
+  display: grid;
+  gap: 6px;
+}
+.object-lookup input {
+  width: 100%;
+  min-width: 0;
+}
+.object-lookup button {
+  min-height: 32px;
+  padding: 6px 10px;
+  justify-self: start;
+}
+.object-lookup .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.object-lookup .row button {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.object-lookup small {
+  line-height: 1.5;
+}
+.shot-row:has(.object-lookup) {
+  flex-wrap: wrap;
+}

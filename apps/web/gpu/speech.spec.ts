@@ -84,10 +84,12 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
       method: "minilm",
       logit: expect.any(Number),
     });
-    await page.getByText("Why this ranked").first().click();
-    await expect(
-      page.getByText(/Second pass · candidate/).first(),
-    ).toBeVisible();
+    const ranking = page
+      .locator("details.evidence-score")
+      .filter({ hasText: "Why this ranked" })
+      .first();
+    await ranking.locator("summary").click();
+    await expect(ranking.getByText(/Second pass · candidate/)).toBeVisible();
     await page.getByRole("button", { name: "Scene + speech" }).click();
     await page.getByLabel("Recording", { exact: true }).selectOption(video);
     await page.getByLabel("Scene description").fill("a green screen");
