@@ -1,4 +1,4 @@
-"""Encode periodic and scene-change frames. Keep timestamps in the source clock."""
+"""Encode periodic, motion and scene-change frames in the source clock."""
 
 import asyncio
 import base64
@@ -11,26 +11,36 @@ from indexer.media.decode import frames
 from indexer.providers.local import image_space, rank, stop
 
 
-def batches(path, duration):
+def samples(path, duration):
     prior = None
+    reference = None
     second = -1
-    changes = 0
-    times = []
-    pixels = []
+    chosen: list[tuple[int, bytes, bool]] = []
     for elapsed, frame in frames(path, 0, duration, allowed=(0, duration)):
-        # Test every decoded picture, including flashes between periodic samples.
-        # Cap extra embeddings on rapidly changing footage and always keep the
-        # first picture of each second. Never store the low-resolution probes.
+        ms = int(elapsed)
         grid = frame.reformat(width=64, height=36, format="rgb24").to_ndarray().astype(np.int16)
         cut = prior is not None and np.abs(grid - prior).mean() > 28
         prior = grid
-        if elapsed // 1000 != second:
-            second = elapsed // 1000
-            changes = 0
-        elif cut and changes < 4:
-            changes += 1
+        if ms // 1000 != second:
+            yield from chosen
+            chosen = []
+            second = ms // 1000
+        elif cut:
+            # Preserve the periodic frame and prioritize cuts over nearby motion.
+            if len(chosen) == 5:
+                replace = next((i for i in range(4, 0, -1) if not chosen[i][2]), None)
+                if replace is None:
+                    continue
+                chosen.pop(replace)
         else:
-            continue
+            if len(chosen) == 5 or ms - chosen[-1][0] < 180:
+                continue
+            # Local motion can be too small to trigger a full-frame cut. Compare
+            # to the last retained image to capture accumulated movement.
+            delta = np.abs(grid - reference).sum(axis=2)
+            if np.count_nonzero(delta >= 144) < 0.02 * delta.size:
+                continue
+        reference = grid
         if frame.rotation % 90:
             raise ValueError("Unsupported frame rotation")
         turns = frame.rotation // 90
@@ -38,8 +48,17 @@ def batches(path, duration):
         image = frame.reformat(width=w, height=h, format="rgb24").to_ndarray()
         if turns:
             image = np.rot90(image, turns)
-        times.append(int(elapsed))
-        pixels.append(base64.b64encode(image.tobytes()).decode())
+        # Retain at most five downscaled images, independent of input FPS.
+        chosen.append((ms, image.tobytes(), not chosen or bool(cut)))
+    yield from chosen
+
+
+def batches(path, duration):
+    times = []
+    pixels = []
+    for ms, image, _ in samples(path, duration):
+        times.append(ms)
+        pixels.append(base64.b64encode(image).decode())
         if len(times) == 12:
             yield times, pixels
             times, pixels = [], []

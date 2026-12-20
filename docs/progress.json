@@ -372,9 +372,9 @@
         }
       ],
       "blocked_by": [
-        "Open-vocabulary audio embeddings, multichannel preservation, class calibration and representative field evaluation remain open."
+        "Small or low-contrast events, long recordings and real-action accuracy need evaluation. Open-vocabulary audio embeddings, multichannel preservation and class calibration remain open."
       ],
-      "revision_or_diff_id": "8aa577a9dc86f5a19ee7652156bb26c858c5eab76fd0de228b8709023510cd16",
+      "revision_or_diff_id": "b82a574231a425747b50182eba5ef4ee18fed678d1c17a8d01d1ef9a4916ea82",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {

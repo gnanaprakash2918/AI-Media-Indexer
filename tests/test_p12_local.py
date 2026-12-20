@@ -48,6 +48,44 @@ def test_fast_cut_between_samples_and_strobe_budget(tmp_path):
     assert samples("strobe", "mod(n,2)") == [0, 40, 80, 120, 160, 1000, 1040, 1080, 1120, 1160]
 
 
+def test_small_action_between_periodic_frames_and_late_cut_priority(tmp_path):
+    import subprocess
+
+    from indexer.worker.stages.vision import batches
+
+    def observed(name, filters):
+        path = tmp_path / f"{name}.mp4"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=320x180:r=25:d=1," + filters,
+                "-threads",
+                "1",
+                "-c:v",
+                "libx264",
+                path,
+            ],
+            check=True,
+        )
+        return [ms for times, _ in batches(path, 1000) for ms in times]
+
+    # Five percent of the image changes for just 80 ms. Whole-frame means
+    # stay below the cut threshold.
+    patch = "drawbox=x=80:y=84:w=64:h=44:t=fill:color=white:enable="
+    ticks = observed("patch", patch + "'between(n,10,11)'")
+    assert ticks[0] == 0 and 400 in ticks and len(ticks) <= 5
+    busy = observed(
+        "motion", patch + "'mod(floor(n/5),2)',drawbox=color=red:t=fill:enable='gte(n,24)'"
+    )
+    assert busy == sorted(set(busy)) and len(busy) == 5 and busy[-1] == 960
+
+
 def test_sound_events_fenced_and_merge_only_overlapping_same_labels():
     import pytest
 

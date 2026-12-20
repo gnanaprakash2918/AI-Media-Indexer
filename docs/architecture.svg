@@ -162,7 +162,7 @@
     <text x="527" y="374" class="body">Transcript or supplied SRT → BGE-M3</text>
     <use xlink:href="#image" transform="translate(480 417) scale(1.2)" color="#5a48c5"/>
     <text x="527" y="425" class="label">Visual embeddings</text>
-    <text x="527" y="454" class="body">SigLIP 2 · 1 frame/s plus scene changes</text>
+    <text x="527" y="454" class="body">SigLIP 2 · 1–5 frames/s for motion and cuts</text>
 
     <rect x="450" y="552" width="516" height="310" rx="22" fill="#effaf8" stroke="#96d4cb" stroke-width="1.8"/>
     <text x="479" y="597" class="title">Selected analyses</text>
@@ -268,7 +268,7 @@
 
   <!-- Measured stage costs, grouped by work type. Values are rounded to seconds. -->
   <g id="timing" class="mono">
-    <text x="60" y="965" class="title">Indexing time</text>
+    <text x="60" y="965" class="title">Baseline time</text>
     <text x="264" y="964" class="body">75 s synthetic video · 1080p at 30 fps · Ryzen 7 7435HS + RTX 4060 Laptop</text>
     <text x="1740" y="965" text-anchor="end" class="title">5 min 52 s total</text>
     <clipPath id="bar"><rect x="60" y="997" width="1680" height="22" rx="8"/></clipPath>
