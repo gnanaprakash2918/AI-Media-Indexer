@@ -165,13 +165,13 @@
             "tests/test_p04_jobs.py"
           ],
           "exit": 0,
-          "seconds": 3.906
+          "seconds": 3.235
         }
       ],
       "blocked_by": [
-        "Process kill at each seam, retries, scheduling and outbox replay"
+        "Process kill at each seam, retries, scheduling and outbox replay remain open."
       ],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "8ba910e38b713b84e120cef41d1c2c2321cb9e0a80abdb70838222a169755625",
       "receipt": "docs/receipts/P04.md"
     },
     "P05": {

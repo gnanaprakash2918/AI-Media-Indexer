@@ -50,9 +50,12 @@ async def execute(job):
     except Conflict:
         logger.info("Lease invalidated")
     except Exception as exc:  # noqa: BLE001 - isolate each job at the worker boundary
-        logger.error(json.dumps(record(job_id=job.id, stage=job.stage, outcome="failed")))
-        with suppress(Conflict):
+        try:
             await failure(job, not isinstance(exc, ValueError))
+        except Conflict:
+            logger.info("Lease invalidated")
+        else:
+            logger.error(json.dumps(record(job_id=job.id, stage=job.stage, outcome="failed")))
     finally:
         pulse.cancel()
         with suppress(asyncio.CancelledError, Conflict):
