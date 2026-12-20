@@ -57,7 +57,7 @@ Choose **Play clip** on a search result to watch it without leaving search. Capt
 2. Under **Faces**, choose **Index faces**. Green outlines on thumbnails show the first detection. A cut, gap or ambiguous crossing can create a new track. Face numbers describe appearances and carry no identity.
 3. Under **Voices**, choose **Separate voices**. Select a track to play its intervals. Overlapping and short turns can be unassigned. **Filter** matches overlapping caption text, including corrections. This cannot prove which person said a particular word.
 4. Use **Name face** or **Name voice** on a clip. Enter a local alias for the reviewed non-personal material. A name applies to every clip in that group. **Find a group** filters the track buttons by alias or original number.
-5. Choose **Find similar faces** or **Find similar voices** on a clip to search the whole recording. The studio compares one eligible sample per other group in batches of 64. SFace needs clear face landmarks and ERes2Net needs an isolated turn of at least one second. Review the clips, check matching groups and choose **Group selected tracks**. Enter an alias and choose **Group & save**. Select the saved group to browse its appearances or turns. Similarity alone never changes a group. For a broader overview, **Suggest face groups** and **Suggest voice groups** still cluster up to 512 samples in the selected five-minute window.
+5. Choose **Find similar faces** or **Find similar voices** on a clip to search the whole recording. The studio compares one eligible sample per other group in batches of 64. SFace needs clear face landmarks and ERes2Net needs an isolated turn of at least one second. Review the clips, check matching groups and choose **Group selected tracks**. Enter an alias and choose **Group & save**. Select the saved group to browse its appearances or turns. Similarity alone never changes a group. For a broader overview, **Suggest face groups** and **Suggest voice groups** compare up to 512 eligible groups across the recording by default. Choose a five-minute window for a narrower pass. Suggestions require review and do not change saved clusters.
 6. Use **Edit group** and **Review original tracks** to detach one track. **Ungroup all** restores the original labels. Running the analysis again replaces the reviewed groups. Face and voice groups stay separate.
 7. In **Search**, enter the alias on its own in **All media** to find exact name matches, or try `voice named River`, `face named Atlas`, and `object named Backpack`. Quoting the whole query searches spoken or supplied text. Entering an original number still finds its individual clips.
 8. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording. The initial detector can split tracks at five-minute boundaries, so review returning subjects before naming groups.
@@ -175,6 +175,19 @@ Use **Export transcript** on a reviewed local recording to preview the cue count
 Open **Settings → Index coverage** to inspect the reviewed library or select one recording. Indexed frame totals count current image embeddings. The local models panel reports which providers can be loaded. A provider can be installed before a recording has any matching index data.
 
 Select **Play clip** on a result to review its evidence and rate the match. Ratings retain an outcome and a channel for the current account. They do not retain the query, source identifier, clip time or transcript and do not retrain the models.
+
+### Organize face and voice clusters
+
+Open **Faces & voices**, choose the recording and select **Faces** or **Voices**. Use **Manage clusters** to select complete clusters, expand a card to select individual tracks, or check individual clips on any page. Uncheck clips to leave them where they are. Review the cropped face thumbnail or play an isolated voice sample when available. **Move clip** on a result starts with just that appearance or speech turn. Changing a filter preserves your selections.
+
+- **New cluster** groups the selection under an optional name. Leave it blank for a numbered cluster.
+- **Move or merge** lets you choose an existing destination. Choose the cluster whose group ID and reviewed name you want to keep. It can be one of the selected clusters or another existing cluster.
+- **Separate → Remove from cluster** keeps the clips searchable. A single turn split from a longer track gets a new track number. Its original timing, transcript links and media stay intact.
+- **Edit group** changes the name. **Remove indexed group** is a separate deletion action with confirmation.
+
+Use **Select all** to check all editable tracks matching the filters across pages. Use **Unnamed only** to work through new IDs. Type directly on the cards, press Enter to advance and use **Save names** to apply the edits. Each name is saved independently. If a save fails, unsaved names stay in the editor.
+
+Manual corrections work without a similarity match. They affect this recording and channel only. Uncertain tracks are read-only. Refresh after a conflicting edit. A new run of the underlying detector replaces its tracks and labels.
 
 ### Removing an indexed group
 

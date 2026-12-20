@@ -48,10 +48,11 @@ async def compare(db, user, source, kind, fragment, window_ms, query, *, offset=
             k.id != anchor.id, (f.start_ms >= anchor.end_ms) | (f.end_ms <= anchor.start_ms)
         )
     else:
-        if offset or window_ms >= source.duration_ms:
+        if offset or (window_ms is not None and window_ms >= source.duration_ms):
             raise HTTPException(422)
-        start = window_ms // 300000 * 300000
-        candidates = candidates.where(f.start_ms >= start, f.end_ms <= start + 300000)
+        if window_ms is not None:
+            start = window_ms // 300000 * 300000
+            candidates = candidates.where(f.start_ms >= start, f.end_ms <= start + 300000)
     candidates = (
         candidates.distinct(k.id).order_by(k.id, (f.end_ms - f.start_ms).desc(), f.id).subquery()
     )

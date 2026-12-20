@@ -326,9 +326,12 @@ function Diary({
   const windows = Array.from(
     new Set(source.tracks.map((t) => Math.floor(t.first_ms / 300000) * 300000)),
   );
-  const [windowMs, chooseWindow] = useState(windows[0] ?? 0);
+  const [windowMs, chooseWindow] = useState<number | null>(null);
   const groups = useGroups(api, source.video_id, kind, source.tracks, reload);
   const [track, set] = useState("");
+  useEffect(() => {
+    if (groups.organizing) compare(undefined);
+  }, [groups.organizing]);
   const [page, show] = useState<TrackPage>();
   const [text, write] = useState("");
   const [words, filter] = useState("");
@@ -365,7 +368,7 @@ function Diary({
         move(0);
         set(id);
       })}
-      {groups.groups.size > 1 && (
+      {!groups.organizing && groups.groups.size > 1 && (
         <div className="row suggest-toolbar">
           <button
             onClick={() => {
@@ -379,12 +382,13 @@ function Diary({
           {windows.length > 1 && (
             <select
               aria-label="Comparison window"
-              value={windowMs}
+              value={windowMs ?? ""}
               onChange={(e) => {
-                chooseWindow(+e.target.value);
+                chooseWindow(e.target.value === "" ? null : +e.target.value);
                 compare(undefined);
               }}
             >
+              <option value="">Whole recording</option>
               {windows.map((start) => (
                 <option key={start} value={start}>
                   {formatElapsed(start)} –{" "}
@@ -397,7 +401,7 @@ function Diary({
       )}
       {anchor !== undefined && (
         <Suggestions
-          key={anchor?.fragment_id ?? windowMs}
+          key={anchor?.fragment_id ?? windowMs ?? "all"}
           windowMs={windowMs}
           video={source.video_id}
           groups={groups.groups}
@@ -475,10 +479,14 @@ function Diary({
           root={root}
           page={page}
           controls={groups.controls}
-          compare={(hit) => {
-            groups.choose([]);
-            compare(hit);
-          }}
+          compare={
+            groups.organizing
+              ? undefined
+              : (hit) => {
+                  groups.choose([]);
+                  compare(hit);
+                }
+          }
         />
       ) : (
         <p role="status">Loading clips…</p>
@@ -506,7 +514,7 @@ export function TrackResults({
   compare,
 }: ToolProps & {
   page: TrackPage;
-  controls?: (id: string) => React.ReactNode;
+  controls?: (hit: Hit) => React.ReactNode;
   compare?: (hit: Hit) => void;
 }) {
   if (!page.items.length)
@@ -606,7 +614,7 @@ export function TrackResults({
               {hit.kind === "voice" ? "voices" : "faces"}
             </button>
           )}
-          {controls?.(hit.group_id)}
+          {controls?.(hit)}
           <Clip api={api} hit={hit} channel="tracks" />
         </article>
       ))}
@@ -628,7 +636,7 @@ function Suggestions({
   kind: Kind;
   anchor: Hit | null;
   video: string;
-  windowMs: number;
+  windowMs: number | null;
   groups: Map<string, Track[]>;
   choose: (groups: string[]) => void;
   close: () => void;
@@ -722,8 +730,10 @@ function Suggestions({
       <small>
         {kind === "face" ? "SFace · Appearance" : "3D-Speaker · Sound"}{" "}
         similarity{" "}
-        {anchor ? "across this recording" : "in this five-minute window"}.
-        Review each match before grouping. No reference vectors are saved.
+        {anchor || windowMs === null
+          ? "across this recording"
+          : "in this five-minute window"}
+        . Review each match before grouping. No reference vectors are saved.
       </small>
       {error ? (
         <p role="alert">
@@ -741,7 +751,9 @@ function Suggestions({
         </p>
       ) : choices.length < 2 ? (
         <p role="status">
-          No similar groups found in this {anchor ? "recording" : "window"}.
+          No similar groups found in this{" "}
+          {anchor || windowMs === null ? "recording" : "window"}. You can still
+          use Manage clusters.
         </p>
       ) : (
         <>
@@ -770,6 +782,20 @@ function Suggestions({
               </button>
             </div>
           )}
+          <button
+            type="button"
+            onClick={() =>
+              select(
+                picks.length === choices.length - 1
+                  ? []
+                  : choices.slice(1).map((hit) => hit.group_id),
+              )
+            }
+          >
+            {picks.length === choices.length - 1
+              ? "Clear matches"
+              : "Select all matches"}
+          </button>
           <div className="suggestion-list">
             {choices.map((hit, i) => (
               <div className="suggested-track" key={hit.fragment_id}>
@@ -818,7 +844,10 @@ function Suggestions({
         </>
       )}
       {page?.limited && (
-        <p>Compared up to 512 eligible tracks in this window.</p>
+        <p>
+          Compared the first 512 eligible groups. Choose a smaller window or use
+          Find similar on a clip to scan the recording.
+        </p>
       )}
     </section>
   );

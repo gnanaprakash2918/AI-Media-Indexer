@@ -207,3 +207,99 @@ def test_object_track_resets_on_cut_and_validates_labels():
     boxes[0][2] = "arbitrary user name"
     with pytest.raises(ValueError):
         unpack("object", data, 0, 500)
+
+
+def test_manual_cluster_membership_and_partial_clip_splits():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import pytest
+    from fastapi import HTTPException
+
+    from indexer.api.routes.track_clusters import (
+        Arrange,
+        default_label,
+        selection_parts,
+        validate_selection,
+    )
+
+    first, second, third = uuid4(), uuid4(), uuid4()
+    left, right, other = uuid4(), uuid4(), uuid4()
+    tracks = [
+        SimpleNamespace(
+            id=first, revision=4, group_id=str(first), state="estimated", label="Voice cluster 1"
+        ),
+        SimpleNamespace(
+            id=second, revision=1, group_id=str(second), state="estimated", label="River"
+        ),
+    ]
+    edit = Arrange.model_validate(
+        {
+            "action": "move",
+            "selection": [{"id": first, "revision": 4, "fragments": [left, right]}],
+            "destination": second,
+            "target": [{"id": second, "revision": 1}],
+        }
+    )
+    validate_selection(edit, tracks, {first: {left, right, other}})
+    assert default_label("voice", tracks) == "Voice cluster 2"
+    member = edit.selection[0]
+    assert selection_parts(member, {left, right, other}, False) == (False, [(left, right)])
+    assert selection_parts(member, {left, right}, False) == (True, [])
+    assert selection_parts(member, {left, right, other}, True) == (False, [(left,), (right,)])
+    assert selection_parts(member, {left, right}, True) == (True, [(right,)])
+    inverse = member.model_copy(update={"exclude": True})
+    assert selection_parts(inverse, {left, right, other}, False) == (False, [(other,)])
+    with pytest.raises(HTTPException) as error:
+        validate_selection(
+            edit.model_copy(update={"selection": (inverse,)}), tracks, {first: {left, right}}
+        )
+    assert error.value.status_code == 422
+    # Missing, changed or uncertain tracks, wrong fragments and partial targets all fail closed.
+    for rows, clips, status in [
+        (tracks[:1], {first: {left, right}}, 404),
+        (tracks, {first: {left, other}}, 409),
+        ([*tracks, SimpleNamespace(id=third, group_id=str(second))], {first: {left, right}}, 409),
+    ]:
+        with pytest.raises(HTTPException) as error:
+            validate_selection(edit, rows, clips)
+        assert error.value.status_code == status
+    tracks[1].revision += 1
+    with pytest.raises(HTTPException) as error:
+        validate_selection(edit, tracks, {first: {left, right}})
+    assert error.value.status_code == 409
+    tracks[0].state = "uncertain"
+    with pytest.raises(HTTPException) as error:
+        validate_selection(edit, tracks, {first: {left, right}})
+    assert error.value.status_code == 404
+
+
+def test_cluster_requests_reject_ambiguous_and_duplicate_selections():
+    from uuid import uuid4
+
+    import pytest
+    from pydantic import ValidationError
+
+    from indexer.api.routes.track_clusters import Arrange
+
+    member = {"id": uuid4(), "revision": 1}
+    fid = uuid4()
+    for options in [
+        {"selection": [member, member]},
+        {"selection": [{**member, "fragments": [fid, fid]}]},
+        {"selection": [{**member, "fragments": []}]},
+        {"action": "move"},
+        {"action": "move", "destination": uuid4(), "target": [member]},
+        {"action": "detach", "label": "Bad"},
+        {"label": "Voice 18"},
+        {"label": "   "},
+        {"label": "ab\ncd"},
+    ]:
+        with pytest.raises(ValidationError):
+            Arrange.model_validate({"action": "create", "selection": [member]} | options)
+    assert (
+        Arrange.model_validate(
+            {"action": "create", "selection": [member], "label": "  River  "}
+        ).label
+        == "River"
+    )

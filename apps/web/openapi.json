@@ -296,6 +296,68 @@
         "title": "Approval",
         "type": "object"
       },
+      "Arrange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "move",
+              "detach"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "selection": {
+            "items": {
+              "$ref": "#/components/schemas/Selection"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Selection",
+            "type": "array"
+          },
+          "target": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "maxItems": 1000,
+            "title": "Target",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "selection"
+        ],
+        "title": "Arrange",
+        "type": "object"
+      },
       "Complete": {
         "properties": {
           "digests": {
@@ -926,6 +988,26 @@
         "title": "Review",
         "type": "object"
       },
+      "Samples": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "Samples",
+        "type": "object"
+      },
       "Search": {
         "additionalProperties": false,
         "properties": {
@@ -992,6 +1074,49 @@
           "label"
         ],
         "title": "Segment",
+        "type": "object"
+      },
+      "Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "exclude": {
+            "default": false,
+            "title": "Exclude",
+            "type": "boolean"
+          },
+          "fragments": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragments"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "title": "Selection",
         "type": "object"
       },
       "Sequence": {
@@ -1399,10 +1524,16 @@
             "type": "integer"
           },
           "window_ms": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Window Ms",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Ms"
           }
         },
         "required": [
@@ -3885,6 +4016,87 @@
         "summary": "Schedule Tracks"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/clusters": {
+      "post": {
+        "operationId": "arrange_clusters_api_v1_libraries__library_id__videos__video_id__tracks__kind__clusters_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Arrange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Arrange Clusters"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/labels": {
       "post": {
         "operationId": "edit_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__labels_post",
@@ -4031,6 +4243,78 @@
           }
         },
         "summary": "Remove Group"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/samples": {
+      "post": {
+        "description": "One measured appearance or isolated turn per visible card. No stored crops.",
+        "operationId": "cluster_samples_api_v1_libraries__library_id__videos__video_id__tracks__kind__samples_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Samples"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cluster Samples"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/similar": {

@@ -739,6 +739,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/clusters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Arrange Clusters */
+        post: operations["arrange_clusters_api_v1_libraries__library_id__videos__video_id__tracks__kind__clusters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/labels": {
         parameters: {
             query?: never;
@@ -767,6 +784,26 @@ export interface paths {
         put?: never;
         /** Remove Group */
         post: operations["remove_group_api_v1_libraries__library_id__videos__video_id__tracks__kind__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cluster Samples
+         * @description One measured appearance or isolated turn per visible card. No stored crops.
+         */
+        post: operations["cluster_samples_api_v1_libraries__library_id__videos__video_id__tracks__kind__samples_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1046,6 +1083,25 @@ export interface components {
              */
             decision: "reviewed_local_nonpersonal";
         };
+        /** Arrange */
+        Arrange: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "move" | "detach";
+            /** Destination */
+            destination?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Selection */
+            selection: components["schemas"]["Selection"][];
+            /**
+             * Target
+             * @default []
+             */
+            target: components["schemas"]["Member"][];
+        };
         /** Complete */
         Complete: {
             /** Digests */
@@ -1287,6 +1343,11 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** Samples */
+        Samples: {
+            /** Ids */
+            ids: string[];
+        };
         /** Search */
         Search: {
             /**
@@ -1326,6 +1387,23 @@ export interface components {
             at: number;
             /** Label */
             label: string;
+        };
+        /** Selection */
+        Selection: {
+            /**
+             * Exclude
+             * @default false
+             */
+            exclude: boolean;
+            /** Fragments */
+            fragments?: string[] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
         };
         /** Sequence */
         Sequence: {
@@ -1494,11 +1572,8 @@ export interface components {
              * @default 0
              */
             offset: number;
-            /**
-             * Window Ms
-             * @default 0
-             */
-            window_ms: number;
+            /** Window Ms */
+            window_ms?: number | null;
         };
     };
     responses: never;
@@ -3077,6 +3152,45 @@ export interface operations {
             };
         };
     };
+    arrange_clusters_api_v1_libraries__library_id__videos__video_id__tracks__kind__clusters_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                video_id: string;
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Arrange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     edit_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__labels_post: {
         parameters: {
             query?: never;
@@ -3139,6 +3253,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cluster_samples_api_v1_libraries__library_id__videos__video_id__tracks__kind__samples_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Samples"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

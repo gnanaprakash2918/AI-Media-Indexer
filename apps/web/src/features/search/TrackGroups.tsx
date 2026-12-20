@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { ScanFace, AudioLines, Tags, X } from "lucide-react";
+import { useClusterEditor } from "./ClusterEditor";
+import { ScanFace, AudioLines, Tags, X, Layers3 } from "lucide-react";
 import { post, RequestError, type Client } from "../../api/client";
 
 export type Track = {
@@ -69,8 +70,11 @@ export function useGroups(
       ].some((s) => s.toLowerCase().includes(query.trim().toLowerCase())),
     ),
   );
+  const editor = useClusterEditor(api, video, kind, groups, reload, filtered);
   function choose(ids: string[], focus = false) {
+    if (editor.saving) return;
     const first = groups.get(ids[0])?.[0];
+    if (ids.length && editor.open) editor.close();
     if (ids[0] !== selected[0])
       write(first && first.original !== first.label ? first.label : "");
     pick(ids);
@@ -86,30 +90,41 @@ export function useGroups(
         : [...selected, id],
     );
   }
-  function controls(id: string) {
+  function controls(hit: {
+    group_id: string;
+    id: string;
+    fragment_id: string;
+    start_ms: number;
+  }) {
+    const id = hit.group_id;
     const first = groups.get(id)?.[0];
     if (!first || first.state === "uncertain") return null;
+    const clip = editor.clip(hit, () => choose([]));
+    if (editor.open) return clip;
     return (
-      <div className="row group-actions">
-        <label>
-          <input
-            type="checkbox"
+      <>
+        {clip}
+        <div className="row group-actions">
+          <label>
+            <input
+              type="checkbox"
+              disabled={saving}
+              checked={selected.includes(id)}
+              onChange={() => toggle(id)}
+            />
+            Group
+          </label>
+          <button
+            type="button"
+            className="end"
             disabled={saving}
-            checked={selected.includes(id)}
-            onChange={() => toggle(id)}
-          />
-          Group
-        </label>
-        <button
-          type="button"
-          className="end"
-          disabled={saving}
-          onClick={() => choose([id], true)}
-        >
-          <Tags size={15} />
-          {first.label === first.original ? "Name " + kind : "Edit group"}
-        </button>
-      </div>
+            onClick={() => choose([id], true)}
+          >
+            <Tags size={15} />
+            {first.label === first.original ? "Name " + kind : "Edit group"}
+          </button>
+        </div>
+      </>
     );
   }
   function panel(current: string, filter: (id: string) => void) {
@@ -187,6 +202,21 @@ export function useGroups(
             {groups.size} {kind === "face" ? "face" : "voice"}{" "}
             {groups.size === 1 ? "group" : "groups"}
           </h2>
+          <button
+            type="button"
+            aria-pressed={editor.open}
+            disabled={saving || editor.saving}
+            onClick={() => {
+              if (editor.open) editor.close();
+              else {
+                editor.begin(rows);
+                choose([]);
+              }
+            }}
+          >
+            <Layers3 size={16} />
+            Manage clusters
+          </button>
           <input
             type="search"
             aria-label="Find a group"
@@ -222,10 +252,11 @@ export function useGroups(
           })}
           {!filtered.length && <small>No matching groups</small>}
         </div>
-        {!rows.length && (
+        {editor.panel(current, filter)}
+        {!rows.length && !editor.open && (
           <small>
-            Select Group on two or more clips to combine their tracks.
-            Unassigned speech stays separate.
+            Use Manage clusters to merge groups or separate clips. Select Group
+            on clips to name their tracks together.
           </small>
         )}
         {message && <p role="status">{message}</p>}
@@ -361,5 +392,5 @@ export function useGroups(
       </>
     );
   }
-  return { panel, controls, choose, groups };
+  return { panel, controls, choose, groups, organizing: editor.open };
 }

@@ -24,6 +24,7 @@ from indexer.search import explain
 from indexer.search.track_ids import TrackRef, reference
 from indexer.worker.scheduler import enqueue, event
 
+from . import track_clusters
 from . import track_labels as labels
 from .review import projected_text
 from .search import snapshot
@@ -116,7 +117,7 @@ def published_tracks(user, kind):
 
 class Comparison(Approval):
     fragment_id: UUID | None = None
-    window_ms: int = Field(default=0, ge=0, strict=True)
+    window_ms: int | None = Field(default=None, ge=0, strict=True)
     offset: int = Field(default=0, ge=0, strict=True)
 
 
@@ -164,6 +165,90 @@ async def edit_tracks(
     return await labels.apply(db, user, published(user, row.id, kind), kind, body, idempotency_key)
 
 
+async def ensure_editable(db, user, revision, kind):
+    # Rebuilding a channel replaces all its tracks. Require a fresh review afterwards.
+    if await db.scalar(
+        select(j.id)
+        .where(
+            within(t.jobs, user),
+            j.revision_id == revision,
+            j.stage.in_([kind, "reindex", "mask"]),
+            j.state.in_(["running", "ready", "paused", "retry_wait"]),
+        )
+        .limit(1)
+    ):
+        raise HTTPException(409)
+
+
+class Samples(Contract):
+    ids: tuple[UUID, ...] = Field(min_length=1, max_length=24)
+
+
+@library.post("/videos/{video_id}/tracks/{kind}/samples")
+async def cluster_samples(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    body: Samples,
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    """One measured appearance or isolated turn per visible card. No stored crops."""
+    source = (await db.execute(recordings(user, kind).where(v.id == video_id))).first()
+    if not source or not await permitted(db, user, source.id, kind):
+        raise HTTPException(404)
+    query = (
+        published(user, source.id, kind)
+        .join(t.fragments, f.track_id == k.id)
+        .where(within(t.fragments, user), k.id.in_(body.ids), k.state == "estimated")
+        .add_columns(f.start_ms, f.end_ms)
+        .distinct(k.id)
+    )
+    if kind == "voice":
+        query = (
+            query.join(t.turns, t.turns.c.fragment_id == f.id)
+            .where(within(t.turns, user), t.turns.c.overlap_group.is_(None))
+            .order_by(k.id, (f.end_ms - f.start_ms).desc(), f.start_ms, f.id)
+        )
+    else:
+        d = t.detections.c
+        query = (
+            query.join(t.detections, d.fragment_id == f.id)
+            .where(within(t.detections, user), d.status == "observed", d["class"] == "face")
+            .add_columns(d.box, d.pts)
+            .order_by(k.id, d.score.desc(), d.pts)
+        )
+    samples = {}
+    for row in await db.execute(query):
+        if kind == "face":
+            n, den = row.box["tb"]
+            samples[str(row.id)] = {"start_ms": row.pts * n * 1000 // den, "box": row.box["xyxy"]}
+        else:
+            samples[str(row.id)] = {"start_ms": row.start_ms, "end_ms": row.end_ms}
+    return samples
+
+
+@library.post("/videos/{video_id}/tracks/{kind}/clusters")
+async def arrange_clusters(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    body: track_clusters.Arrange,
+    idempotency_key: UUID = Header(),
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    source = (
+        await db.execute(
+            recordings(user, kind).where(v.id == video_id).with_for_update(of=t.revisions)
+        )
+    ).first()
+    if not source or not await permitted(db, user, source.id, kind):
+        raise HTTPException(404)
+    await ensure_editable(db, user, source.id, kind)
+    return await track_clusters.arrange(
+        db, user, published(user, source.id, kind), kind, body, idempotency_key, source.id
+    )
+
+
 class RemoveGroup(Contract):
     group_id: UUID
     members: tuple[labels.Member, ...] = Field(min_length=1, max_length=1000)
@@ -198,18 +283,7 @@ async def remove_group(
     ).first()
     if not source or not await permitted(db, user, source.id, kind):
         raise HTTPException(404)
-    # Rebuilding a channel replaces all its tracks. Require a fresh review afterwards.
-    if await db.scalar(
-        select(j.id)
-        .where(
-            within(t.jobs, user),
-            j.revision_id == source.id,
-            j.stage.in_([kind, "reindex", "mask"]),
-            j.state.in_(["running", "ready", "paused", "retry_wait"]),
-        )
-        .limit(1)
-    ):
-        raise HTTPException(409)
+    await ensure_editable(db, user, source.id, kind)
     rows = (
         await db.execute(
             published(user, source.id, kind)

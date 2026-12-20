@@ -1,0 +1,168 @@
+.cluster-editor {
+  margin: 14px 0;
+  padding: clamp(12px, 2vw, 22px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  border-color: var(--outline);
+}
+.cluster-editor h3 {
+  font-size: 17px;
+  margin: 0;
+}
+.cluster-editor p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.cluster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(202px, 100%), 1fr));
+  align-items: start;
+  gap: 10px;
+  max-height: min(50vh, 420px);
+  overflow: auto;
+  padding: 3px;
+}
+.cluster-grid article {
+  background: var(--raised);
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cluster-grid article.is-picked {
+  background: color-mix(in srgb, var(--mint) 7%, var(--raised));
+  border-color: var(--mint);
+}
+.cluster-editor label,
+.clip-choice,
+.cluster-feedback {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 32px;
+  cursor: pointer;
+}
+.cluster-grid label svg,
+.cluster-feedback {
+  color: var(--mint);
+  flex-shrink: 0;
+}
+.cluster-grid input,
+.clip-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--mint);
+}
+.cluster-grid summary {
+  color: var(--muted);
+  cursor: pointer;
+  padding: 5px 0;
+}
+.cluster-grid details label {
+  padding: 5px 2px;
+}
+.cluster-grid .cluster-show {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.cluster-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cluster-tabs button {
+  font-size: 14px;
+  gap: 7px;
+  flex: 1 1 auto;
+}
+.cluster-commit {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.cluster-commit select,
+.cluster-commit input,
+.cluster-commit small {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 220px;
+}
+.cluster-commit select {
+  color: var(--ink);
+  background: var(--raised);
+  padding: 11px;
+}
+.cluster-commit button {
+  flex: 1 0 auto;
+}
+.clip-choice,
+.cluster-start {
+  font-size: 14px;
+  margin: 6px 0;
+  gap: 7px;
+}
+.clip-choice {
+  font-variant-numeric: tabular-nums;
+}
+.cluster-feedback {
+  cursor: auto;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .cluster-commit button {
+    width: 100%;
+    flex-shrink: 1;
+  }
+  .group-heading input {
+    width: 100%;
+  }
+}
+
+.cluster-grid .preview {
+  width: 54px;
+  height: 54px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.cluster-grid .preview canvas {
+  object-fit: cover;
+}
+.cluster-grid .clip-trigger {
+  margin: 0;
+  width: 100%;
+}
+
+.cluster-grid input.cluster-alias {
+  width: 100%;
+  height: auto;
+  padding: 10px;
+  min-width: 0;
+  background: var(--panel);
+  font-size: 14px;
+}
+.cluster-tools {
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.cluster-tools label {
+  font-size: 14px;
+  gap: 6px;
+}
+.cluster-tools input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--mint);
+}
+.cluster-grid article {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}

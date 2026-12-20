@@ -107,6 +107,22 @@ async def apply(db, user, authorized, kind: Editable, body: Edit, key: UUID):
         if (await db.execute(conflict.limit(1))).first():
             raise HTTPException(409)
     group = rows[0].group_id if len(groups) == 1 else str(uuid4())
+    occupied = set()
+    if not label:
+        # A cluster may retain the original destination track's ID after a merge.
+        occupied = set(
+            (
+                await db.execute(
+                    select(group_id(user))
+                    .select_from(t.tracks)
+                    .where(
+                        within(t.tracks, user),
+                        k.id.not_in(ids),
+                        group_id(user).in_([str(id) for id in ids]),
+                    )
+                )
+            ).scalars()
+        )
     for index, row in enumerate(rows):
         value = label or row.original
         await db.execute(
@@ -124,7 +140,9 @@ async def apply(db, user, authorized, kind: Editable, body: Edit, key: UUID):
                     "digest": signature,
                     "original": row.original,
                     "label": value,
-                    "group": group if label else str(row.id),
+                    "group": group
+                    if label
+                    else (str(uuid4()) if str(row.id) in occupied else str(row.id)),
                 },
             )
         )
