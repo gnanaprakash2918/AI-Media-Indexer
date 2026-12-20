@@ -447,15 +447,17 @@ export function SearchPage({
                 <option value="ar">العربية</option>
               </select>
               <small>
-                {trackLookup
-                  ? "Track lookup"
-                  : combined
-                    ? "Same time"
-                    : /^".+"$/s.test(query.trim())
-                      ? "Exact phrase"
-                      : query.trim().endsWith("?")
-                        ? "Question"
-                        : "All terms"}
+                {response?.retrieval?.joint
+                  ? "Voice + face + scene"
+                  : trackLookup
+                    ? "Track lookup"
+                    : combined
+                      ? "Same time"
+                      : /^".+"$/s.test(query.trim())
+                        ? "Exact phrase"
+                        : query.trim().endsWith("?")
+                          ? "Question"
+                          : "All terms"}
               </small>
               <button
                 className="end"

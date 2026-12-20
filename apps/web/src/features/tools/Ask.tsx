@@ -26,6 +26,7 @@ type Hit = components["schemas"]["AgentHit"];
 type Step = components["schemas"]["AgentStep"];
 type Result = components["schemas"]["AgentResult"];
 const tools: Record<string, string> = {
+  compound: "Voice, topic, face and scene",
   hybrid: "Multimodal search",
   caption: "Transcript search",
   literal: "Exact wording",
@@ -36,6 +37,7 @@ const tools: Record<string, string> = {
   clarify: "Check the question",
 };
 const channels: Record<string, string> = {
+  compound: "Shared moment",
   frame: "Video frame",
   subtitle: "Transcript",
   ocr: "Screen text",
@@ -49,6 +51,8 @@ const channels: Record<string, string> = {
   sequence: "Sequence",
 };
 const limits: Record<string, string> = {
+  labels:
+    "These are recording-local labels. An overlapping caption and voice turn cannot prove who spoke. Check the face and voice groups if a match is missing.",
   visual: "Visual search is unavailable.",
   multilingual: "Text similarity is unavailable.",
   verifier:

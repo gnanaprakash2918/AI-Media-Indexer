@@ -22,6 +22,48 @@ def scripted(*answers):
 LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
 
 
+@pytest.mark.parametrize("stale", [False, True])
+async def test_compound_verification_keeps_labels_out_of_pixels_and_rechecks(
+    monkeypatch, harness, stale
+):
+    from indexer.api.routes import compound
+
+    query = agent.Question(question="Where River is talking about a train and Atlas wears glasses")
+    item = {
+        "video_id": uuid4(),
+        "title": "Fixture",
+        "start_ms": 500,
+        "end_ms": 1900,
+        "frame_ms": 1000,
+        "matches": {"voice": {"text": "River"}, "face": {"text": "Atlas"}},
+        "excerpt": "That train",
+        "explanation": explain.direct("track"),
+    }
+    result = {"items": [item], "missing": [], "has_more": False}
+    second = dict(result, items=[]) if stale else result
+    monkeypatch.setattr(compound, "engine", agent.engine)
+    monkeypatch.setattr(compound, "snapshot", agent.snapshot)
+    monkeypatch.setattr(
+        compound, "retrieve", AsyncMock(side_effect=[(result, None), (second, None)])
+    )
+    monkeypatch.setattr(compound, "marked_frame", AsyncMock(return_value="pixels"))
+    model = scripted(
+        '{"match":true,"description":"The outlined figure has glasses."}', '{"supported":true}'
+    )
+    if stale:
+        with pytest.raises(HTTPException) as error:
+            await agent.run_agent(query, None, {}, harness, model)
+        assert error.value.status_code == 409
+    else:
+        response = await agent.run_agent(query, None, {}, harness, model)
+        assert response["answer"] is None
+        assert response["items"][0]["explanation"]["reason"] == "compound_visual"
+    assert model.predict.await_count == 2
+    for call in model.predict.await_args_list:
+        assert all(secret not in str(call.args) for secret in ("River", "Atlas", "That train"))
+        assert "glasses" in call.args[1]
+
+
 @pytest.mark.parametrize(
     "reply",
     [

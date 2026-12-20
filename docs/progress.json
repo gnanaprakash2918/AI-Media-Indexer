@@ -590,13 +590,13 @@
             "tests/test_p22_agent.py"
           ],
           "exit": 0,
-          "seconds": 3.5
+          "seconds": 4.109
         }
       ],
       "blocked_by": [
-        "Candidate caps, exhaustive resume, multilingual detector queries, confidence calibration and evaluation on approved holdouts remain open."
+        "Constrained English wording and lexical topic match. No verified real identities, active-speaker attribution, temporal action proof, guaranteed brand recognition, calibrated confidence, multilingual or large-library qualification."
       ],
-      "revision_or_diff_id": "38f69e81ca500a22be4d671a1278b46c0815c96385a8f02415c9ad145394024e",
+      "revision_or_diff_id": "8673198fc02b9f918965ed6549763acb7c74c72ee3b81d42175547c2614d2c19",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

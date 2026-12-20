@@ -107,7 +107,7 @@ async def analyze(job):
         limit=MAX_BYTES,
     )
 
-    chunks = []
+    chunks: list[dict] = []
     reverse = request["reverse"]
     edge = None
     count = 0

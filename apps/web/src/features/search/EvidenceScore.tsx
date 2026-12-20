@@ -8,6 +8,10 @@ import "./evidence.css";
 export type Explanation = components["schemas"]["Explanation"];
 
 const reasons: Record<string, string> = {
+  compound:
+    "The selected voice turn, caption terms and face track overlap this frame. Visual similarity ranks the clips. Check the details and who spoke in playback.",
+  compound_visual:
+    "The visual verifier also supported the requested details on a frame with the selected face marked. This does not verify speaker identity.",
   exact:
     "The current caption contains the exact phrase. This checks the text only.",
   neighbor:
@@ -50,6 +54,9 @@ const reasons: Record<string, string> = {
     "The evidence check did not support this candidate for the question. It remains available for review.",
 };
 const names: Record<string, string> = {
+  appearance: "Appearance similarity",
+  action: "Action similarity",
+  place: "Location similarity",
   frame: "SigLIP 2",
   sound: "Zipformer sound",
   object: "YOLOX object",

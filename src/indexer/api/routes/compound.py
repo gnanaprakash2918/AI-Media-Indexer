@@ -1,0 +1,378 @@
+"""Intersect authorized track and caption intervals before scoring visual evidence."""
+
+import asyncio
+from bisect import bisect_left
+from itertools import batched
+from uuid import uuid4
+
+import numpy as np
+from fastapi import HTTPException
+from sqlalchemy import func, select
+
+from indexer.api.deps import within
+from indexer.db import tables as t
+from indexer.db.session import engine
+from indexer.policy.tracks import permitted
+from indexer.providers import grounding
+from indexer.providers.local import enabled, image_space, rank, unpack
+from indexer.search import compound, explain
+from indexer.search.agent import evaluate
+from indexer.search.track_ids import TrackRef
+
+from . import track_labels
+from .search import snapshot
+from .tracks import published, recordings
+
+
+def parse(text):
+    try:
+        return compound.parse(text)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+def intervals(user, revision, kind, value):
+    k, f = t.tracks.c, t.fragments.c
+    query = (
+        published(user, revision, kind)
+        .join(t.fragments, f.track_id == k.id)
+        .where(within(t.fragments, user), k.state == "estimated")
+        .add_columns(f.id.label("fragment"), f.start_ms, f.end_ms)
+    )
+    if kind == "voice":
+        query = query.join(t.turns, t.turns.c.fragment_id == f.id).where(
+            within(t.turns, user), t.turns.c.overlap_group.is_(None)
+        )
+    try:
+        key = compound.selector(value, kind)
+    except ValueError:
+        raise HTTPException(422, "Use a valid track or group ID for the requested role") from None
+    if isinstance(key, TrackRef):
+        return query.where(
+            track_labels.group_id(user) == str(key.value) if key.group else k.id == key.value
+        )
+    if isinstance(key, int):
+        return query.where(track_labels.original(user) == f"{kind.title()} {key}")
+    return query.where(
+        func.lower(k.label) == func.lower(key), k.label != track_labels.original(user)
+    )
+
+
+async def aligned(db, user, source, generation, plan, language):
+    from .agent import cue_query
+
+    voice = intervals(user, source.id, "voice", plan.voice).subquery()
+    face = intervals(user, source.id, "face", plan.face).subquery()
+    text = cue_query(user, generation, source.id).subquery()
+    v, f, c = voice.c, face.c, text.c
+    a = func.greatest(v.start_ms, f.start_ms, c.start_ms)
+    b = func.least(v.end_ms, f.end_ms, c.end_ms)
+    query = (
+        select(
+            v.label.label("voice"),
+            f.label.label("face"),
+            f.fragment.label("appearance"),
+            v.fragment.label("turn"),
+            c.id,
+            c.version,
+            c.excerpt,
+            a.label("start_ms"),
+            b.label("end_ms"),
+        )
+        .select_from(voice)
+        .join(face, (v.start_ms < f.end_ms) & (f.start_ms < v.end_ms))
+        .join(
+            text,
+            (c.start_ms < func.least(v.end_ms, f.end_ms))
+            & (c.end_ms > func.greatest(v.start_ms, f.start_ms)),
+        )
+        .order_by(a, b, c.id, f.fragment, v.fragment)
+    )
+    if language:
+        query = query.where(c.language == language)
+    return [
+        row for row in await db.execute(query) if compound.topic_matches(plan.topic, row.excerpt)
+    ]
+
+
+async def score_frames(db, user, source, spans, features):
+    """Read the small timestamp arrays first, then only batches in matching spans."""
+    table = t.frame_batches
+    col = table.c
+    where = (within(table, user), col.revision_id == source.id, col.space == image_space())
+    batches = (
+        await db.execute(select(col.ordinal, col.times_ms).where(*where).order_by(col.ordinal))
+    ).all()
+    if not batches:
+        return [], 0
+    samples = [(ms, ordinal, index) for ordinal, times in batches for index, ms in enumerate(times)]
+    selected: dict[int, list[tuple]] = {}
+    for s in spans:
+        i = bisect_left(samples, (s.start_ms,))
+        while i < len(samples) and samples[i][0] < s.end_ms:
+            ms, ordinal, index = samples[i]
+            selected.setdefault(ordinal, []).append((index, ms, s))
+            i += 1
+    scored = []
+    for block in batched(selected, 128):
+        rows = await db.execute(select(table).where(*where, col.ordinal.in_(block)))
+        for batch in rows:
+            vectors = unpack(batch.embeddings, len(batch.times_ms))
+            scores = vectors @ features.T
+            for index, ms, s in selected[batch.ordinal]:
+                scored.append((ms, s, scores[index].tolist()))
+    return scored, len(samples)
+
+
+def ranked(rows, facets, limit):
+    # Label and time restrictions are gates. Each independent visual clause votes
+    # once. An uncorroborated visual suggestion never qualifies as a verified hit.
+    pool = []
+    for source, ms, span, values in rows:
+        if not all(score > 0 for score in values):
+            continue
+        pool.append((source, ms, span, values))
+    votes: list[dict[str, dict]] = [{} for _ in pool]
+    for i, (name, _) in enumerate(facets):
+        order = sorted(range(len(pool)), key=lambda j: (-pool[j][3][i], pool[j][1]))
+        rank = 0
+        last = None
+        for j, pos in enumerate(order, 1):
+            value = pool[pos][3][i]
+            if value != last:
+                rank = j
+                last = value
+            votes[pos][name] = {"rank": rank, "score": value, "at": pool[pos][1]}
+    output = []
+    for (source, ms, span, values), signals in zip(pool, votes, strict=True):
+        score = sum(1 / (60 + item["rank"]) for item in signals.values())
+        matches = {
+            "voice": {"at": ms, "text": span.voice, "score": 1.0},
+            "face": {"at": ms, "text": span.face, "score": 1.0},
+            "keyword": {"at": ms, "score": 1.0},
+            "frame": {"at": ms, "score": float(np.mean(values))},
+        }
+        item = {
+            "id": f"{span.id}/{span.version}/{span.appearance}/{span.turn}/{ms}",
+            "video_id": source.video_id,
+            "title": source.title,
+            "start_ms": max(ms - 2000, span.start_ms),
+            "end_ms": min(ms + 4000, span.end_ms),
+            "frame_ms": ms,
+            "face_fragment_id": span.appearance,
+            "excerpt": span.excerpt,
+            "matches": matches,
+            "rank_score": score,
+            "alignment": "overlap",
+        }
+        explanation = explain.combined(dict(item, matches={**matches, **signals}))
+        item["explanation"] = dict(explanation, reason="compound", confidence=1)
+        output.append(item)
+    output.sort(key=lambda x: (-x["rank_score"], x["frame_ms"], x["id"]))
+    result: list[dict] = []
+    for item in output:
+        if any(
+            old["video_id"] == item["video_id"]
+            and old["start_ms"] < item["end_ms"]
+            and item["start_ms"] < old["end_ms"]
+            for old in result
+        ):
+            continue
+        result.append(item)
+        if len(result) > limit:
+            break
+    return result
+
+
+async def retrieve(db, user, plan, *, video_ids=(), language=None, limit=12, vectors=None):
+    generation = await snapshot(db, user)
+    missing = set()
+    facets = plan.descriptions()
+    rows: list[tuple] = []
+    frame_count = 0
+    # Prune sources without both requested roles before paying for individual
+    # permission checks or reading any caption text or vector batches.
+    candidates = recordings(user, "face").where(
+        intervals(user, t.revisions.c.id, "voice", plan.voice).correlate(t.revisions).exists(),
+        intervals(user, t.revisions.c.id, "face", plan.face).correlate(t.revisions).exists(),
+    )
+    if video_ids:
+        candidates = candidates.where(t.sources.c.id.in_(video_ids))
+    if not enabled():
+        missing.add("visual")
+    if not generation:
+        missing.add("empty")
+    if not missing:
+        for source in await db.execute(candidates):
+            if not (
+                await permitted(db, user, source.id, "voice")
+                and await permitted(db, user, source.id, "face")
+            ):
+                continue
+            spans = await aligned(db, user, source, generation, plan, language)
+            if not spans:
+                continue
+            if vectors is None:
+                try:
+                    vectors = await rank(
+                        {
+                            "channel": "image",
+                            "operation": "questions",
+                            "queries": [text for _, text in facets],
+                            "retain": True,
+                        },
+                        range(len(facets)),
+                    )
+                except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+                    missing.add("visual")
+                    break
+            scored, n = await score_frames(db, user, source, spans, vectors)
+            if not n:
+                missing.add("unindexed")
+            rows.extend((source, ms, span, values) for ms, span, values in scored)
+            frame_count += len(scored)
+    hits = ranked(rows, facets, limit)
+    return {
+        "constrained": True,
+        "items": hits[:limit],
+        "has_more": len(hits) > limit,
+        "missing": sorted(missing),
+        "joint": {
+            "voice": plan.voice,
+            "face": plan.face,
+            "topic": plan.topic,
+            "scene": plan.scene,
+            "frames": frame_count,
+            "facets": dict(facets),
+        },
+    }, vectors
+
+
+async def search(db, user, plan, body):
+    result, _ = await retrieve(
+        db,
+        user,
+        plan,
+        video_ids=body.filters.video_ids,
+        language=body.filters.language,
+        limit=body.limit,
+    )
+    return {
+        "items": [],
+        "citations": [],
+        "run_id": uuid4(),
+        "state": "partial",
+        "answer": None,
+        "epoch": str(user["epoch"]),
+        "retrieval": result,
+        "coverage": {"complete_for_indexed_scope": False},
+    }
+
+
+async def marked_frame(db, user, hit):
+    """Only ask about the marked subject when that face was measured on this frame."""
+    from .agent import frame_image
+    from .similar import reviewed
+
+    media = await reviewed(db, user, hit["video_id"])
+    if not await permitted(db, user, media.revision_id, "face"):
+        raise HTTPException(409)
+    ms = hit["frame_ms"]
+    d = t.detections.c
+    fragment = hit["face_fragment_id"]
+    detections = await db.execute(
+        select(d.box, d.pts).where(
+            within(t.detections, user),
+            d.fragment_id == fragment,
+            d.status == "observed",
+            d["class"] == "face",
+        )
+    )
+    for box, pts in detections:
+        n, den = box["tb"]
+        if pts * n * 1000 // den == ms:
+            return await asyncio.to_thread(frame_image, media, ms, box["xyxy"])
+    return None
+
+
+async def ask(db, user, request, body, plan, model):
+    from .agent import renew, row
+
+    generation = await snapshot(db, user)
+    ids = (body.video_id,) if body.video_id else ()
+    result, vectors = await retrieve(db, user, plan, video_ids=ids, limit=9)
+    items = result["items"]
+    steps = [{"tool": "plan", "result": "compound"}, {"tool": "retrieve", "count": len(items)}]
+    limitations = set(result["missing"]) | {"labels"}
+    if result["has_more"]:
+        limitations.add("limited")
+    entries = []
+    if grounding.available():
+        for i, hit in enumerate(items[:3], 1):
+            try:
+                image = await marked_frame(db, user, hit)
+            except (OSError, PermissionError, ValueError):
+                image = None
+            if image:
+                entries.append({"id": i, "channel": "frame", "image": image})
+        if len(entries) < len(items):
+            limitations.add("limited")
+    elif items:
+        limitations.add("verifier")
+    accepted = None
+    declined: set[int] = set()
+    if entries:
+        await db.commit()
+        # The verifier sees pixels and visual requirements only. It never sees
+        # either alias and cannot use captions to infer a brand or activity.
+        scene = "the person whose face is outlined in magenta " + plan.scene
+        try:
+            accepted = await evaluate(model, scene, entries, scene, declined=declined)
+        except ConnectionAbortedError:
+            raise HTTPException(499) from None
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError, TimeoutError):
+            limitations.add("verifier")
+        steps.append(
+            {
+                "tool": "verify",
+                "result": "supported" if accepted else "insufficient",
+                "count": len(declined) + int(bool(accepted)),
+            }
+        )
+        async with engine.begin() as fresh_db:
+            await renew(fresh_db, request, user, generation)
+            fresh, _ = await retrieve(fresh_db, user, plan, video_ids=ids, limit=9, vectors=vectors)
+            if fresh != result:
+                raise HTTPException(409)
+    else:
+        await renew(db, request, user, generation)
+    hits: list[dict] = []
+    for i, hit in enumerate(items, 1):
+        info = hit["explanation"]
+        if i in declined:
+            info = dict(info, reason="declined", confidence=0)
+        elif accepted and accepted[0] == i:
+            info = dict(info, reason="compound_visual", confidence=2)
+        hits.append(
+            dict(
+                row(
+                    hit,
+                    "compound",
+                    frame_ms=hit["frame_ms"],
+                    excerpt=f"Voice · {hit['matches']['voice']['text']}  /  Face · {hit['matches']['face']['text']}  /  {hit['excerpt']}",
+                ),
+                reference=i,
+                explanation=info,
+            )
+        )
+    hits.sort(key=lambda h: -h["explanation"]["confidence"])
+    for i, hit in enumerate(hits, 1):
+        hit["reference"] = i
+    return {
+        "strategy": "compound",
+        "steps": steps,
+        "limitations": sorted(limitations),
+        "items": hits,
+        "state": "matches" if hits else "insufficient",
+        "answer": None,
+    }

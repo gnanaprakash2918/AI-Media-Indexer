@@ -108,7 +108,7 @@ def row(hit, channel, **kwargs):
     }
 
 
-def frame_image(media, ms):
+def frame_image(media, ms, box=None):
     """Decode the indexed tick, never a neighboring picture."""
     with (
         playback_path(media) as path,
@@ -123,6 +123,12 @@ def frame_image(media, ms):
         if sample[1].rotation:
             pic = pic.rotate(sample[1].rotation, expand=True)
         pic.thumbnail((512, 512))
+        if box:
+            from PIL import ImageDraw
+
+            x, y, r, b = box
+            w, h = pic.size
+            ImageDraw.Draw(pic).rectangle((x * w, y * h, r * w, b * h), outline="#ff00fa", width=2)
         out = io.BytesIO()
         pic.save(out, format="JPEG", quality=91)
         return base64.b64encode(out.getvalue()).decode()
@@ -498,6 +504,8 @@ def response(action, steps, missing, hits, *, answer=None, kind=None, citation=N
 
 
 async def run_agent(body, request, user, db, model):
+    from . import compound
+
     question = body.question.strip()
     if (
         not question
@@ -505,6 +513,8 @@ async def run_agent(body, request, user, db, model):
         and (body.scope == "visual" or body.video_id != body.anchor.video_id)
     ):
         raise HTTPException(422)
+    if not body.anchor and body.scope == "all" and (joint := compound.parse(question)):
+        return await compound.ask(db, user, request, body, joint, model)
     if body.anchor:
         expected = (
             "What was said next?"

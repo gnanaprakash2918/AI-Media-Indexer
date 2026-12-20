@@ -114,10 +114,17 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
+    from . import compound
     from .tracks import overlap_clips, query_matches, track_query
 
-    parsed = track_query(body.query)
     filters = body.filters
+    if (
+        not filters.channels
+        and not (filters.track_id or filters.group_id or body.offset)
+        and (joint := compound.parse(body.query))
+    ):
+        return await compound.search(db, user, joint, body)
+    parsed = track_query(body.query)
     if parsed and parsed[0] == "track" and filters.channels:
         allowed = {"face", "voice"}.intersection(filters.channels)
         if len(allowed) == 1:

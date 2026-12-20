@@ -14,6 +14,13 @@ def compare(model, request):
     from PIL import Image
 
     query = request.get("query")
+    if request.get("operation") == "questions":
+        texts = request["queries"]
+        if not 1 <= len(texts) <= 8 or not all(0 < len(t) <= 420 for t in texts):
+            raise ValueError("Invalid visual clauses")
+        return {
+            "vectors": base64.b64encode(model.questions(texts).astype("<f4").tobytes()).decode()
+        }
     if request.get("operation") == "question":
         return {
             "vectors": base64.b64encode(model.questions([query]).astype("<f4").tobytes()).decode()

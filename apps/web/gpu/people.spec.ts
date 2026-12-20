@@ -327,6 +327,43 @@ test("locate separate face appearances and returning voices, play clips, remove 
     expect(
       (await lookup("voice id " + voiceID + " with railway")).tracks.items,
     ).toHaveLength(1);
+    const joint =
+      "fetch me the segment where River is speaking about railway and Atlas wearing a blue shirt appears in a cartoon";
+    const combined = await lookup(joint);
+    expect(combined.retrieval.joint).toMatchObject({
+      voice: "River",
+      face: "Atlas",
+      topic: "railway",
+    });
+    expect(combined.retrieval.items).toHaveLength(1);
+    expect(combined.retrieval.items[0]).toMatchObject({
+      video_id: video,
+      excerpt: "railway",
+      matches: { voice: { text: "River" }, face: { text: "Atlas" } },
+      explanation: { reason: "compound", confidence: 1 },
+    });
+    expect(combined.retrieval.items[0].frame_ms).toBeLessThan(2000);
+    expect(
+      (await lookup(joint.replace("River", "Atlas"))).retrieval.items,
+    ).toEqual([]);
+    expect(
+      (await lookup(joint.replace("railway", "football"))).retrieval.items,
+    ).toEqual([]);
+    expect(
+      (await lookup(joint.replace("Atlas", "Face 2"))).retrieval.items,
+    ).toEqual([]);
+    const jointIds = joint
+      .replace("River", "voice ID " + voiceID)
+      .replace("Atlas", "face ID " + faceID);
+    expect((await lookup(jointIds)).retrieval.items[0].id).toBe(
+      combined.retrieval.items[0].id,
+    );
+    const checked = await ask(joint);
+    expect(checked.strategy).toBe("compound");
+    expect(checked.items[0].frame_ms).toBe(
+      combined.retrieval.items[0].frame_ms,
+    );
+    expect(checked.answer).toBeNull();
     const orderedIds = await page.request.post(api + "/search/sequence", {
       headers: { "X-CSRF": csrf },
       data: {
@@ -383,6 +420,17 @@ test("locate separate face appearances and returning voices, play clips, remove 
     );
     await page.getByRole("link", { name: "Search", exact: true }).click();
     await button("All media").click();
+    // River was renamed above. A cached alias must no longer return the clip.
+    expect((await lookup(joint)).retrieval.items).toEqual([]);
+    await page.getByLabel("Recording", { exact: true }).selectOption(video);
+    await box.fill(joint.replace("River", "Stale"));
+    await button("Find moments").click();
+    await expect(
+      page.getByRole("region", { name: "Shared moment" }),
+    ).toContainText("Face · Atlas", { timeout: 30000 });
+    await expect(
+      page.getByRole("heading", { name: "Shared moments" }),
+    ).toBeVisible({ timeout: 30000 });
     await box.fill("Atlas");
     await button("Find moments").click();
     await expect(

@@ -97,7 +97,7 @@ async def rank(request, times):
             row = json.loads(line)
             if request.get("operation") == "text_vectors":
                 return unpack(base64.b64decode(row["vectors"], validate=True), len(times), 1024)
-            if request.get("operation") in ("question", "frames"):
+            if request.get("operation") in ("question", "questions", "frames"):
                 return unpack(base64.b64decode(row["vectors"], validate=True), len(times))
             return validate_result(row, times)
         except (Exception, asyncio.CancelledError):

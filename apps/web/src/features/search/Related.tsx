@@ -8,6 +8,14 @@ export type Results = {
   missing: string[];
   query_shortened?: boolean;
   constrained?: boolean;
+  joint?: {
+    voice: string;
+    topic: string;
+    face: string;
+    scene: string;
+    facets: Record<string, string>;
+    frames: number;
+  };
   has_more?: boolean;
   more_screen_text?: boolean;
   limited_channels?: string[];
@@ -144,7 +152,31 @@ export function Related({
       {result.missing.length > 0 && (
         <p>Unavailable channels · {result.missing.join(", ")}</p>
       )}
-      {result.constrained && (
+      {result.joint && (
+        <section className="paired-summary" aria-label="Shared moment">
+          <div className="row signal-labels">
+            <span className="alignment">Voice · {result.joint.voice}</span>
+            <span className="alignment">Topic · {result.joint.topic}</span>
+            <span className="alignment">Face · {result.joint.face}</span>
+          </div>
+          <p>Visual details · {result.joint.scene}</p>
+          <p role="status">
+            {scenes.length
+              ? `${scenes.length} candidate ${scenes.length === 1 ? "clip" : "clips"} · ${result.joint.frames} aligned ${result.joint.frames === 1 ? "frame" : "frames"}`
+              : result.joint.frames
+                ? "The tracks and topic overlap, but the sampled images did not support every visual clause."
+                : "No joint match. Check the face and voice labels, caption wording and frame index."}
+          </p>
+          <small>
+            Only overlapping evidence from one recording qualifies. Play the
+            clip to check the speaker, clothing, action and location.{" "}
+            <Link className="accent" to={root + "/people"}>
+              Review faces &amp; voices
+            </Link>
+          </small>
+        </section>
+      )}
+      {result.constrained && !result.joint && (
         <div role="status" className="paired-summary">
           {scenes.length
             ? `${scenes.length} ranked clips · ${frames?.frame_count?.toLocaleString() ?? 0} indexed frames searched`
@@ -161,11 +193,13 @@ export function Related({
       {scenes.length > 0 && (
         <>
           <h2>
-            {result.constrained
-              ? "Scene + speech"
-              : hasEvents
-                ? "Combined matches"
-                : "Related scenes"}
+            {result.joint
+              ? "Shared moments"
+              : result.constrained
+                ? "Scene + speech"
+                : hasEvents
+                  ? "Combined matches"
+                  : "Related scenes"}
           </h2>
           <small>
             {hasEvents
@@ -189,8 +223,8 @@ export function Related({
                     <h2 style={{ marginTop: 12 }}>{item.title}</h2>
                   </Link>
                   <small>
-                    {formatElapsed(item.start_ms).slice(0, -4)} –{" "}
-                    {formatElapsed(item.end_ms).slice(0, -4)}
+                    {formatElapsed(item.start_ms)} –{" "}
+                    {formatElapsed(item.end_ms)}
                   </small>
                   {events.length > 0 && (
                     <div className="row signal-labels">
@@ -224,7 +258,18 @@ export function Related({
                       info={item.explanation}
                       link={(ms) => link + ms}
                       label="Why this ranked"
-                    />
+                    >
+                      {result.joint &&
+                        Object.entries(result.joint.facets).map(
+                          ([key, value]) => (
+                            <div className="row" key={key}>
+                              <small>
+                                {key} · {value}
+                              </small>
+                            </div>
+                          ),
+                        )}
+                    </EvidenceScore>
                   ) : (
                     <details className="ranking">
                       <summary>Why this ranked</summary>

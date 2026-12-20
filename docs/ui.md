@@ -38,6 +38,17 @@ Choose a recording in **Search** to keep results in one video. **All recordings*
 - **Sequence** accepts two events in order. Choose video frames, transcript phrases, on-screen words, object labels, saved face and voice names or local track numbers. Try a red screen followed by a blue screen within five seconds. Both observations must come from one recording. For two visual descriptions each frame must favor its assigned description. A similarity score is a suggestion. Indistinguishable frames provide no directional evidence.
 - Use **Play clip** for a bounded preview or select an individual observation to open the original player. Sequence returns up to five nonoverlapping suggestions per recording and 24 overall. Individual track scans report incomplete coverage beyond 1,000 intervals. Gaps in the index can hide real events.
 
+## Find a speaker and a visible subject together
+
+In **Faces & voices**, first review the face and voice groups separately. For example, in a non-personal test recording, name a voice River and a face Atlas. In **Search → All media** or **Ask AI**, try either of these queries.
+
+- “Fetch the segment where River is speaking about hitting a strike and Atlas wearing a black hoodie and glasses hits a strike in a stadium”
+- “When Voice ID 1 talks about the train and Face ID 2 wears a blue shirt”
+
+The English query parser recognizes a speech clause followed by a simultaneous visual clause. You can also use the full face or voice ID in either role. The topic must match one current caption using its content words with basic English inflection handling. Quoting the topic requests the phrase as written. A candidate needs an unambiguous indexed voice turn, a face track, the matching caption and a sampled frame at a common instant in the same recording. An overlapping turn cannot establish who spoke the words.
+
+**Why this ranked** shows the visual phrases, per-clause similarities and rank contributions. The player opens the shared interval. **Ask AI** can additionally inspect up to three top frames with the selected face outlined when a matching face measurement exists at the frame time. Its local visual check receives no aliases or caption. Scores are suggestions. A single frame cannot reliably prove a sequence of actions, an eyewear brand or a venue. Review the clip before accepting those details. Negative conditions, arbitrary word order and cross-recording identification are unsupported.
+
 ## Play clips and find faces or voices
 
 Choose **Play clip** on a search result to watch it without leaving search. Caption and scene results use their displayed interval. A visual match plays up to two seconds before and four seconds after the sample. Choose **Open recording** for the full context.

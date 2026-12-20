@@ -6,6 +6,99 @@ from indexer.search.fuse import rrf, score, top
 from indexer.search.moments import combine
 
 
+def test_joint_query_preserves_long_tail_and_separates_visual_facets():
+    from indexer.search.compound import parse, selector, topic_matches
+
+    text = (
+        "fetch me the segment where Domesh is speaking about hitting a strike and "
+        "Prakash wearing a black hoodie and Lenskart glasses with green pant hits a strike in Bruneswick stadium"
+    )
+    plan = parse(text)
+    assert len(text) > 160
+    assert (plan.voice, plan.face, plan.topic) == ("Domesh", "Prakash", "hitting a strike")
+    assert plan.descriptions() == [
+        ("appearance", "wearing a black hoodie and Lenskart glasses with green pant"),
+        ("action", "hits a strike"),
+        ("place", "Bruneswick stadium"),
+    ]
+    assert topic_matches(plan.topic, "He hit a strike!")
+    assert not topic_matches(plan.topic, "The stadium is full.")
+    assert not topic_matches('"hit a strike"', "hitting a strike")
+    assert parse('"' + text + '"') is None
+    assert parse("voice 1 with station") is None
+    assert parse("when River says railway and Atlas is wearing blue").face == "Atlas"
+    assert selector("speaker ID 3", "voice") == 3
+    with pytest.raises(ValueError):
+        selector("speaker ID 3", "face")
+    with pytest.raises(ValueError):
+        parse(text.replace("wearing", "not wearing"))
+
+
+def test_joint_ranking_requires_positive_clauses_and_clips_to_intersection():
+    from indexer.api.routes.compound import ranked
+
+    source = SimpleNamespace(video_id="video", title="Sample")
+    span = SimpleNamespace(
+        id="cue",
+        version=0,
+        appearance="f",
+        turn="v",
+        face="Atlas",
+        voice="River",
+        excerpt="railway",
+        start_ms=50,
+        end_ms=3000,
+    )
+    items = ranked(
+        [(source, 1000, span, [0.2, 0.35]), (source, 2000, span, [0.7, -0.02])],
+        [("appearance", "wearing blue"), ("action", "running")],
+        5,
+    )
+    assert len(items) == 1
+    item = items[0]
+    assert (item["start_ms"], item["frame_ms"], item["end_ms"]) == (50, 1000, 3000)
+    assert item["explanation"]["confidence"] == 1
+    assert item["rank_score"] == pytest.approx(2 / 61)
+    assert item["matches"]["voice"]["text"] == "River"
+
+
+async def test_joint_filters_before_fetching_vectors():
+    from uuid import uuid4
+
+    import numpy as np
+
+    from indexer.api.routes.compound import score_frames
+
+    class DB:
+        calls = 0
+
+        async def execute(self, sql):
+            self.calls += 1
+            if self.calls == 1:
+                return SimpleNamespace(
+                    all=lambda: [(0, [0, 500]), (1, [1000, 1500]), (2, [2000, 2500])]
+                )
+            assert [1] in sql.compile().params.values()
+            return [
+                SimpleNamespace(
+                    ordinal=1,
+                    times_ms=[1000, 1500],
+                    embeddings=np.eye(2, 768, dtype="<f4").tobytes(),
+                )
+            ]
+
+    db = DB()
+    span = SimpleNamespace(start_ms=1000, end_ms=1500)
+    scores, count = await score_frames(
+        db,
+        {"library_id": uuid4(), "tenant_id": uuid4()},
+        SimpleNamespace(id=uuid4()),
+        [span],
+        np.eye(2, 768),
+    )
+    assert count == 6 and scores == [(1000, span, [1, 0])]
+
+
 def test_audit():
     assert score({"asr": 0.9, "image": 0.7}, {"asr": 1, "image": 1, "ocr": 1}) == pytest.approx(
         8 / 15
