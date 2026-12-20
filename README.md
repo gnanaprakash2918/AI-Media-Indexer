@@ -2,6 +2,14 @@
 
 **Local development candidate.** The local owner can approve reviewed non-personal recordings with optional subtitles. Start with the fixture below, then follow [GPU model setup](docs/models.md) to enable local comparisons. See [operations](docs/operations.md), [limits](docs/limitations.md), [release handoff](docs/release.md) and [resume instructions](docs/progress.md).
 
+## Local architecture
+
+[![From upload to playable clips, including the core index, six optional analyses and prompted mask tracking](docs/architecture.svg)](docs/architecture.svg)
+
+Frame and transcript search become available when the core job commits. Each selected analysis adds results as it finishes. The timings show one synthetic 75-second video with all six analyses enabled. They exclude upload and on-demand mask tracking.
+
+## Setup
+
 Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
 Install Chromium with `npx playwright install chromium` in apps/web.
 Run `uv run python -m tools.verify P00` for the wheel, server and browser gate.
