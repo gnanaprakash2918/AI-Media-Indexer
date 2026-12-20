@@ -68,10 +68,12 @@ export function SearchPage({
   api,
   root,
   memory,
+  prepareAsk,
 }: {
   api: Client;
   root: string;
   memory: { current: SearchState | null };
+  prepareAsk: (question: string, video: string, transcript: boolean) => void;
 }) {
   const [index, setIndex] = useState<{
     items: Recording[];
@@ -117,7 +119,7 @@ export function SearchPage({
   };
 
   const [response, setResponse] = useState<Result>();
-  const [lookup, setLookup] = useState<{ query: string; language: string }>();
+  const [lookup, setLookup] = useState<Scope>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(new AbortController());
@@ -213,7 +215,7 @@ export function SearchPage({
     if (!submitted.trim()) return;
     request.current.abort();
     const controller = (request.current = new AbortController());
-    setLookup({ query: submitted, language: lang });
+    setLookup({ ...definition, query: submitted, language: lang });
     setPending(true);
     setError("");
     setResponse(undefined);
@@ -490,6 +492,22 @@ export function SearchPage({
                 </div>
               ))}
             </div>
+          )}
+          {lookup && response && !lookup.language && lookup.mode === "fast" && (
+            <Link
+              className="row accent"
+              to={root + "/agent"}
+              onClick={() => {
+                remember();
+                prepareAsk(
+                  lookup.query,
+                  lookup.video_id ?? "",
+                  !!lookup.transcript_only,
+                );
+              }}
+            >
+              <Search size={15} /> Review this search with Ask AI
+            </Link>
           )}
           {response?.named_clips && (
             <section aria-label="Named tracks">

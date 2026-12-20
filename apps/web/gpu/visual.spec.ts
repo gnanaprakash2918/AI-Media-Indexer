@@ -167,6 +167,34 @@ test("silent upload retrieves blue at four seconds without text or audio", async
         await page.request.get(api + "/videos/" + id + "/playback")
       ).json(),
     ).toMatchObject({ frame_count: 8, cue_count: 0 });
+    const ask = async (question: string) => {
+      const response = await page.request.post(api + "/agent/query", {
+        headers: { "X-CSRF": csrf },
+        data: { question, scope: "visual", video_id: id },
+        timeout: 175000,
+      });
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const blue = await ask("Find the blue screen");
+    expect(blue).toMatchObject({
+      state: "grounded",
+      answer: { kind: "visual", text: expect.stringMatching(/blue/i) },
+    });
+    expect(blue.items[blue.answer.citation - 1]).toMatchObject({
+      video_id: id,
+      channel: "frame",
+      frame_ms: 4000,
+    });
+    const absent = await ask("Find a green bicycle");
+    expect(absent.answer).toBeNull();
+    expect(absent.limitations).not.toContain("verifier");
+    expect(
+      absent.steps.filter((s: { tool: string }) => s.tool === "correct"),
+    ).toHaveLength(1);
+    expect(
+      absent.items.every((h: { channel: string }) => h.channel === "frame"),
+    ).toBe(true);
     expect(
       (
         await page.request.delete(api + "/videos/" + id, {

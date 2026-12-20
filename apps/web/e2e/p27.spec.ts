@@ -153,3 +153,116 @@ test("rate a clip once without storing a search string in the feedback request",
     ).status(),
   ).toBe(404);
 });
+
+test("Ask checks current sources, scopes follow-ups and shows clip-only recovery", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Ask AI", exact: true }).click();
+  const recording = page.getByLabel("Ask about a recording");
+  const option = recording
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first();
+  await option.waitFor({ state: "attached" });
+  const video = await option.getAttribute("value");
+  await recording.selectOption(video!);
+  const question = page.getByLabel("Question", { exact: true });
+  const answer = page.getByRole("article", { name: "Answer and sources" });
+  const submit = async (text: string) => {
+    await question.fill(text);
+    const next = page.waitForResponse((r) => r.url().endsWith("/agent/query"));
+    await question.press("Enter");
+    const result = await next;
+    expect(result.status()).toBe(200);
+    return result.json();
+  };
+  const exact = await submit('"Blue Lantern"');
+  expect(exact.state).toBe("grounded");
+  const hit = exact.items[0];
+  expect(hit).toMatchObject({ start_ms: 4000, video_id: video });
+  await expect(answer.locator(".agent-answer")).toContainText("Blue Lantern");
+  await expect(
+    answer.getByRole("link", { name: "Review source 1", exact: true }),
+  ).toContainText("00:00:04.000");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    answer.getByRole("button", { name: /Play clip/ }).first(),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.screenshot({
+    path: "../../.local/screens/ask-sources.png",
+    fullPage: true,
+  });
+  const api =
+    "/api/v1/libraries/" +
+    (await page.getByLabel("Library", { exact: true }).inputValue());
+  const { csrf } = await (await page.request.get("/api/v1/session")).json();
+  const stale = await page.request.post(api + "/agent/query", {
+    headers: { "X-CSRF": csrf },
+    data: {
+      question: "What was said next?",
+      scope: "transcript",
+      video_id: video,
+      anchor: {
+        video_id: video,
+        cue_id: hit.cue_id,
+        version: hit.version + 1,
+        direction: "next",
+      },
+    },
+  });
+  expect(stale.status()).toBe(409);
+  await answer.getByRole("button", { name: "Next line" }).first().click();
+  await expect(answer).toContainText("No supported answer");
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+  const retry = await submit("Blue Lantern gala");
+  expect(retry.state).toBe("matches");
+  await expect(answer).toContainText("Retried with a focused term");
+  await expect(answer).toContainText("No verified answer");
+  const missing = await submit('"unseen bicycle price"');
+  expect(missing.state).toBe("insufficient");
+  expect(
+    missing.steps.some((step: { tool: string }) => step.tool === "correct"),
+  ).toBe(false);
+  await expect(answer.locator(".agent-answer")).toHaveCount(0);
+});
+
+test("Search hands Ask the submitted scope and a new library clears recent questions", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+  const recording = page.getByLabel("Recording", { exact: true });
+  const option = recording
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first();
+  await option.waitFor({ state: "attached" });
+  const video = await option.getAttribute("value");
+  await recording.selectOption(video!);
+  await page.getByRole("searchbox").fill('"Blue Lantern"');
+  await page.getByRole("button", { name: "Find moments" }).click();
+  await page
+    .getByRole("link", { name: "Review this search with Ask AI" })
+    .click();
+  await expect(page.getByLabel("Question", { exact: true })).toHaveValue(
+    '"Blue Lantern"',
+  );
+  await expect(page.getByLabel("Ask about a recording")).toHaveValue(video!);
+  await expect(
+    page.getByRole("button", { name: "Transcript", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".agent-answer")).toContainText("Blue Lantern");
+  await page
+    .getByLabel("Library", { exact: true })
+    .selectOption({ label: "Workshop" });
+  await page.getByRole("link", { name: "Ask AI", exact: true }).click();
+  await expect(page.getByLabel("Question", { exact: true })).toHaveValue("");
+  await expect(page.getByText("Recent questions")).toHaveCount(0);
+  await expect(page.locator(".agent-answer")).toHaveCount(0);
+});

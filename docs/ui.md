@@ -158,3 +158,21 @@ Select **Play clip** on a result to review its evidence and rate the match. Rati
 ### Removing an indexed group
 
 In **Faces & voices**, open a group with **Edit group**, **Name face** or **Name voice**. Select **Remove indexed group** and check the number of appearances or turns before confirming. To keep the other members, use **Review original tracks** and detach one track first. Removal clears indexed detections or turns for that group and its label history. The source recording, transcript and separately approved masks remain. A later analysis of that source may detect those appearances again.
+
+## Ask AI
+
+Choose **Ask AI** from the library sidebar. You can also use **Review this search with Ask AI** from a compatible search to carry its question and recording filter into the composer. Choose **All media**, **Visual matches** or **Transcript** and optionally limit the question to one recording. A missing model or incomplete index is reported beside the results.
+
+| Try | What is checked |
+| --- | --- |
+| `What time does the train leave?` | Retrieve related sources, extract a caption or interpret a frame, then check the proposed answer with the cited source. |
+| `Find a blue screen` | Compare indexed frames with the scene and inspect the actual sampled image. |
+| `show "a blue screen" during "train leaves"` | Require an exact caption and a matching frame inside its interval. Use All media. |
+| `"Blue Lantern"` | Return the exact current caption and a playable clip. |
+| `What was said after "Blue Lantern"?` | Read the following non-overlapping caption in the same recording. |
+| `"station" then "train"` | Find two non-overlapping captions in order with up to fifteen seconds between them. |
+| `face named Atlas`, `voice named Atlas`, `object named Atlas` | Find a permitted named track. A face appearing during a voice turn does not establish who spoke. |
+
+The answer links to its cited clip. **Play clip** previews a bounded interval. **Previous line** and **Next line** fetch the current neighboring caption. If the referenced cue has changed, ask again. The steps show the retrieval route, the candidates considered, any retry and the support decision. Other candidates can disagree with the cited source. An empty or rejected search cannot prove that something never happened.
+
+**Stop** cancels the pending request. **Recent questions** keeps up to six questions with their scopes in workspace memory. Selecting one restores the form and requires a fresh search. **Clear history** removes that list. See [local models](models.md#ask-ai-and-corrective-retrieval) for the optional answer model and current limitations.

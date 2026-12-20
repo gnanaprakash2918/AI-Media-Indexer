@@ -1,197 +1,424 @@
-import { Clip } from "../search/Clip";
-import { useState } from "react";
-import { ArrowUp, MessagesSquare, ScanSearch } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUp,
+  BookOpen,
+  ChevronRight,
+  ScanSearch,
+  MessagesSquare,
+  Captions,
+  LoaderCircle,
+  History,
+} from "lucide-react";
 import { Link } from "react-router-dom";
-import { post } from "../../api/client";
-import { moment, type ToolProps } from "./RecordingTool";
+import type { components } from "../../api/generated";
+import { post, RequestError } from "../../api/client";
+import { Preview } from "../library/Preview";
+import { Clip } from "../search/Clip";
 import { formatElapsed } from "../review/clock";
-import type { VisualResult } from "../search/FrameSearch";
-type Hit = {
-  title: string;
-  video_id: string;
-  start_ms: number;
-  end_ms: number;
-  clip_start_ms?: number;
-  excerpt?: string;
-  score?: number;
-  label?: string;
+import { moment, type ToolProps, useLoad, type Video } from "./RecordingTool";
+import "./ask.css";
+
+type Mode = "all" | "visual" | "transcript";
+export type Turn = { question: string; scope: Mode; video_id?: string };
+type Hit = components["schemas"]["AgentHit"];
+type Step = components["schemas"]["AgentStep"];
+type Result = components["schemas"]["AgentResult"];
+const tools: Record<string, string> = {
+  hybrid: "Multimodal search",
+  caption: "Transcript search",
+  literal: "Exact wording",
+  track: "Named tracks",
+  visual: "Visual search",
+  sequence: "Ordered captions",
+  paired: "Scene and speech",
+  clarify: "Check the question",
 };
-export type Turn = {
-  question: string;
-  visual: boolean;
-  hits: Hit[];
-  message: string;
+const channels: Record<string, string> = {
+  frame: "Video frame",
+  subtitle: "Transcript",
+  ocr: "Screen text",
+  face: "Face appearance",
+  voice: "Speaker turn",
+  mask: "Tracked object",
+  scene: "Scene",
+  paired: "Frame and caption",
+  sequence: "Sequence",
 };
+const limits: Record<string, string> = {
+  visual: "Visual search is unavailable.",
+  multilingual: "Text similarity is unavailable.",
+  verifier:
+    "The local answer model is unavailable. You can still review matches.",
+  rewrite: "An alternate query could not be generated.",
+  unindexed: "Some recordings have no current frame index.",
+  limited: "Only the highest ranked candidates were reviewed.",
+  empty: "No published index is available.",
+  clarify:
+    "Try one scene, an exact quote or two quoted phrases joined by “then”. Identity, absence and exact counts cannot be established here.",
+};
+function describe(step: Step) {
+  if (step.tool === "retrieve")
+    return step.count === 1
+      ? "1 candidate clip"
+      : step.count + " candidate clips";
+  if (step.tool === "correct")
+    return step.result === "rewrite"
+      ? "Retried with alternate wording"
+      : "Retried with a focused term";
+  if (step.tool === "context") return "Checked adjacent captions";
+  if (step.tool === "verify")
+    return (
+      (step.result === "supported"
+        ? "Evidence accepted"
+        : "Insufficient support") +
+      " · " +
+      step.count +
+      " checked"
+    );
+  return tools[step.result ?? ""] ?? "Reviewed";
+}
+
 export function Ask({
   api,
   root,
   memory,
 }: ToolProps & { memory: { current: Turn[] } }) {
-  const [history, set] = useState(memory.current);
-  const [visual, choose] = useState(false);
-  const [question, write] = useState("");
+  const [history, setHistory] = useState(memory.current);
+  const [scope, mode] = useState<Mode>(history[0]?.scope ?? "all");
+  const [source, select] = useState(history[0]?.video_id ?? "");
+  const [question, write] = useState(history[0]?.question ?? "");
+  const [result, display] = useState<Result>();
+  const [last, title] = useState("");
+  const [error, fail] = useState("");
   const [busy, wait] = useState(false);
-  const [error, fail] = useState(false);
-  async function submit() {
-    const query = question.trim();
-    if (!query || busy) return;
+  const controller = useRef<AbortController | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const { value } = useLoad<{ items: Video[] }>(api, "/videos");
+  useEffect(() => () => controller.current?.abort(), []);
+  const answer = result?.answer;
+  const citation = result?.items.find((h) => h.reference === answer?.citation);
+  async function ask(hit?: Hit, direction?: "previous" | "next") {
+    const text = direction
+      ? direction === "next"
+        ? "What was said next?"
+        : "What was said just before?"
+      : question.trim();
+    if (busy || !text) return;
+    const sent: Turn = {
+      question: text,
+      scope: direction ? "transcript" : scope,
+      video_id: hit?.video_id || source || undefined,
+    };
+    const ac = new AbortController();
+    controller.current = ac;
     wait(true);
-    fail(false);
+    fail("");
+    display(undefined);
+    title(text);
     try {
-      let hits: Hit[] = [];
-      let message = "";
-      if (visual) {
-        const data = await api<VisualResult>("/search/frames", post({ query }));
-        hits = data.items.slice(0, 4);
-        message = data.frame_count
-          ? "Closest visual matches from " +
-            data.frame_count +
-            " indexed frames"
-          : "No indexed frames in this library.";
-      } else {
-        const data = await api<{
-          items: (Hit & { id: string })[];
-          citations: { id: string }[];
-          state: string;
-          tracks?: { items: Hit[] };
-          retrieval?: { visual?: VisualResult };
-        }>("/search", post({ query, mode: "fast", limit: 5 }));
-        hits = data.items.filter((item) =>
-          data.citations.some((c) => c.id === item.id),
-        );
-        message = hits.length
-          ? "Found in the transcript"
-          : data.state === "insufficient_evidence"
-            ? 'I can look up a phrase and its time. Try When was "Blue Lantern" mentioned?'
-            : "No supporting transcript found.";
-        if (data.tracks) {
-          hits = data.tracks.items;
-          message = hits.length
-            ? "Matching clips with recording-specific track labels. Captions are time overlaps."
-            : "No matching indexed clips. Check Faces & voices.";
-        }
-        if (data.retrieval?.visual?.items.length) {
-          hits = [...data.retrieval.visual.items.slice(0, 3), ...hits];
-          message =
-            "Visual suggestions from " +
-            data.retrieval.visual.frame_count +
-            " indexed frames" +
-            (hits.some((h) => h.excerpt)
-              ? " and matching transcript excerpts."
-              : ".");
-        }
+      const data = await api<Result>("/agent/query", {
+        ...post({
+          ...sent,
+          anchor: hit
+            ? {
+                video_id: hit.video_id,
+                cue_id: hit.cue_id,
+                version: hit.version,
+                direction,
+              }
+            : undefined,
+        }),
+        signal: ac.signal,
+      });
+      if (ac.signal.aborted) return;
+      if (!hit) {
+        memory.current = [
+          sent,
+          ...history.filter(
+            (t) =>
+              t.question !== text ||
+              (t.video_id ?? "") !== source ||
+              t.scope !== scope,
+          ),
+        ].slice(0, 6);
+        setHistory(memory.current);
       }
-      memory.current = [
-        { question: query, visual, hits, message },
-        ...history,
-      ].slice(0, 16);
-      set(memory.current);
-      write("");
-    } catch {
-      fail(true);
+      display(data);
+    } catch (e) {
+      if (!ac.signal.aborted)
+        fail(
+          e instanceof RequestError && e.status === 409
+            ? "The source or its permissions changed. Run the question again."
+            : e instanceof RequestError && e.status === 404
+              ? "The recording or the agent service is unavailable. Check the local API and access."
+              : "Unable to review this question. Narrow it to a recording and try again.",
+        );
     } finally {
-      wait(false);
+      if (!ac.signal.aborted) wait(false);
     }
   }
+  function reset() {
+    controller.current?.abort();
+    wait(false);
+    display(undefined);
+    fail("");
+  }
+  function restore(t: Turn) {
+    reset();
+    write(t.question);
+    select(t.video_id ?? "");
+    mode(t.scope);
+    input.current?.focus();
+  }
+  const hits = result?.items ?? [];
+  const ordered = citation
+    ? [citation, ...hits.filter((h) => h !== citation)]
+    : hits;
   return (
     <section className="tool ask">
-      <div className="row tool-heading">
+      <header className="row tool-heading">
         <h1>Ask AI</h1>
-        {history.length > 0 && (
-          <button
-            className="end"
-            disabled={busy}
-            onClick={() => {
-              memory.current = [];
-              set([]);
-            }}
-          >
-            Clear history
-          </button>
-        )}
-      </div>
-      <div className="panel card">
-        <div className="row">
-          <button
-            aria-pressed={!visual}
-            onClick={() => choose(false)}
-            disabled={busy}
-          >
-            <MessagesSquare size={18} />
-            All media
-          </button>
-          <button
-            aria-pressed={visual}
-            onClick={() => choose(true)}
-            disabled={busy}
-          >
-            <ScanSearch size={18} />
-            Visual matches
-          </button>
+        <select
+          className="end"
+          aria-label="Ask about a recording"
+          value={source}
+          onChange={(e) => {
+            reset();
+            select(e.target.value);
+          }}
+        >
+          <option value="">All recordings</option>
+          {source && !value?.items.some((v) => v.id === source) && (
+            <option value={source}>Selected recording</option>
+          )}
+          {value?.items.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.title}
+            </option>
+          ))}
+        </select>
+      </header>
+      <div className="panel card agent-compose">
+        <div className="row agent-modes">
+          {(
+            [
+              ["all", "All media", MessagesSquare],
+              ["visual", "Visual matches", ScanSearch],
+              ["transcript", "Transcript", Captions],
+            ] as const
+          ).map(([id, name, Icon]) => (
+            <button
+              key={id}
+              disabled={busy}
+              aria-pressed={scope === id}
+              onClick={() => {
+                mode(id);
+                reset();
+              }}
+            >
+              <Icon size={16} />
+              {name}
+            </button>
+          ))}
         </div>
-        <p>
-          {visual
-            ? "Describe a scene to find similar frames with SigLIP 2."
-            : "Describe a scene or ask when a phrase occurs. Each result links to its source."}
-        </p>
         <form
           className="row tool-query"
           onSubmit={(e) => {
             e.preventDefault();
-            submit();
+            ask();
           }}
         >
           <input
+            ref={input}
             dir="auto"
             aria-label="Question"
             value={question}
-            maxLength={visual ? 160 : 4096}
             disabled={busy}
             onChange={(e) => write(e.target.value)}
+            maxLength={4096}
             placeholder={
-              visual
-                ? "A train crossing a bridge"
-                : 'When was "Blue Lantern" mentioned?'
+              scope === "visual"
+                ? "Find a blue train crossing a bridge"
+                : "What time does the train leave?"
             }
           />
-          <button
-            className="primary"
-            aria-label="Ask"
-            disabled={!question.trim() || busy}
-          >
-            <ArrowUp size={19} />
-          </button>
+          {busy ? (
+            <button type="button" onClick={reset}>
+              Stop
+            </button>
+          ) : (
+            <button
+              className="primary"
+              aria-label="Ask"
+              disabled={!question.trim()}
+            >
+              <ArrowUp size={19} />
+            </button>
+          )}
         </form>
-        {error && (
-          <p role="alert">Unable to check the library. Try a shorter query.</p>
+        {busy ? (
+          <p role="status" className="row">
+            <LoaderCircle size={16} /> Searching and checking local evidence…
+          </p>
+        ) : (
+          <small>
+            Ask checks local sources and can retry weak matches once. Use quotes
+            for exact captions. The first model check can take a minute.
+          </small>
         )}
-        {busy && <p role="status">Checking your library…</p>}
+        {error && <p role="alert">{error}</p>}
       </div>
-      {history.map((turn, i) => (
-        <article key={i} className="panel card">
-          <h2 dir="auto">{turn.question}</h2>
-          <p>{turn.message}</p>
-          {turn.hits.map((hit, n) => (
-            <div key={n}>
+      {result && (
+        <article
+          className="panel card agent-response"
+          aria-label="Answer and sources"
+        >
+          <h2 dir="auto">{last}</h2>
+          {answer && citation ? (
+            <div className="agent-answer">
+              <small>
+                {answer.kind === "visual"
+                  ? "Local visual interpretation · Qwen3-VL"
+                  : citation.channel === "ocr"
+                    ? "Recognized screen text"
+                    : citation.source === "asr"
+                      ? "Automatic transcript"
+                      : citation.source === "reviewed"
+                        ? "Reviewed correction"
+                        : "Caption excerpt"}
+              </small>
+              <p dir="auto">{answer.text}</p>
               <Link
-                className="evidence-link"
-                to={moment(root, hit.video_id, hit.start_ms)}
+                className="row accent"
+                to={moment(
+                  root,
+                  citation.video_id,
+                  citation.frame_ms ?? citation.start_ms,
+                )}
               >
-                <time>{formatElapsed(hit.start_ms)}</time>
+                <BookOpen size={16} /> [{citation.reference}] {citation.title} ·{" "}
+                {formatElapsed(citation.frame_ms ?? citation.start_ms)}{" "}
+                <ChevronRight size={15} />
+              </Link>
+            </div>
+          ) : (
+            <p role="status">
+              {result.strategy === "track" && hits.length
+                ? "Indexed appearances and turns in the selected scope. Overlap cannot establish identity."
+                : result.strategy === "sequence" && hits.length
+                  ? "Ordered captions with a gap of up to 15 seconds."
+                  : hits.length
+                    ? "No verified answer. Review these suggestions before drawing a conclusion."
+                    : "No supported answer in the evidence checked."}
+            </p>
+          )}
+          <div className="row agent-steps" aria-label="Evidence checks">
+            {result.steps.map((step, i) => (
+              <span key={i}>{describe(step)}</span>
+            ))}
+          </div>
+          {result.limitations.map((key) => (
+            <small key={key}>{limits[key] ?? "Coverage is incomplete."}</small>
+          ))}
+          {hits.length > 0 && (
+            <h3>{citation ? "Cited clip" : "Candidate clips"}</h3>
+          )}
+          {ordered.map((h, i) => (
+            <section key={h.reference} className="agent-hit">
+              {i === 1 && citation && <h3>Other candidates</h3>}
+              <Link
+                to={moment(root, h.video_id, h.frame_ms ?? h.start_ms)}
+                aria-label={"Review source " + h.reference}
+              >
+                <Preview
+                  api={api}
+                  video={h.video_id}
+                  at={h.frame_ms ?? h.start_ms}
+                />
                 <div>
-                  <b dir="auto">{hit.label ?? hit.excerpt ?? hit.title}</b>
                   <small>
-                    {hit.label || hit.excerpt
-                      ? hit.title
-                      : "Similarity " + hit.score?.toFixed(3)}
+                    [{h.reference}] {channels[h.channel] ?? h.channel} ·{" "}
+                    <time>{formatElapsed(h.frame_ms ?? h.start_ms)}</time>
                   </small>
+                  <b dir="auto">{h.title}</b>
+                  {h.first ? (
+                    <p dir="auto">
+                      {h.first.label} → {h.then?.label}
+                    </p>
+                  ) : (
+                    <p dir="auto">{h.excerpt ?? h.label}</p>
+                  )}
                 </div>
               </Link>
-              <Clip api={api} hit={hit} />
-            </div>
+              <div className="row">
+                <Clip
+                  api={api}
+                  hit={h}
+                  channel={
+                    h.channel === "frame"
+                      ? "visual"
+                      : h.channel === "subtitle"
+                        ? "transcript"
+                        : h.label
+                          ? "tracks"
+                          : "combined"
+                  }
+                />
+                {h.cue_id && (
+                  <>
+                    <button onClick={() => ask(h, "previous")}>
+                      Previous line
+                    </button>
+                    <button onClick={() => ask(h, "next")}>Next line</button>
+                  </>
+                )}
+                <button
+                  onClick={() => {
+                    reset();
+                    select(h.video_id);
+                    write("");
+                    input.current?.focus();
+                  }}
+                >
+                  Ask about this recording
+                </button>
+              </div>
+            </section>
           ))}
         </article>
-      ))}
+      )}
+      {!!history.length && (
+        <details className="panel card agent-history">
+          <summary>
+            <History size={16} /> Recent questions
+          </summary>
+          <small>
+            Only questions and scope are kept in this workspace session. Run a
+            question again to check current evidence.
+          </small>
+          {history.map((turn, i) => (
+            <button
+              key={i}
+              disabled={busy}
+              onClick={() => restore(turn)}
+              dir="auto"
+            >
+              {turn.question}
+            </button>
+          ))}
+          <button
+            disabled={busy}
+            onClick={() => {
+              memory.current = [];
+              setHistory([]);
+              reset();
+              write("");
+            }}
+          >
+            Clear history
+          </button>
+        </details>
+      )}
     </section>
   );
 }

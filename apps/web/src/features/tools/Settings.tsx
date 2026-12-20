@@ -67,6 +67,11 @@ export function Settings({ api, root }: ToolProps) {
           ) : (
             [
               ["Whisper large-v3-turbo", "Speech", value.speech],
+              [
+                "Qwen3-VL 2B",
+                "Ask AI evidence checks",
+                value.channels.includes("rag"),
+              ],
               ["SigLIP 2", "Video frames", value.local_retrieval],
               [
                 "BGE-M3",

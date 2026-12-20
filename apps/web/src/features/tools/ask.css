@@ -1,0 +1,127 @@
+.tool.ask {
+  max-width: 56rem;
+  width: 100%;
+  margin-inline: auto;
+  gap: 1.125rem;
+}
+.agent-compose,
+.agent-history,
+.agent-response {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ask .agent-modes,
+.ask .agent-hit .row {
+  gap: 0.5rem;
+}
+.agent-modes button,
+.agent-hit button,
+.agent-history button {
+  padding: 0.5rem 0.7rem;
+  font-size: 0.85rem;
+  min-height: 34px;
+}
+.agent-modes button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.agent-compose input {
+  font-size: 1rem;
+  padding: 1rem;
+  max-width: 100%;
+}
+.agent-compose p,
+.agent-response h2,
+.agent-response h3,
+.agent-response p {
+  margin: 0;
+}
+.agent-answer {
+  background: var(--soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 1.15rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.agent-answer p {
+  font-size: 1.12rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.agent-answer a {
+  font-size: 0.875rem;
+  min-width: 0;
+}
+.agent-steps span {
+  font-size: 0.77rem;
+  line-height: 1.5;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.agent-hit {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.agent-hit > a {
+  display: grid;
+  grid-template-columns: minmax(112px, 24%) minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.4rem;
+}
+.agent-hit canvas {
+  width: 100%;
+  border-radius: 0.5rem;
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  background: #040606;
+}
+.agent-hit b {
+  display: block;
+  margin-block: 0.3rem;
+}
+.agent-hit p {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.agent-history button {
+  margin: 0.65rem 0;
+  text-align: start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.agent-history summary {
+  cursor: pointer;
+}
+.agent-history summary svg {
+  vertical-align: middle;
+  margin-right: 0.4rem;
+}
+.agent-history small {
+  margin-top: 0.6rem;
+}
+@media (max-width: 540px) {
+  .agent-hit > a {
+    grid-template-columns: 1fr;
+  }
+  .agent-hit canvas {
+    max-height: 12rem;
+  }
+  .ask .agent-modes button {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+  .ask .tool-heading select {
+    width: 100%;
+  }
+}

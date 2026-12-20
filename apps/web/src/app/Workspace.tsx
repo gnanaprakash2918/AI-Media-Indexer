@@ -156,7 +156,23 @@ export function Workspace({
             )}
             <Route
               path="/l/:id/search"
-              element={<SearchPage api={api} root={root} memory={search} />}
+              element={
+                <SearchPage
+                  api={api}
+                  root={root}
+                  memory={search}
+                  prepareAsk={(question, video, transcript) => {
+                    conversation.current = [
+                      {
+                        question,
+                        video_id: video || undefined,
+                        scope: transcript ? "transcript" : "all",
+                      } satisfies Turn,
+                      ...conversation.current,
+                    ].slice(0, 6);
+                  }}
+                />
+              }
             />
             <Route
               path="/l/:id/video/:video/review"

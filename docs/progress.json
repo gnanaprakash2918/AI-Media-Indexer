@@ -695,7 +695,7 @@
     },
     "P27": {
       "state": "working",
-      "last_step": 5,
+      "last_step": 6,
       "checks": [
         {
           "command": [
@@ -706,7 +706,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.297
+          "seconds": 4.563
         },
         {
           "command": [
@@ -719,13 +719,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 25.062
+          "seconds": 24.937
         }
       ],
       "blocked_by": [
-        "Validate independent ranking and multilingual judgments, active withdrawal during playback and production use."
+        "Broader usability, accessibility and release evaluation remain open. One mask error-path test in the first full GPU run needs a clean rerun."
       ],
-      "revision_or_diff_id": "404d0a491d5c732bb1c844f5d2690c5ea0e3720a53e7a3ca8e40d077ad3d4051",
+      "revision_or_diff_id": "28b45e2d3cab9ef52a158f8a174f6b6a6b8edf0b0b60788f8130dc98a1bc7547",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
