@@ -42,6 +42,25 @@ def audio_window(path, start, end):
     return np.frombuffer(audio, dtype="<f4")
 
 
+def sound_windows(samples):
+    """Plan in original 16 kHz ticks. Separate runs across 750 ms of near-silence."""
+    if not len(samples):
+        return
+    block = 160
+    peaks = np.maximum.reduceat(np.abs(samples), np.arange(0, len(samples), block))
+    active = np.flatnonzero(peaks >= 1e-5)
+    if not len(active):
+        return
+    for run in np.split(active, np.flatnonzero(np.diff(active) > 75) + 1):
+        a = int(run[0]) * block
+        b = min(len(samples), (int(run[-1]) + 1) * block)
+        # Tail-align a full window whenever possible. Model padding never extends source time.
+        last = max(a, b - 48000)
+        for i in range(a, last, 24000):
+            yield i, i + 48000
+        yield last, b
+
+
 def sounds(path, start, end):
     import sherpa_onnx as s
 
@@ -60,10 +79,8 @@ def sounds(path, start, end):
     )
     engine = s.AudioTagging(config)
     output = []
-    for i in range(0, len(samples), 24000):
-        chunk = samples[i : i + 48000]
-        if i and len(chunk) <= 24000:
-            break
+    for i, stop in sound_windows(samples):
+        chunk = samples[i:stop]
         a = start + i // 16
         b = min(end, a + len(chunk) // 16)
         if b <= a or np.max(np.abs(chunk)) < 1e-5:

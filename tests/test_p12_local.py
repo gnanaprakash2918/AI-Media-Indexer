@@ -75,3 +75,24 @@ def test_sound_events_fenced_and_merge_only_overlapping_same_labels():
     ]:
         with pytest.raises(ValueError):
             unpack("sound", [bad], 100, 5500)
+
+
+def test_sound_windows_preserve_absolute_offsets_and_cover_short_tails():
+    import numpy as np
+
+    from tools.local_tracks import sound_windows
+
+    silence = np.zeros(16000)
+    signal = np.ones(16000)
+    assert list(sound_windows(silence)) == []
+    assert list(sound_windows(np.concatenate([silence, signal, silence]))) == [(16000, 32000)]
+    # Two separate signals, one with an odd final window. Neither may bridge silence.
+    audio = np.concatenate([silence, np.ones(80000), silence, signal, silence])
+    assert list(sound_windows(audio)) == [
+        (16000, 64000),
+        (40000, 88000),
+        (48000, 96000),
+        (112000, 128000),
+    ]
+    assert list(sound_windows(np.ones(48000))) == [(0, 48000)]
+    assert list(sound_windows(np.ones(48016))) == [(0, 48000), (16, 48016)]

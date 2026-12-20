@@ -28,7 +28,7 @@ MODELS = {
 }
 METHODS = {
     "object": "yolox-s-202211/iou-v1",
-    "sound": "zipformer-small-20240415/3s-hop1.5",
+    "sound": "zipformer-small-20240415/3s-active-v2",
     "ocr": "pp-ocrv4/rapidocr-1.4.4-sampled",
     "scene": "rgb-cut-64x36/v1",
     "face": "yunet-2023mar/iou-v1",

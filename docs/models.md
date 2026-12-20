@@ -86,3 +86,14 @@ The endpoint `POST /api/v1/libraries/{library_id}/agent/query` uses a closed pla
 The versioned prompts and output schemas are in `src/indexer/providers/prompts/rag_v1.py`. The answer must select an existing source. Text answers must occur verbatim and display the whole cue to preserve context. Visual descriptions are interpretations of a sampled still. A separate call to the same model checks the proposed answer against the single cited source. These checks can share model errors. If support is missing, the model can suggest one alternate query and a channel within the original scope. Fallback uses a focused keyword. The server combines both rankings and tests against the original question. It rechecks permissions, the publication generation, source revision and applicable cue or frame before delivery. No model can change a library, recording, timestamp, permission or access an external tool.
 
 The GPU tests in `apps/web/gpu/agent.spec.ts` and `visual.spec.ts` use generated video, supplied text and a silent source. They exercise the current app and real models on disposable data. These fixtures cannot measure multilingual accuracy, full-library recall, fine-grained motion, identity, or production error rates.
+
+## Object and sound indexing
+
+The local worker uses the existing Windows tracking environment for both providers. From the repository root, run `uv run python -m tools.track_models install` once, then `uv run python -m tools.track_models` to check the pinned weights. Serving uses the local copies. No footage leaves the device.
+
+| Channel | Provider and installed size | Evidence retained |
+| --- | --- | --- |
+| Detected objects | [OpenCV Zoo YOLOX-S](https://github.com/opencv/opencv_zoo/blob/main/models/object_detection_yolox/README.md), 35,858,002 bytes | COCO class, detector score, upright display box, presentation tick and time base. Samples about five times per second. Class-aware association ends at cuts, gaps and ambiguity. |
+| Sound events | [Sherpa-ONNX Zipformer Small](https://k2-fsa.github.io/sherpa/onnx/audio-tagging/pretrained_models.html), 91,932,865 bytes plus 14,675 bytes of labels | The full-precision AudioSet model classifies 16 kHz mono audio in three-second windows spaced up to 1.5 seconds apart. The final window follows the end of each audible run. Near-silent gaps of at least 750 ms separate runs. Overlapping labels are merged for up to 12 seconds. These are estimated windows, not precise sound boundaries. |
+
+The model outputs are category suggestions. The current cutoffs of 0.45 for objects and 0.35 for sounds are implementation choices pending holdout calibration. Short events, unsupported classes, mixing and sampling can cause misses. This path uses label retrieval and temporal rank fusion. Open-vocabulary audio embeddings, arbitrary scene narration and active-speaker verification remain separate evaluation work. Automatic indexing does not create SAM masks or biometric enrollment.

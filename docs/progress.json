@@ -368,13 +368,13 @@
             "tests/test_p12_local.py"
           ],
           "exit": 0,
-          "seconds": 4.313
+          "seconds": 4.0
         }
       ],
       "blocked_by": [
-        "Open-vocabulary audio embeddings, multilingual calibration, undownmixed audio and real-world evaluation remain open."
+        "Open-vocabulary audio embeddings, multichannel preservation, class calibration and representative field evaluation remain open."
       ],
-      "revision_or_diff_id": "032de77ca9e16605eed69f404f0654a8542e6f6876d416ae15510b7497bd2837",
+      "revision_or_diff_id": "8aa577a9dc86f5a19ee7652156bb26c858c5eab76fd0de228b8709023510cd16",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
