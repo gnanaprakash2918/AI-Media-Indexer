@@ -38,3 +38,25 @@ test("keyboard access, review layout and contrast", async ({ page }) => {
     scan.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
   ).toEqual([]);
 });
+
+test("separate installed models from current published index evidence", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const coverage = page.getByRole("region", { name: "Index coverage" });
+  await expect(coverage.getByText("Indexed frames")).toBeVisible();
+  await expect(page.getByText("RapidOCR")).toBeVisible();
+  const dropdown = coverage.getByLabel("Index coverage source");
+  const item = dropdown
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first();
+  const id = await item.getAttribute("value");
+  await dropdown.selectOption(id!);
+  await expect(
+    coverage.getByRole("link", { name: "Open recording" }),
+  ).toHaveAttribute("href", new RegExp(id!));
+  await expect(coverage.locator("dd").first()).toHaveText("1");
+  await expect(coverage.locator("dd").nth(2)).toHaveText(/[1-9]/);
+});

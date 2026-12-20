@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useLoad, type ToolProps } from "./RecordingTool";
 import { Settings2, Microchip } from "lucide-react";
 export function Settings({ api, root }: ToolProps) {
   const { value, error } = useLoad<{
+    actions: string[];
     speech: boolean;
     channels: string[];
     local_retrieval: boolean;
@@ -11,6 +13,9 @@ export function Settings({ api, root }: ToolProps) {
   return (
     <section className="tool">
       <h1>Settings</h1>
+      {value?.local_import && value.actions.includes("review") && (
+        <IndexCounts api={api} root={root} />
+      )}
       <div className="tool-split">
         <section className="panel card">
           <h2 className="row">
@@ -63,11 +68,21 @@ export function Settings({ api, root }: ToolProps) {
             [
               ["Whisper large-v3-turbo", "Speech", value.speech],
               ["SigLIP 2", "Video frames", value.local_retrieval],
-              ["BGE-M3", "Transcript similarity", value.local_retrieval],
+              [
+                "BGE-M3",
+                "Transcript similarity",
+                value.channels.includes("text_index"),
+              ],
               [
                 "SAM 2.1 Tiny",
                 "Object tracking and masks",
                 value.channels.includes("mask"),
+              ],
+              ["RapidOCR", "Screen text", value.channels.includes("ocr")],
+              [
+                "SFace",
+                "Face comparison",
+                value.channels.includes("face_comparison"),
               ],
               ["YuNet", "Face tracking", value.channels.includes("face")],
               [
@@ -89,6 +104,84 @@ export function Settings({ api, root }: ToolProps) {
           )}
         </section>
       </div>
+    </section>
+  );
+}
+
+const metrics = {
+  recordings: "Recordings",
+  frames: "Indexed frames",
+  cues: "Transcript cues",
+  scene: "Scenes",
+  ocr: "Screen text spans",
+  detections: "Face detections",
+  face: "Face appearances",
+  voice: "Speaker turns",
+  mask: "Mask clips",
+};
+function IndexCounts({ api, root }: ToolProps) {
+  const [source, select] = useState("");
+  const { value: videos } = useLoad<{ items: { id: string; title: string }[] }>(
+    api,
+    "/videos",
+  );
+  const { value, error } = useLoad<Record<string, number>>(
+    api,
+    source ? "/stats?video_id=" + source : "/stats",
+  );
+  return (
+    <section className="panel card" aria-label="Index coverage">
+      <div className="setting">
+        <h2>Index coverage</h2>
+        <select
+          aria-label="Index coverage source"
+          value={source}
+          onChange={(e) => select(e.target.value)}
+        >
+          <option value="">All reviewed recordings</option>
+          {videos?.items.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.title}
+            </option>
+          ))}
+        </select>
+      </div>
+      {error ? (
+        <p role="alert">Unable to load index counts for this selection.</p>
+      ) : !value ? (
+        <p>Checking the index…</p>
+      ) : (
+        <>
+          <dl className="index-counts">
+            {Object.entries(metrics).map(([key, title]) => (
+              <div key={key}>
+                <dt>{title}</dt>
+                <dd>{value[key].toLocaleString()}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            Counts include published evidence in the current index. Face and
+            voice counts describe appearances and turns. The recording selector
+            lists the 100 most recent sources.
+          </p>
+          {source && (
+            <Link
+              className="accent"
+              to={root + "/video/" + source + "/review?at=0"}
+            >
+              Open recording
+            </Link>
+          )}
+          {!value.frames && !!value.recordings && (
+            <p>
+              There are no indexed frames in this selection. For video, check
+              the frame model below and use the dashboard to rebuild the frame
+              index.
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }

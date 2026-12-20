@@ -353,6 +353,10 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await visible.getByRole("link", { name: "Track Atlas" }).click();
     await expect(page.getByLabel("Track name")).toHaveValue("Atlas");
     await expect(page.locator(".selection-rect")).toBeVisible();
+    const stats = api + "/stats?video_id=" + video;
+    const counts = await (await page.request.get(stats)).json();
+    for (const key of ["mask", "face", "detections", "voice"])
+      expect(counts[key]).toBeGreaterThan(0);
     expect(
       (
         await page.request.delete(api + "/videos/" + video, {
@@ -360,6 +364,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
         })
       ).status(),
     ).toBe(204);
+    expect((await page.request.get(stats)).status()).toBe(404);
     const after = await page.request.post(api + "/search", {
       data: { query: "voices", filters: { video_ids: [video] } },
       headers: { "X-CSRF": csrf },

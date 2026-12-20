@@ -974,7 +974,7 @@
             "tests/test_p37_telemetry.py"
           ],
           "exit": 0,
-          "seconds": 1.297
+          "seconds": 2.406
         },
         {
           "command": [
@@ -987,13 +987,13 @@
             "p37"
           ],
           "exit": 0,
-          "seconds": 11.953
+          "seconds": 14.719
         }
       ],
       "blocked_by": [
-        "Worker drain and rollback under load, telemetry coverage, provider images, software inventory review and controlled migration failures"
+        "Worker drain and rollback under load, broader telemetry, provider images, inventory review and controlled migration failures."
       ],
-      "revision_or_diff_id": "a97ba23367d86a485ff838037c5ee48cea9723173e6ad19746c6ab872456b9b8",
+      "revision_or_diff_id": "3c4da05128a1e67d6fffc17882a5b3e2be8f13d006f5ffbd3fab7fa334ea63a1",
       "receipt": "docs/receipts/P37.md"
     },
     "P38": {

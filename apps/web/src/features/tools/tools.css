@@ -55,3 +55,27 @@
 .tool.ask .tool-query {
   flex-wrap: nowrap;
 }
+
+.tool .index-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.25rem, 100%), 1fr));
+  gap: 1.25rem 1rem;
+  margin-block: 1rem;
+}
+.tool .index-counts dt {
+  font-size: 0.875rem;
+}
+.tool .index-counts dd {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.tool [aria-label="Index coverage"] .setting {
+  flex-wrap: wrap;
+  border-top: 0;
+  padding-top: 0;
+}
+.tool [aria-label="Index coverage source"] {
+  max-width: 100%;
+}

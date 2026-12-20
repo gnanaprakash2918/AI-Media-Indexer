@@ -15,6 +15,7 @@ OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
 PYTHON = Path(".local/people/Scripts/python.exe")
 MODELS = {
     "face": {"yunet.onnx": 232589},
+    "face_comparison": {"sface.onnx": 38696353, "yunet.onnx": 232589},
     "voice": {
         "speaker.onnx": 39593762,
         "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913,
