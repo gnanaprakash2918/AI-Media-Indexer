@@ -681,7 +681,7 @@ export function SearchPage({
                     <p className="excerpt" dir="auto" lang={hit.language}>
                       {hit.excerpt}
                     </p>
-                    <Clip api={api} hit={hit} />
+                    <Clip api={api} hit={hit} channel="transcript" />
                     <details>
                       <summary>Why this matched</summary>
                       <p>

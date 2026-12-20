@@ -95,3 +95,61 @@ test("Play and replay a bounded cue without losing the search", async ({
   await expect(dialog).toHaveCount(0);
   await expect(box).toHaveValue('"Blue Lantern"');
 });
+
+test("rate a clip once without storing a search string in the feedback request", async ({
+  page,
+}) => {
+  await enter(page);
+  const library = await page
+    .getByLabel("Library", { exact: true })
+    .inputValue();
+  const base = "/api/v1/libraries/" + library + "/search/feedback";
+  const { csrf } = await (await page.request.get("/api/v1/session")).json();
+  const stats = async () =>
+    (await (await page.request.get(base + "/stats")).json()).transcript.useful;
+  const before = await stats();
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill('"Blue Lantern"');
+  await box.press("Enter");
+  await page
+    .locator(".match-card")
+    .first()
+    .getByRole("button", { name: /Play clip/ })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Clip preview" });
+  const vote = page.waitForRequest((r) => r.url().endsWith(base));
+  await dialog.getByRole("button", { name: "Useful match" }).click();
+  const request = await vote;
+  const data = request.postDataJSON();
+  expect(Object.keys(data).sort()).toEqual([
+    "at_ms",
+    "channel",
+    "outcome",
+    "video_id",
+  ]);
+  await expect(dialog.getByText(/Rating saved/)).toBeVisible();
+  expect(await stats()).toBe(before + 1);
+  const headers = {
+    "X-CSRF": csrf,
+    "Idempotency-Key": request.headers()["idempotency-key"],
+  };
+  expect((await page.request.post(base, { headers, data })).ok()).toBeTruthy();
+  expect(await stats()).toBe(before + 1);
+  expect(
+    (
+      await page.request.post(base, {
+        headers,
+        data: { ...data, outcome: "miss" },
+      })
+    ).status(),
+  ).toBe(409);
+  expect(
+    (
+      await page.request.post(base, {
+        headers,
+        data: { ...data, at_ms: 999999999 },
+      })
+    ).status(),
+  ).toBe(404);
+});

@@ -68,3 +68,14 @@
 .frame-strip article {
   min-width: 0;
 }
+
+.clip-player .clip-vote {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 10px;
+}
+.clip-player .clip-vote button {
+  padding: 6px 10px;
+  font-size: 0.84rem;
+  min-height: 32px;
+}

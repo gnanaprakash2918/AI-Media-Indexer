@@ -99,7 +99,7 @@ export function Related({
                       <b dir="auto">{hit.title}</b>
                       <small>Visual similarity {hit.score.toFixed(3)}</small>
                     </Link>
-                    <Clip api={api} hit={hit} />
+                    <Clip api={api} hit={hit} channel="visual" />
                   </article>
                 ))}
               </div>

@@ -117,7 +117,7 @@ export function FrameSearch({
                   <time>{formatElapsed(r.start_ms)}</time>{" "}
                   <small>· Similarity {r.score.toFixed(3)}</small>
                 </Link>
-                <Clip api={api} hit={r} />
+                <Clip api={api} hit={r} channel="visual" />
               </article>
             ))}
           </div>

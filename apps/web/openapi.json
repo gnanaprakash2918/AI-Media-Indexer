@@ -759,6 +759,47 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "Vote": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "channel": {
+            "enum": [
+              "visual",
+              "transcript",
+              "combined",
+              "tracks"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "useful",
+              "miss"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "at_ms",
+          "channel",
+          "outcome"
+        ],
+        "title": "Vote",
+        "type": "object"
+      },
       "indexer__api__routes__review__Edit": {
         "additionalProperties": false,
         "properties": {
@@ -1637,6 +1678,102 @@
           }
         },
         "summary": "Search"
+      }
+    },
+    "/api/v1/libraries/{library_id}/search/feedback": {
+      "post": {
+        "operationId": "feedback_api_v1_libraries__library_id__search_feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Vote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Feedback"
+      }
+    },
+    "/api/v1/libraries/{library_id}/search/feedback/stats": {
+      "get": {
+        "operationId": "totals_api_v1_libraries__library_id__search_feedback_stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Totals"
       }
     },
     "/api/v1/libraries/{library_id}/search/frames": {

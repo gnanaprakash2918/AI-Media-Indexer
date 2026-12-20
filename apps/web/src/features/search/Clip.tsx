@@ -10,7 +10,7 @@ import {
   ExternalLink,
   AudioLines,
 } from "lucide-react";
-import type { Client } from "../../api/client";
+import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 
 type Hit = {
@@ -21,8 +21,9 @@ type Hit = {
   end_ms: number;
   excerpt?: string;
 };
-type Props = { api: Client; hit: Hit };
-export function Clip({ api, hit }: Props) {
+type Channel = "visual" | "transcript" | "combined" | "tracks";
+type Props = { api: Client; hit: Hit; channel?: Channel };
+export function Clip({ api, hit, channel }: Props) {
   const [open, setOpen] = useState(false);
   const length = hit.end_ms - (hit.clip_start_ms ?? hit.start_ms);
   if (!(length > 0)) return null;
@@ -38,14 +39,24 @@ export function Clip({ api, hit }: Props) {
       </button>
       {open &&
         createPortal(
-          <Player api={api} hit={hit} close={() => setOpen(false)} />,
+          <Player
+            api={api}
+            hit={hit}
+            channel={channel}
+            close={() => setOpen(false)}
+          />,
           document.body,
         )}
     </>
   );
 }
 
-function Player({ api, hit, close }: Props & { close: () => void }) {
+function Player({
+  api,
+  hit,
+  channel = "combined",
+  close,
+}: Props & { close: () => void }) {
   const { id } = useParams();
   const dialog = useRef<HTMLDialogElement>(null);
   const media = useRef<HTMLVideoElement>(null);
@@ -180,6 +191,7 @@ function Player({ api, hit, close }: Props & { close: () => void }) {
             <time>{formatElapsed(at)}</time>
           </div>
           {hit.excerpt && <p dir="auto">{hit.excerpt}</p>}
+          {ready && <Rating api={api} hit={hit} channel={channel} />}
           <footer className="row">
             <small>
               {formatElapsed(start)} – {formatElapsed(end)}
@@ -202,5 +214,53 @@ function Player({ api, hit, close }: Props & { close: () => void }) {
         </>
       )}
     </dialog>
+  );
+}
+
+function Rating({ api, hit, channel }: Required<Props>) {
+  const [key] = useState(() => crypto.randomUUID());
+  const [pending, wait] = useState(false);
+  const [counts, set] = useState<{ useful: number; miss: number }>();
+  const [error, fail] = useState(false);
+  async function vote(outcome: "useful" | "miss") {
+    wait(true);
+    fail(false);
+    try {
+      const data = await api<Record<Channel, { useful: number; miss: number }>>(
+        "/search/feedback",
+        post(
+          { video_id: hit.video_id, at_ms: hit.start_ms, channel, outcome },
+          key,
+        ),
+      );
+      set(data[channel]);
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="row clip-vote">
+      {counts ? (
+        <small role="status">
+          Rating saved · Your {channel} ratings include {counts.useful} useful
+          and {counts.miss} missed matches.
+        </small>
+      ) : (
+        <>
+          <small>Did this clip match your search?</small>
+          <button disabled={pending} onClick={() => vote("useful")}>
+            Useful match
+          </button>
+          <button disabled={pending} onClick={() => vote("miss")}>
+            Missed the mark
+          </button>
+        </>
+      )}
+      {error && (
+        <small role="alert">Rating unavailable. Check access and retry.</small>
+      )}
+    </div>
   );
 }

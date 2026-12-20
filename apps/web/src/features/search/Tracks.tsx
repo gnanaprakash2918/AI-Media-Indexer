@@ -591,7 +591,7 @@ export function TrackResults({
             </button>
           )}
           {controls?.(hit.group_id)}
-          <Clip api={api} hit={hit} />
+          <Clip api={api} hit={hit} channel="tracks" />
         </article>
       ))}
     </div>
@@ -749,7 +749,7 @@ function Suggestions({
                   {hit.label}
                 </label>
                 <small>{formatElapsed(hit.start_ms)}</small>
-                <Clip api={api} hit={hit} />
+                <Clip api={api} hit={hit} channel="tracks" />
               </div>
             ))}
           </div>
