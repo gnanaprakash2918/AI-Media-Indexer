@@ -57,3 +57,45 @@ test("detail refresh recovers and never pairs a stale running badge with a failu
   }
   await page.screenshot({ path: "../../.local/screens/job-test.png" });
 });
+
+test("committed core job reports pending and failed analysis separately", async ({
+  page,
+}) => {
+  await enter(page);
+  const root = new URL(page.url()).pathname;
+  let sound = "running";
+  await page.route("**/api/v1/libraries/*/jobs/parent", (route) =>
+    route.fulfill({
+      json: {
+        id: "parent",
+        stage: "subtitle",
+        title: "sample.mp4",
+        state: "committed",
+        attempts: 1,
+        revision: 1,
+        created_at: "2026-12-19T12:00:00Z",
+        frame_count: 12,
+        cue_count: 1,
+        analyses: [
+          { id: "one", stage: "object", state: "committed" },
+          { id: "two", stage: "sound", state: sound },
+        ],
+      },
+    }),
+  );
+  await page.goto(root + "/jobs/parent");
+  await expect(
+    page.getByText(/1 of 2 analyses complete.*pending/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Sound recognition/ }),
+  ).toHaveAttribute("href", root + "/jobs/two");
+  sound = "failed";
+  await expect(
+    page.getByText(/1 of 2 analyses complete.*Needs attention/),
+  ).toBeVisible();
+  sound = "committed";
+  await expect(
+    page.getByText(/2 of 2 analyses complete.*All selected streams processed/),
+  ).toBeVisible();
+});

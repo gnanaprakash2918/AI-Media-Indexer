@@ -59,6 +59,8 @@ const filters: Record<string, string[]> = {
 const labels: Record<string, string> = {
   mask: "SAM 2.1 object tracking",
   scene: "Scene segmentation",
+  sound: "Sound recognition",
+  object: "Object detection",
   ocr: "On-screen text recognition",
   face: "Face tracking",
   voice: "Speaker diarization",
@@ -140,7 +142,20 @@ function Details({
   children: React.ReactNode;
 }) {
   const complete = j.state === "committed";
-  const tracking = ["voice", "face", "mask", "scene", "ocr"].includes(j.stage);
+  const tracking = [
+    "voice",
+    "face",
+    "mask",
+    "scene",
+    "ocr",
+    "object",
+    "sound",
+  ].includes(j.stage);
+  const tasks = j.analyses ?? [];
+  const finished = tasks.filter((t) => t.state === "committed").length;
+  const blocked = tasks.some((t) =>
+    ["failed", "cancelled", "paused"].includes(t.state),
+  );
   const vision =
     !tracking &&
     (!!j.frame_count || j.step === "job.frames" || j.stage === "frames");
@@ -166,21 +181,25 @@ function Details({
         : (labels[j.stage] ?? "Process recording"),
       j.stage === "mask"
         ? "Segment selected pixels on each measured frame"
-        : j.stage === "ocr"
-          ? "Read visible text in sampled video frames"
-          : j.stage === "scene"
-            ? "Measure cuts in the reviewed video"
-            : tracking
-              ? j.stage === "face"
-                ? "Locate visible faces and separate observations at cuts"
-                : "Separate local voices and mark uncertain turns"
-              : j.step === "job.embedding"
-                ? "Encoding transcript cues for multilingual search"
-                : j.stage === "transcribe" || j.stage === "reindex"
-                  ? "Detect speech and align captions"
-                  : j.stage === "subtitle"
-                    ? "Read and time supplied captions"
-                    : "Prepare the video for review",
+        : j.stage === "sound"
+          ? "Classify sounds in overlapping audio windows"
+          : j.stage === "object"
+            ? "Track detected objects across sampled video frames"
+            : j.stage === "ocr"
+              ? "Read visible text in sampled video frames"
+              : j.stage === "scene"
+                ? "Measure cuts in the reviewed video"
+                : tracking
+                  ? j.stage === "face"
+                    ? "Locate visible faces and separate observations at cuts"
+                    : "Separate local voices and mark uncertain turns"
+                  : j.step === "job.embedding"
+                    ? "Encoding transcript cues for multilingual search"
+                    : j.stage === "transcribe" || j.stage === "reindex"
+                      ? "Detect speech and align captions"
+                      : j.stage === "subtitle"
+                        ? "Read and time supplied captions"
+                        : "Prepare the video for review",
     ],
     ...(vision
       ? [
@@ -194,15 +213,14 @@ function Details({
       : []),
     ["Publish to library", "Make the recording available for review"],
   ];
-  const open =
-    j.stage === "mask" || j.stage === "scene" || j.stage === "ocr"
-      ? root +
-        "/tracking?source=" +
-        j.video_id +
-        (j.stage === "mask" ? "&track=" + j.id : "")
-      : tracking
-        ? root + "/people?kind=" + j.stage + "&source=" + j.video_id
-        : root + "/video/" + j.video_id + "/review";
+  const open = ["mask", "scene", "ocr", "sound", "object"].includes(j.stage)
+    ? root +
+      "/tracking?source=" +
+      j.video_id +
+      (j.stage === "mask" ? "&track=" + j.id : "")
+    : tracking
+      ? root + "/people?kind=" + j.stage + "&source=" + j.video_id
+      : root + "/video/" + j.video_id + "/review";
   return (
     <>
       <article className="panel card job-focus">
@@ -281,7 +299,21 @@ function Details({
           </ol>
           {!!j.analyses?.length && (
             <div className="analysis-jobs">
-              <h3>Additional analysis</h3>
+              <h3>Multimodal indexing</h3>
+              <p role="status">
+                {finished} of {tasks.length} analyses complete ·{" "}
+                {blocked
+                  ? "Needs attention"
+                  : finished === tasks.length
+                    ? "All selected streams processed"
+                    : "Core index ready, more results pending"}
+              </p>
+              <progress
+                aria-label="Analysis progress"
+                value={finished}
+                max={tasks.length}
+                style={{ width: "100%" }}
+              />
               {j.analyses.map((child) => (
                 <Link
                   className="row"

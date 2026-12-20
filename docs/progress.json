@@ -647,7 +647,7 @@
     },
     "P25": {
       "state": "working",
-      "last_step": 2,
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -660,13 +660,13 @@
             "p25"
           ],
           "exit": 0,
-          "seconds": 12.906
+          "seconds": 15.938
         }
       ],
       "blocked_by": [
-        "Live connector, stage estimates, lag, retention and reconnect replay remain open."
+        "Live connectors, cross-device progress, reconnect replay and stage ranges remain open."
       ],
-      "revision_or_diff_id": "3e518450b843b39b6e798114df9cd0389f421cb81947f730070111c233bd4975",
+      "revision_or_diff_id": "c4adb3b17b2281a0fe556dc33100358b4bc0fb1549a44da6c0937c29c7e88a67",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {
