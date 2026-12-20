@@ -292,7 +292,7 @@ def plan(question: str, scope: Scope, is_track=False):
 def shortlist(sets, limit=9, *, origins=()):
     """Fuse across attempts by immutable source identity, keeping visual diversity."""
     scores: dict[tuple, float] = {}
-    records = {}
+    records: dict[tuple, dict] = {}
     sources: dict[tuple, list] = {}
     votes: dict[tuple, list] = {}
     for group, rows in enumerate(sets):
@@ -307,6 +307,17 @@ def shortlist(sets, limit=9, *, origins=()):
             if key in seen:
                 continue
             seen.add(key)
+            previous = records.get(key, {})
+            if previous.get("_supports"):
+                row = dict(
+                    row,
+                    _supports=previous["_supports"]
+                    + [
+                        support
+                        for support in row.get("_supports", [])
+                        if support not in previous["_supports"]
+                    ],
+                )
             records[key] = row
             if origins:
                 votes.setdefault(key, []).append({"source": origins[group], "rank": rank + 1})

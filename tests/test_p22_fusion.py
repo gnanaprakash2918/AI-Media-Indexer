@@ -213,3 +213,91 @@ def test_near_identical_blue_frames_keep_leading_silent_candidate():
     )
     results = combine(library, limit=20)
     assert any(r["video_id"] == "silent" for r in results[:5])
+
+
+def test_joint_track_ranking_requires_a_common_instant_and_current_recording():
+    def hit(kind, a, b, i):
+        return {
+            "kind": kind,
+            "video_id": "a",
+            "start_ms": a,
+            "end_ms": b,
+            "fragment_id": str(i),
+            "confidence": 0.88,
+            "label": "clock",
+        }
+
+    events = [
+        hit("sound", 0, 3000, 0),
+        hit("object", 1000, 1500, 1),
+        hit("voice", 900, 1200, 2),
+        hit("face", 2000, 3000, 3),
+        hit("mask", 500, 1000, 4),
+    ]
+    rows = combine(
+        [
+            (
+                "a",
+                "video",
+                4000,
+                [SimpleNamespace(start_ms=500, end_ms=2800, text="clock")],
+                [(1000, 0.75)],
+                [(500, 0.55)],
+            ),
+            ("b", "different video", 4000, [], [(1000, 0.89)], []),
+        ],
+        events=events,
+    )
+    assert rows[0]["matches"].keys() == {"object", "sound", "voice", "frame", "transcript"}
+    assert all(v["rank"] for v in rows[0]["matches"].values())
+    assert all(row["matches"].keys() == {"frame"} for row in rows if row["video_id"] == "b")
+    assert len([r for r in rows if "face" in r["matches"]]) == 1
+    assert len([r for r in rows if "mask" in r["matches"]]) == 1
+    assert not any("object" in r["matches"] and "mask" in r["matches"] for r in rows)
+    assert not combine(
+        [("a", "video", 4000, [], [(1000, 0.95)], [])], events=events, require_overlap=True
+    )
+
+
+def test_audio_only_and_silent_object_fusion_does_not_require_captions():
+    hit = {
+        "kind": "sound",
+        "video_id": "s",
+        "start_ms": 0,
+        "end_ms": 2200,
+        "fragment_id": "s1",
+        "confidence": 0.81,
+        "label": "Music",
+    }
+    other = dict(hit, kind="object", fragment_id="o1", label="clock")
+    result = combine([("s", "test", 5000, [], [], [])], events=[hit, other])
+    assert len(result) == 1
+    assert result[0]["matches"]["sound"]["text"] == "Music"
+    assert result[0]["matches"]["object"]["text"] == "clock"
+    assert result[0]["rank_score"] == pytest.approx(2 / 61)
+    assert combine([("s", "test", 5000, [], [], [])], events=[hit])[0]["excerpt"] is None
+
+
+def test_detector_terms_are_whole_classes_not_substrings():
+    from indexer.api.routes.similar import label_terms
+
+    tokens = label_terms("Find a Traffic Light over the carpet")
+    assert "traffic light" in tokens and "car" not in tokens
+
+
+def test_matching_name_is_a_label_vote_not_a_voice_identity_claim():
+    from indexer.search.explain import combined
+
+    event = {
+        "kind": "voice",
+        "video_id": "s",
+        "start_ms": 0,
+        "end_ms": 2300,
+        "fragment_id": "v",
+        "confidence": 0,
+        "label": "Atlas",
+    }
+    clip = combine([("s", "test", 5000, [], [], [])], events=[event])[0]
+    info = combined(clip)
+    assert info["reason"] == "event" and info["confidence"] < 3
+    assert info["votes"] == [{"source": "voice", "rank": 1}]

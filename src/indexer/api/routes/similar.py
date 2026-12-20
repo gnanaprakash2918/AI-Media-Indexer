@@ -141,6 +141,18 @@ async def related(body: Related, user=Depends(require("read")), db=Depends(trans
     return await multimodal(body, user, db, video_ids=(body.video_id,) if body.video_id else ())
 
 
+def label_terms(text):
+    """Match whole words and short classes such as 'traffic light' in longer queries."""
+    import re
+    import unicodedata
+
+    normalized = unicodedata.normalize("NFKC", text).strip().lower()
+    words = re.findall(r"\w+", normalized)
+    return sorted(
+        {normalized, *(" ".join(words[i : i + n]) for i in range(len(words)) for n in (1, 2, 3))}
+    )
+
+
 async def multimodal(
     body, user, db, *, video_ids=(), channels=(), literal=(), limit=12, require_overlap=False
 ):
@@ -150,7 +162,9 @@ async def multimodal(
         if not video_ids:
             return {"items": [], "missing": [], "visual": None}
     screen: dict = {"items": [], "more": False}
-    if not channels and body.query.strip():
+    events: list[dict] = []
+    truncated = []
+    if not channels and not require_overlap and body.query.strip():
         import unicodedata
 
         from .tracks import matches
@@ -163,7 +177,21 @@ async def multimodal(
             video_ids=video_ids,
             limit=100,
         )
-    screen_videos = {x["video_id"] for x in screen["items"]}
+        terms = label_terms(body.query)
+        for kind in ("sound", "object", "mask", "face", "voice"):
+            page = await matches(
+                db,
+                user,
+                kind,
+                video_ids=video_ids,
+                language=body.language,
+                event_terms=terms if kind in ("object", "sound") else [body.query.strip().lower()],
+                limit=100,
+            )
+            events.extend(page["items"])
+            if page["more"]:
+                truncated.append(kind)
+    signal_videos = {x["video_id"] for x in [*screen["items"], *events]}
     visual_requested = not channels or "frame" in channels
     text_requested = not channels or "subtitle" in channels
     missing = set()
@@ -173,7 +201,7 @@ async def multimodal(
     if text_requested and not enabled("text_index"):
         missing.add("multilingual")
         text_requested = False
-    if not visual_requested and not text_requested and not screen_videos:
+    if not visual_requested and not text_requested and not signal_videos:
         return {"items": [], "missing": sorted(missing), "visual": None}
     if not body.query.strip():
         raise HTTPException(422)
@@ -273,14 +301,15 @@ async def multimodal(
                 except (RuntimeError, ValueError, OSError, KeyError, TypeError):
                     missing.add("multilingual")
             texts = list(text_scores(cues, vectors, text_query))
-        if hits or texts or row.video in screen_videos:
+        if hits or texts or row.video in signal_videos:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
     ranked = combine(
         sources,
-        limit=limit + int(require_overlap),
+        limit=limit + 1,
         literal=literal,
         require_overlap=require_overlap,
         screen=screen["items"],
+        events=events,
     )
     for hit in ranked[:limit]:
         hit["explanation"] = explain.combined(hit, require_overlap)
@@ -288,6 +317,12 @@ async def multimodal(
         "items": ranked[:limit],
         "has_more": len(ranked) > limit,
         "more_screen_text": screen["more"],
+        "limited_channels": [*truncated, *(["ocr"] if screen["more"] else [])],
+        "named_clips": {
+            "items": [x for x in events if x["kind"] in ("face", "voice", "mask")][:18],
+            "more": bool(set(truncated) & {"face", "voice", "mask"})
+            or sum(x["kind"] in ("face", "voice", "mask") for x in events) > 18,
+        },
         "missing": sorted(missing),
         "visual": {
             "frame_count": frame_count,

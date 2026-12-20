@@ -340,6 +340,7 @@ async def matches(
     track_id=None,
     group_id=None,
     exact_name=False,
+    event_terms=(),
     selector=None,
     words="",
     language=None,
@@ -363,6 +364,13 @@ async def matches(
         )
         sources = sources.where(
             r.id.in_(select(k.revision_id).where(within(t.tracks, user), k.kind == kind, key_match))
+        )
+    if event_terms:
+        terms_match = and_(func.lower(k.label).in_(event_terms), k.state != "uncertain")
+        sources = sources.where(
+            r.id.in_(
+                select(k.revision_id).where(within(t.tracks, user), k.kind == kind, terms_match)
+            )
         )
     if exact_name:
         sources = sources.where(
@@ -432,6 +440,8 @@ async def matches(
             query = query.where(k.id == track_id)
         if group_id:
             query = query.where(labels.group_id(user) == str(group_id))
+        if event_terms:
+            query = query.where(terms_match)
         if isinstance(selector, TrackRef):
             query = query.where(key_match)
         elif exact_name:
@@ -442,7 +452,7 @@ async def matches(
             query = query.where(func.lower(k.label).contains(selector.lower(), autoescape=True))
         elif selector is not None:
             query = query.where(labels.original(user) == f"{kind.title()} {selector}")
-        if (words or language) and kind != "ocr":
+        if (words or language) and kind not in ("ocr", "object", "sound"):
             query = query.where(cue.exists())
         if offset:
             count = await db.scalar(
@@ -474,28 +484,6 @@ async def matches(
             )
             items.append(dict(row, video_id=source.video_id, title=source.title, explanation=info))
     return {"items": items, "more": False}
-
-
-async def name_clips(db, user, result, name, filters):
-    if not 1 <= len(name) <= 64:
-        return
-    clips: list[dict] = []
-    more = False
-    for kind in ("face", "voice", "mask"):
-        page = await matches(
-            db,
-            user,
-            kind,
-            video_ids=filters.video_ids,
-            selector=name,
-            exact_name=True,
-            language=filters.language,
-            limit=6,
-        )
-        clips.extend(page["items"])
-        more |= page["more"]
-    if clips:
-        result["named_clips"] = {"items": clips, "more": more}
 
 
 async def overlap_clips(db, user, result, language, *, include_visual=True):

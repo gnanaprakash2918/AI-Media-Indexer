@@ -578,7 +578,7 @@
     },
     "P22": {
       "state": "working",
-      "last_step": 5,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -590,13 +590,13 @@
             "tests/test_p22_agent.py"
           ],
           "exit": 0,
-          "seconds": 3.922
+          "seconds": 3.5
         }
       ],
       "blocked_by": [
-        "Confidence is an ordinal rubric. Independent calibration, whole-record scoring, graph joins and live production authorization gates remain open."
+        "Candidate caps, exhaustive resume, multilingual detector queries, confidence calibration and evaluation on approved holdouts remain open."
       ],
-      "revision_or_diff_id": "8b445d40a39e5acebb22cbc1cf849a25e3834a4e6b7c24653ce2a359c7adac61",
+      "revision_or_diff_id": "38f69e81ca500a22be4d671a1278b46c0815c96385a8f02415c9ad145394024e",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

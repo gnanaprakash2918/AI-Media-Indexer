@@ -99,6 +99,11 @@ def row(hit, channel, **kwargs):
     return {key: hit[key] for key in ("video_id", "title", "start_ms", "end_ms")} | {
         "channel": channel,
         "explanation": hit["explanation"],
+        "_supports": [
+            (kind, signal)
+            for kind, signal in hit.get("matches", {}).items()
+            if signal.get("fragment_id")
+        ],
         **kwargs,
     }
 
@@ -267,7 +272,7 @@ async def retrieve(db, user, body, action, query, generation):
         require_overlap=intent == "paired",
     )
     missing.update(result["missing"])
-    if result.get("more_screen_text") or result.get("has_more"):
+    if result.get("limited_channels") or result.get("more_screen_text") or result.get("has_more"):
         missing.add("limited")
     visual = result["visual"] or {}
     if visual.get("unindexed_video_count"):
@@ -302,6 +307,20 @@ async def retrieve(db, user, body, action, query, generation):
                     label=evidence["ocr"]["text"],
                 )
             )
+        elif intent == "hybrid":
+            for kind, signal in evidence.items():
+                if signal.get("fragment_id"):
+                    ranked.append(
+                        row(
+                            item,
+                            kind,
+                            fragment_id=signal["fragment_id"],
+                            label=signal["text"],
+                            start_ms=signal["at"],
+                            end_ms=signal["end_ms"],
+                        )
+                    )
+                    break
     if intent == "paired":
         return ranked, missing
     pictures = [
@@ -378,6 +397,24 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
                 )
                 .limit(1)
             ):
+                raise HTTPException(409)
+        for kind, signal in hit.get("_supports", []):
+            f = t.fragments.c
+            if signal["fragment_id"] == hit.get("fragment_id"):
+                continue
+            statement = (
+                published(user, rev, kind)
+                .join(t.fragments, f.track_id == t.tracks.c.id)
+                .where(
+                    within(t.fragments, user),
+                    f.id == signal["fragment_id"],
+                    f.start_ms == signal["at"],
+                    f.end_ms == signal["end_ms"],
+                    t.tracks.c.label == signal["text"],
+                    t.tracks.c.state != "uncertain",
+                )
+            )
+            if not await permitted(db, user, rev, kind) or not await db.scalar(statement):
                 raise HTTPException(409)
         if hit.get("fragment_id"):
             kind = hit["channel"]

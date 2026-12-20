@@ -114,7 +114,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
-    from .tracks import name_clips, overlap_clips, query_matches, track_query
+    from .tracks import overlap_clips, query_matches, track_query
 
     parsed = track_query(body.query)
     filters = body.filters
@@ -194,12 +194,17 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
             result["coverage"]["complete_for_indexed_scope"] = False
             result["state"] = "partial"
     ranked["query_shortened"] = len(description) > 160
+    named = ranked.pop("named_clips", None)
     result["retrieval"] = ranked
     if not filters.channels:
-        if lookup.kind == "terms" and not lookup.visual:
-            await name_clips(db, user, result, lookup.text, filters)
+        if named and named["items"] and not ranked["query_shortened"]:
+            result["named_clips"] = named
         await overlap_clips(db, user, result, filters.language, include_visual=not exact)
-    if ranked["missing"] or (ranked["visual"] or {}).get("unindexed_video_count"):
+    if (
+        ranked["missing"]
+        or ranked.get("limited_channels")
+        or (ranked["visual"] or {}).get("unindexed_video_count")
+    ):
         result["coverage"]["complete_for_indexed_scope"] = False
         if result["state"] == "complete":
             result["state"] = "partial"

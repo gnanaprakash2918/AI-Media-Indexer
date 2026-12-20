@@ -68,7 +68,71 @@ def moments(cues, frames, texts, keywords, duration, screen):
         )
 
 
-def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=()):
+def supported(base, events, frames):
+    """Give one vote per relevant channel at a shared instant. Preserve isolated events."""
+    if not events:
+        yield from base
+        return
+
+    rows = list(base)
+    # A preview can extend several seconds around a frame. Only its measured tick counts.
+    anchors = sorted(
+        (matches.get("frame", matches.get("ocr", {})).get("at", a), i)
+        for i, (_, a, _, _, matches) in enumerate(rows)
+    )
+    points = [a for a, _ in anchors]
+    pending = []
+    for event in events:
+        a, b = event["start_ms"], event["end_ms"]
+        left, right = bisect_left(points, a), bisect_left(points, b)
+        if left == right:
+            pending.append(event)
+            continue
+        for _, idx in anchors[left:right]:
+            add_signal(rows[idx][-1], event)
+    yield from rows
+
+    # No matching cue or representative frame. Resolve an independent event against
+    # the complete frame index, including samples suppressed by visual diversity.
+    ordered = sorted(frames)
+    times = [at for at, _ in ordered]
+    pending.sort(key=lambda e: (e["end_ms"], e["start_ms"], str(e["fragment_id"])))
+    while pending:
+        first = pending.pop(0)
+        start, end = first["start_ms"], first["end_ms"]
+        matches: dict = {}
+        add_signal(matches, first)
+        # Intersect before selecting a frame. Do not bridge disconnected events via a long turn.
+        following = []
+        for event in pending:
+            if event["start_ms"] < end and event["kind"] not in matches:
+                start = max(start, event["start_ms"])
+                add_signal(matches, event)
+            else:
+                following.append(event)
+        pending = following
+        left, right = bisect_left(times, start), bisect_left(times, end)
+        if left < right:
+            at, value = max(ordered[left:right], key=lambda h: h[1])
+            matches["frame"] = {"at": at, "score": value}
+        yield f"{first['kind']}/{first['fragment_id']}", first["start_ms"], end, None, matches
+
+
+def add_signal(matches, event):
+    kind = event["kind"]
+    # A reviewed name is an exact label match, not a speaker verification probability.
+    value = event["confidence"] if kind in ("object", "sound") else 1.0
+    if kind not in matches or value > matches[kind]["score"]:
+        matches[kind] = {
+            "at": event["start_ms"],
+            "end_ms": event["end_ms"],
+            "text": event["label"],
+            "fragment_id": event["fragment_id"],
+            "score": value,
+        }
+
+
+def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), events=()):
     groups: dict[str, dict] = {}
     ranks: dict[str, list] = defaultdict(list)
     keywords: dict[object, list] = defaultdict(list)
@@ -77,10 +141,13 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=()):
     visible: dict[object, list] = defaultdict(list)
     for row in screen:
         visible[row["video_id"]].append(row)
+    tracks: dict[object, list] = defaultdict(list)
+    if not require_overlap:
+        for event in events:
+            tracks[event["video_id"]].append(event)
     for video, title, duration, cues, frames, texts in sources:
-        for uid, start, end, excerpt, matches in moments(
-            cues, frames, texts, keywords[video], duration, visible[video]
-        ):
+        base = moments(cues, frames, texts, keywords[video], duration, visible[video])
+        for uid, start, end, excerpt, matches in supported(base, tracks[video], frames):
             aligned = "frame" in matches and len(matches) > 1
             if require_overlap and not aligned:
                 continue
@@ -120,7 +187,17 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=()):
     # each channel. Caption-dense recordings otherwise bury silent footage.
     scores = dict(fused)
     order = {fused[0][0]: None}
-    for channel in ("frame", "ocr", "keyword", "transcript"):
+    for channel in (
+        "frame",
+        "ocr",
+        "object",
+        "sound",
+        "face",
+        "voice",
+        "mask",
+        "keyword",
+        "transcript",
+    ):
         if leaders := rankings.get(channel):
             order[leaders[0]] = None
     # A high-scoring frame inside a caption competes in two lists. Reserve

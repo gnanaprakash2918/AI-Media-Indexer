@@ -83,6 +83,8 @@ def combined(row, paired=False) -> Explanation:
     positive = {s["channel"] for s in signals if s["value"] > 0}
     if paired:
         reason = "paired"
+    elif positive & {"sound", "object", "face", "voice", "mask"}:
+        reason = "event_alignment" if len(positive) > 1 else "event"
     elif "keyword" in positive:
         reason = "terms"
     elif "ocr" in positive:
