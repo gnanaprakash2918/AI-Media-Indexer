@@ -555,7 +555,7 @@
     },
     "P21": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -563,16 +563,17 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p21_predicates.py"
+            "tests/test_p21_predicates.py",
+            "tests/test_p21_agent.py"
           ],
           "exit": 0,
-          "seconds": 4.219
+          "seconds": 3.266
         }
       ],
       "blocked_by": [
-        "Only reviewed local labels are matched. A named track is not an identity claim. Exhaustive long recording, language and ambiguity qualification remain open."
+        "General nested predicates, long-window aggregates and independent multilingual recall are still open."
       ],
-      "revision_or_diff_id": "4f6cee6a367ed2a371c23a2de012612c4e3d86ecdae544f624c3d8ae36382305",
+      "revision_or_diff_id": "7f9e2497a2086a5bc92852c0ab906d94e0b032ed8ce542442c144c9ebf48689f",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

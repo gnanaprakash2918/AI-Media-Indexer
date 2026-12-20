@@ -25,7 +25,7 @@ SUITES = {
     "P18": ["tests/test_p18_masks.py"],
     "P19": ["tests/test_p19_attribution.py"],
     "P20": ["tests/test_p20_graph.py"],
-    "P21": ["tests/test_p21_predicates.py"],
+    "P21": ["tests/test_p21_predicates.py", "tests/test_p21_agent.py"],
     "P22": ["tests/test_p22_fusion.py"],
     "P23": ["tests/test_p23_live.py"],
     "P08": ["tests/test_p08_decode.py"],
