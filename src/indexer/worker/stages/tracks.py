@@ -14,7 +14,8 @@ from indexer.media.tracking import Tracker, validate_box
 from indexer.policy.tracks import METHODS, OCR_PYTHON, PYTHON, installed, permitted
 from indexer.storage import store
 from indexer.storage.local import Local
-from indexer.worker.scheduler import commit, event, fenced
+from indexer.worker.progress import environment, measure
+from indexer.worker.scheduler import commit, event, fenced, lock_library
 
 
 def face_spans(data, start, end, kind="face"):
@@ -244,6 +245,9 @@ async def analyze(job):
 
     async def check(topic=None):
         async with engine.begin() as db:
+            if topic:
+                # Acquire the publication lock before a shared review lock.
+                await lock_library(db, job)
             if not await db.scalar(select(t.jobs.c.id).where(fenced(job))):
                 raise Conflict
             if not await permitted(db, job, job.revision_id, job.stage):
@@ -272,7 +276,7 @@ async def analyze(job):
         if backend.stat(row.object_ref) != (row.size, row.version):
             raise ValueError("Rendition changed")
         scenes = await asyncio.to_thread(
-            scan, backend.path(row.object_ref), row.duration_ms, review
+            scan, backend.path(row.object_ref), row.duration_ms, review, measure
         )
         await check("job.publishing")
         await commit(job, scenes, publish)
@@ -291,6 +295,7 @@ async def analyze(job):
             str(backend.path(row.object_ref)),
             str(start),
             str(end),
+            env=environment(),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
         )

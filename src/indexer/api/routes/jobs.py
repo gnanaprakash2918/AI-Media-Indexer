@@ -62,6 +62,18 @@ def listing(user):
                 t.attempts.c.started_at,
                 t.receipts.c.row_count,
                 latest.label("step"),
+                select(t.outbox.c.payload["measurement"])
+                .where(
+                    within(t.outbox, user),
+                    t.outbox.c.topic == "job.measured",
+                    t.outbox.c.payload["resource"].astext == func.cast(j.id, Text),
+                    t.outbox.c.created_at >= t.attempts.c.started_at,
+                )
+                .order_by(t.outbox.c.seq.desc())
+                .limit(1)
+                .correlate(t.jobs, t.attempts)
+                .scalar_subquery()
+                .label("measurement"),
                 select(func.sum(func.jsonb_array_length(t.frame_batches.c.times_ms)))
                 .where(
                     within(t.frame_batches, user),
@@ -93,6 +105,7 @@ def summary(row):
         "frame_count": getattr(row, "frame_count", None),
         "cue_count": getattr(row, "row_count", None),
         "step": getattr(row, "step", None),
+        "measurement": getattr(row, "measurement", None) if row.state == "running" else None,
     }
 
 
@@ -115,12 +128,34 @@ async def job_info(job_id: UUID, user=Depends(require("import")), db=Depends(tra
         raise HTTPException(404)
     result = summary(row)
     if (
+        row.state in ("ready", "running", "paused", "retry_wait")
+        and result["video_id"]
+        and row.stage in ("subtitle", "transcribe", "playback")
+    ):
+        from indexer.worker.scheduler import CPU_STAGES
+
+        r = t.reviews.c
+        result["planned"] = list(
+            await db.scalars(
+                select(r.purpose)
+                .where(
+                    within(t.reviews, user),
+                    r.revision_id == row.revision_id,
+                    r.epoch == user["epoch"],
+                    r.decision == "nonpersonal",
+                    r.purpose.in_(CPU_STAGES),
+                )
+                .distinct()
+                .order_by(r.purpose)
+            )
+        )
+    if (
         row.state == "committed"
         and row.stage in ("subtitle", "transcribe", "playback")
         and result["video_id"]
     ):
         children = await db.execute(
-            select(j.id, j.stage, j.state)
+            listing(user)
             .where(
                 within(t.jobs, user),
                 j.epoch == user["epoch"],
@@ -129,7 +164,7 @@ async def job_info(job_id: UUID, user=Depends(require("import")), db=Depends(tra
             )
             .order_by(j.stage)
         )
-        result["analyses"] = list(children.mappings())
+        result["analyses"] = [summary(child) for child in children]
     return result
 
 
@@ -208,6 +243,8 @@ async def events(request: Request, library_id: UUID):
             for row in reversed(messages):
                 cursor = str(row.id)
                 if row.payload["epoch"] == str(lib.epoch):
+                    if row.topic == "job.measured":
+                        continue
                     yield f"id: {cursor}\nevent: {row.topic}\ndata: {json.dumps(row.payload)}\n\n"
             if idle % 15 == 0:
                 yield ": heartbeat\n\n"

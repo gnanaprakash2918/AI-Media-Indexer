@@ -67,7 +67,10 @@ def batches(path, duration):
 
 
 async def encode(path, duration, check):
+    from indexer.worker.progress import measure
+
     results = []
+    encoded = 0
     previous: dict[str, np.ndarray] = {}
     iterator = batches(path, duration)
     try:
@@ -89,6 +92,8 @@ async def encode(path, duration, check):
             matrix = np.stack([previous[p] for p in pixels])
             previous = dict(zip(pixels, matrix, strict=True))
             results.append((times, matrix.tobytes()))
+            encoded += len(times)
+            measure("frames", encoded, times[-1], duration)
     finally:
         iterator.close()
         stop()

@@ -9,7 +9,7 @@ def cut(before, after):
     return bool(delta.mean() >= 42 and (delta.max(axis=2) > 48).mean() >= 0.45)
 
 
-def scan(path, duration, check):
+def scan(path, duration, check, report=None):
     rows: list[dict] = []
     with av.open(str(path), options={"protocol_whitelist": "file"}) as source:
         stream = source.streams.video[0]
@@ -22,6 +22,8 @@ def scan(path, duration, check):
             if frame.pts is None or last is not None and frame.pts <= last:
                 raise ValueError("Non-monotonic PTS")
             ms = round(frame.pts * tb * 1000)
+            if report and i % 64 == 0:
+                report("scenes", len(rows), ms, duration)
             if ms >= duration:
                 break
             if ms < 0:

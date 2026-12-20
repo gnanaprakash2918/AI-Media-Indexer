@@ -6,6 +6,8 @@ from indexer.providers.local import rank, text_space
 
 
 async def encode(texts, check):
+    from indexer.worker.progress import measure
+
     results: list[bytes] = []
     for offset in range(0, len(texts), 8):
         await check()
@@ -15,6 +17,7 @@ async def encode(texts, check):
             batch,
         )
         results.extend(vector.tobytes() for vector in matrix)
+        measure("embeddings", len(results), len(results), len(texts))
     return results
 
 

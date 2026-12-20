@@ -153,8 +153,8 @@
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {
-      "state": "local_pass",
-      "last_step": 2,
+      "state": "working",
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -165,13 +165,13 @@
             "tests/test_p04_jobs.py"
           ],
           "exit": 0,
-          "seconds": 3.235
+          "seconds": 3.016
         }
       ],
       "blocked_by": [
-        "Process kill at each seam, retries, scheduling and outbox replay remain open."
+        "Local single-worker measurements only. External deployment capacity, large recordings, multi-host failover and throughput qualification are open."
       ],
-      "revision_or_diff_id": "8ba910e38b713b84e120cef41d1c2c2321cb9e0a80abdb70838222a169755625",
+      "revision_or_diff_id": "0181aed6fa372537245d68eb324cc62e55e882015988250541540ce3507da998",
       "receipt": "docs/receipts/P04.md"
     },
     "P05": {

@@ -24,7 +24,14 @@ import { Preview } from "../library/Preview";
 import "./jobs.css";
 
 interface Job {
-  analyses?: { id: string; stage: string; state: string }[];
+  analyses?: Job[];
+  planned?: string[];
+  measurement?: {
+    unit: string;
+    count: number;
+    position: number;
+    total: number;
+  } | null;
   id: string;
   revision: number;
   state: string;
@@ -130,6 +137,118 @@ function Badge({ state }: { state: string }) {
     </span>
   );
 }
+const activeWork: Record<string, string> = {
+  face: "YuNet · Locating faces and linking appearances",
+  voice: "Pyannote + 3D-Speaker · Separating speech turns",
+  object: "YOLOX · Detecting and tracking objects",
+  sound: "Zipformer · Classifying audio windows",
+  scene: "Measuring visual changes and shot boundaries",
+  ocr: "RapidOCR · Reading text on screen",
+  mask: "SAM 2.1 · Following the selected region",
+  transcribe: "Whisper · Detecting language and transcribing audio",
+  reindex: "Whisper · Rebuilding timed speech",
+  subtitle: "Checking caption timing and text",
+  playback: "Checking media streams",
+};
+function activity(row: Job) {
+  if (row.state === "ready") return "Waiting for an analysis slot";
+  if (row.state === "retry_wait") return "Waiting to retry";
+  if (row.state === "failed") return "Stopped · Open the job to retry";
+  if (row.state !== "running") return row.state;
+  return row.step === "job.preparing"
+    ? "Preparing a playable copy"
+    : row.step === "job.publishing"
+      ? "Saving results and updating search"
+      : row.step === "job.frames"
+        ? "SigLIP 2 · Encoding motion, cuts and timed samples"
+        : row.step === "job.embedding"
+          ? "BGE-M3 · Encoding transcript cues"
+          : (activeWork[row.stage] ?? jobLabel(row));
+}
+function LiveProgress({ job }: { job: Job }) {
+  const m = job.measurement;
+  const measured =
+    m &&
+    m.total > 0 &&
+    (job.step === "job.frames"
+      ? m.unit === "frames"
+      : job.step === "job.embedding"
+        ? m.unit === "embeddings"
+        : job.step === "job.analyzing");
+  return (
+    <div className="live-index">
+      <div className="row">
+        <b>{activity(job)}</b>
+        <small className="end">{elapsed(job)}</small>
+      </div>
+      {measured ? (
+        <>
+          <progress
+            aria-label="Current stage progress"
+            max={m.total}
+            value={m.position}
+          />
+          <div className="row">
+            <small>
+              {m.count.toLocaleString()} {m.unit}
+              {["object", "ocr", "sound", "face", "voice"].includes(job.stage)
+                ? " in this batch"
+                : ""}
+            </small>
+            <small className="end">
+              {m.unit === "embeddings"
+                ? m.position + " / " + m.total
+                : formatElapsed(m.position).slice(0, -4) +
+                  " / " +
+                  formatElapsed(m.total).slice(0, -4)}
+            </small>
+          </div>
+        </>
+      ) : (
+        <progress aria-label="Stage running" />
+      )}
+    </div>
+  );
+}
+function AnalysisCard({ job, root }: { job: Job; root: string }) {
+  const unit =
+    job.stage === "voice"
+      ? "turns"
+      : job.stage === "scene"
+        ? "scenes"
+        : job.stage === "face"
+          ? "appearances"
+          : job.stage === "ocr"
+            ? "text intervals"
+            : job.stage === "sound"
+              ? "sound events"
+              : "object tracks";
+  return (
+    <Link className={"work-stage " + job.state} to={root + "/jobs/" + job.id}>
+      <div className="row">
+        <strong>{labels[job.stage] ?? job.stage}</strong>
+        <small className="end">
+          {job.state === "committed" ? "Complete" : job.state.replace("_", " ")}{" "}
+          →
+        </small>
+      </div>
+      {job.state === "running" ? (
+        <LiveProgress job={job} />
+      ) : (
+        <small>
+          {job.state === "committed"
+            ? (job.cue_count ?? 0).toLocaleString() +
+              " " +
+              unit +
+              " · " +
+              elapsed(job)
+            : activity(job)}
+        </small>
+      )}
+    </Link>
+  );
+}
+
 function Details({
   item: j,
   root,
@@ -263,6 +382,17 @@ function Details({
           <h2 className="row">
             <Activity size={19} className="accent" /> Indexing progress
           </h2>
+          {j.state === "running" && <LiveProgress job={j} />}
+          {!!j.planned?.length && (
+            <div className="job-plan">
+              <small>After the core index is ready</small>
+              <div className="row">
+                {j.planned.map((k) => (
+                  <span key={k}>{labels[k] ?? k}</span>
+                ))}
+              </div>
+            </div>
+          )}
           <ol className="steps">
             {steps.map(([title, note], i) => {
               const done = i < stage,
@@ -314,20 +444,22 @@ function Details({
                 max={tasks.length}
                 style={{ width: "100%" }}
               />
+              <div className="row work-summary">
+                <span>
+                  {tasks.filter((t) => t.state === "running").length} running
+                </span>
+                <span>
+                  {
+                    tasks.filter((t) =>
+                      ["ready", "retry_wait"].includes(t.state),
+                    ).length
+                  }{" "}
+                  queued
+                </span>
+                <span>{finished} complete</span>
+              </div>
               {j.analyses.map((child) => (
-                <Link
-                  className="row"
-                  key={child.id}
-                  to={root + "/jobs/" + child.id}
-                >
-                  {labels[child.stage] ?? child.stage}
-                  <small className="end">
-                    {child.state === "committed"
-                      ? "Complete"
-                      : child.state.replace("_", " ")}{" "}
-                    →
-                  </small>
-                </Link>
+                <AnalysisCard key={child.id} job={child} root={root} />
               ))}
             </div>
           )}
@@ -492,7 +624,13 @@ export function Queue({ api, root }: { api: Client; root: string }) {
                     <div>
                       <b>{row.title ?? row.stage}</b>
                       <small>
-                        {jobLabel(row)} · {when(row.created_at)}
+                        {row.state === "running"
+                          ? activity(row)
+                          : jobLabel(row)}{" "}
+                        ·{" "}
+                        {row.state === "running"
+                          ? elapsed(row)
+                          : when(row.created_at)}
                       </small>
                     </div>
                     <Badge state={row.state} />

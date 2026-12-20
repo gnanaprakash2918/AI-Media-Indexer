@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 
+from tools.index_progress import report
 from tools.track_models import BASE, SEG, SOUND, ready
 
 
@@ -90,6 +91,7 @@ def sounds(path, start, end):
         for event in engine.compute(stream):
             if event.prob >= 0.35:
                 output.append([a, b, event.name, event.prob])
+        report(b, len(output))
     return output
 
 
@@ -141,7 +143,8 @@ def cluster(spans, encode):
     centres: list[np.ndarray] = []
     speakers: list[str] = []
     output = []
-    for a, b, local in spans:
+    for index, (a, b, local) in enumerate(spans, 1):
+        report(b, index)
         overlap = any(x < b and y > a and label != local for x, y, label in spans)
         vector = encode(a, b) if not overlap and b - a >= 1000 else None
         if vector is None or not np.isfinite(vector).all() or np.linalg.norm(vector) < 1e-6:
@@ -234,6 +237,7 @@ def faces(path, start, end, objects=False):
                         boxes.append([box, float(row[-1])])
             stop = min(end, ms + max(1, round((frame.duration or 1) * tb * 1000)))
             output.append([ms, stop, frame.pts, tb.numerator, tb.denominator, cut, boxes])
+            report(ms, len(output))
     return output
 
 

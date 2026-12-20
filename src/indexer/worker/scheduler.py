@@ -14,6 +14,7 @@ from indexer.policy.decide import decide
 
 j = t.jobs.c
 lease = timedelta(seconds=60)
+CPU_STAGES = ("object", "face", "voice", "sound", "ocr", "scene")
 
 
 def digest(values):
@@ -41,10 +42,14 @@ async def enqueue(db, user, epoch, stage, version, revision=None):
     )
 
 
-async def event(db, user, topic, resource):
-    await db.execute(
-        select(t.libraries.c.id).where(t.libraries.c.id == user["library_id"]).with_for_update()
+async def lock_library(db, user):
+    return await db.scalar(
+        select(t.libraries.c.epoch).where(t.libraries.c.id == user["library_id"]).with_for_update()
     )
+
+
+async def event(db, user, topic, resource, *, measurement=None):
+    await lock_library(db, user)
     seq = await db.scalar(
         select(func.coalesce(func.max(t.outbox.c.seq), 0) + 1).where(within(t.outbox, user))
     )
@@ -53,12 +58,16 @@ async def event(db, user, topic, resource):
             **scope(user),
             seq=seq,
             topic=topic,
-            payload={"resource": str(resource), "epoch": str(user["epoch"])},
+            payload={
+                "resource": str(resource),
+                "epoch": str(user["epoch"]),
+                **({"measurement": measurement} if measurement else {}),
+            },
         )
     )
 
 
-async def claim(owner, job_id=None):
+async def claim(owner, job_id=None, *, cpu=None):
     async with engine.begin() as db:
         due = or_(
             and_(j.state.in_(["ready", "retry_wait"]), j.ready_at <= func.now()),
@@ -69,6 +78,8 @@ async def claim(owner, job_id=None):
             stmt = stmt.where(j.id == job_id)
         else:
             stmt = stmt.where(j.stage != "fixture")
+            if cpu is not None:
+                stmt = stmt.where(j.stage.in_(CPU_STAGES) if cpu else j.stage.not_in(CPU_STAGES))
         candidate = (
             (
                 await db.execute(

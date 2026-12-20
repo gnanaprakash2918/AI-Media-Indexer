@@ -29,6 +29,8 @@ def recognizer():
 
 def read(path, start, end):
     engine = recognizer()
+    from tools.index_progress import report
+
     rows = []
     count = 0
     with av.open(path, options={"protocol_whitelist": "file"}) as source:
@@ -74,6 +76,7 @@ def read(path, start, end):
                     previous_result.append([normalized, label, float(score)])
                 last = pixels
             count += len(previous_result)
+            report(ms, len(rows) + 1)
             if count > 20000:
                 raise ValueError("OCR capacity exceeded")
             rows.append(

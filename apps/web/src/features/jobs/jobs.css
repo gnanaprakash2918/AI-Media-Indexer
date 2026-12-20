@@ -218,3 +218,62 @@
 .analysis-jobs small {
   color: var(--muted);
 }
+
+.live-index,
+.job-plan {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  padding: 13px;
+  border-radius: 10px;
+  margin-block: 10px;
+  font-size: 14px;
+}
+.live-index progress {
+  height: 7px;
+  accent-color: var(--mint);
+  width: 100%;
+  max-width: 100%;
+}
+.live-index small,
+.job-plan small,
+.work-stage small {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.job-plan span,
+.work-summary span {
+  background: var(--soft);
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.work-summary {
+  margin: 12px 0;
+}
+.analysis-jobs a.work-stage {
+  display: grid;
+  gap: 6px;
+  padding: 12px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.work-stage.running strong,
+.work-stage.committed .end {
+  color: var(--mint);
+}
+.work-stage.failed strong {
+  color: var(--danger);
+}
+.work-stage:hover {
+  background: var(--raised);
+}
+.work-stage .live-index {
+  margin: 0;
+}

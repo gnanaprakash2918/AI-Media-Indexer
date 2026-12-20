@@ -47,11 +47,18 @@ def main():
         hallucination_silence_threshold=2.0,
         condition_on_previous_text=False,
     )
-    cues = [
-        (round(s.start * 1000), round(s.end * 1000), s.text.strip())
-        for s in segments
-        if s.text.strip() and s.end > s.start and s.avg_logprob > -1.2 and s.compression_ratio < 2.6
-    ]
+    from tools.index_progress import report
+
+    cues = []
+    for s in segments:
+        if (
+            s.text.strip()
+            and s.end > s.start
+            and s.avg_logprob > -1.2
+            and s.compression_ratio < 2.6
+        ):
+            cues.append((round(s.start * 1000), round(s.end * 1000), s.text.strip()))
+        report(round(s.end * 1000), len(cues))
     print(json.dumps({"language": info.language, "cues": cues}, allow_nan=False))
     for handle in handles:
         handle.close()

@@ -77,6 +77,17 @@ test("full ingest finds a clock and a tone together without a transcript match",
       "voice",
     ]);
     expect(missing_stream).toEqual([]);
+    await expect(page.getByText(/After the core index is ready/)).toBeVisible({
+      timeout: 30000,
+    });
+    await expect(page.locator(".work-stage.running").first()).toBeVisible({
+      timeout: 120000,
+    });
+    await expect(page.locator(".work-stage")).toHaveCount(6);
+    await page.screenshot({
+      path: "../../.local/screens/parallel-indexing.png",
+      fullPage: true,
+    });
     await expect(page.getByText(/6 of 6 analyses complete/)).toBeVisible({
       timeout: 180000,
     });

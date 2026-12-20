@@ -20,6 +20,8 @@ from indexer.providers.local import SPEECH_PYTHON, enabled, speech_enabled
 from indexer.search.coverage import active_cues
 from indexer.storage import store
 from indexer.storage.local import Local
+from indexer.worker.progress import environment
+from indexer.worker.scheduler import lock_library
 
 from ..scheduler import commit, digest, enqueue, event, fenced
 from . import text as captions
@@ -83,6 +85,7 @@ def recognize(target, language, duration):
         [str(SPEECH_PYTHON.resolve()), "-m", "tools.local_speech", str(target), language],
         timeout=18000,
         check=True,
+        env=environment(),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
@@ -182,6 +185,9 @@ async def index(job):
 
     async def progress(topic=None):
         async with engine.begin() as db:
+            if topic:
+                # Acquire the publication lock before a shared review lock.
+                await lock_library(db, job)
             if not await db.scalar(select(t.jobs.c.id).where(fenced(job))):
                 raise Conflict
             if not await decide(db, job, rev.id, "process", None, job.epoch):

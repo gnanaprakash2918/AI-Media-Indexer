@@ -18,7 +18,7 @@ from indexer.policy.tracks import permitted
 from indexer.providers.mask import PYTHON, installed
 from indexer.storage import store
 from indexer.storage.local import Local
-from indexer.worker.scheduler import commit, event, fenced
+from indexer.worker.scheduler import commit, event, fenced, lock_library
 
 MAX_BYTES = 24 * 1024**2
 
@@ -70,6 +70,9 @@ async def analyze(job):
 
     async def check(topic=None):
         async with engine.begin() as db:
+            if topic:
+                # Acquire the publication lock before a shared review lock.
+                await lock_library(db, job)
             if not await db.scalar(select(t.jobs.c.id).where(fenced(job))):
                 raise Conflict
             if not await permitted(db, job, job.revision_id, "mask"):

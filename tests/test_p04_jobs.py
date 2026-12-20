@@ -71,3 +71,31 @@ async def test_deleted_analysis_never_reports_a_late_failure(retired, monkeypatc
         await worker.execute(SimpleNamespace(id=uuid4(), stage="object"))
     assert ("Lease invalidated" in caplog.text) == retired
     assert ("failed" in caplog.text) != retired
+
+
+def test_meter_never_reports_guessed_counts_and_resets_per_phase(tmp_path):
+    from indexer.worker.progress import Meter
+
+    path = tmp_path / "counter"
+    meter = Meter(path)
+    assert meter.read("face", 1000) is None
+    path.write_text("200 2")
+    assert meter.read("face", 1000) == {
+        "unit": "samples",
+        "count": 2,
+        "position": 200,
+        "total": 1000,
+    }
+    assert meter.read("face", 1000) is None
+    path.write_text("1100 9")
+    assert meter.read("face", 1000) is None
+    meter.value = ("frames", 1, 200, 1000)
+    assert meter.read("subtitle", 1000)["unit"] == "frames"
+
+
+def test_parallel_slots_exclude_all_gpu_stages():
+    from indexer.policy.tracks import METHODS
+    from indexer.worker.scheduler import CPU_STAGES
+
+    assert set(CPU_STAGES) == set(METHODS)
+    assert set(CPU_STAGES).isdisjoint({"frames", "transcribe", "embeddings", "mask", "reindex"})
