@@ -950,6 +950,7 @@ export interface components {
             end_ms: number;
             /** Excerpt */
             excerpt?: string;
+            explanation: components["schemas"]["Explanation"];
             first?: components["schemas"]["Segment"];
             /** Frame Ms */
             frame_ms?: number;
@@ -1062,6 +1063,24 @@ export interface components {
             transcript_only: boolean;
             /** Video Id */
             video_id?: string | null;
+        };
+        /** Explanation */
+        Explanation: {
+            /** Confidence */
+            confidence: number;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "fusion" | "similarity" | "filter" | "sequence";
+            /** Reason */
+            reason: string;
+            /** Score */
+            score: number;
+            /** Signals */
+            signals: components["schemas"]["Signal"][];
+            /** Votes */
+            votes: components["schemas"]["RankVote"][];
         };
         /** Filters */
         Filters: {
@@ -1180,6 +1199,13 @@ export interface components {
             scope: "all" | "visual" | "transcript";
             /** Video Id */
             video_id?: string | null;
+        };
+        /** RankVote */
+        RankVote: {
+            /** Rank */
+            rank: number;
+            /** Source */
+            source: string;
         };
         /** Reindex */
         Reindex: {
@@ -1309,6 +1335,19 @@ export interface components {
             principal_id: string;
             /** Profile */
             profile: string;
+        };
+        /** Signal */
+        Signal: {
+            /** At */
+            at: number;
+            /** Channel */
+            channel: string;
+            /** Rank */
+            rank?: number;
+            /** Retry */
+            retry?: boolean;
+            /** Value */
+            value: number;
         };
         /** Step */
         Step: {

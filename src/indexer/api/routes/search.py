@@ -10,6 +10,7 @@ from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide
 from indexer.providers.local import image_space
+from indexer.search import explain
 from indexer.search.parse import parse_subtitles
 
 from .review import projected_revision, projected_text
@@ -271,6 +272,9 @@ async def transcript_matches(body, user, db, lookup):
                 language=row.language,
                 channel=row.channel,
                 score=1,
+                explanation=explain.direct(
+                    "paired" if lookup.visual else "exact" if quoted else "terms"
+                ),
                 timing_level="cue",
                 citation_ids=[row.id],
             )

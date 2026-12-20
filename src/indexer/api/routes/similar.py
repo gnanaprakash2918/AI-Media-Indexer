@@ -15,6 +15,7 @@ from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
+from indexer.search import explain
 from indexer.search.moments import combine
 from indexer.worker.stages import text as captions
 
@@ -281,6 +282,8 @@ async def multimodal(
         require_overlap=require_overlap,
         screen=screen["items"],
     )
+    for hit in ranked[:limit]:
+        hit["explanation"] = explain.combined(hit, require_overlap)
     return {
         "items": ranked[:limit],
         "has_more": len(ranked) > limit,
@@ -290,7 +293,7 @@ async def multimodal(
             "frame_count": frame_count,
             "video_count": video_count,
             "unindexed_video_count": unindexed,
-            "items": sorted(visual_results, key=lambda item: -item["score"])[:24],
+            "items": explained_frames(visual_results),
         }
         if visual is not None
         else None,
@@ -328,7 +331,12 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
         hits = await visual_matches(db, user, row.id, query)
         count += len(hits)
         items.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
-    return {"items": sorted(items, key=lambda item: -item["score"])[:24], "frame_count": count}
+    return {"items": explained_frames(items), "frame_count": count}
+
+
+def explained_frames(items):
+    best = sorted(items, key=lambda item: -item["score"])[:24]
+    return [dict(item, explanation=explain.similarity(item)) for item in best]
 
 
 @library.get("/videos/{video_id}/indexed-frames")
@@ -379,6 +387,9 @@ async def similar(
                 "unique_samples": len(hits),
                 "channel": "image",
                 "indexed": True,
+                "explanation": explain.similarity(
+                    {"start_ms": hits[0][0], "score": round(hits[0][1], 4)}
+                ),
             }
         times, samples = await asyncio.to_thread(sample, row)
     else:
@@ -420,4 +431,11 @@ async def similar(
             and cues != (await window(video_id, 0, None, actor, fresh))["items"]
         ):
             raise HTTPException(409)
-    return {**result, "unique_samples": len(times), "channel": body.channel}
+    return {
+        **result,
+        "unique_samples": len(times),
+        "channel": body.channel,
+        "explanation": explain.similarity(
+            result, "frame" if body.channel == "image" else "transcript"
+        ),
+    }

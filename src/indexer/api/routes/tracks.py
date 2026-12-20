@@ -13,6 +13,7 @@ from indexer.api.deps import latest_revision, library, require, transaction, wit
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.tracks import STREAMS, Kind, approve_track, installed, permitted
+from indexer.search import explain
 from indexer.worker.scheduler import enqueue, event
 
 from . import track_labels as labels
@@ -418,7 +419,17 @@ async def matches(
         for row in rows.mappings():
             if len(items) == limit:
                 return {"items": items, "more": True}
-            items.append(dict(row, video_id=source.video_id, title=source.title))
+            info = explain.direct(
+                "overlap"
+                if spans is not None
+                else "screen"
+                if kind == "ocr" and selector
+                else "track",
+                detector=row["confidence"],
+                at=row["start_ms"],
+                channel=kind,
+            )
+            items.append(dict(row, video_id=source.video_id, title=source.title, explanation=info))
     return {"items": items, "more": False}
 
 

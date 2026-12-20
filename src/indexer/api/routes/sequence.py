@@ -13,6 +13,7 @@ from indexer.db import tables as t
 from indexer.domain.types import ID, Contract
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled
+from indexer.search import explain
 from indexer.search.sequence import Event, frame_events, ordered_pairs
 
 from .search import snapshot, window
@@ -128,8 +129,12 @@ async def sequence(body: Sequence, user=Depends(require("read")), db=Depends(tra
                     "start_ms": a.start,
                     "clip_start_ms": max(0, a.start - 1000),
                     "end_ms": min(row.duration_ms, b.end + 1500),
-                    "first": {"at": a.start, "label": a.label or body.first.query},
-                    "then": {"at": b.start, "label": b.label or body.then.query},
+                    "first": {
+                        "at": a.start,
+                        "score": a.score,
+                        "label": a.label or body.first.query,
+                    },
+                    "then": {"at": b.start, "score": b.score, "label": b.label or body.then.query},
                     "gap_ms": b.start - a.end,
                     "weight": a.score + b.score,
                 }
@@ -137,4 +142,6 @@ async def sequence(body: Sequence, user=Depends(require("read")), db=Depends(tra
             if len(selected) == 5:
                 break
     items.sort(key=lambda x: -x["weight"])
+    for hit in items[:24]:
+        hit["explanation"] = explain.ordered(hit, body.first.channel, body.then.channel)
     return {"items": items[:24], "partial": partial, "visual": bool(vectors)}

@@ -6,6 +6,7 @@ from typing import Literal, cast
 
 from indexer.domain.types import Contract
 from indexer.providers.prompts import rag_v1 as tasks
+from indexer.search import explain
 from indexer.search.parse import parse_subtitles
 
 
@@ -38,7 +39,7 @@ async def supported(model, question, selected, answer):
     return tasks.Verdict.model_validate_json(verdict).supported
 
 
-async def evaluate(model, question, entries, scene=None):
+async def evaluate(model, question, entries, scene=None, *, declined=None):
     if not entries:
         return None
     if scene:
@@ -53,6 +54,8 @@ async def evaluate(model, question, entries, scene=None):
                 model, "Does the image show " + scene + "?", picture, answer
             ):
                 return item["id"], answer
+            if declined is not None:
+                declined.add(item["id"])
         # A hybrid request can still be supported by a text source after
         # the images failed. Never let a cue satisfy a paired scene.
         entries = [item for item in entries if not item.get("image")]
@@ -75,6 +78,8 @@ async def evaluate(model, question, entries, scene=None):
     if selected and await supported(model, question, selected, answer):
         # Keep the entire cited cue so a short quotation cannot omit a qualifier.
         return selected["id"], answer if selected.get("image") else selected["text"]
+    if selected and declined is not None:
+        declined.add(selected["id"])
     return None
 
 
@@ -284,11 +289,13 @@ def plan(question: str, scope: Scope, is_track=False):
     return Plan(tool=cast(Literal["hybrid", "visual", "caption"], tool), query=focused)
 
 
-def shortlist(sets, limit=9):
+def shortlist(sets, limit=9, *, origins=()):
     """Fuse across attempts by immutable source identity, keeping visual diversity."""
     scores: dict[tuple, float] = {}
     records = {}
-    for rows in sets:
+    sources: dict[tuple, list] = {}
+    votes: dict[tuple, list] = {}
+    for group, rows in enumerate(sets):
         seen = set()
         for rank, row in enumerate(rows):
             key = (
@@ -301,6 +308,9 @@ def shortlist(sets, limit=9):
                 continue
             seen.add(key)
             records[key] = row
+            if origins:
+                votes.setdefault(key, []).append({"source": origins[group], "rank": rank + 1})
+                sources.setdefault(key, []).append(row)
             scores[key] = scores.get(key, 0) + 1 / (61 + rank)
     order = sorted(scores, key=lambda k: -scores[k])
     leaders: dict[str, tuple] = {}
@@ -308,4 +318,12 @@ def shortlist(sets, limit=9):
         leaders.setdefault(records[key]["channel"], key)
     first = list(leaders.values())
     chosen = first + [k for k in order if k not in first]
+    if origins:
+        for key in chosen[:limit]:
+            records[key] = dict(
+                records[key],
+                explanation=explain.merge(
+                    sources[key], votes[key], scores[key], retry="retry" in origins
+                ),
+            )
     return [records[k] for k in chosen[:limit]]

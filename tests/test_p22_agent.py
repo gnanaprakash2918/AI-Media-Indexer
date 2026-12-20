@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from indexer.api.routes import agent
 from indexer.providers.prompts import rag_v1
+from indexer.search import explain
 from indexer.search.agent import evaluate, plan, revise, shortlist
 
 
@@ -133,6 +134,7 @@ async def test_correction_recovers_evidence_and_rechecks_original_question(monke
     hit = {
         "video_id": uuid4(),
         "channel": "subtitle",
+        "explanation": explain.direct("terms"),
         "cue_id": uuid4(),
         "excerpt": LINE["text"],
         "start_ms": 40,
@@ -156,6 +158,7 @@ async def test_stale_authorization_prevents_delivery(monkeypatch, harness):
     hit = {
         "video_id": uuid4(),
         "channel": "subtitle",
+        "explanation": explain.direct("terms"),
         "cue_id": uuid4(),
         "excerpt": LINE["text"],
         "start_ms": 40,
@@ -228,3 +231,81 @@ async def test_only_unique_full_cue_can_repair_an_in_packet_reference():
     assert (
         await evaluate(scripted(answer, '{"supported":false}'), "Departure?", [other, LINE]) is None
     )
+
+
+def test_explain_reproduces_both_fusions_and_caps_retry_confidence():
+    original = {
+        "video_id": uuid4(),
+        "channel": "subtitle",
+        "cue_id": uuid4(),
+        "explanation": explain.combined(
+            {"matches": {"transcript": {"at": 71, "score": 0.8, "rank": 2}}, "rank_score": 1 / 62}
+        ),
+    }
+    lexical = dict(original, explanation=explain.direct("terms"))
+    fresh = dict(lexical, cue_id=uuid4())
+    merged = shortlist([[original, original], [fresh, lexical]], origins=("combined", "terms"))
+    proof = merged[0]["explanation"]
+    assert proof["score"] == pytest.approx(1 / 61 + 1 / 62)
+    assert proof["score"] == sum(1 / (60 + v["rank"]) for v in proof["votes"])
+    assert proof["confidence"] == 2 and len(proof["signals"]) == 1
+    assert proof["signals"][0] == {"at": 71, "channel": "transcript", "value": 0.8, "rank": 2}
+
+    # A broader second search cannot turn a weak original into direct proof.
+    retried = shortlist([[fresh, lexical], [original]], origins=("retry", "original"))
+    first, second = [h["explanation"] for h in retried]
+    assert first["score"] == pytest.approx(1 / 62 + 1 / 61)
+    assert first["confidence"] == 1 and first["reason"] == "similar"
+    assert second["confidence"] == 1 and second["reason"] == "retry"
+    assert explain.final(retried[0], cited=True)["confidence"] == 3
+    assert explain.final(retried[0])["confidence"] == 1
+
+
+async def test_verify_only_declines_inspected_frame_and_cites_the_winner():
+    model = scripted(
+        '{"match":false,"description":""}',
+        '{"match":true,"description":"blue screen"}',
+        '{"supported":true}',
+    )
+    entries = [{"id": n, "channel": "frame", "image": "pixels"} for n in (1, 2, 3)]
+    checked = set()
+    winner = await evaluate(model, "Find a blue screen", entries, "blue screen", declined=checked)
+    assert winner == (2, "blue screen") and checked == {1}
+    proof = explain.similarity({"start_ms": 2000, "score": 0.27})
+    result = agent.response(
+        plan("blue screen", "visual"),
+        [],
+        set(),
+        [
+            {"frame_ms": 2000, "explanation": proof, "_declined": row["id"] in checked}
+            for row in entries
+        ],
+        answer=winner[1],
+        kind="visual",
+        citation=winner[0],
+    )
+    rows = [r["explanation"] for r in result["items"]]
+    assert [r["confidence"] for r in rows] == [0, 3, 1]
+    assert [r["reason"] for r in rows] == ["declined", "verified_image", "similar"]
+    assert all(r["score"] == 0.27 for r in rows)
+
+
+def test_constrained_frame_explanation_keeps_only_real_rank_votes():
+    info = explain.combined(
+        {
+            "rank_score": 1 / 63,
+            "matches": {
+                "keyword": {"at": 1200, "score": 1},
+                "frame": {"at": 1300, "rank": 3, "score": 0.27},
+            },
+        },
+        paired=True,
+    )
+    assert info["votes"] == [{"source": "frame", "rank": 3}]
+    assert info["confidence"] == 2 and info["reason"] == "paired"
+    assert [s["at"] for s in info["signals"]] == [1200, 1300]
+    assert explain.similarity({"start_ms": 0, "score": -0.1})["confidence"] == 0
+    detector = explain.direct("track", channel="face", detector=0.931)
+    assert detector["confidence"] == 2 and detector["signals"][0]["value"] == 0.931
+    assert explain.direct("overlap")["confidence"] == 1
+    assert explain.direct("exact")["confidence"] == 3

@@ -19,6 +19,7 @@ from indexer.media.decode import frames
 from indexer.policy.tracks import permitted
 from indexer.providers import grounding
 from indexer.providers.local import image_space
+from indexer.search import explain
 from indexer.search.agent import Plan, Scope, clean, evaluate, plan, retry_terms, revise, shortlist
 from indexer.search.parse import Lookup
 
@@ -50,6 +51,7 @@ class Segment(TypedDict):
 
 class AgentHit(TypedDict):
     reference: int
+    explanation: explain.Explanation
     video_id: UUID
     title: str
     start_ms: int
@@ -92,6 +94,7 @@ class AgentResult(TypedDict):
 def row(hit, channel, **kwargs):
     return {key: hit[key] for key in ("video_id", "title", "start_ms", "end_ms")} | {
         "channel": channel,
+        "explanation": hit["explanation"],
         **kwargs,
     }
 
@@ -163,6 +166,7 @@ async def neighbor(db, user, generation, anchor):
             "video_id": anchor.video_id,
             "title": title,
             "channel": "subtitle",
+            "explanation": explain.direct("neighbor"),
             "cue_id": target.id,
             "start_ms": target.start_ms,
             "end_ms": target.end_ms,
@@ -292,7 +296,9 @@ async def retrieve(db, user, body, action, query, generation):
         )
         for hit in visual.get("items", [])[:5]
     ]
-    return shortlist([ranked, lines, pictures], limit=12), missing
+    return shortlist(
+        [ranked, lines, pictures], limit=12, origins=("combined", "terms", "frames")
+    ), missing
 
 
 async def hydrate(db, user, generation, hits, body, *, recheck=False):
@@ -415,7 +421,16 @@ def response(action, steps, missing, hits, *, answer=None, kind=None, citation=N
         "strategy": action.tool,
         "steps": steps,
         "limitations": sorted(missing),
-        "items": [dict(item, reference=i) for i, item in enumerate(hits, 1)],
+        "items": [
+            dict(
+                item,
+                reference=i,
+                explanation=explain.final(
+                    item, cited=bool(answer and citation == i), literal=action.tool == "literal"
+                ),
+            )
+            for i, item in enumerate(hits, 1)
+        ],
         "state": "grounded" if answer else "matches" if hits else "insufficient",
         "answer": {"text": answer, "kind": kind, "citation": citation} if answer else None,
     }
@@ -497,7 +512,10 @@ async def run_agent(body, request, user, db, model):
             missing.add("limited")
         if can_generate and entries:
             try:
-                quote = await evaluate(model, question, entries, scene)
+                declined: set[int] = set()
+                quote = await evaluate(model, question, entries, scene, declined=declined)
+                for ref in declined:
+                    hits[ref - 1]["_declined"] = True
                 checked = len(entries)
                 if scene and quote and hits[quote[0] - 1].get("frame_ms") is not None:
                     checked = sum(
@@ -553,7 +571,7 @@ async def run_agent(body, request, user, db, model):
             await hydrate(fresh, user, generation, hits, body, recheck=True)
             more, unavailable = await retrieve(fresh, user, body, followup, corrected, generation)
             missing.update(unavailable)
-            hits = shortlist([more, hits])
+            hits = shortlist([more, hits], origins=("retry", "original"))
             sources = await hydrate(fresh, user, generation, hits, body)
             steps.append({"tool": "retrieve", "count": len(more)})
     async with engine.begin() as fresh:

@@ -590,13 +590,13 @@
             "tests/test_p22_agent.py"
           ],
           "exit": 0,
-          "seconds": 3.594
+          "seconds": 3.922
         }
       ],
       "blocked_by": [
-        "Whole-record durable paging, exhaustive scoring, graph joins, multilingual holdout and production authorization gates remain open."
+        "Confidence is an ordinal rubric. Independent calibration, whole-record scoring, graph joins and live production authorization gates remain open."
       ],
-      "revision_or_diff_id": "616a363f1fef08888a8d23e6cc331f7295c95a57c9a59ffd6e59f4b88169f229",
+      "revision_or_diff_id": "8b445d40a39e5acebb22cbc1cf849a25e3834a4e6b7c24653ce2a359c7adac61",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

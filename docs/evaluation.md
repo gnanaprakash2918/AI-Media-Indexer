@@ -22,3 +22,18 @@ The [20 December synthetic runs](receipts/ask-synthetic-v1.json) compare the sam
 The ferry departure sentence was copied exactly but attached to the museum source. The earlier server withheld the answer. The revised server can locate a unique exact full cue when the proposed ID belongs to the packet, and checks the citation again. The model cannot substitute an unknown ID, guess between duplicate cues, move a visual claim, or use a partial quotation for this repair.
 
 These cases helped develop the change. They do not estimate accuracy on unseen data or establish a language-specific success rate. The test supplies the evidence directly. It cannot measure recall across an index or the duration of a complete search. The corrected run took 24.67 seconds for the first packet and 0.78 to 6.64 seconds per subsequent packet. The API starts a separate worker for each question.
+
+## Auditing result scores
+
+Each Search or Ask AI result carries an `explanation` built from the authorized retrieval record. The API includes the metric, score, evidence level, reason code, raw signals and ranked list positions. It omits model prompts and internal deliberation. A score never overrides access, a hard filter or an unsuccessful verification.
+
+| Metric | How to reproduce it |
+| --- | --- |
+| Filter | A returned caption or track satisfied the filter, so it receives one point. Detector scores are separate. |
+| Similarity | The image or text encoder's cosine similarity ranges from −1 to 1. Compare within the same model and query. |
+| Fusion | Sum `1 / (60 + rank)` over the contributing lists. Positions start at one. A result at positions 1 and 2 scores about 0.03252. |
+| Sequence | Add the two step scores after testing order, recording and gap. A deterministic step contributes 1. A visual step contributes its similarity. |
+
+Ask AI can fuse multiple stages. The displayed contributions reproduce the outermost ranking. On the first pass they identify the combined, lexical and frame lists. After correction they show the original and revised lists. Raw channel ranks refer to the underlying retrieval pass. Each source contributes at most once per list. The UI rounds numbers only for display. The first clip can be a verified citation or the leading result from a different channel even when another score is higher.
+
+Confidence is an ordinal evidence rubric from `src/indexer/search/explain.py`. It is independent of the numerical rank. A declined source receives 0. Retrieval alone receives at most 1, including a result found only on retry. A matching text, track or ordering constraint can receive 2. An exact caption, a current adjacent line or a cited answer that passed the original source check receives 3. The level applies only to the stated match. It provides no estimate of identity, ASR fidelity or probability of correctness. The tests in `tests/test_p22_agent.py` exercise duplicate votes, missing checks, corrections, rejections and separate detector scores.

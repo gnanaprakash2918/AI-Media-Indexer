@@ -75,6 +75,9 @@
             "title": "Excerpt",
             "type": "string"
           },
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation"
+          },
           "first": {
             "$ref": "#/components/schemas/Segment"
           },
@@ -132,6 +135,7 @@
         },
         "required": [
           "reference",
+          "explanation",
           "video_id",
           "title",
           "start_ms",
@@ -349,6 +353,56 @@
           "query"
         ],
         "title": "Definition",
+        "type": "object"
+      },
+      "Explanation": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "integer"
+          },
+          "metric": {
+            "enum": [
+              "fusion",
+              "similarity",
+              "filter",
+              "sequence"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/Signal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "votes": {
+            "items": {
+              "$ref": "#/components/schemas/RankVote"
+            },
+            "title": "Votes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "metric",
+          "score",
+          "confidence",
+          "reason",
+          "signals",
+          "votes"
+        ],
+        "title": "Explanation",
         "type": "object"
       },
       "Filters": {
@@ -690,6 +744,24 @@
         "title": "Question",
         "type": "object"
       },
+      "RankVote": {
+        "properties": {
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "rank"
+        ],
+        "title": "RankVote",
+        "type": "object"
+      },
       "Reindex": {
         "properties": {
           "embeddings_only": {
@@ -968,6 +1040,37 @@
           "profile"
         ],
         "title": "Session",
+        "type": "object"
+      },
+      "Signal": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "retry": {
+            "title": "Retry",
+            "type": "boolean"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "channel",
+          "at",
+          "value"
+        ],
+        "title": "Signal",
         "type": "object"
       },
       "Step": {

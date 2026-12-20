@@ -1,0 +1,139 @@
+"""Evidence behind retrieval and citation selection, without model reasoning or prompt data."""
+
+from typing import Literal, NotRequired, TypedDict
+
+
+class Signal(TypedDict):
+    channel: str
+    at: int
+    value: float
+    rank: NotRequired[int]
+    retry: NotRequired[bool]
+
+
+class RankVote(TypedDict):
+    source: str
+    rank: int
+
+
+class Explanation(TypedDict):
+    metric: Literal["fusion", "similarity", "filter", "sequence"]
+    score: float
+    confidence: int
+    reason: str
+    signals: list[Signal]
+    votes: list[RankVote]
+
+
+def direct(reason: str, *, detector=None, at=0, channel="track") -> Explanation:
+    """The filter passed. Detector confidence, when measured, has its own scale."""
+    signals: list[Signal] = []
+    if detector is not None:
+        signals.append({"channel": channel, "at": at, "value": detector})
+    return {
+        "metric": "filter",
+        "score": 1.0,
+        "confidence": 3 if reason in ("exact", "neighbor") else 1 if reason == "overlap" else 2,
+        "reason": reason,
+        "signals": signals,
+        "votes": [],
+    }
+
+
+def similarity(row, channel="frame") -> Explanation:
+    value = row["score"]
+    return {
+        "metric": "similarity",
+        "score": value,
+        "confidence": 1 if value > 0 else 0,
+        "reason": "similar" if value > 0 else "weak",
+        "signals": [{"channel": channel, "at": row["start_ms"], "value": value}],
+        "votes": [],
+    }
+
+
+def ordered(row, first, then) -> Explanation:
+    visual = "frame" in (first, then)
+    return {
+        "metric": "sequence",
+        "score": row["weight"],
+        "confidence": 1 if visual else 2,
+        "reason": "visual_order" if visual else "order",
+        "signals": [
+            {
+                "channel": kind if kind == "frame" else "filter",
+                "at": row[key]["at"],
+                "value": row[key]["score"],
+            }
+            for key, kind in (("first", first), ("then", then))
+        ],
+        "votes": [],
+    }
+
+
+def combined(row, paired=False) -> Explanation:
+    signals: list[Signal] = []
+    votes: list[RankVote] = []
+    for channel, match in row["matches"].items():
+        signal: Signal = {"channel": channel, "value": match["score"], "at": match["at"]}
+        if rank := match.get("rank"):
+            signal["rank"] = rank
+            votes.append({"source": channel, "rank": rank})
+        signals.append(signal)
+    positive = {s["channel"] for s in signals if s["value"] > 0}
+    if paired:
+        reason = "paired"
+    elif "keyword" in positive:
+        reason = "terms"
+    elif "ocr" in positive:
+        reason = "screen"
+    elif "frame" in positive and "transcript" in positive:
+        reason = "aligned"
+    else:
+        reason = "similar" if positive else "weak"
+    return {
+        "metric": "fusion",
+        "score": row["rank_score"],
+        "confidence": 0 if not positive else 1 if reason in ("similar", "aligned") else 2,
+        "reason": reason,
+        "signals": signals,
+        "votes": votes,
+    }
+
+
+def merge(rows, votes, score, *, retry=False) -> Explanation:
+    """Record actual reciprocal-rank contributions before diversity promotion."""
+    signals: list[Signal] = []
+    parts = []
+    for row, vote in zip(rows, votes, strict=True):
+        info = row["explanation"]
+        if not retry or vote["source"] == "original":
+            parts.append(info)
+        for signal in info["signals"]:
+            if retry and vote["source"] == "retry":
+                signal = {**signal, "retry": True}
+            if signal not in signals:
+                signals.append(signal)
+    only_retry = retry and not parts
+    best = rows[0]["explanation"] if only_retry else max(parts, key=lambda p: p["confidence"])
+    return {
+        "metric": "fusion",
+        "score": score,
+        "votes": votes,
+        "signals": signals,
+        "reason": "retry" if only_retry else best["reason"],
+        "confidence": min(best["confidence"], 1 if only_retry else 2),
+    }
+
+
+def final(hit, *, cited=False, literal=False) -> Explanation:
+    info: Explanation = hit["explanation"]
+    if cited and not literal:
+        return {
+            **info,
+            "confidence": 3,
+            "reason": "verified_image" if "frame_ms" in hit else "verified_text",
+        }
+    if hit.get("_declined"):
+        return {**info, "confidence": 0, "reason": "declined"}
+    return info
