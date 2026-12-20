@@ -10,7 +10,7 @@ type Span = {
   start_ms: number;
   end_ms: number;
   label: string;
-  kind: "face" | "voice" | "scene" | "mask" | "ocr";
+  kind: "face" | "voice" | "scene" | "mask" | "ocr" | "object" | "sound";
 };
 type Sample = {
   fragment_id: string;
@@ -250,9 +250,13 @@ export function PlayerTracks({
               <span key={t.fragment_id}>
                 {t.kind === "voice"
                   ? "Speech · "
-                  : t.kind === "ocr"
-                    ? "Text · "
-                    : ""}
+                  : t.kind === "object"
+                    ? "Object · "
+                    : t.kind === "sound"
+                      ? "Sound · "
+                      : t.kind === "ocr"
+                        ? "Text · "
+                        : ""}
                 {t.label}
               </span>
             ),

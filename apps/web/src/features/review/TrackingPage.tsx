@@ -2,6 +2,7 @@ import "./tracking.css";
 import { useState, useRef, useEffect, type PointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
+  AudioLines,
   ScanFace,
   BoxSelect,
   CirclePlus,
@@ -96,8 +97,20 @@ function RecordingAnalysis({
   root,
   video,
   seek,
-}: Selected & { kind: "scene" | "ocr"; seek: (ms: number) => void }) {
+}: Selected & {
+  kind: "scene" | "ocr" | "sound" | "object";
+  seek: (ms: number) => void;
+}) {
   const screen = kind === "ocr";
+  const detector = kind === "object" || kind === "sound";
+  const target = kind === "object" ? "objects" : "sounds";
+  const query = detector
+    ? kind === "object"
+      ? "detected objects"
+      : "sounds"
+    : screen
+      ? "screen text"
+      : "scenes";
   const [finished, finish] = useState(false);
   const [page, set] = useState<{ items: Scene[]; more: boolean }>();
   const [offset, move] = useState(0);
@@ -126,7 +139,7 @@ function RecordingAnalysis({
           "/search",
           {
             ...post({
-              query: screen ? "screen text" : "scenes",
+              query,
               limit: 10,
               offset,
               filters: { video_ids: [video.id], channels: [kind] },
@@ -147,7 +160,7 @@ function RecordingAnalysis({
       ac.abort();
       clearTimeout(timer);
     };
-  }, [api, video.id, job, offset, kind, screen]);
+  }, [api, video.id, job, offset, kind, query]);
   async function segment() {
     finish(false);
     wait(true);
@@ -168,29 +181,62 @@ function RecordingAnalysis({
   return (
     <section className="panel card">
       <div className="row">
-        {screen ? <ScanLine size={19} /> : <Scissors size={19} />}
-        <h2>{screen ? "On-screen text" : "Scene segmentation"}</h2>
+        {kind === "object" ? (
+          <BoxSelect size={19} />
+        ) : kind === "sound" ? (
+          <AudioLines size={19} />
+        ) : screen ? (
+          <ScanLine size={19} />
+        ) : (
+          <Scissors size={19} />
+        )}
+        <h2>
+          {detector
+            ? kind === "object"
+              ? "Detected objects"
+              : "Sound events"
+            : screen
+              ? "On-screen text"
+              : "Scene segmentation"}
+        </h2>
         {job ? (
           <Link className="end" to={root + "/jobs/" + job}>
-            {screen ? "Reading frames…" : "Detecting scenes…"}
+            {detector
+              ? "Indexing " + target + "…"
+              : screen
+                ? "Reading frames…"
+                : "Detecting scenes…"}
           </Link>
         ) : (
           <button className="end" disabled={busy} onClick={segment}>
-            {screen ? "Index screen text" : "Detect scenes"}
+            {detector
+              ? "Index " + target
+              : screen
+                ? "Index screen text"
+                : "Detect scenes"}
           </button>
         )}
       </div>
       <p>
-        {screen
-          ? "Approve local text recognition on this reviewed, non-personal video. Sampled frames may miss brief text. Search with “screen text with” followed by the words you saw."
-          : "Detect abrupt cuts in this reviewed video and split longer shots into clips of up to 30 seconds."}
+        {detector
+          ? kind === "object"
+            ? "Detect objects in this reviewed video and keep their measured positions. Search for a category such as clock."
+            : "Classify short audio windows in this reviewed recording. Requires an audio stream. Try sounds with music in Search."
+          : screen
+            ? "Approve local text recognition on this reviewed, non-personal video. Sampled frames may miss brief text. Search with “screen text with” followed by the words you saw."
+            : "Detect abrupt cuts in this reviewed video and split longer shots into clips of up to 30 seconds."}
       </p>
       {error && (
         <p role="alert">
-          {screen
-            ? "Screen text recognition unavailable. Check the OCR installation and job."
-            : "Scene detection unavailable. Check the job and retry."}
+          {detector
+            ? "Check the recording streams, local models and indexing job."
+            : screen
+              ? "Screen text recognition unavailable. Check the OCR installation and job."
+              : "Scene detection unavailable. Check the job and retry."}
         </p>
+      )}
+      {detector && finished && page && !page.items.length && offset === 0 && (
+        <p role="status">No {target} detected in the sampled windows.</p>
       )}
       {screen && finished && page && !page.items.length && offset === 0 && (
         <p role="status">No text recognized in the sampled frames.</p>
@@ -207,10 +253,18 @@ function RecordingAnalysis({
       {(offset > 0 || page?.more) && (
         <div className="row">
           <button onClick={() => move(offset - 10)} disabled={offset === 0}>
-            {screen ? "Previous lines" : "Previous scenes"}
+            {detector
+              ? "Previous " + target
+              : screen
+                ? "Previous lines"
+                : "Previous scenes"}
           </button>
           <button onClick={() => move(offset + 10)} disabled={!page?.more}>
-            {screen ? "Next lines" : "Next scenes"}
+            {detector
+              ? "Next " + target
+              : screen
+                ? "Next lines"
+                : "Next scenes"}
           </button>
         </div>
       )}
@@ -1138,7 +1192,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
           </div>
         ))}
       </section>
-      {(["scene", "ocr"] as const).map((kind) => (
+      {(["scene", "ocr", "object", "sound"] as const).map((kind) => (
         <RecordingAnalysis
           key={video.id + kind}
           kind={kind}

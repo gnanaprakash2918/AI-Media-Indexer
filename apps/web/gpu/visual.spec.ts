@@ -35,7 +35,13 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       (r) => r.url().endsWith("/review") && r.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Approve and index" }).click();
-    const { video_id: id } = await (await approved).json();
+    const {
+      video_id: id,
+      analyses,
+      missing_stream,
+    } = await (await approved).json();
+    expect(analyses.sort()).toEqual(["face", "object", "ocr", "scene"]);
+    expect(missing_stream.sort()).toEqual(["sound", "voice"]);
     await expect(page.getByText("committed", { exact: true })).toBeVisible({
       timeout: 90000,
     });

@@ -83,6 +83,16 @@ export function Settings({ api, root }: ToolProps) {
                 "Object tracking and masks",
                 value.channels.includes("mask"),
               ],
+              [
+                "YOLOX-S",
+                "Object detection",
+                value.channels.includes("object"),
+              ],
+              [
+                "Zipformer Small",
+                "Sound events",
+                value.channels.includes("sound"),
+              ],
               ["RapidOCR", "Screen text", value.channels.includes("ocr")],
               [
                 "SFace",
@@ -119,6 +129,8 @@ const metrics = {
   cues: "Transcript cues",
   scene: "Scenes",
   ocr: "Screen text spans",
+  object: "Detected object clips",
+  sound: "Sound events",
   detections: "Face detections",
   face: "Face appearances",
   voice: "Speaker turns",
@@ -161,7 +173,7 @@ function IndexCounts({ api, root }: ToolProps) {
             {Object.entries(metrics).map(([key, title]) => (
               <div key={key}>
                 <dt>{title}</dt>
-                <dd>{value[key].toLocaleString()}</dd>
+                <dd>{value[key]?.toLocaleString() ?? "Unavailable"}</dd>
               </div>
             ))}
           </dl>

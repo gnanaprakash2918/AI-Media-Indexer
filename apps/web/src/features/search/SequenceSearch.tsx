@@ -11,6 +11,8 @@ const channels = {
   frame: "Video frame",
   subtitle: "Transcript",
   ocr: "Screen text",
+  object: "Detected object",
+  sound: "Sound event",
   mask: "Tracked object",
   face: "Face name, number or ID",
   voice: "Voice name, number or ID",

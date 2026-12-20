@@ -39,7 +39,7 @@ type Hit = {
   start_ms: number;
   end_ms: number;
   label: string;
-  kind: Kind | "mask" | "scene" | "ocr";
+  kind: Kind | "mask" | "scene" | "ocr" | "sound" | "object";
   overlap: boolean;
   excerpt?: string;
   box?: { xyxy: number[] };
@@ -535,11 +535,11 @@ export function TrackResults({
             <div className="row">
               {hit.kind === "ocr" ? (
                 <ScanLine size={18} />
-              ) : hit.kind === "mask" ? (
+              ) : hit.kind === "mask" || hit.kind === "object" ? (
                 <Layers3 size={18} />
               ) : hit.kind === "scene" ? (
                 <Scissors size={18} />
-              ) : hit.kind === "voice" ? (
+              ) : hit.kind === "voice" || hit.kind === "sound" ? (
                 <AudioLines size={18} />
               ) : (
                 <ScanFace size={18} />
@@ -548,15 +548,19 @@ export function TrackResults({
               <small className="end">
                 {hit.kind === "ocr"
                   ? "On-screen text"
-                  : hit.kind === "scene"
-                    ? "Scene"
-                    : hit.kind === "mask"
-                      ? "Open mask"
-                      : hit.overlap
-                        ? "Overlapping voices"
-                        : hit.kind === "face"
-                          ? "Visible"
-                          : "Speech"}
+                  : hit.kind === "object"
+                    ? "Detected object"
+                    : hit.kind === "sound"
+                      ? "Sound event"
+                      : hit.kind === "scene"
+                        ? "Scene"
+                        : hit.kind === "mask"
+                          ? "Open mask"
+                          : hit.overlap
+                            ? "Overlapping voices"
+                            : hit.kind === "face"
+                              ? "Visible"
+                              : "Speech"}
               </small>
             </div>
             <strong dir="auto">{hit.title}</strong>

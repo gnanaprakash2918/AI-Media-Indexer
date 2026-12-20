@@ -39,6 +39,8 @@ const channels: Record<string, string> = {
   frame: "Video frame",
   subtitle: "Transcript",
   ocr: "Screen text",
+  object: "Detected object",
+  sound: "Sound event",
   face: "Face appearance",
   voice: "Speaker turn",
   mask: "Tracked object",

@@ -4,9 +4,19 @@ Open [the studio](http://localhost:5173/). Local mode opens as a single owner. C
 
 ## Choose what to index
 
-After **Start upload**, review the recording under **Permissions**. In local owner mode, **Optional analysis** lists installed providers. Each selection applies to this upload alone. Face and voice analysis require separate selections. They remain anonymous and are limited to reviewed non-personal material. **Read on-screen text** runs sampled OCR. **Detect scenes** measures cuts. Leave a box unchecked to skip that job.
+After **Start upload**, review the recording and the **Multimodal indexing** choices. **All available** selects installed analyses by default for single files and batches. Clear any checkboxes you want to exclude or select **Core only** for playback, available video frame embeddings and caption indexing. The core uses supplied SRT text when present, otherwise it transcribes speech when the audio stream and speech model are available. Sound classification and speaker separation still use the audio when you supply subtitles.
 
-Choose **Approve and index**. The primary job prepares playback and publishes the available frame and text indexes. Additional jobs start only once it succeeds. Return to its job details for the **Additional analysis** links and current states. An unavailable stream or model prevents approval of a selected job. Adjust the selection and retry. Rebuilding search later leaves optional analyses alone. Masks require an object prompt in **Tracking & masks**.
+**Approve and index** authorizes the selected analyses for reviewed non-personal media. The server checks the actual streams. A silent video skips voice and sound jobs. Audio-only files skip scenes, objects, face tracking and on-screen text. If a selected provider disappears before approval, refresh the page and check Settings. A recording with audio requires the speech model or supplied subtitles.
+
+The primary job prepares playback and publishes available frame and text indexes. After the primary job commits, open its **Multimodal indexing** section for the selected job count, status and links. Results become searchable as each job commits. Check **Settings → Index coverage** for published counts per recording. A completed detector can legitimately find no matches.
+
+For earlier recordings, **Tracking & masks** offers **Index objects**, **Index sounds**, **Index screen text** and **Detect scenes**. Run them on the applicable stream. Choose a target there for a SAM mask. **Faces & voices** offers face tracking and speaker separation. Rerunning a track analysis replaces its previous tracks. Review manually edited tracks before choosing to rebuild.
+
+## Search more than the transcript
+
+Search **All media** for a description. **Combined matches** shows clips with matching object and sound categories or reviewed names. A clip can also have visual similarity, caption matches and on-screen text. Open **Why this ranked** to inspect individual scores, source times and rank contributions. A matching detector label contributes at most once per channel. Each supporting interval must contain the same instant in the same recording. Nearby evidence remains separate. Face and voice labels never establish who is speaking.
+
+Try `clock sine wave` for the generated example. `detected objects with clock` returns detected tracks, `sounds with music` filters sound events, and `objects` continues to list saved mask tracks. The detector uses English category labels. **Sequence** supports both sound and object categories. Search considers up to 100 matching intervals per auxiliary channel. Narrow the recording or use a direct channel search to page through more hits.
 
 ## Check a video index
 

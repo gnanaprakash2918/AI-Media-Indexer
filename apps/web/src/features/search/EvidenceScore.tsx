@@ -18,6 +18,10 @@ const reasons: Record<string, string> = {
     "The sampled frame falls inside a caption containing the exact phrase. The scene still needs visual confirmation.",
   aligned:
     "A similar frame fell inside a semantically related caption. The timing alone cannot establish a connection.",
+  event:
+    "The query matches a recorded label. Check the detected event or reviewed name in this clip.",
+  event_alignment:
+    "Matching labels and other signals share a time in this recording. This does not establish who spoke.",
   screen:
     "Recognized screen text matched the query. Check the lettering in the image.",
   overlap:
@@ -47,6 +51,8 @@ const reasons: Record<string, string> = {
 };
 const names: Record<string, string> = {
   frame: "SigLIP 2",
+  sound: "Zipformer sound",
+  object: "YOLOX object",
   transcript: "BGE-M3",
   keyword: "Caption terms",
   ocr: "PP-OCRv4",

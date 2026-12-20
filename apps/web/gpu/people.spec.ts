@@ -83,7 +83,6 @@ test("locate separate face appearances and returning voices, play clips, remove 
     const approved = page.waitForResponse(
       (r) => r.url().endsWith("/review") && r.request().method() === "POST",
     );
-    await button("Core only").click();
     await button("Approve and index").click();
     const response = await approved;
     const api = response.url().split("/videos/")[0];
@@ -91,11 +90,12 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await expect(page.getByText("committed", { exact: true })).toBeVisible({
       timeout: 100000,
     });
+    await expect(page.getByText(/6 of 6 analyses complete/)).toBeVisible({
+      timeout: 150000,
+    });
     await page
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
-    await button("Index faces").click();
-    await button("Approve face tracking").click();
     const clips = page.locator(".track-result");
     await expect(clips).toHaveCount(2, { timeout: 45000 });
     await expect(clips.nth(1)).toContainText("00:00:04.000");
@@ -115,8 +115,6 @@ test("locate separate face appearances and returning voices, play clips, remove 
       fullPage: true,
     });
     await button("Voices").click();
-    await button("Separate voices").click();
-    await button("Approve diarization").click();
     await expect(clips).toHaveCount(5, { timeout: 45000 });
     await expect(page.getByRole("button", { name: /Voice 2/ })).toBeVisible();
     await page.getByRole("button", { name: /Voice 1/ }).click();

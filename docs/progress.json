@@ -706,7 +706,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.657
+          "seconds": 5.328
         },
         {
           "command": [
@@ -719,13 +719,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 27.0
+          "seconds": 28.828
         }
       ],
       "blocked_by": [
-        "Independent probability calibration, broader usability and production accessibility evaluation remain open."
+        "Production calibration, long-library virtualization, full multilingual coverage, personal consent and independent human review remain open."
       ],
-      "revision_or_diff_id": "8b445d40a39e5acebb22cbc1cf849a25e3834a4e6b7c24653ce2a359c7adac61",
+      "revision_or_diff_id": "8aa577a9dc86f5a19ee7652156bb26c858c5eab76fd0de228b8709023510cd16",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

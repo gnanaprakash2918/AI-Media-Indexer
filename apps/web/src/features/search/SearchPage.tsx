@@ -481,6 +481,8 @@ export function SearchPage({
                       "Objects",
                       "Scenes",
                       "Screen text",
+                      "Detected objects",
+                      "Sounds",
                     ]
                   : []),
                 'When do the subtitles mention "Blue Lantern"?',
@@ -623,25 +625,33 @@ export function SearchPage({
             <section>
               <div className="row">
                 <h2>
-                  {response.track_kind === "ocr"
-                    ? "On-screen text"
-                    : response.track_kind === "scene"
-                      ? "Video scenes"
-                      : response.track_kind === "mask"
-                        ? "Tracked objects"
-                        : response.track_kind === "voice"
-                          ? "Speech turns"
-                          : response.track_kind === "track"
-                            ? "Track clips"
-                            : "Face appearances"}
+                  {response.track_kind === "sound"
+                    ? "Sound events"
+                    : response.track_kind === "object"
+                      ? "Detected objects"
+                      : response.track_kind === "ocr"
+                        ? "On-screen text"
+                        : response.track_kind === "scene"
+                          ? "Video scenes"
+                          : response.track_kind === "mask"
+                            ? "Tracked objects"
+                            : response.track_kind === "voice"
+                              ? "Speech turns"
+                              : response.track_kind === "track"
+                                ? "Track clips"
+                                : "Face appearances"}
                 </h2>
                 <Link
                   className="end"
                   to={
                     response.track_kind === "ocr" ||
+                    response.track_kind === "object" ||
+                    response.track_kind === "sound" ||
                     response.track_kind === "scene" ||
                     response.track_kind === "mask"
-                      ? root + "/tracking"
+                      ? root +
+                        "/tracking" +
+                        (lookup?.video_id ? "?source=" + lookup.video_id : "")
                       : root + "/people?kind=" + response.track_kind
                   }
                 >
@@ -655,6 +665,10 @@ export function SearchPage({
                   response.track_kind ?? "",
                 ) &&
                   "Select a recording for a number, or paste a full track ID to find just that track."}
+                {response.track_kind === "object" &&
+                  "Filter by category with detected objects with clock."}
+                {response.track_kind === "sound" &&
+                  "Filter by sound with sounds with music."}
                 {response.track_kind === "ocr" && (
                   <>
                     Sampled frames can miss text. Filter with{" "}
