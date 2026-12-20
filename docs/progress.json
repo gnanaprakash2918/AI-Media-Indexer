@@ -489,7 +489,7 @@
     },
     "P18": {
       "state": "working",
-      "last_step": 5,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -500,13 +500,13 @@
             "tests/test_p18_masks.py"
           ],
           "exit": 0,
-          "seconds": 5.188
+          "seconds": 6.75
         }
       ],
       "blocked_by": [
-        "Private footage uninspected. Occlusion, re-entry, cross-shot identity, long-run endurance, protective release and independent accuracy checks remain open."
+        "Unverified on private recordings. Occlusion, prolonged loss, low texture and cross-shot re-identification remain open."
       ],
-      "revision_or_diff_id": "dc516be99da8fd0af23df3995f7b20bb5018fd8fa05f0e5f90adbde53becdf44",
+      "revision_or_diff_id": "ad951f96ebee6c3493c3ab13b6136490c4ae1eea0f2c3267f7e6aa5129ff0c26",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {

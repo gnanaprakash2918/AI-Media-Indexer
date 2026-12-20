@@ -155,6 +155,55 @@ def load_model():
     return processor, model, device
 
 
+def relocated(previous, current, mask):
+    """Find a distinctive local translation. Never publish a copied silhouette."""
+    h, w = mask.shape
+    yy, xx = np.nonzero(mask)
+    if len(xx) < 36 or previous.size != current.size or previous.size != (w, h):
+        return None
+    left, right, top, bottom = xx.min(), xx.max() + 1, yy.min(), yy.max() + 1
+    size = max(right - left, bottom - top)
+    pad = max(3, int(size * 0.15))
+    xs = np.linspace(max(0, left - pad), min(w - 1, right + pad), 15).round().astype(int)
+    ys = np.linspace(max(0, top - pad), min(h - 1, bottom + pad), 15).round().astype(int)
+    # Include measured edges to distinguish adjacent translations on flat subjects.
+    xs = np.unique(np.append(xs, [left, right - 1]))
+    ys = np.unique(np.append(ys, [top, bottom - 1]))
+    y, x = np.meshgrid(ys, xs, indexing="ij")
+    y, x = y.flatten(), x.flatten()
+    before = np.asarray(previous, dtype=np.int16)[y, x]
+    after = np.asarray(current, dtype=np.int16)
+    inside = mask[y, x]
+    if inside.sum() < 16 or before.std(axis=0).mean() < 10:
+        return None
+    radius = min(72, max(12, int(size * 0.9)))
+    stride = max(1, radius // 16)
+
+    def candidates(dx, dy, span, step):
+        offsets = np.arange(-span, span + 1, step)
+        v, u = np.meshgrid(offsets + dy, offsets + dx)
+        ok = (x.min() + u >= 0) & (x.max() + u < w) & (y.min() + v >= 0) & (y.max() + v < h)
+        u, v = u[ok], v[ok]
+        sampled = after[y + v[:, None], x + u[:, None]]
+        errors = np.abs(sampled - before)
+        score = 0.65 * errors[:, inside].mean(axis=(1, 2)) + 0.35 * errors.mean(axis=(1, 2))
+        return score, u, v
+
+    score, dx, dy = candidates(0, 0, (radius // stride) * stride, stride)
+    best = int(score.argmin())
+    far = np.hypot(dx - dx[best], dy - dy[best]) > max(4, size * 0.28)
+    if score[best] > 32 or (far.any() and score[far].min() - score[best] < 4):
+        return None
+    if stride > 1:
+        score, dx, dy = candidates(dx[best], dy[best], stride, 1)
+        best = int(score.argmin())
+    if score[best] > 24:
+        return None
+    moved = np.zeros_like(mask)
+    moved[yy + dy[best], xx + dx[best]] = True
+    return moved
+
+
 def predict(runtime, frames, request, seed=None):
     """Restart once from the last good silhouette if SAM loses temporal context."""
     import torch
@@ -174,6 +223,8 @@ def predict(runtime, frames, request, seed=None):
     last = seed
     offset = 0
     recovered = False
+    reference = None
+    retries = 0
     with torch.inference_mode():
         stream = propagate(processor, model, frames, args, device, torch.float32)
         index = 0
@@ -193,16 +244,47 @@ def predict(runtime, frames, request, seed=None):
             if not np.isfinite(scores).all():
                 raise ValueError("Invalid mask output")
             mask = scores > 0
-            if output.object_score_logits.item() <= 0 or not plausible(mask, last, request["box"]):
-                if last is None or recovered:
+            accepted = output.object_score_logits.item() > 0 and plausible(
+                mask, last, request["box"]
+            )
+            if reference is not None:
+                intersection = int((reference & mask).sum())
+                accepted = accepted and intersection >= 0.45 * max(
+                    int(reference.sum()), int(mask.sum())
+                )
+            if not accepted:
+                if last is None or reference is not None:
                     return
-                recovered = True
-                offset = index - 1
-                index = offset
-                args = {"input_masks": last}
                 stream.close()
+                if not recovered:
+                    recovered = True
+                    offset = index - 1
+                    index = offset
+                    args = {"input_masks": last}
+                else:
+                    if retries >= 6:
+                        return
+                    reference = relocated(frames[index - 1][3], frames[index][3], last)
+                    if reference is None:
+                        return
+                    retries += 1
+                    y, xs = np.nonzero(reference)
+                    offset = index
+                    args = {
+                        "input_boxes": [
+                            [
+                                [
+                                    float(xs.min()),
+                                    float(y.min()),
+                                    float(xs.max() + 1),
+                                    float(y.max() + 1),
+                                ]
+                            ]
+                        ]
+                    }
                 stream = propagate(processor, model, frames[offset:], args, device, torch.float32)
                 continue
+            reference = None
             yy, xx = np.where(mask)
             box = [
                 float(xx.min() / width),

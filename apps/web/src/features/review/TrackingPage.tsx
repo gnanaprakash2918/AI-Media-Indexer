@@ -810,7 +810,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                   ·{" "}
                   {result.ranges
                     ? result.ranges.length + " windows"
-                    : result.frames.length + " frames"}{" "}
+                    : result.frames.length +
+                      (result.frames.length === 1 ? " frame" : " frames")}{" "}
                   {result.device?.toUpperCase()}{" "}
                   {result.reason === "cut"
                     ? "· Stopped at scene cut"
@@ -824,8 +825,9 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 </small>
                 {!result.ranges && result.frames.length === 1 && (
                   <small role="status">
-                    Only the selected frame was reliable. Try the other
-                    direction or select a clearer frame away from a cut.
+                    Only the selected frame was reliable. Choose Refine here,
+                    tighten the box around the subject and add an Include point.
+                    Start away from a cut.
                   </small>
                 )}
                 <button

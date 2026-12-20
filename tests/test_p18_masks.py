@@ -214,3 +214,27 @@ def test_follow_across_windows_has_no_duplicate_or_missing_pts(monkeypatch, reve
     assert all(continuous(a, b, reverse) for a, b in itertools.pairwise(rows))
     assert not continuous(rows[0], rows[-1], reverse)
     assert not continuous(rows[0], rows[0], reverse)
+
+
+def test_reanchor_requires_a_unique_measured_match():
+    from PIL import Image
+
+    from tools.local_mask import relocated
+
+    image = np.zeros((100, 160, 3), dtype=np.uint8)
+    mask = np.zeros(image.shape[:2], dtype=bool)
+    mask[40:66, 50:74] = True
+    image[mask] = [205, 80, 25]
+    image[43:50, 55:67] = [35, 170, 230]
+    first = Image.fromarray(image)
+    shifted = np.roll(image, 9, axis=1)
+    recovered = relocated(first, Image.fromarray(shifted), mask)
+    np.testing.assert_array_equal(recovered, np.roll(mask, 9, axis=1))
+    assert relocated(first, Image.fromarray(np.zeros_like(image)), mask) is None
+    assert relocated(first, Image.fromarray(np.full_like(image, 128)), mask) is None
+    assert relocated(first, first, np.zeros_like(mask)) is None
+    # Two plausible targets equally far from the old center must never be joined.
+    small = np.zeros_like(image)
+    small[32:72, 55:65] = [240, 60, 20]
+    pair = np.roll(small, -15, axis=1) + np.roll(small, 15, axis=1)
+    assert relocated(Image.fromarray(small), Image.fromarray(pair), small[:, :, 0] > 0) is None
