@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 
-def fixture(dest, disappear):
+def fixture(dest, disappear, occlusion=False):
     # A moving red disk passes a stationary distractor twice. Ground truth is known per PTS.
     data = []
     for index in range(52):
@@ -23,6 +23,9 @@ def fixture(dest, disappear):
         draw.ellipse((205, 102, 263, 160), fill="#e29445")
         draw.ellipse((x - 26, 25, x + 26, 77), fill="#fc452b")
         draw.ellipse((x - 15, 36, x - 6, 43), fill="#ffdfba")
+        if occlusion:
+            # A fixed foreground post hides the center while both edges remain visible.
+            draw.rectangle((113, 0, 128, 179), fill="#adc8cd")
         if disappear and index >= 25:
             image = Image.new("RGB", (320, 180), "#324050")
             ImageDraw.Draw(image).ellipse((205, 102, 263, 160), fill="#e29445")
@@ -49,10 +52,10 @@ def fixture(dest, disappear):
     return data
 
 
-def check(infer, reverse, disappear=False):
+def check(infer, reverse, disappear=False, occlusion=False):
     with TemporaryDirectory() as root:
         directory = Path(root)
-        truth = fixture(directory, disappear)
+        truth = fixture(directory, disappear, occlusion)
         request = {
             "at_ms": 2125 if reverse else 0,
             "box": [16 / 320, 22 / 180, 74 / 320, 81 / 180],
@@ -69,14 +72,18 @@ def check(infer, reverse, disappear=False):
             i = round(frame["at"] * 24 / 1000)
             mask = np.asarray(Image.open(io.BytesIO(base64.b64decode(frame["png"]))))[:, :, 3] > 0
             _, x = np.where(mask)
-            errors.append(abs(float(x.mean()) - truth[i]))
             yy, xx = np.indices(mask.shape)
             expected = (xx - truth[i]) ** 2 + (yy - 51) ** 2 <= 26**2
+            if occlusion:
+                expected[:, 113:129] = False
+            errors.append(abs(float(x.mean()) - float(np.where(expected)[1].mean())))
             overlaps.append(float((mask & expected).sum() / (mask | expected).sum()))
         print(
             json.dumps(
                 {
                     "reverse": reverse,
+                    "occlusion": occlusion,
+                    "minimum_iou_at": int(np.argmin(overlaps)) if overlaps else None,
                     "frames": len(errors),
                     "seconds": round(elapsed, 2),
                     "max_error_px": max(errors, default=None),
@@ -98,5 +105,8 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--reverse", action="store_true")
     args.add_argument("--disappear", action="store_true")
+    args.add_argument("--occlusion", action="store_true")
     config = args.parse_args()
-    check(infer, config.reverse, config.disappear)
+    if config.disappear and (config.reverse or config.occlusion):
+        args.error("Use --disappear alone")
+    check(infer, config.reverse, config.disappear, config.occlusion)
