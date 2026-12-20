@@ -32,6 +32,8 @@ export const kinds = {
   mask: "Object",
   scene: "Scene",
   ocr: "Screen text",
+  object: "Detected object",
+  sound: "Sound event",
   frame: "Frame",
 } as const;
 export type Kind = keyof typeof kinds;

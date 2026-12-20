@@ -826,7 +826,7 @@
     },
     "P32": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 2,
       "checks": [
         {
           "command": [
@@ -839,7 +839,7 @@
             "context"
           ],
           "exit": 0,
-          "seconds": 2.047
+          "seconds": 1.968
         },
         {
           "command": [
@@ -852,13 +852,13 @@
             "p32"
           ],
           "exit": 0,
-          "seconds": 16.609
+          "seconds": 18.391
         }
       ],
       "blocked_by": [
-        "Graph sample sizes are bounded. Full accessibility qualification, identity consent and production timeline validation remain open."
+        "Policy-qualified diaries, identity review and cross-recording graph reasoning remain open."
       ],
-      "revision_or_diff_id": "0d11051b72616eda17f700804f80d6a4cd09ea63d9930962d4296a96c5c38423",
+      "revision_or_diff_id": "c4adb3b17b2281a0fe556dc33100358b4bc0fb1549a44da6c0937c29c7e88a67",
       "receipt": "docs/receipts/P32.md"
     },
     "P33": {

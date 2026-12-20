@@ -71,9 +71,13 @@ it("joins overlapping tracks in one recording without assigning identity", () =>
     { ...face, id: "elsewhere", video_id: "two" },
     { ...voice, id: "later", start_ms: sample.end_ms, end_ms: 6000 },
     { ...sample, id: "sign", channel: "ocr", track_id: "sign" },
+    { ...sample, id: "same", channel: "sound", track_id: "1" },
+    { ...sample, id: "clock", channel: "object", track_id: "1" },
   ]);
   expect(graph.nodes.filter((n) => n.kind === "face")).toHaveLength(2);
   expect(graph.nodes.filter((n) => n.kind === "voice")).toHaveLength(1);
+  expect(graph.nodes.filter((n) => n.kind === "sound")).toHaveLength(1);
+  expect(graph.nodes.filter((n) => n.kind === "object")).toHaveLength(1);
   expect(graph.nodes.find((n) => n.kind === "voice")?.rows).toHaveLength(2);
   expect(graph.nodes.filter((n) => n.kind === "phrase")).toHaveLength(1);
   const edges = graph.links.filter((l) => l.relation === "overlaps");
