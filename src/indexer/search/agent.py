@@ -5,6 +5,7 @@ import re
 from typing import Literal, cast
 
 from indexer.domain.types import Contract
+from indexer.providers.prompts import action_v1
 from indexer.providers.prompts import rag_v1 as tasks
 from indexer.search import explain
 from indexer.search.parse import parse_subtitles
@@ -37,6 +38,28 @@ async def supported(model, question, selected, answer):
         tasks.VERIFY, packet(question=question, answer=answer), [selected], 24
     )
     return tasks.Verdict.model_validate_json(verdict).supported
+
+
+async def evaluate_action(model, scene, entries, declined):
+    """Keep each clip separate. The model cannot choose an ID or a timestamp."""
+    for entry in entries:
+        images = entry["images"]
+        if len(images) != 3 or not all(images):
+            continue
+        evidence = [
+            {"id": i, "channel": "frame", "image": image} for i, image in enumerate(images, 1)
+        ]
+        raw = await model.predict(action_v1.DESCRIBE, packet(scene=scene), evidence, 86)
+        match = tasks.Picture.model_validate_json(raw)
+        answer = match.description.strip()
+        if match.match and answer and not unsafe_answer(answer, True):
+            raw = await model.predict(
+                action_v1.VERIFY, packet(scene=scene, answer=answer), evidence, 24
+            )
+            if tasks.Verdict.model_validate_json(raw).supported:
+                return entry["id"], answer
+        declined.add(entry["id"])
+    return None
 
 
 async def evaluate(model, question, entries, scene=None, *, declined=None):

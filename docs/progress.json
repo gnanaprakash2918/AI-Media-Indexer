@@ -590,13 +590,13 @@
             "tests/test_p22_agent.py"
           ],
           "exit": 0,
-          "seconds": 4.109
+          "seconds": 5.656
         }
       ],
       "blocked_by": [
-        "Constrained English wording and lexical topic match. No verified real identities, active-speaker attribution, temporal action proof, guaranteed brand recognition, calibrated confidence, multilingual or large-library qualification."
+        "Three frames cannot establish a real-world action or brand with certainty. Real holdout accuracy, active-speaker attribution, multilingual grammar and large-library latency remain open. Personal media remains out of scope."
       ],
-      "revision_or_diff_id": "8673198fc02b9f918965ed6549763acb7c74c72ee3b81d42175547c2614d2c19",
+      "revision_or_diff_id": "871c8a37cf67fcce2296f8027d86439da49ed587b99a5d12b40bae32b777bf84",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

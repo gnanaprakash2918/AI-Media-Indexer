@@ -364,6 +364,20 @@ test("locate separate face appearances and returning voices, play clips, remove 
       combined.retrieval.items[0].frame_ms,
     );
     expect(checked.answer).toBeNull();
+    // The avatar is stationary. Even a strong blue-shirt match cannot verify a jump.
+    const moving = await ask(joint.replace("appears", "jumps"));
+    expect(moving.strategy).toBe("compound");
+    expect(moving.answer).toBeNull();
+    expect(moving.limitations).not.toContain("verifier");
+    expect(moving.steps).toContainEqual({
+      tool: "verify",
+      result: "insufficient",
+      count: 1,
+    });
+    expect(moving.items[0].explanation).toMatchObject({
+      reason: "declined",
+      confidence: 0,
+    });
     const orderedIds = await page.request.post(api + "/search/sequence", {
       headers: { "X-CSRF": csrf },
       data: {

@@ -22,6 +22,81 @@ def scripted(*answers):
 LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
 
 
+async def test_compound_requires_both_current_analysis_permissions(monkeypatch):
+    from indexer.api.routes import compound
+
+    async def permissions(db, user, ids):
+        assert ids == [1, 2, 3, 4]
+        return {1: {"voice"}, 2: {"face"}, 3: {"face", "voice"}}
+
+    db = SimpleNamespace(
+        execute=AsyncMock(return_value=[SimpleNamespace(id=i) for i in range(1, 5)])
+    )
+    monkeypatch.setattr(compound, "approved_purposes", permissions)
+    assert [s.id async for s in compound.eligible_sources(db, {}, None)] == [3]
+
+
+async def test_action_uses_three_measured_boxes_inside_shared_clip_only(monkeypatch):
+    from indexer.api.routes import compound, similar
+
+    class DB:
+        async def execute(self, statement):
+            return [
+                ({"tb": [1, 1000], "xyxy": [ms]}, ms)
+                for ms in (1800, 300, 1010, 1200, 850, 500, 1400)
+            ]
+
+    monkeypatch.setattr(
+        similar, "reviewed", AsyncMock(return_value=SimpleNamespace(revision_id=uuid4()))
+    )
+    monkeypatch.setattr(compound, "permitted", AsyncMock(return_value=True))
+    monkeypatch.setattr(agent, "frame_image", lambda media, ms, box: (ms, box[0]))
+    hit = {
+        "video_id": uuid4(),
+        "face_fragment_id": uuid4(),
+        "start_ms": 500,
+        "end_ms": 1800,
+        "frame_ms": 1010,
+    }
+    user = {"library_id": uuid4(), "tenant_id": uuid4()}
+    assert await compound.marked_frame(DB(), user, hit, True) == [
+        (500, 500),
+        (1010, 1010),
+        (1400, 1400),
+    ]
+    assert (
+        await compound.marked_frame(DB(), user, dict(hit, end_ms=1100, start_ms=840), True) is None
+    )
+    assert await compound.marked_frame(DB(), user, dict(hit, frame_ms=1000), True) is None
+    assert compound.observation_times([0, 400, 800, 1200, 1500], 0, True) == [0, 400, 1200]
+    assert compound.observation_times([0, 400, 800, 1200, 1500], 1500, True) == [400, 800, 1500]
+
+
+async def test_action_check_rejects_unsupported_outcome_and_never_combines_clips():
+    from indexer.search.agent import evaluate_action
+
+    model = scripted(
+        '{"match":true,"description":"Rolling a ball"}',
+        '{"supported":false}',
+        '{"match":true,"description":"Ball knocks every pin down"}',
+        '{"supported":true}',
+    )
+    declined = set()
+    clips = [
+        {"id": 4, "images": ["a", "b", "c"], "text": "private"},
+        {"id": 5, "images": ["x"]},
+        {"id": 6, "images": ["d", "e", "f"]},
+    ]
+    result = await evaluate_action(model, "hits a strike", clips, declined)
+    assert declined == {4}
+    assert result[0] == 6
+    for call, group in zip(
+        model.predict.await_args_list, ["abc", "abc", "def", "def"], strict=True
+    ):
+        assert [im["image"] for im in call.args[2]] == list(group)
+        assert "private" not in str(call.args)
+
+
 @pytest.mark.parametrize("stale", [False, True])
 async def test_compound_verification_keeps_labels_out_of_pixels_and_rechecks(
     monkeypatch, harness, stale

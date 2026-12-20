@@ -16,6 +16,9 @@ def test_joint_query_preserves_long_tail_and_separates_visual_facets():
     plan = parse(text)
     assert len(text) > 160
     assert (plan.voice, plan.face, plan.topic) == ("Domesh", "Prakash", "hitting a strike")
+    assert plan.needs_motion()
+    assert not parse("when River says railway and Atlas is wearing blue").needs_motion()
+    assert not parse("River says railway and Atlas appears in a cartoon").needs_motion()
     assert plan.descriptions() == [
         ("appearance", "wearing a black hoodie and Lenskart glasses with green pant"),
         ("action", "hits a strike"),

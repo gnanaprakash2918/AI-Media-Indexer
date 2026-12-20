@@ -51,6 +51,8 @@ const channels: Record<string, string> = {
   sequence: "Sequence",
 };
 const limits: Record<string, string> = {
+  motion:
+    "An action check needs three measured views of the same face inside the shared clip. Some candidates lack those frames.",
   labels:
     "These are recording-local labels. An overlapping caption and voice turn cannot prove who spoke. Check the face and voice groups if a match is missing.",
   visual: "Visual search is unavailable.",

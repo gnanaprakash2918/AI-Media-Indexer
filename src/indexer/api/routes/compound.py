@@ -12,11 +12,11 @@ from sqlalchemy import func, select
 from indexer.api.deps import within
 from indexer.db import tables as t
 from indexer.db.session import engine
-from indexer.policy.tracks import permitted
+from indexer.policy.tracks import approved_purposes, permitted
 from indexer.providers import grounding
 from indexer.providers.local import enabled, image_space, rank, unpack
 from indexer.search import compound, explain
-from indexer.search.agent import evaluate
+from indexer.search.agent import evaluate, evaluate_action
 from indexer.search.track_ids import TrackRef
 
 from . import track_labels
@@ -184,6 +184,14 @@ def ranked(rows, facets, limit):
     return result
 
 
+async def eligible_sources(db, user, candidates):
+    for page in batched(await db.execute(candidates), 512):
+        approved = await approved_purposes(db, user, [source.id for source in page])
+        for source in page:
+            if {"voice", "face"} <= approved.get(source.id, set()):
+                yield source
+
+
 async def retrieve(db, user, plan, *, video_ids=(), language=None, limit=12, vectors=None):
     generation = await snapshot(db, user)
     missing = set()
@@ -203,12 +211,7 @@ async def retrieve(db, user, plan, *, video_ids=(), language=None, limit=12, vec
     if not generation:
         missing.add("empty")
     if not missing:
-        for source in await db.execute(candidates):
-            if not (
-                await permitted(db, user, source.id, "voice")
-                and await permitted(db, user, source.id, "face")
-            ):
-                continue
+        async for source in eligible_sources(db, user, candidates):
             spans = await aligned(db, user, source, generation, plan, language)
             if not spans:
                 continue
@@ -269,7 +272,22 @@ async def search(db, user, plan, body):
     }
 
 
-async def marked_frame(db, user, hit):
+def observation_times(boxes, ms, motion):
+    if ms not in boxes:
+        return []
+    if not motion:
+        return [ms]
+    nearby = sorted(t for t in boxes if abs(t - ms) <= 1200)
+    if len(nearby) < 3:
+        return []
+    # Prefer observations on both sides. At a clip boundary use an interior
+    # observation as the third picture, always retaining the actual ranked tick.
+    a, b = nearby[0], nearby[-1]
+    mid = ms if a < ms < b else min(nearby[1:-1], key=lambda t: abs(2 * t - a - b))
+    return [a, mid, b]
+
+
+async def marked_frame(db, user, hit, motion=False):
     """Only ask about the marked subject when that face was measured on this frame."""
     from .agent import frame_image
     from .similar import reviewed
@@ -288,11 +306,21 @@ async def marked_frame(db, user, hit):
             d["class"] == "face",
         )
     )
+    boxes = {}
     for box, pts in detections:
         n, den = box["tb"]
-        if pts * n * 1000 // den == ms:
-            return await asyncio.to_thread(frame_image, media, ms, box["xyxy"])
-    return None
+        tick = pts * n * 1000 // den
+        if hit["start_ms"] <= tick < hit["end_ms"] and abs(tick - ms) <= 1200:
+            boxes[tick] = box["xyxy"]
+    images = []
+    for tick in observation_times(boxes, ms, motion):
+        image = await asyncio.to_thread(frame_image, media, tick, boxes[tick])
+        if not image:
+            return None
+        images.append(image)
+    if not images:
+        return None
+    return images if motion else images[0]
 
 
 async def ask(db, user, request, body, plan, model):
@@ -306,15 +334,20 @@ async def ask(db, user, request, body, plan, model):
     limitations = set(result["missing"]) | {"labels"}
     if result["has_more"]:
         limitations.add("limited")
+    motion = plan.needs_motion()
     entries = []
     if grounding.available():
         for i, hit in enumerate(items[:3], 1):
             try:
-                image = await marked_frame(db, user, hit)
+                image = await marked_frame(db, user, hit, motion)
             except (OSError, PermissionError, ValueError):
                 image = None
-            if image:
+            if image and motion:
+                entries.append({"id": i, "images": image})
+            elif image:
                 entries.append({"id": i, "channel": "frame", "image": image})
+            elif motion:
+                limitations.add("motion")
         if len(entries) < len(items):
             limitations.add("limited")
     elif items:
@@ -327,7 +360,10 @@ async def ask(db, user, request, body, plan, model):
         # either alias and cannot use captions to infer a brand or activity.
         scene = "the person whose face is outlined in magenta " + plan.scene
         try:
-            accepted = await evaluate(model, scene, entries, scene, declined=declined)
+            if motion:
+                accepted = await evaluate_action(model, scene, entries, declined)
+            else:
+                accepted = await evaluate(model, scene, entries, scene, declined=declined)
         except ConnectionAbortedError:
             raise HTTPException(499) from None
         except (ValueError, RuntimeError, OSError, KeyError, TypeError, TimeoutError):
@@ -352,7 +388,9 @@ async def ask(db, user, request, body, plan, model):
         if i in declined:
             info = dict(info, reason="declined", confidence=0)
         elif accepted and accepted[0] == i:
-            info = dict(info, reason="compound_visual", confidence=2)
+            info = dict(
+                info, reason="compound_motion" if motion else "compound_visual", confidence=2
+            )
         hits.append(
             dict(
                 row(

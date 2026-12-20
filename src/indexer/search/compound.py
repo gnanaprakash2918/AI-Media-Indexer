@@ -59,6 +59,14 @@ class JointQuery:
     face: str
     scene: str
 
+    def needs_motion(self):
+        action = dict(self.descriptions()).get("action")
+        # A visible presence or a pose can be inspected in one frame. For an
+        # event, require a change over time before increasing confidence.
+        return bool(
+            action and not re.match(r"^(?:appears?|holds?|stands?|sits?)\b", action, re.IGNORECASE)
+        )
+
     def descriptions(self):
         # Keep the tail of long questions. Separate wardrobe, activity and venue
         # so a visually strong background cannot stand in for the action.

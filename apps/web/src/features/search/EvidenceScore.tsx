@@ -10,6 +10,8 @@ export type Explanation = components["schemas"]["Explanation"];
 const reasons: Record<string, string> = {
   compound:
     "The selected voice turn, caption terms and face track overlap this frame. Visual similarity ranks the clips. Check the details and who spoke in playback.",
+  compound_motion:
+    "The local model checked the action across three frames in order with the selected face outlined. Review the outcome and who spoke in the clip.",
   compound_visual:
     "The visual verifier also supported the requested details on a frame with the selected face marked. This does not verify speaker identity.",
   exact:
