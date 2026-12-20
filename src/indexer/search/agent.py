@@ -64,9 +64,17 @@ async def evaluate(model, question, entries, scene=None):
         return None
     selected = next((item for item in entries if item["id"] == result.id), None)
     answer = result.answer.strip()
+    if selected and not selected.get("image") and answer not in selected.get("text", ""):
+        # A selector can copy the right sentence with the wrong in-packet ID.
+        # Resolve only a unique, complete verbatim cue. Never use fuzzy text
+        # or transfer a frame claim to another source.
+        candidates = [
+            item for item in entries if not item.get("image") and item.get("text") == answer
+        ]
+        selected = candidates[0] if len(candidates) == 1 else None
     if selected and await supported(model, question, selected, answer):
         # Keep the entire cited cue so a short quotation cannot omit a qualifier.
-        return result.id, answer if selected.get("image") else selected["text"]
+        return selected["id"], answer if selected.get("image") else selected["text"]
     return None
 
 

@@ -209,3 +209,22 @@ async def test_retried_frames_are_not_decoded_twice(monkeypatch):
     second = await agent.inputs(hits, {video: "fixture"}, inspected)
     assert [x["id"] for x in first] == [1, 2, 3]
     assert [x["id"] for x in second] == [4]
+
+
+async def test_only_unique_full_cue_can_repair_an_in_packet_reference():
+    other = dict(LINE, id=1, text="The museum opens at eight.")
+    answer = '{"id":1,"answer":"The train leaves at noon."}'
+    model = scripted(answer, '{"supported":true}')
+    assert await evaluate(model, "Departure?", [other, LINE]) == (2, LINE["text"])
+    assert model.predict.await_args.args[2] == [LINE]
+    assert await evaluate(scripted(answer), "Departure?", [other, LINE, dict(LINE, id=3)]) is None
+    assert await evaluate(scripted('{"id":1,"answer":"noon"}'), "Departure?", [other, LINE]) is None
+    assert (
+        await evaluate(
+            scripted('{"id":7,"answer":"The train leaves at noon."}'), "Departure?", [other, LINE]
+        )
+        is None
+    )
+    assert (
+        await evaluate(scripted(answer, '{"supported":false}'), "Departure?", [other, LINE]) is None
+    )

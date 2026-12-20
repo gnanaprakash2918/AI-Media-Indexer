@@ -594,9 +594,9 @@
         }
       ],
       "blocked_by": [
-        "Whole-record durable paging, exhaustive coverage, graph joins, human multilingual calibration and production authorization gates remain open."
+        "Whole-record durable paging, exhaustive scoring, graph joins, multilingual holdout and production authorization gates remain open."
       ],
-      "revision_or_diff_id": "bd4c9b45648c346931fb2588aa41bc9abeb7758c53394de5911dcd69de9fe23d",
+      "revision_or_diff_id": "616a363f1fef08888a8d23e6cc331f7295c95a57c9a59ffd6e59f4b88169f229",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
