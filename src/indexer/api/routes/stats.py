@@ -17,7 +17,18 @@ def approved(user, video):
     # Set-based equivalent of the whole-record review checks for local track reads.
     r, v, c, u = t.revisions.c, t.sources.c, t.reviews.c, t.uploads.c
     full = and_(c.epoch == user["epoch"], c.start_ms == 0, c.end_ms == r.duration_ms)
-    purposes = ("process", "search", "playback", "face", "mask", "voice", "ocr", "sound", "scene")
+    purposes = (
+        "process",
+        "search",
+        "playback",
+        "face",
+        "mask",
+        "voice",
+        "ocr",
+        "object",
+        "sound",
+        "scene",
+    )
     grants = {purpose: func.bool_and(full).filter(c.purpose == purpose) for purpose in purposes}
     rows = (
         select(r.id, *(check.label(name) for name, check in grants.items()))
@@ -64,7 +75,7 @@ async def stats(
     sources = approved(user, video_id)
     a = sources.c
     k, j, f, d = t.tracks.c, t.jobs.c, t.fragments.c, t.detections.c
-    kinds = ("face", "voice", "scene", "ocr", "sound", "mask")
+    kinds = ("face", "voice", "scene", "ocr", "object", "sound", "mask")
     fragments = (
         select(f.id, k.kind, k.state)
         .select_from(sources)

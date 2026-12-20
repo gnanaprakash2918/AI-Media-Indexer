@@ -126,3 +126,27 @@ def test_group_removal_requires_all_current_versions():
         with pytest.raises(HTTPException) as error:
             check_removal(body, actual)
         assert error.value.status_code == code
+
+
+def test_object_track_resets_on_cut_and_validates_labels():
+    import pytest
+
+    from indexer.api.routes.tracks import track_query
+    from indexer.worker.stages.tracks import unpack
+
+    boxes = [[[0.1, 0.1, 0.7, 0.8], 0.82, 2]]
+    data = [
+        [a, a + 40, a, 1, 1000, cut, boxes] for a, cut in [(0, True), (200, False), (400, True)]
+    ]
+    rows = unpack("object", data, 0, 500)
+    assert [(r["label"], r["start_ms"], r["end_ms"]) for r in rows] == [
+        ("car", 0, 240),
+        ("car", 400, 440),
+    ]
+    assert len(rows[0]["detections"]) == 2
+    assert rows[0]["detections"][0]["class"] == "car"
+    assert track_query("detected objects with car") == ("object", "car", "")
+    assert track_query("objects") == ("mask", None, "")
+    boxes[0][2] = "arbitrary user name"
+    with pytest.raises(ValueError):
+        unpack("object", data, 0, 500)

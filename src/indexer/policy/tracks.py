@@ -10,10 +10,11 @@ from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
 
-Kind = Literal["voice", "face", "scene", "ocr", "sound"]
+Kind = Literal["voice", "face", "scene", "ocr", "sound", "object"]
 OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
 PYTHON = Path(".local/people/Scripts/python.exe")
 MODELS = {
+    "object": {"yolox.onnx": 35858002},
     "sound": {
         "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/model.onnx": 91932865,
         "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/class_labels_indices.csv": 14675,
@@ -26,6 +27,7 @@ MODELS = {
     },
 }
 METHODS = {
+    "object": "yolox-s-202211/iou-v1",
     "sound": "zipformer-small-20240415/3s-hop1.5",
     "ocr": "pp-ocrv4/rapidocr-1.4.4-sampled",
     "scene": "rgb-cut-64x36/v1",
@@ -33,6 +35,7 @@ METHODS = {
     "voice": "pyannote-3.0+eres2net-16k/turns-v1",
 }
 STREAMS = {
+    "object": "video",
     "sound": "audio",
     "ocr": "video",
     "mask": "video",

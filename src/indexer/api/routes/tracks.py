@@ -271,6 +271,11 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
 
 
 def track_query(query):
+    objects = re.fullmatch(
+        r"(?:show\s+)?detected objects?(?:\s+with\s+(.{1,128}))?", query.strip(), re.IGNORECASE
+    )
+    if objects:
+        return ("object", objects[1].strip('" ') if objects[1] else None, "")
     sound = re.fullmatch(
         r"(?:show\s+)?sounds?(?:\s+with\s+(.{1,128}))?", query.strip(), re.IGNORECASE
     )

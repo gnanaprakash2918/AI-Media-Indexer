@@ -32,7 +32,7 @@ async def timeline(
     intervals = []
     samples = []
     more = False
-    for kind in ("voice", "face", "mask", "scene", "ocr", "sound"):
+    for kind in ("voice", "face", "mask", "scene", "ocr", "object", "sound"):
         if not await permitted(db, user, source.id, kind):
             continue
         spans = (

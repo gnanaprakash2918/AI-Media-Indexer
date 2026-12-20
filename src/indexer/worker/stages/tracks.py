@@ -17,8 +17,10 @@ from indexer.storage.local import Local
 from indexer.worker.scheduler import commit, event, fenced
 
 
-def face_spans(data, start, end):
-    tracker = Tracker(f"face/{start}")
+def face_spans(data, start, end, kind="face"):
+    from indexer.providers.objects import category
+
+    tracker = Tracker(f"{kind}/{start}")
     rows: dict[str, dict] = {}
     for ms, stop, pts, num, den, cut, boxes in data:
         if not (
@@ -28,16 +30,22 @@ def face_spans(data, start, end):
             and round(pts * num * 1000 / den) == ms
         ):
             raise ValueError("Invalid face time")
-        keys = tracker.update(ms / 1000, [("face", validate_box(box)) for box, _ in boxes], cut=cut)
-        for key, (box, score) in zip(keys, boxes, strict=True):
+        samples = (
+            [(category(c), validate_box(box), score) for box, score, c in boxes]
+            if kind == "object"
+            else [("face", validate_box(box), score) for box, score in boxes]
+        )
+        keys = tracker.update(ms / 1000, [(name, box) for name, box, _ in samples], cut=cut)
+        for key, (name, box, score) in zip(keys, samples, strict=True):
             if key is None:
                 continue
-            if not 0.8 <= score <= 1:
+            if not (0.45 if kind == "object" else 0.8) <= score <= 1:
                 raise ValueError("Invalid detection")
             current = rows.setdefault(
                 key,
                 {
                     "key": key,
+                    **({"label": name} if kind == "object" else {}),
                     "start_ms": ms,
                     "uncertain": False,
                     "overlap": False,
@@ -50,7 +58,7 @@ def face_spans(data, start, end):
                     "pts": pts,
                     "box": {"xyxy": box, "tb": [num, den]},
                     "score": score,
-                    "class": "face",
+                    "class": name,
                     "status": "observed",
                 }
             )
@@ -99,8 +107,8 @@ def unpack(kind, data, start, end):
         from indexer.providers.ocr import screen_spans
 
         return screen_spans(data, start, end)
-    if kind == "face":
-        return face_spans(data, start, end)
+    if kind in ("face", "object"):
+        return face_spans(data, start, end, kind)
     rows = []
     for key, a, b, overlap in data:
         if not (
@@ -201,7 +209,7 @@ async def publish(db, job, rows):
         )
         if kind in ("scene", "sound"):
             continue
-        if kind in ("face", "ocr"):
+        if kind in ("face", "ocr", "object"):
             detections.extend(
                 dict(**scope(job), fragment_id=fragment, **d) for d in row["detections"]
             )

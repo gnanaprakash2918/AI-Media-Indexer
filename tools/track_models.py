@@ -13,6 +13,10 @@ SEG = "sherpa-onnx-pyannote-segmentation-3-0"
 SOUND = "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15"
 SOUND_URL = SHERPA + "audio-tagging-models/" + SOUND + ".tar.bz2"
 FILES = {
+    "yolox.onnx": (
+        "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/object_detection_yolox/object_detection_yolox_2022nov.onnx",
+    ),
     SOUND + "/model.onnx": (
         "e61bdfaab92b48bc51209c0da91621fb8d89d1564bb5bb38be6e4a4380c1ed34",
         SOUND_URL,
@@ -40,6 +44,7 @@ FILES = {
     ),
 }
 WEIGHTS = {
+    "object": ["yolox.onnx"],
     "sound": [SOUND + "/model.onnx", SOUND + "/class_labels_indices.csv"],
     "comparison": ["sface.onnx", "yunet.onnx"],
     "face": ["yunet.onnx"],

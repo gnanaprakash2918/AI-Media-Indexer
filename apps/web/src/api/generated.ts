@@ -1268,7 +1268,7 @@ export interface components {
              * Analyses
              * @default []
              */
-            analyses: ("voice" | "face" | "scene" | "ocr" | "sound")[];
+            analyses: ("voice" | "face" | "scene" | "ocr" | "sound" | "object")[];
             /**
              * Decision
              * @enum {string}
@@ -1367,7 +1367,7 @@ export interface components {
              * Channel
              * @enum {string}
              */
-            channel: "frame" | "subtitle" | "ocr" | "mask" | "sound" | "face" | "voice";
+            channel: "frame" | "subtitle" | "ocr" | "mask" | "object" | "sound" | "face" | "voice";
             /** Query */
             query: string;
         };
@@ -2272,7 +2272,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "voice" | "face" | "scene" | "ocr" | "sound";
+                kind: "voice" | "face" | "scene" | "ocr" | "sound" | "object";
                 library_id: string;
             };
             cookie?: never;
@@ -3029,7 +3029,7 @@ export interface operations {
             };
             path: {
                 video_id: string;
-                kind: "voice" | "face" | "scene" | "ocr" | "sound";
+                kind: "voice" | "face" | "scene" | "ocr" | "sound" | "object";
                 library_id: string;
             };
             cookie?: never;
