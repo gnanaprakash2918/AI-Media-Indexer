@@ -3,7 +3,9 @@ import { ScanSearch, Play } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { formatElapsed } from "./clock";
 
+import { EvidenceScore, type Explanation } from "../search/EvidenceScore";
 interface Match {
+  explanation?: Explanation;
   start_ms: number;
   score: number;
   unique_samples: number;
@@ -116,6 +118,7 @@ export function Compare({
                   " distinct samples"}{" "}
             · Verify in playback
           </small>
+          <EvidenceScore info={result.explanation} />
         </div>
       )}
     </section>

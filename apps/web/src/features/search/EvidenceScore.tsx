@@ -1,0 +1,191 @@
+import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { components } from "../../api/generated";
+import { formatElapsed } from "../review/clock";
+import "./evidence.css";
+
+export type Explanation = components["schemas"]["Explanation"];
+
+const reasons: Record<string, string> = {
+  exact:
+    "The current caption contains the exact phrase. This checks the text only.",
+  neighbor:
+    "This is the nearest non-overlapping caption on the requested side of the source line.",
+  terms:
+    "The caption matched the search terms. Check the wording and context in the clip.",
+  paired:
+    "The sampled frame falls inside a caption containing the exact phrase. The scene still needs visual confirmation.",
+  aligned:
+    "A similar frame fell inside a semantically related caption. The timing alone cannot establish a connection.",
+  screen:
+    "Recognized screen text matched the query. Check the lettering in the image.",
+  overlap:
+    "This track overlaps a search hit. Overlap alone cannot identify a speaker or a person.",
+  track:
+    "This indexed interval passed the track filters. Labels apply within this recording and cannot prove identity.",
+  similar:
+    "The model ranked this sample by similarity to the query. Review it to confirm the match.",
+  weak: "This was among the closest samples, but the similarity score was zero or negative.",
+  retry:
+    "Only the revised search found this candidate. Check it against the original question.",
+  order:
+    "Both indexed events occur in the requested order within the allowed gap in one recording.",
+  visual_order:
+    "The events occur in order within the allowed gap. The visual step uses similarity and needs review.",
+  verified_image:
+    "The local model checked the proposed answer against the actual sampled frame and the original request.",
+  verified_text:
+    "The answer quotes this source verbatim. A second model check found that it answers the question.",
+  declined:
+    "The evidence check did not support this candidate for the question. It remains available for review.",
+};
+const names: Record<string, string> = {
+  frame: "SigLIP 2",
+  transcript: "BGE-M3",
+  keyword: "Caption terms",
+  ocr: "PP-OCRv4",
+  filter: "Indexed event",
+  combined: "Combined results",
+  terms: "Text matches",
+  frames: "Visual results",
+  original: "Original search",
+  retry: "Retry",
+  mask: "Mask track",
+  face: "Face track",
+  voice: "Voice turn",
+  scene: "Scene",
+};
+
+function score(info: Explanation) {
+  switch (info.metric) {
+    case "fusion":
+      return "Rank score " + info.score.toFixed(5);
+    case "filter":
+      return "Filter score " + info.score + " / 1";
+    case "sequence":
+      return "Pair score " + info.score.toFixed(3) + " / 2";
+    case "similarity":
+      return "Similarity " + info.score.toFixed(4);
+  }
+}
+
+function Confidence({ value }: { value: number }) {
+  return (
+    <span className="evidence-level" data-level={value}>
+      <span aria-hidden="true">
+        {[1, 2, 3].map((n) => (
+          <i key={n} data-active={n <= value} />
+        ))}
+      </span>
+      Confidence {value}/3
+    </span>
+  );
+}
+
+export function AnswerBasis({ info }: { info?: Explanation }) {
+  if (!info) return null;
+  return (
+    <div className="answer-basis">
+      <Confidence value={info.confidence} />
+      <span>{reasons[info.reason]}</span>
+    </div>
+  );
+}
+
+export function EvidenceScore({
+  info,
+  label = "Why this clip",
+  link,
+  children,
+}: {
+  info?: Explanation;
+  label?: string;
+  link?: (at: number) => string;
+  children?: ReactNode;
+}) {
+  if (!info)
+    return children ? (
+      <details>
+        <summary>{label}</summary>
+        {children}
+      </details>
+    ) : null;
+  return (
+    <details className="evidence-score">
+      <summary>
+        <Confidence value={info.confidence} />
+        <span>{score(info)}</span>
+        <span className="evidence-toggle">
+          {label}
+          <ChevronDown size={14} aria-hidden="true" />
+        </span>
+      </summary>
+      <div className="evidence-details">
+        <span>{reasons[info.reason]}</span>
+        {children}
+        {info.signals.map((s, index) => {
+          const line = (
+            <>
+              <time>{formatElapsed(s.at)}</time>
+              <span>
+                {s.retry && "Retry · "}
+                {names[s.channel] ?? s.channel} · {s.value.toFixed(4)}
+                {s.rank && " · #" + s.rank}
+              </span>
+            </>
+          );
+          return link ? (
+            <Link key={index} className="evidence-line" to={link(s.at)}>
+              {line}
+            </Link>
+          ) : (
+            <span className="evidence-line" key={index}>
+              {line}
+            </span>
+          );
+        })}
+        {info.metric === "fusion" && (
+          <>
+            <strong>Rank contributions</strong>
+            {info.votes.map((v) => (
+              <span className="evidence-line" key={v.source}>
+                <span>
+                  {names[v.source] ?? v.source} #{v.rank}
+                </span>
+                <span>+{(1 / (60 + v.rank)).toFixed(6)}</span>
+              </span>
+            ))}
+            <small>
+              Each list contributes 1 ÷ (60 + position). The sum ranks
+              candidates. A cited clip or a different source can be shown first.
+            </small>
+          </>
+        )}
+        {info.metric === "sequence" && (
+          <small>
+            The pair score adds the two event scores. An indexed filter match
+            contributes one point.
+          </small>
+        )}
+        {info.metric === "filter" && (
+          <small>
+            One point means the filter passed. Any detector score is shown
+            separately.
+          </small>
+        )}
+        {info.metric === "similarity" && (
+          <small>
+            Cosine similarity ranges from −1 to 1. Higher values mean a closer
+            embedding match.
+          </small>
+        )}
+        <small>
+          Confidence is an evidence scale. It does not estimate probability. 0
+          means unsupported, 1 suggested, 2 a matching condition and 3 checked
+          against the source.
+        </small>
+      </div>
+    </details>
+  );
+}

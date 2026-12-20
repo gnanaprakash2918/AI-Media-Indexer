@@ -1,4 +1,5 @@
 import { Clip } from "./Clip";
+import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
@@ -17,6 +18,7 @@ export interface VisualResult {
     end_ms: number;
     video_id: string;
     score: number;
+    explanation?: Explanation;
   }[];
 }
 export function FrameSearch({
@@ -115,8 +117,11 @@ export function FrameSearch({
                   <Preview api={api} video={r.video_id} at={r.start_ms} />
                   <h2 style={{ marginTop: 12 }}>{r.title}</h2>
                   <time>{formatElapsed(r.start_ms)}</time>{" "}
-                  <small>· Similarity {r.score.toFixed(3)}</small>
+                  {!r.explanation && (
+                    <small>· Similarity {r.score.toFixed(3)}</small>
+                  )}
                 </Link>
+                <EvidenceScore info={r.explanation} />
                 <Clip api={api} hit={r} channel="visual" />
               </article>
             ))}

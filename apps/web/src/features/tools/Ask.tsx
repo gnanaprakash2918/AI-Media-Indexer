@@ -16,6 +16,7 @@ import { Preview } from "../library/Preview";
 import { Clip } from "../search/Clip";
 import { formatElapsed } from "../review/clock";
 import { moment, type ToolProps, useLoad, type Video } from "./RecordingTool";
+import { EvidenceScore, AnswerBasis } from "../search/EvidenceScore";
 import "./ask.css";
 
 type Mode = "all" | "visual" | "transcript";
@@ -288,6 +289,7 @@ export function Ask({
                         : "Caption excerpt"}
               </small>
               <p dir="auto">{answer.text}</p>
+              <AnswerBasis info={citation.explanation} />
               <Link
                 className="row accent"
                 to={moment(
@@ -350,6 +352,11 @@ export function Ask({
                   )}
                 </div>
               </Link>
+              <EvidenceScore
+                info={h.explanation}
+                label={h === citation ? "Why this answer" : "Why this clip"}
+                link={(ms) => moment(root, h.video_id, ms)}
+              />
               <div className="row">
                 <Clip
                   api={api}

@@ -176,3 +176,9 @@ Choose **Ask AI** from the library sidebar. You can also use **Review this searc
 The answer links to its cited clip. **Play clip** previews a bounded interval. **Previous line** and **Next line** fetch the current neighboring caption. If the referenced cue has changed, ask again. The steps show the retrieval route, the candidates considered, any retry and the support decision. Other candidates can disagree with the cited source. An empty or rejected search cannot prove that something never happened.
 
 **Stop** cancels the pending request. **Recent questions** keeps up to six questions with their scopes in workspace memory. Selecting one restores the form and requires a fresh search. **Clear history** removes that list. See [local models](models.md#ask-ai-and-corrective-retrieval) for the optional answer model and current limitations.
+
+## Why a clip appeared
+
+Open **Why this clip**, **Why this matched** or **Why this ranked** on a result. **Why this answer** expands the cited source in Ask AI. The card shows which evidence supports the match and how the score was calculated. Where a time link is available, select it to inspect the caption or sampled frame. A revised search can bring a clip into the list even when the original search missed it.
+
+**Confidence** uses a four-level evidence scale. A score of 0/3 means the check failed or similarity was nonpositive. A score of 1/3 marks a suggestion, 2/3 marks a matching condition, and 3/3 marks a checked source. For an exact quote, 3/3 means the text appears in the current caption. Playback is still needed to check whether the caption accurately reflects speech. The evidence level cannot establish who spoke or turned up in a scene. See [score calculations](evaluation.md#auditing-result-scores).

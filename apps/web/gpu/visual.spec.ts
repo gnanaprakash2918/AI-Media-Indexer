@@ -188,6 +188,14 @@ test("silent upload retrieves blue at four seconds without text or audio", async
     });
     const absent = await ask("Find a green bicycle");
     expect(absent.answer).toBeNull();
+    expect(absent.items.length).toBeGreaterThan(0);
+    for (const item of absent.items) {
+      expect(item.explanation).toMatchObject({
+        reason: "declined",
+        confidence: 0,
+        metric: "fusion",
+      });
+    }
     expect(absent.limitations).not.toContain("verifier");
     expect(
       absent.steps.filter((s: { tool: string }) => s.tool === "correct"),

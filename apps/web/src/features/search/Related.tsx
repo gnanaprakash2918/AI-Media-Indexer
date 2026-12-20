@@ -1,4 +1,5 @@
 import { Clip } from "./Clip";
+import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Link } from "react-router-dom";
 import type { VisualResult } from "./FrameSearch";
 import { ScanSearch } from "lucide-react";
@@ -16,6 +17,7 @@ import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 type Match = { at: number; score: number; rank?: number };
 interface Scene {
+  explanation?: Explanation;
   video_id: string;
   title: string;
   start_ms: number;
@@ -97,8 +99,11 @@ export function Related({
                       />
                       <time>{formatElapsed(hit.start_ms)}</time>
                       <b dir="auto">{hit.title}</b>
-                      <small>Visual similarity {hit.score.toFixed(3)}</small>
+                      {!hit.explanation && (
+                        <small>Visual similarity {hit.score.toFixed(3)}</small>
+                      )}
                     </Link>
+                    <EvidenceScore info={hit.explanation} />
                     <Clip api={api} hit={hit} channel="visual" />
                   </article>
                 ))}
@@ -175,38 +180,46 @@ export function Related({
                   )}
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
                   <Clip api={api} hit={item} />
-                  <details className="ranking">
-                    <summary>Why this ranked</summary>
-                    <small>
-                      {result.constrained
-                        ? "Ordered by frame similarity within the exact phrase."
-                        : "Combined rank uses each channel’s position. Scores use different scales."}
-                    </small>
-                    {[frame, transcript, keyword, ocr].map(
-                      (match, i) =>
-                        match && (
-                          <Link
-                            className="row evidence-link"
-                            key={i}
-                            to={link + match.at}
-                          >
-                            <time>{formatElapsed(match.at)}</time>
-                            <small>
-                              {
-                                [
-                                  "SigLIP 2",
-                                  "BGE-M3",
-                                  "Exact terms",
-                                  "PP-OCRv4",
-                                ][i]
-                              }
-                              {i !== 2 && " · " + match.score.toFixed(3)}
-                              {match.rank && " · #" + match.rank}
-                            </small>
-                          </Link>
-                        ),
-                    )}
-                  </details>
+                  {item.explanation ? (
+                    <EvidenceScore
+                      info={item.explanation}
+                      link={(ms) => link + ms}
+                      label="Why this ranked"
+                    />
+                  ) : (
+                    <details className="ranking">
+                      <summary>Why this ranked</summary>
+                      <small>
+                        {result.constrained
+                          ? "Ordered by frame similarity within the exact phrase."
+                          : "Combined rank uses each channel’s position. Scores use different scales."}
+                      </small>
+                      {[frame, transcript, keyword, ocr].map(
+                        (match, i) =>
+                          match && (
+                            <Link
+                              className="row evidence-link"
+                              key={i}
+                              to={link + match.at}
+                            >
+                              <time>{formatElapsed(match.at)}</time>
+                              <small>
+                                {
+                                  [
+                                    "SigLIP 2",
+                                    "BGE-M3",
+                                    "Exact terms",
+                                    "PP-OCRv4",
+                                  ][i]
+                                }
+                                {i !== 2 && " · " + match.score.toFixed(3)}
+                                {match.rank && " · #" + match.rank}
+                              </small>
+                            </Link>
+                          ),
+                      )}
+                    </details>
+                  )}
                 </section>
               );
             })}

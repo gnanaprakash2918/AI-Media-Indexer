@@ -10,6 +10,9 @@ test("Present results, explanations and grounded answers", async ({ page }) => {
   await expect(
     page.getByRole("article").first().locator("canvas"),
   ).toHaveAttribute("data-ready", "true");
+  await expect(page.locator(".match-card").first()).toContainText(
+    "Confidence 3/3",
+  );
   await page.getByText("Why this matched").first().click();
   await expect(page.getByText(/SRT sidecar/).first()).toBeVisible();
 });
@@ -179,6 +182,12 @@ test("Ask checks current sources, scopes follow-ups and shows clip-only recovery
   };
   const exact = await submit('"Blue Lantern"');
   expect(exact.state).toBe("grounded");
+  expect(exact.items[0].explanation).toMatchObject({
+    confidence: 3,
+    metric: "filter",
+    score: 1,
+    reason: "exact",
+  });
   const hit = exact.items[0];
   expect(hit).toMatchObject({ start_ms: 4000, video_id: video });
   await expect(answer.locator(".agent-answer")).toContainText("Blue Lantern");
@@ -186,6 +195,10 @@ test("Ask checks current sources, scopes follow-ups and shows clip-only recovery
     answer.getByRole("link", { name: "Review source 1", exact: true }),
   ).toContainText("00:00:04.000");
   await page.setViewportSize({ width: 390, height: 844 });
+  const basis = answer.locator(".agent-hit .evidence-score").first();
+  await expect(basis).toContainText("Confidence 3/3");
+  await basis.getByText("Why this answer").click();
+  await expect(basis.getByText(/contains the exact phrase/)).toBeVisible();
   await expect(
     answer.getByRole("button", { name: /Play clip/ }).first(),
   ).toBeVisible();
@@ -220,6 +233,14 @@ test("Ask checks current sources, scopes follow-ups and shows clip-only recovery
   await page.getByRole("button", { name: "Transcript", exact: true }).click();
   const retry = await submit("Blue Lantern gala");
   expect(retry.state).toBe("matches");
+  expect(retry.items[0].explanation).toMatchObject({
+    reason: "retry",
+    confidence: 1,
+    metric: "fusion",
+    votes: [{ source: "retry", rank: 1 }],
+  });
+  await answer.getByText("Why this clip").first().click();
+  await expect(answer.getByText("Retry #1").first()).toBeVisible();
   await expect(answer).toContainText("Retried with a focused term");
   await expect(answer).toContainText("No verified answer");
   const missing = await submit('"unseen bicycle price"');

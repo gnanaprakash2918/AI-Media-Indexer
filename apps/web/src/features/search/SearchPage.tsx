@@ -2,6 +2,7 @@ import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
 import { TrackResults, type TrackPage } from "./Tracks";
 import { Clip } from "./Clip";
+import { AnswerBasis, EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Related, type Results } from "./Related";
 import { FrameSearch } from "./FrameSearch";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +20,7 @@ import { post, type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 interface Hit {
+  explanation?: Explanation;
   edited: boolean;
   id: string;
   title: string;
@@ -643,6 +645,7 @@ export function SearchPage({
                     The indexed subtitle reads{" "}
                     <q dir="auto">{evidence.excerpt}</q>.
                   </p>
+                  <AnswerBasis info={evidence.explanation} />
                   <Link
                     className="citation"
                     onClick={remember}
@@ -700,8 +703,10 @@ export function SearchPage({
                       {hit.excerpt}
                     </p>
                     <Clip api={api} hit={hit} channel="transcript" />
-                    <details>
-                      <summary>Why this matched</summary>
+                    <EvidenceScore
+                      info={hit.explanation}
+                      label="Why this matched"
+                    >
                       <p>
                         {hit.edited && "Reviewed edit of "}
                         {response.citations
@@ -715,7 +720,7 @@ export function SearchPage({
                             ?.method
                         }
                       </p>
-                    </details>
+                    </EvidenceScore>
                   </article>
                 ))}
               </div>

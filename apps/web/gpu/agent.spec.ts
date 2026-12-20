@@ -44,6 +44,10 @@ test("Ask grounds a train departure, checks its scene, and withholds an unknown 
       timeout: 168000,
     });
     await expect(answer).toContainText("00:00:04.000");
+    await expect(answer).toContainText("Confidence 3/3");
+    await page.getByText("Why this answer").click();
+    await expect(page.getByText("Rank contributions").first()).toBeVisible();
+    await expect(page.locator(".agent-hit").first()).toContainText("BGE-M3");
     await page.screenshot({
       path: "../../.local/screens/ask-inference.png",
       fullPage: true,
@@ -70,6 +74,11 @@ test("Ask grounds a train departure, checks its scene, and withholds an unknown 
     });
     expect(scene.items[scene.answer.citation - 1]).toMatchObject({
       channel: "paired",
+      explanation: {
+        confidence: 3,
+        reason: "verified_image",
+        votes: [{ source: "frame", rank: 1 }],
+      },
       frame_ms: 4000,
       excerpt: "The train leaves at noon.",
     });

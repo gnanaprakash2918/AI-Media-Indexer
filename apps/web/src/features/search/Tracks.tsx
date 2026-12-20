@@ -13,6 +13,7 @@ import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 import { Preview } from "../library/Preview";
 import { Clip } from "./Clip";
+import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import type { ToolProps } from "../tools/RecordingTool";
 
 type Kind = "voice" | "face";
@@ -26,6 +27,7 @@ type Source = {
 };
 type Catalog = { available: boolean; items: Source[] };
 type Hit = {
+  explanation?: Explanation;
   id: string;
   fragment_id: string;
   state: string;
@@ -567,6 +569,7 @@ export function TrackResults({
               {hit.excerpt}
             </p>
           )}
+          <EvidenceScore info={hit.explanation} />
           {hit.kind === "face" && hit.box && (
             <Link
               className="track-face"

@@ -5,6 +5,7 @@ import { post, type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 import { Clip } from "./Clip";
+import { EvidenceScore, type Explanation } from "./EvidenceScore";
 
 const channels = {
   frame: "Video frame",
@@ -17,6 +18,7 @@ const channels = {
 type Step = { channel: keyof typeof channels; query: string };
 type Point = { at: number; label: string };
 interface Hit {
+  explanation?: Explanation;
   video_id: string;
   title: string;
   start_ms: number;
@@ -194,6 +196,7 @@ export function SequenceSearch({
                     </Link>
                   ))}
                 </div>
+                <EvidenceScore info={hit.explanation} />
                 <Clip api={api} hit={hit} />
               </article>
             ))}

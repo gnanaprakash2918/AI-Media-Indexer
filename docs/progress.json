@@ -706,7 +706,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.563
+          "seconds": 4.657
         },
         {
           "command": [
@@ -719,13 +719,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 24.937
+          "seconds": 27.0
         }
       ],
       "blocked_by": [
-        "Broader usability, accessibility and release evaluation remain open."
+        "Independent probability calibration, broader usability and production accessibility evaluation remain open."
       ],
-      "revision_or_diff_id": "616a363f1fef08888a8d23e6cc331f7295c95a57c9a59ffd6e59f4b88169f229",
+      "revision_or_diff_id": "8b445d40a39e5acebb22cbc1cf849a25e3834a4e6b7c24653ce2a359c7adac61",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
