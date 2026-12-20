@@ -898,7 +898,7 @@
     },
     "P34": {
       "state": "working",
-      "last_step": 2,
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -910,13 +910,13 @@
             "tests/test_p34_inventory.py"
           ],
           "exit": 0,
-          "seconds": 2.453
+          "seconds": 2.265
         }
       ],
       "blocked_by": [
-        "43 signatures open, 86 partial and 3 outside the profile. Static route inventories do not establish feature parity. Independent multilingual evidence, real workload, long-media, privacy and promotion gates remain open."
+        "Independent human labels, 500 locked questions, production privacy gates, per-language recall and representative long recordings remain open."
       ],
-      "revision_or_diff_id": "ac783886a2cd4ba22930ee2e9e6afd56d5b5c7debd566832499fb992d8f18211",
+      "revision_or_diff_id": "616a363f1fef08888a8d23e6cc331f7295c95a57c9a59ffd6e59f4b88169f229",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {

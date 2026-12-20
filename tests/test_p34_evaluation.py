@@ -61,3 +61,31 @@ def test_pinned_branch_report_accounts_for_every_source_ref():
         routes = list(csv.DictReader(f))
     assert routes and all(row["family"] != "Inspect" for row in routes)
     assert all(len(sha) == 40 for sha in refs.values())
+
+
+def test_grounding_requires_the_right_source_and_complete_quote():
+    from eval.grounding import CASES
+
+    cases = {item.name: item for item in CASES}
+    assert len(cases) == len(CASES)
+    case = cases["time"]
+    assert not case.correct(None)
+    assert not case.correct((1, case.candidates[1]))
+    assert not case.correct((2, "noon"))
+    assert case.correct((2, case.candidates[1]))
+    assert cases["absent"].correct(None)
+    assert not cases["absent"].correct((1, "pink"))
+    assert cases["color"].correct((2, "A solid yellow screen."))
+    assert not cases["color"].correct((1, "A yellow screen."))
+
+
+async def test_bad_model_output_counts_against_all_grounding_cases():
+    from unittest.mock import AsyncMock
+
+    from eval.grounding import CASES, measure
+
+    model = AsyncMock()
+    model.predict.return_value = "invalid JSON"
+    report = await measure(model)
+    assert len(report) == len(CASES)
+    assert all(not row["correct"] and row["outcome"] == "invalid" for row in report)
