@@ -37,6 +37,7 @@ interface Prompt {
   at_ms: number;
   reverse: boolean;
   duration_ms: number;
+  follow?: boolean;
 }
 type FaceAnchor = {
   detection_id: string;
@@ -303,7 +304,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [box, draw] = useState<Box>();
   const [points, mark] = useState<Point[]>([]);
   const [tool, change] = useState<"box" | "include" | "exclude">("box");
-  const [duration, setDuration] = useState(1000);
+  const [duration, setDuration] = useState(0);
   const [reverse, backwards] = useState(false);
   const [mode, style] = useState<Style>("Highlight");
   const [selection, select] = useState(params.get("track") ?? "");
@@ -325,7 +326,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [reviewed, approve] = useState(false);
   const ticket = useRef(0);
   const selected = catalog?.items.find((item) => item.id === selection);
-  const measured = useMaskFrame(result, at);
+  const measured = useMaskFrame(result, at, api, base + "/" + selection);
+  const last = result?.last ?? result?.frames.at(-1);
   const frame = !scrubbing && measured;
   const visibleBox =
     frame && mode === "Outline"
@@ -410,7 +412,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   async function playTrack() {
     if (!result || !movie.current) return;
     seek(result.frames[0].at);
-    stopAt.current = result.frames[result.frames.length - 1];
+    stopAt.current = last;
     try {
       await movie.current.play();
     } catch {
@@ -426,7 +428,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     draw(sample.box);
     name(selected.label);
     backwards(reverse);
-    setDuration(selected.prompt.duration_ms);
+    setDuration(selected.prompt.follow ? 0 : selected.prompt.duration_ms);
   }
   async function step(direction: "previous" | "next") {
     movie.current?.pause();
@@ -545,7 +547,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     draw(p.box);
     mark(p.points);
     name(run.label);
-    setDuration(p.duration_ms);
+    setDuration(p.follow ? 0 : p.duration_ms);
     backwards(p.reverse);
   }
   function coords(e: PointerEvent<HTMLDivElement>) {
@@ -597,7 +599,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
           box,
           points,
           reverse,
-          duration_ms: duration,
+          duration_ms: duration || 5000,
+          follow: duration === 0,
           at_ms: anchor,
           detection_id: detection,
         }),
@@ -804,7 +807,11 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                     : "No mask at this frame"}
                 </small>
                 <small>
-                  · {result.frames.length} frames {result.device?.toUpperCase()}{" "}
+                  ·{" "}
+                  {result.ranges
+                    ? result.ranges.length + " windows"
+                    : result.frames.length + " frames"}{" "}
+                  {result.device?.toUpperCase()}{" "}
                   {result.reason === "cut"
                     ? "· Stopped at scene cut"
                     : result.reason === "lost"
@@ -815,6 +822,12 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                           ? "· Clip limit reached"
                           : ""}
                 </small>
+                {!result.ranges && result.frames.length === 1 && (
+                  <small role="status">
+                    Only the selected frame was reliable. Try the other
+                    direction or select a clearer frame away from a cut.
+                  </small>
+                )}
                 <button
                   className="end"
                   onClick={() => seek(result.frames[0].at)}
@@ -841,17 +854,9 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                     Extend backward
                   </button>
                   <button
-                    onClick={() =>
-                      fromMeasurement(
-                        result.frames[result.frames.length - 1],
-                        false,
-                      )
-                    }
+                    onClick={() => last && fromMeasurement(last, false)}
                     disabled={
-                      playing ||
-                      busy ||
-                      result.frames[result.frames.length - 1].end >=
-                        video.duration_ms
+                      playing || busy || !last || last.end >= video.duration_ms
                     }
                   >
                     Extend forward
@@ -1062,7 +1067,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 value={duration}
                 onChange={(e) => setDuration(+e.target.value)}
               >
-                {[250, 500, 1000, 2000, 5000].map((t) => (
+                <option value="0">Until cut or loss</option>
+                {[500, 1000, 2000, 5000].map((t) => (
                   <option key={t} value={t}>
                     {t / 1000} s
                   </option>
@@ -1071,8 +1077,10 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
             </label>
           </div>
           <small>
-            Up to 120 frames per run. Tracking stops at a cut, gap or lost
-            subject.
+            {duration === 0
+              ? "Follow the target through this shot in successive windows. "
+              : "Preview up to 120 frames. "}
+            Tracking stops at a cut, gap or lost subject.
           </small>
           {box && (
             <label className="row confirm-mask">

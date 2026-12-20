@@ -662,6 +662,11 @@
             "title": "Duration Ms",
             "type": "integer"
           },
+          "follow": {
+            "default": false,
+            "title": "Follow",
+            "type": "boolean"
+          },
           "label": {
             "maxLength": 64,
             "minLength": 1,
@@ -3447,6 +3452,22 @@
               "format": "uuid",
               "title": "Library Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at_ms",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "At Ms"
             }
           }
         ],

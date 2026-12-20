@@ -1,3 +1,5 @@
+import itertools
+
 import numpy as np
 import pytest
 
@@ -173,3 +175,42 @@ def test_continuous_session_across_input_batches():
     frames = [(0, 0, 0, i) for i in range(120)]
     assert list(propagate(processor, model, frames, {}, "cpu", None)) == list(range(120))
     assert processor.prompts == processor.sessions == 1
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_follow_across_windows_has_no_duplicate_or_missing_pts(monkeypatch, reverse):
+    from indexer.worker.stages.mask import continuous
+    from tools import local_mask
+
+    starts = []
+    times = list(range(0, 1701, 100))
+    if reverse:
+        times.reverse()
+
+    def window(path, at, length, back):
+        starts.append(at)
+        i = times.index(at)
+        assert back == reverse
+        return [[t] for t in times[i : i + 6]], [1, 1000], "limit" if i + 6 < len(times) else "cut"
+
+    def predict(runtime, frames, request, seed):
+        assert (seed is None) == (len(starts) == 1)
+        for (ms,) in frames[int(seed is not None) :]:
+            yield {"at": ms, "end": ms + 100, "pts": str(ms)}, True
+
+    monkeypatch.setattr(local_mask, "window", window)
+    monkeypatch.setattr(local_mask, "predict", predict)
+    chunks = list(
+        local_mask.chunks(
+            "fixture",
+            {"follow": True, "at_ms": times[0], "duration_ms": 5000, "reverse": reverse},
+            (None, None, "cpu"),
+        )
+    )
+    assert chunks.pop() == {"done": "cut"}
+    direction = -1 if reverse else 1
+    rows = [row for chunk in chunks for row in chunk["frames"][::direction]]
+    assert [row["at"] for row in rows] == times
+    assert all(continuous(a, b, reverse) for a, b in itertools.pairwise(rows))
+    assert not continuous(rows[0], rows[-1], reverse)
+    assert not continuous(rows[0], rows[0], reverse)

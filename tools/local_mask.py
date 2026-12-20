@@ -132,11 +132,10 @@ def propagate(processor, model, frames, args, device, dtype):
             session.processed_frames.pop(index - 1, None)
 
 
-def infer(path, request):
+def load_model():
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
     verify(ROOT)
-    frames, tb, reason = window(path, request["at_ms"], request["duration_ms"], request["reverse"])
     import torch
     from transformers import Sam2VideoModel, Sam2VideoProcessor
 
@@ -153,6 +152,14 @@ def infer(path, request):
     if device == "cuda":
         torch.set_float32_matmul_precision("high")
     model.to(device)
+    return processor, model, device
+
+
+def predict(runtime, frames, request, seed=None):
+    """Restart once from the last good silhouette if SAM loses temporal context."""
+    import torch
+
+    processor, model, device = runtime
     width, height = frames[0][3].size
     x, y, r, b = request["box"]
     args = {"input_boxes": [[[x * width, y * height, r * width, b * height]]]}
@@ -160,14 +167,24 @@ def infer(path, request):
     if points:
         args["input_points"] = [[[[p[0] * width, p[1] * height] for p in points]]]
         args["input_labels"] = [[[int(p[2]) for p in points]]]
-    results: list[dict] = []
-    last = None
+    if seed is not None:
+        if seed.shape != (height, width):
+            raise ValueError("Mask geometry changed")
+        args = {"input_masks": seed}
+    last = seed
+    offset = 0
+    recovered = False
     with torch.inference_mode():
-        for index, output in enumerate(
-            propagate(processor, model, frames, args, device, torch.float32)
-        ):
-            if index != int(output.frame_idx):
-                raise ValueError("Frame skipped")
+        stream = propagate(processor, model, frames, args, device, torch.float32)
+        index = 0
+        while index < len(frames):
+            output = next(stream, None)
+            if output is None or index != offset + int(output.frame_idx):
+                raise ValueError("Incomplete prediction")
+            if index == offset and "input_masks" in args:
+                # This frame is an already validated overlap, never emit it twice.
+                index += 1
+                continue
             ms, stop, pts, _ = frames[index]
             logits = processor.post_process_masks(
                 [output.pred_masks], original_sizes=[[height, width]], binarize=False
@@ -177,8 +194,15 @@ def infer(path, request):
                 raise ValueError("Invalid mask output")
             mask = scores > 0
             if output.object_score_logits.item() <= 0 or not plausible(mask, last, request["box"]):
-                reason = "lost"
-                break
+                if last is None or recovered:
+                    return
+                recovered = True
+                offset = index - 1
+                index = offset
+                args = {"input_masks": last}
+                stream.close()
+                stream = propagate(processor, model, frames[offset:], args, device, torch.float32)
+                continue
             yy, xx = np.where(mask)
             box = [
                 float(xx.min() / width),
@@ -186,20 +210,46 @@ def infer(path, request):
                 float((xx.max() + 1) / width),
                 float((yy.max() + 1) / height),
             ]
-            results.append(
-                {"at": ms, "end": stop, "pts": str(pts), "png": encode(mask), "box": box}
-            )
+            yield {"at": ms, "end": stop, "pts": str(pts), "png": encode(mask), "box": box}, mask
             last = mask
-            print(f"frames {len(results)} {len(frames)}", flush=True)
-        if reason != "lost" and len(results) != len(frames):
-            raise ValueError("Incomplete prediction")
-    return {
-        "device": device,
-        "tb": tb,
-        "reason": reason,
-        "frames": sorted(results, key=lambda f: f["at"]),
-    }
+            index += 1
+
+
+def chunks(path, request, runtime):
+    """A follow job holds one model and one bounded clip, in either direction."""
+    at = request["at_ms"]
+    reverse = request["reverse"]
+    seed = None
+    while True:
+        frames, tb, reason = window(path, at, request["duration_ms"], reverse)
+        if seed is not None and frames[0][0] != at:
+            raise ValueError("Discontinuous mask window")
+        expected = len(frames) - int(seed is not None)
+        rows = []
+        if expected:
+            for row, measured in predict(runtime, frames, request, seed):
+                seed = measured
+                rows.append(row)
+                print(f"frames {len(rows)} {expected}", flush=True)
+        if len(rows) != expected:
+            reason = "lost"
+        if rows:
+            yield {
+                "device": runtime[2],
+                "tb": tb,
+                "reason": reason,
+                "frames": rows[::-1] if reverse else rows,
+            }
+        if not rows or not request.get("follow") or reason in ("lost", "cut", "gap"):
+            yield {"done": reason}
+            return
+        at = rows[-1]["at"]
+
+
+def infer(path, request):
+    return next(chunks(path, request, load_model()))
 
 
 if __name__ == "__main__":
-    print(json.dumps(infer(sys.argv[1], json.load(sys.stdin)), allow_nan=False))
+    for chunk in chunks(sys.argv[1], json.load(sys.stdin), load_model()):
+        print(json.dumps(chunk, allow_nan=False, separators=(",", ":")), flush=True)

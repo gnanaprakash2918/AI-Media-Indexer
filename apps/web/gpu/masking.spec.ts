@@ -22,9 +22,9 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
         "-i",
         path.resolve("gpu/avatar.png"),
         "-vf",
-        "crop=390:350:x='max(0,60-10*n)':y=4,drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='gte(t,1)'",
+        "crop=390:350:x='max(0,60-10*n)':y=4,drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,1,1.9)'",
         "-t",
-        "3",
+        "8",
         "-c:v",
         "libx264",
         "-pix_fmt",
@@ -218,6 +218,25 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
         await page.request.get(api + "/videos/" + video + "/masks/" + job)
       ).status(),
     ).toBe(404);
+    await button("Scene 3").click();
+    await expect(page.locator(".track-transport time")).toHaveText(
+      "00:00:02.000",
+    );
+    await button("Center box").click();
+    await page.getByLabel("Track name").fill("Long shot");
+    await page.getByLabel("Length").selectOption("0");
+    await page.getByRole("checkbox", { name: /approve local masking/ }).check();
+    await button("Track & mask").click();
+    await expect(page.getByText(/2 windows/)).toBeVisible({ timeout: 200000 });
+    await button("Play track").click();
+    await expect(page.locator(".track-transport time")).toHaveText(
+      "00:00:07.833",
+      { timeout: 12000 },
+    );
+    await expect(pixels).toBeVisible();
+    await button("Remove Long shot").click();
+    await button("Delete mask").click();
+    await expect(button("Long shot")).toHaveCount(0);
     const { csrf } = await (await page.request.get("/api/v1/session")).json();
     expect(
       (

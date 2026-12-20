@@ -136,6 +136,8 @@ export function useTimeline(
   const currentMask = useMaskFrame(
     preview?.id === maskId ? preview?.data : undefined,
     ms,
+    api,
+    "/videos/" + video + "/masks/" + maskId,
   );
   const overlay = !!width && video && (faces.length > 0 || !!currentMask) && (
     <svg

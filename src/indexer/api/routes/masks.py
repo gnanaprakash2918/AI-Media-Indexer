@@ -31,6 +31,7 @@ class Prompt(Contract):
     at_ms: int = Field(strict=True, ge=0)
     duration_ms: int = Field(strict=True, ge=100, le=5000)
     reverse: bool = False
+    follow: bool = Field(default=False, strict=True)
     detection_id: UUID | None = None
     box: tuple[float, float, float, float]
     points: tuple[tuple[float, float, Literal[0, 1]], ...] = Field(default=(), max_length=16)
@@ -40,6 +41,8 @@ class Prompt(Contract):
     @model_validator(mode="after")
     def bounds(self):
         validate_box(self.box)
+        if self.follow and self.duration_ms != 5000:
+            raise ValueError("Follow mode uses five-second windows")
         x, y, r, b = self.box
         if (
             not self.label.strip()
@@ -175,7 +178,7 @@ async def start(
     args = body.model_dump(mode="json", exclude_none=True)
     old = await db.scalar(select(p.points).where(within(t.mask_prompts, user), p.track_id == job))
     if old is not None:
-        if old != args:
+        if {"follow": False, **old} != args:
             raise HTTPException(409)
     else:
         await db.execute(
@@ -212,14 +215,13 @@ def query(user, rev):
             j.state,
             k.state.label("reason"),
             p.points.label("prompt"),
-            c.start_ms,
-            c.end_ms,
-            c.object_ref,
-            c.codec,
+            t.fragments.c.start_ms,
+            t.fragments.c.end_ms,
+            p.id.label("prompt_id"),
         )
         .join(t.jobs, j.id == k.id)
         .join(t.mask_prompts, p.track_id == k.id)
-        .outerjoin(t.mask_chunks, c.prompt_id == p.id)
+        .outerjoin(t.fragments, t.fragments.c.track_id == k.id)
         .where(
             within(t.tracks, user),
             within(t.jobs, user),
@@ -241,9 +243,7 @@ async def listing(video_id: UUID, user=Depends(require("review")), db=Depends(tr
         for item in (
             await db.execute(query(user, row.id).order_by(k.created_at.desc()))
         ).mappings():
-            record = {
-                key: value for key, value in item.items() if key not in ("object_ref", "codec")
-            }
+            record = {key: value for key, value in item.items() if key != "prompt_id"}
             record["prompt"] = dict(item["prompt"], label=item["label"])
             items.append(record)
     return {"available": installed(), "items": items}
@@ -251,7 +251,11 @@ async def listing(video_id: UUID, user=Depends(require("review")), db=Depends(tr
 
 @library.get("/videos/{video_id}/masks/{track}")
 async def overlay(
-    video_id: UUID, track: UUID, user=Depends(require("review")), db=Depends(transaction)
+    video_id: UUID,
+    track: UUID,
+    at_ms: int | None = None,
+    user=Depends(require("review")),
+    db=Depends(transaction),
 ):
     row = await source(db, user, video_id)
     if not await permitted(db, user, row.id, "mask"):
@@ -259,8 +263,28 @@ async def overlay(
     item = (
         await db.execute(query(user, row.id).where(k.id == track, j.state == "committed"))
     ).first()
-    if not item or not item.object_ref:
+    if not item or item.start_ms is None:
         raise HTTPException(404)
+    chunks = select(t.mask_chunks).where(within(t.mask_chunks, user), c.prompt_id == item.prompt_id)
+    if at_ms is not None:
+        chunk = (
+            await db.execute(chunks.where(c.start_ms <= at_ms, c.end_ms > at_ms))
+        ).one_or_none()
+        if not chunk:
+            raise HTTPException(404)
+        return read_chunk(chunk)
+    pages = (await db.execute(chunks.order_by(c.start_ms))).all()
+    if not pages:
+        raise HTTPException(404)
+    data = read_chunk(pages[0])
+    data["reason"] = item.reason
+    if len(pages) > 1:
+        data["ranges"] = [[page.start_ms, page.end_ms] for page in pages]
+        data["last"] = read_chunk(pages[-1])["frames"][-1]
+    return data
+
+
+def read_chunk(item):
     backend = store()
     size, version = backend.stat(item.object_ref)
     if not 0 < size <= MAX_BYTES:
@@ -283,8 +307,8 @@ async def remove(
         raise HTTPException(404)
     if item.state not in ("committed", "cancelled", "failed"):
         raise HTTPException(409)
-    task = await schedule(db, scope(user), {item.object_ref} if item.object_ref else set())
-    await purge_masks(db, user, row.id, track)
+    keys = await purge_masks(db, user, row.id, track)
+    task = await schedule(db, scope(user), set(keys))
     await db.execute(
         t.fragments.delete().where(within(t.fragments, user), t.fragments.c.track_id == track)
     )

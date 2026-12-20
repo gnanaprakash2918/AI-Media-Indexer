@@ -1181,6 +1181,11 @@ export interface components {
             detection_id?: string | null;
             /** Duration Ms */
             duration_ms: number;
+            /**
+             * Follow
+             * @default false
+             */
+            follow: boolean;
             /** Label */
             label: string;
             /**
@@ -2786,7 +2791,9 @@ export interface operations {
     };
     overlay_api_v1_libraries__library_id__videos__video_id__masks__track__get: {
         parameters: {
-            query?: never;
+            query?: {
+                at_ms?: number | null;
+            };
             header?: never;
             path: {
                 video_id: string;

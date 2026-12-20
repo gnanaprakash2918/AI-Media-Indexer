@@ -500,13 +500,13 @@
             "tests/test_p18_masks.py"
           ],
           "exit": 0,
-          "seconds": 5.094
+          "seconds": 5.188
         }
       ],
       "blocked_by": [
-        "Private footage uninspected. Full occlusion, re-entry, cross-shot identity, dense long propagation, protective release and independent accuracy checks remain open."
+        "Private footage uninspected. Occlusion, re-entry, cross-shot identity, long-run endurance, protective release and independent accuracy checks remain open."
       ],
-      "revision_or_diff_id": "6c86a1949e1a109bd3ac57827f5d92ea09852d1771bd8893fe131d572d1ee60d",
+      "revision_or_diff_id": "dc516be99da8fd0af23df3995f7b20bb5018fd8fa05f0e5f90adbde53becdf44",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {

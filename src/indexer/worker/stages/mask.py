@@ -1,4 +1,4 @@
-"""One leased, cancellable short object track. No export or protective approval."""
+"""Publish a leased, cancellable mask track in bounded chunks. Preview only."""
 
 import asyncio
 import base64
@@ -21,6 +21,11 @@ from indexer.storage.local import Local
 from indexer.worker.scheduler import commit, event, fenced
 
 MAX_BYTES = 24 * 1024**2
+
+
+def continuous(previous, incoming, reverse):
+    a, b = (incoming, previous) if reverse else (previous, incoming)
+    return int(a["pts"]) < int(b["pts"]) and a["end"] <= b["at"] <= a["at"] + 250
 
 
 def validate(data, request, duration):
@@ -102,87 +107,123 @@ async def analyze(job):
         limit=MAX_BYTES,
     )
 
+    chunks = []
+    reverse = request["reverse"]
+    edge = None
+    count = 0
+    anchor_pts = 0
+
     async def receive():
+        nonlocal edge, count, anchor_pts
         assert proc.stdin and proc.stdout
         proc.stdin.write(json.dumps(request).encode())
         await proc.stdin.drain()
         proc.stdin.close()
         while True:
-            line = await proc.stdout.readline()
-            if not line.startswith(b"frames "):
-                await proc.wait()
-                return line
-            _, current, total = line.split()
-            if not 1 <= int(current) <= int(total) <= 120:
-                raise ValueError("Invalid progress")
-            async with engine.begin() as db:
-                if not await db.scalar(select(t.jobs.c.id).where(fenced(job)).with_for_update()):
-                    raise Conflict
-                await db.execute(
-                    t.tracks.update()
-                    .where(within(t.tracks, job), t.tracks.c.id == job.id)
-                    .values(state=f"{int(current)}/{int(total)}")
-                )
-
-    task = asyncio.create_task(receive())
-    try:
-        async with asyncio.timeout(1200):
-            while not task.done():
-                if not (await asyncio.wait([task], timeout=2))[0]:
-                    await check()
-            raw = task.result()
-            if proc.returncode or not 0 < len(raw) <= MAX_BYTES:
+            # One bounded model output at a time. Never buffer the whole movie.
+            line = await asyncio.wait_for(proc.stdout.readline(), timeout=1200)
+            if not line or len(line) > MAX_BYTES:
                 raise ValueError("Mask prediction failed")
-    finally:
-        if proc.returncode is None:
-            proc.kill()
-            await proc.wait()
-        if not task.done():
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-    data = json.loads(raw)
-    frames = validate(data, request, row.duration_ms)
-    await check("job.publishing")
-    key = backend.promote(backend.put_staged(io.BytesIO(raw)))
+            if line.startswith(b"frames "):
+                _, current, total = line.split()
+                if not 1 <= int(current) <= int(total) <= 120:
+                    raise ValueError("Invalid progress")
+                async with engine.begin() as db:
+                    if not await db.scalar(
+                        select(t.jobs.c.id).where(fenced(job)).with_for_update()
+                    ):
+                        raise Conflict
+                    await db.execute(
+                        t.tracks.update()
+                        .where(within(t.tracks, job), t.tracks.c.id == job.id)
+                        .values(state=f"{count + int(current)}/{count + int(total)}")
+                    )
+                continue
+            data = json.loads(line)
+            if "done" in data:
+                if not chunks or data["done"] not in ("end", "lost", "cut", "gap", "limit"):
+                    raise ValueError("No reliable selection")
+                if await asyncio.wait_for(proc.wait(), timeout=60):
+                    raise ValueError("Mask prediction failed")
+                return data["done"]
+            if edge is not None:
+                if not request.get("follow") or data["tb"] != edge["tb"]:
+                    raise ValueError("Unexpected continuation")
+                incoming = data["frames"][-1 if reverse else 0]
+                if not continuous(edge, incoming, reverse):
+                    raise ValueError("Mask sequence interrupted")
+                approval = dict(request, at_ms=incoming["at"])
+            else:
+                approval = request
+            frames = validate(data, approval, row.duration_ms)
+            if not count:
+                anchor_pts = int(frames[-1 if reverse else 0]["pts"])
+            count += len(frames)
+            edge = dict(frames[0 if reverse else -1], tb=data["tb"])
+            first, last = frames[0], frames[-1]
+            n, d = data["tb"]
+            await check()
+            key = backend.promote(backend.put_staged(io.BytesIO(line)))
+            chunks.append(
+                dict(
+                    **scope(job),
+                    start_ms=first["at"],
+                    end_ms=last["end"],
+                    start_pts=int(first["pts"]),
+                    end_pts=max(int(last["pts"]) + 1, round(last["end"] * d / (1000 * n))),
+                    continuity_id=f"rendition-{n}/{d}",
+                    prompt_id=prompt.id,
+                    codec="png-alpha/" + hashlib.sha256(line).hexdigest(),
+                    object_ref=key,
+                    complete=False,
+                )
+            )
 
     async def publish(db, job, rows):
         if not await permitted(db, job, job.revision_id, "mask") or backend.stat(
             row.object_ref
         ) != (row.size, row.version):
             raise Conflict
-        n, d = data["tb"]
-        first, last = rows[0], rows[-1]
-        span = dict(
-            **scope(job),
-            start_ms=first["at"],
-            end_ms=last["end"],
-            start_pts=int(first["pts"]),
-            end_pts=max(int(last["pts"]) + 1, round(last["end"] * d / (1000 * n))),
-            continuity_id=f"rendition-{n}/{d}",
-        )
+        first, last = (rows[-1], rows[0]) if reverse else (rows[0], rows[-1])
         await db.execute(
             t.mask_prompts.update()
             .where(t.mask_prompts.c.id == prompt.id)
-            .values(anchor_pts=int(rows[-1 if request["reverse"] else 0]["pts"]))
+            .values(anchor_pts=anchor_pts)
         )
+        await db.execute(t.tracks.update().where(t.tracks.c.id == job.id).values(state=reason))
         await db.execute(
-            t.tracks.update().where(t.tracks.c.id == job.id).values(state=data["reason"])
-        )
-        await db.execute(
-            t.fragments.insert().values(**span, track_id=job.id, method="sam2.1-tiny", confidence=0)
-        )
-        await db.execute(
-            t.mask_chunks.insert().values(
-                **span,
-                prompt_id=prompt.id,
-                codec="png-alpha/" + hashlib.sha256(raw).hexdigest(),
-                object_ref=key,
-                complete=False,
+            t.fragments.insert().values(
+                **scope(job),
+                start_ms=first["start_ms"],
+                end_ms=last["end_ms"],
+                start_pts=first["start_pts"],
+                end_pts=last["end_pts"],
+                continuity_id=first["continuity_id"],
+                track_id=job.id,
+                method="sam2.1-tiny",
+                confidence=0,
             )
         )
+        for offset in range(0, len(rows), 500):
+            await db.execute(t.mask_chunks.insert(), rows[offset : offset + 500])
 
+    task = asyncio.create_task(receive())
+    committed = False
     try:
-        await commit(job, frames, publish)
-    except BaseException:
-        backend.delete_derivative(key)
-        raise
+        while not task.done():
+            if not (await asyncio.wait([task], timeout=2))[0]:
+                await check()
+        reason = task.result()
+        await check("job.publishing")
+        await commit(job, chunks, publish)
+        committed = True
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        if not committed:
+            for chunk in chunks:
+                backend.delete_derivative(chunk["object_ref"])
