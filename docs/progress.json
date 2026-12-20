@@ -910,13 +910,13 @@
             "tests/test_p34_inventory.py"
           ],
           "exit": 0,
-          "seconds": 2.265
+          "seconds": 3.563
         }
       ],
       "blocked_by": [
-        "Independent human labels, 500 locked questions, production privacy gates, per-language recall and representative long recordings remain open."
+        "One timing example cannot qualify production quality. Independent human labels, 500 locked questions, language results and long recordings remain open."
       ],
-      "revision_or_diff_id": "616a363f1fef08888a8d23e6cc331f7295c95a57c9a59ffd6e59f4b88169f229",
+      "revision_or_diff_id": "8aa577a9dc86f5a19ee7652156bb26c858c5eab76fd0de228b8709023510cd16",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {

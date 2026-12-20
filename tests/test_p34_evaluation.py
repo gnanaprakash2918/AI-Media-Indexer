@@ -89,3 +89,20 @@ async def test_bad_model_output_counts_against_all_grounding_cases():
     report = await measure(model)
     assert len(report) == len(CASES)
     assert all(not row["correct"] and row["outcome"] == "invalid" for row in report)
+
+
+def test_event_coverage_counts_overlaps_once_and_penalizes_spill():
+    from tools.event_bench import timing
+
+    assert timing([(100, 300), (200, 400), (450, 650)], (150, 550)) == {
+        "observed_ms": 500,
+        "correct_ms": 350,
+        "extra_ms": 150,
+        "missed_ms": 50,
+        "precision": 0.7,
+        "recall": 0.875,
+        "iou": 0.6364,
+    }
+    assert timing([], (0, 500))["recall"] == 0
+    with pytest.raises(ValueError):
+        timing([(20, 10)], (0, 500))

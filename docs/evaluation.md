@@ -37,3 +37,17 @@ Each Search or Ask AI result carries an `explanation` built from the authorized 
 Ask AI can fuse multiple stages. The displayed contributions reproduce the outermost ranking. On the first pass they identify the combined, lexical and frame lists. After correction they show the original and revised lists. Raw channel ranks refer to the underlying retrieval pass. Each source contributes at most once per list. The UI rounds numbers only for display. The first clip can be a verified citation or the leading result from a different channel even when another score is higher.
 
 Confidence is an ordinal evidence rubric from `src/indexer/search/explain.py`. It is independent of the numerical rank. A declined source receives 0. Retrieval alone receives at most 1, including a result found only on retry. A matching text, track or ordering constraint can receive 2. An exact caption, a current adjacent line or a cited answer that passed the original source check receives 3. The level applies only to the stated match. It provides no estimate of identity, ASR fidelity or probability of correctness. The tests in `tests/test_p22_agent.py` exercise duplicate votes, missing checks, corrections, rejections and separate detector scores.
+
+## Detector timing smoke check
+
+Run `uv run python -m tools.event_bench` with the local tracking tools installed. It generates a 14-second video in a temporary directory with a clock visible during [2, 8) seconds and a 750 Hz tone during [4, 10) seconds. The background outside those intervals is black or silent. It runs the same local model processes and interval validation as the worker. The overlap metric intersects the estimated clock and tone intervals. It measures time coverage independently of the retrieval ranking. Duplicate windows count once.
+
+| Expected interval | Fixed windows, ms covered | Windows aligned to audio, ms covered | Expected duration, ms | Extra time for the requested label, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Clock | 5840 | 5840 | 6000 | 0 |
+| Sine wave | 4500 | 4500 | 6000 | 0 |
+| Clock and sine wave | 3340 | 3840 | 4000 | 0 |
+
+Both runs used the same FP32 Zipformer Small and YOLOX-S revisions, thresholds, AAC audio and H.264 video. Aligning the audio windows recovered the beginning of the tone. The classifier returned a beep label near the end. The last 1.5 seconds therefore did not qualify for the exact sine wave label. The 160 ms clock gap comes from the interval between the last measured frame and the cut. The overlap figure applies to this one generated example. It cannot establish category accuracy, language quality or reliability on other recordings.
+
+The browser test in `apps/web/gpu/fusion.spec.ts` separately checks a seven-second clock and tone with unrelated subtitles through upload, review, six analysis jobs, search, ranking details, playback and deletion.
