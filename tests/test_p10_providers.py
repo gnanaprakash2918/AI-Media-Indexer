@@ -86,3 +86,13 @@ async def test_local_capabilities_are_current_and_scoped(monkeypatch):
     ]
     monkeypatch.setattr(settings, "auth_mode", "fixture")
     assert (await capabilities(actor))["channels"] == ["subtitle"]
+
+
+def test_new_local_studio_enables_installed_encoders_unless_explicitly_disabled(monkeypatch):
+    from indexer.db.session import Settings
+
+    monkeypatch.delenv("LOCAL_RETRIEVAL", raising=False)
+    assert Settings(_env_file=None, profile="fixture", auth_mode="local").local_retrieval is True
+    assert not Settings(_env_file=None, profile="fixture", auth_mode="fixture").local_retrieval
+    monkeypatch.setenv("LOCAL_RETRIEVAL", "false")
+    assert not Settings(_env_file=None, profile="fixture", auth_mode="local").local_retrieval

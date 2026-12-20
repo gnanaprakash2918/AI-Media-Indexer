@@ -25,6 +25,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_auth(self) -> Self:
+        if "local_retrieval" not in self.model_fields_set:
+            self.local_retrieval = self.profile == "fixture" and self.auth_mode == "local"
         if self.profile != "fixture" and self.auth_mode != "oidc":
             raise ValueError("Deployment requires OIDC")
         return self
