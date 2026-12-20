@@ -12,6 +12,7 @@ from indexer.policy.decide import decide
 from indexer.providers.local import image_space
 from indexer.search import explain
 from indexer.search.parse import parse_subtitles
+from indexer.search.track_ids import TrackRef
 
 from .review import projected_revision, projected_text
 
@@ -113,13 +114,27 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
-    from .tracks import matches, name_clips, overlap_clips, track_query
+    from .tracks import name_clips, overlap_clips, query_matches, track_query
 
     parsed = track_query(body.query)
     filters = body.filters
-    if parsed and (not filters.channels or parsed[0] in filters.channels):
+    if parsed and parsed[0] == "track" and filters.channels:
+        allowed = {"face", "voice"}.intersection(filters.channels)
+        if len(allowed) == 1:
+            parsed = (next(iter(allowed)), parsed[1], parsed[2])
+        elif not allowed:
+            raise HTTPException(422, "Select All media for a track ID")
+    if (
+        parsed
+        and parsed[0] in ("face", "voice")
+        and isinstance(parsed[1], (TrackRef, int))
+        and filters.channels
+        and parsed[0] not in filters.channels
+    ):
+        raise HTTPException(422, "Select All media for a track ID")
+    if parsed and (not filters.channels or parsed[0] == "track" or parsed[0] in filters.channels):
         kind, selector, words = parsed
-        found = await matches(
+        found = await query_matches(
             db,
             user,
             kind,
@@ -136,7 +151,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
             "items": [],
             "citations": [],
             "tracks": found,
-            "track_kind": kind,
+            "track_kind": found["items"][0]["kind"] if found["items"] else kind,
             "state": "partial" if found["more"] else "complete",
             "epoch": str(user["epoch"]),
             "run_id": uuid4(),

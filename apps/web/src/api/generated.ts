@@ -954,10 +954,17 @@ export interface components {
             first?: components["schemas"]["Segment"];
             /** Frame Ms */
             frame_ms?: number;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id?: string;
             /** Label */
             label?: string;
             /** Language */
             language?: string | null;
+            /** Original */
+            original?: string;
             /** Reference */
             reference: number;
             /** Score */
@@ -969,6 +976,11 @@ export interface components {
             then?: components["schemas"]["Segment"];
             /** Title */
             title: string;
+            /**
+             * Track Id
+             * Format: uuid
+             */
+            track_id?: string;
             /** Version */
             version?: number;
             /**

@@ -85,6 +85,11 @@
             "title": "Frame Ms",
             "type": "integer"
           },
+          "group_id": {
+            "format": "uuid",
+            "title": "Group Id",
+            "type": "string"
+          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -99,6 +104,10 @@
               }
             ],
             "title": "Language"
+          },
+          "original": {
+            "title": "Original",
+            "type": "string"
           },
           "reference": {
             "title": "Reference",
@@ -121,6 +130,11 @@
           },
           "title": {
             "title": "Title",
+            "type": "string"
+          },
+          "track_id": {
+            "format": "uuid",
+            "title": "Track Id",
             "type": "string"
           },
           "version": {

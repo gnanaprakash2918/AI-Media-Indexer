@@ -14,6 +14,7 @@ from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.tracks import STREAMS, Kind, approve_track, installed, permitted
 from indexer.search import explain
+from indexer.search.track_ids import TrackRef, reference
 from indexer.worker.scheduler import enqueue, event
 
 from . import track_labels as labels
@@ -293,7 +294,10 @@ def track_query(query):
         re.IGNORECASE,
     )
     if not parsed:
-        return None
+        try:
+            return reference(query)
+        except ValueError:
+            raise HTTPException(422, "Use a track number or full track or group ID") from None
     kind = (
         "mask"
         if parsed[1].lower().startswith(("object", "mask"))
@@ -304,6 +308,17 @@ def track_query(query):
     if kind != "voice" and (parsed[3] or "").lower() == "saying":
         return None
     return kind, int(parsed[2]) if parsed[2] else None, (parsed[4] or "").strip('" ')
+
+
+async def query_matches(db, user, kind, **options):
+    """Resolve a bare track UUID through the same scoped lookups as a typed ID."""
+    if kind != "track":
+        return await matches(db, user, kind, **options)
+    for channel in ("face", "voice"):
+        page = await matches(db, user, channel, **options)
+        if page["items"]:
+            return page
+    return {"items": [], "more": False}
 
 
 async def matches(
@@ -330,6 +345,15 @@ async def matches(
     )
     if video_ids:
         sources = sources.where(v.id.in_(video_ids))
+    if isinstance(selector, TrackRef):
+        key_match = (
+            labels.group_id(user) == str(selector.value)
+            if selector.group
+            else k.id == selector.value
+        )
+        sources = sources.where(
+            r.id.in_(select(k.revision_id).where(within(t.tracks, user), k.kind == kind, key_match))
+        )
     if exact_name:
         sources = sources.where(
             r.id.in_(
@@ -371,6 +395,7 @@ async def matches(
             .outerjoin(t.turns, t.turns.c.fragment_id == f.id)
             .add_columns(
                 f.id.label("fragment_id"),
+                labels.original(user),
                 labels.group_id(user),
                 f.start_ms,
                 f.end_ms,
@@ -397,7 +422,9 @@ async def matches(
             query = query.where(k.id == track_id)
         if group_id:
             query = query.where(labels.group_id(user) == str(group_id))
-        if exact_name:
+        if isinstance(selector, TrackRef):
+            query = query.where(key_match)
+        elif exact_name:
             query = query.where(func.lower(k.label) == func.lower(selector), k.state != "uncertain")
         elif isinstance(selector, str):
             if kind in ("face", "voice"):
@@ -424,6 +451,12 @@ async def matches(
                 if spans is not None
                 else "screen"
                 if kind == "ocr" and selector
+                else "group_id"
+                if isinstance(selector, TrackRef) and selector.group
+                else "track_id"
+                if isinstance(selector, TrackRef)
+                else "number"
+                if isinstance(selector, int) and kind in ("voice", "face")
                 else "track",
                 detector=row["confidence"],
                 at=row["start_ms"],

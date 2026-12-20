@@ -23,11 +23,12 @@ from indexer.search import explain
 from indexer.search.agent import Plan, Scope, clean, evaluate, plan, retry_terms, revise, shortlist
 from indexer.search.parse import Lookup
 
+from . import track_labels as labels
 from .review import playback_path, projected_revision, projected_text
 from .search import Filters, Search, snapshot, transcript_matches
 from .sequence import Sequence, Step, sequence
 from .similar import Related, multimodal, reviewed
-from .tracks import matches, published, track_query
+from .tracks import published, query_matches, track_query
 
 
 class Anchor(Contract):
@@ -62,6 +63,9 @@ class AgentHit(TypedDict):
     score: NotRequired[float]
     excerpt: NotRequired[str]
     label: NotRequired[str]
+    track_id: NotRequired[UUID]
+    group_id: NotRequired[UUID]
+    original: NotRequired[str]
     cue_id: NotRequired[UUID]
     version: NotRequired[int]
     source: NotRequired[str]
@@ -181,7 +185,7 @@ async def retrieve(db, user, body, action, query, generation):
         return await neighbor(db, user, generation, body.anchor), missing
     if action.tool == "track":
         kind, selector, words = track_query(query)
-        page = await matches(
+        page = await query_matches(
             db,
             user,
             kind,
@@ -194,7 +198,21 @@ async def retrieve(db, user, body, action, query, generation):
         if page["more"]:
             missing.add("limited")
         return [
-            row(item, kind, label=item["label"], fragment_id=item["fragment_id"])
+            row(
+                item,
+                item["kind"],
+                label=item["label"],
+                fragment_id=item["fragment_id"],
+                **(
+                    {
+                        "track_id": item["id"],
+                        "group_id": item["group_id"],
+                        "original": item["original"],
+                    }
+                    if item["kind"] in ("face", "voice")
+                    else {}
+                ),
+            )
             for item in page["items"]
         ], missing
     if action.tool == "sequence":
@@ -375,6 +393,12 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
                     t.tracks.c.label == hit["label"],
                 )
             )
+            if hit.get("track_id"):
+                statement = statement.where(
+                    t.tracks.c.id == hit["track_id"],
+                    labels.group_id(user) == str(hit["group_id"]),
+                    labels.original(user) == hit["original"],
+                )
             if not await permitted(db, user, rev, kind) or not await db.scalar(statement):
                 raise HTTPException(409)
     return sources

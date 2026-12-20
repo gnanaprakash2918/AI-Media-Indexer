@@ -567,13 +567,13 @@
             "tests/test_p21_agent.py"
           ],
           "exit": 0,
-          "seconds": 3.266
+          "seconds": 3.718
         }
       ],
       "blocked_by": [
-        "General nested predicates, long-window aggregates and independent multilingual recall are still open."
+        "Production approval, multilingual predicate coverage and human evaluation remain open. A track ID identifies an indexed track only."
       ],
-      "revision_or_diff_id": "7f9e2497a2086a5bc92852c0ab906d94e0b032ed8ce542442c144c9ebf48689f",
+      "revision_or_diff_id": "39cb9b406d25d94b53f7be95dcf9d57aefff6d280def9a64d4be533bca958167",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

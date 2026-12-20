@@ -15,6 +15,7 @@ from indexer.policy.decide import decide
 from indexer.providers.local import enabled
 from indexer.search import explain
 from indexer.search.sequence import Event, frame_events, ordered_pairs
+from indexer.search.track_ids import reference
 
 from .search import snapshot, window
 from .similar import question_vector, visual_scores
@@ -30,15 +31,21 @@ class Step(Contract):
         if self.channel in ("voice", "face"):
             if len(self.query) > 64:
                 raise ValueError("Use a recording-local name or track number")
-            if self.number is not None and not 1 <= self.number <= 999999:
-                raise ValueError("Invalid track number")
+            reference(self.query, self.channel)
         return self
 
     @property
+    def selector(self):
+        if self.channel in ("voice", "face"):
+            parsed = reference(self.query, self.channel)
+            if parsed:
+                return parsed[1]
+        return self.query
+
+    @property
     def number(self):
-        if self.channel in ("voice", "face") and self.query.isascii() and self.query.isdecimal():
-            return int(self.query)
-        return None
+        value = self.selector
+        return value if isinstance(value, int) else None
 
 
 class Sequence(Contract):
@@ -63,8 +70,8 @@ async def observations(db, user, row, step):
         user,
         step.channel,
         video_ids=[row.video],
-        selector=step.number or step.query,
-        exact_name=step.channel in ("voice", "face") and step.number is None,
+        selector=step.selector,
+        exact_name=step.channel in ("voice", "face") and isinstance(step.selector, str),
         limit=1000,
     )
     return [

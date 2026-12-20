@@ -24,3 +24,78 @@ def test_correction_is_plain_data_not_new_syntax():
     assert retry_terms(question, "train", "http://example.org") == "leave"
     assert retry_terms(question, "train", 'show "x" during "y"') == "leave"
     assert retry_terms("red", "red", None) is None
+
+
+def test_track_references_survive_name_changes_and_preserve_constraints():
+    from uuid import uuid4
+
+    from indexer.api.routes.sequence import Step
+    from indexer.api.routes.tracks import track_query
+    from indexer.search.track_ids import TrackRef
+
+    key = uuid4()
+    for query in (f"face ID: {key}", f"show face_id={key}", f"face {str(key).upper()}"):
+        assert track_query(query) == ("face", TrackRef(key), "")
+        assert plan(query, "all", True).tool == "track"
+    assert track_query(str(key)) == ("track", TrackRef(key), "")
+    assert track_query(f'voice ID {key} saying "train"') == ("voice", TrackRef(key), "train")
+    assert track_query(f"Speaker group ID: {key}") == ("voice", TrackRef(key, True), "")
+    assert track_query("Face ID 2 with light") == ("face", 2, "light")
+    assert track_query("Voice #3") == ("voice", 3, "")
+    assert track_query("speaker_id:1") == ("voice", 1, "")
+    assert track_query('"Face ID 2"') is None
+    assert track_query("face named Alex") == ("face", "Alex", "")
+    assert Step(channel="voice", query=str(key)).selector == TrackRef(key)
+    assert Step(channel="face", query=f"face group id {key}").selector == TrackRef(key, True)
+    assert Step(channel="voice", query="Voice #2").number == 2
+    assert Step(channel="subtitle", query=str(key)).selector == str(key)
+
+
+def test_mistyped_explicit_id_is_never_a_broad_lookup():
+    from uuid import uuid4
+
+    import pytest
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+
+    from indexer.api.routes.sequence import Step
+    from indexer.api.routes.tracks import track_query
+
+    key = uuid4()
+    for text in (
+        "face id",
+        "Voice ID 0",
+        "speaker_id:1000000",
+        "face ID 1 saying train",
+        f"voice ID {str(key)[:9]}",
+        "face group id 2",
+        f'face id {key} with ""',
+    ):
+        with pytest.raises(HTTPException) as invalid:
+            track_query(text)
+        assert invalid.value.status_code == 422
+    for text in ("voice ID 1", f"voice ID {key}", "ID xyz", "face #3 with text"):
+        with pytest.raises(ValidationError):
+            Step(channel="face", query=text)
+
+
+async def test_raw_uuid_finds_only_scoped_track_kinds(monkeypatch):
+    from uuid import uuid4
+
+    from indexer.api.routes import tracks
+    from indexer.search.track_ids import TrackRef
+
+    calls = []
+
+    async def read(db, user, kind, **options):
+        calls.append((kind, options))
+        return {"items": [{"kind": kind}] if kind == "voice" else [], "more": False}
+
+    monkeypatch.setattr(tracks, "matches", read)
+    scope = {"video_ids": [uuid4()], "selector": TrackRef(uuid4())}
+    result = await tracks.query_matches(None, {}, "track", **scope)
+    assert result["items"] == [{"kind": "voice"}]
+    assert calls == [("face", scope), ("voice", scope)]
+    calls.clear()
+    assert not (await tracks.query_matches(None, {}, "face", **scope))["items"]
+    assert calls == [("face", scope)]
