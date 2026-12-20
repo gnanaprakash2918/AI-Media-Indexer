@@ -14,6 +14,7 @@ from indexer.telemetry import record
 
 from .deps import library, router
 from .routes import (  # noqa: F401 - register library endpoints
+    agent,
     exports,
     feedback,
     jobs,

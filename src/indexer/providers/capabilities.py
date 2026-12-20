@@ -46,6 +46,7 @@ def local_channels():
     """Report installed local providers separately from production manifests."""
     from indexer.db.session import settings
     from indexer.policy.tracks import installed
+    from indexer.providers.grounding import available as rag_available
     from indexer.providers.local import enabled, speech_enabled
     from indexer.providers.mask import installed as masks_installed
 
@@ -63,6 +64,8 @@ def local_channels():
             kind for kind in ("face", "voice", "ocr", "face_comparison") if installed(kind)
         )
         channels.append("scene")
+        if rag_available():
+            channels.append("rag")
         if masks_installed():
             channels.append("mask")
     return channels

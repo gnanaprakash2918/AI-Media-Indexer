@@ -1,0 +1,211 @@
+"""The model may suggest text and channels. Only the server can cite a time or source."""
+
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from indexer.api.routes import agent
+from indexer.providers.prompts import rag_v1
+from indexer.search.agent import evaluate, plan, revise, shortlist
+
+
+def scripted(*answers):
+    return SimpleNamespace(predict=AsyncMock(side_effect=answers), close=AsyncMock())
+
+
+LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"id":1,"answer":"noon"}',
+        '{"id":2,"answer":"at 10:45"}',
+        '{"id":2,"answer":"[1]"}',
+        '{"unknown":true}',
+    ],
+)
+async def test_model_cannot_create_a_reference_or_fact(reply):
+    model = scripted(reply)
+    assert await evaluate(model, "Departure?", [LINE]) is None
+    assert model.predict.await_count == 1
+
+
+async def test_verifier_can_downgrade_and_receives_original_evidence():
+    answer = '{"id":2,"answer":"noon"}'
+    model = scripted(answer, '{"supported":false}')
+    assert await evaluate(model, "Departure?", [LINE]) is None
+    checked = model.predict.await_args.args
+    assert checked[0] == rag_v1.VERIFY and checked[2] == [LINE]
+    assert "Departure?" in checked[1]
+    model = scripted(answer, '{"supported":true}')
+    assert await evaluate(model, "Departure?", [LINE]) == (2, LINE["text"])
+
+
+async def test_scene_check_uses_only_pixels_and_preserves_source_id():
+    model = scripted(
+        '{"match":false,"description":""}',
+        '{"match":true,"description":"blue water"}',
+        '{"supported":true}',
+    )
+    entries = [dict(LINE, id=1, image="red"), dict(LINE, id=4, image="blue")]
+    assert await evaluate(model, 'show "blue water" during "train"', entries, "blue water") == (
+        4,
+        "blue water",
+    )
+    assert all("text" not in call.args[2][0] for call in model.predict.await_args_list)
+    assert model.predict.await_args.args[2][0]["image"] == "blue"
+    assert (
+        await evaluate(
+            scripted('{"match":true,"description":"No whale"}'), "whale", entries[:1], "whale"
+        )
+        is None
+    )
+
+
+async def test_untrusted_output_has_no_tool_or_time_authority():
+    for reply in ('{"id":true,"answer":"noon"}', '{"id":2,"answer":"noon","frame_ms":30}'):
+        with pytest.raises(ValidationError):
+            await evaluate(scripted(reply), "Departure?", [LINE])
+    with pytest.raises(ValidationError):
+        await revise(scripted('{"rewrite":"noon","channel":"shell"}'), "Departure?", "train")
+    with pytest.raises(ValidationError):
+        await evaluate(
+            scripted('{"id":2,"answer":"noon"}', '{"supported":"yes"}'), "Departure?", [LINE]
+        )
+    assert plan("voice named atlas", "visual", True).tool == "clarify"
+    assert plan("ஒரு ரயில்", "visual").query == "ஒரு ரயில்"
+    assert set(rag_v1.SCHEMAS) == {"R5.scene.v1", "R6.check.v1", "R7.answer.v1", "R7.correct.v1"}
+
+
+def test_source_diversity_never_collapses_other_media_or_modes():
+    base = {"video_id": uuid4(), "channel": "frame", "start_ms": 100, "frame_ms": 100}
+    other = dict(base, video_id=uuid4())
+    cue = dict(base, channel="subtitle", cue_id=uuid4())
+    assert shortlist([[base, base, other], [base, cue]]) == [base, cue, other]
+
+
+@pytest.fixture()
+def harness(monkeypatch):
+    @asynccontextmanager
+    async def connection():
+        yield object()
+
+    db = SimpleNamespace(commit=AsyncMock())
+    monkeypatch.setattr(agent, "engine", SimpleNamespace(begin=connection))
+    monkeypatch.setattr(agent.grounding, "available", lambda: True)
+    for name, value in (("snapshot", uuid4()), ("renew", None), ("hydrate", {})):
+        monkeypatch.setattr(agent, name, AsyncMock(return_value=value))
+    return db
+
+
+@pytest.mark.parametrize(
+    ("scope", "first", "retry"),
+    [
+        ("all", "hybrid", "caption"),
+        ("visual", "visual", "visual"),
+        ("transcript", "caption", "caption"),
+    ],
+)
+async def test_only_one_retry_within_the_recording_and_requested_scope(
+    monkeypatch, harness, scope, first, retry
+):
+    query = agent.Question(question="Find a green bicycle", scope=scope, video_id=uuid4())
+    retrieve = AsyncMock(return_value=([], set()))
+    monkeypatch.setattr(agent, "retrieve", retrieve)
+    model = scripted('{"rewrite":"green bike","channel":"text"}')
+    result = await agent.run_agent(query, None, {}, harness, model)
+    assert result["answer"] is None and result["state"] == "insufficient"
+    assert [c.args[3].tool for c in retrieve.await_args_list] == [first, retry]
+    assert retrieve.await_args.args[4] == "green bike"
+    assert all(c.args[2] == query for c in retrieve.await_args_list)
+    assert agent.renew.await_count == 2
+    assert model.predict.await_count == 1
+
+
+async def test_correction_recovers_evidence_and_rechecks_original_question(monkeypatch, harness):
+    body = agent.Question(question="When does the train depart?")
+    hit = {
+        "video_id": uuid4(),
+        "channel": "subtitle",
+        "cue_id": uuid4(),
+        "excerpt": LINE["text"],
+        "start_ms": 40,
+        "end_ms": 90,
+    }
+    retrieve = AsyncMock(side_effect=[([], set()), ([hit], set())])
+    monkeypatch.setattr(agent, "retrieve", retrieve)
+    model = scripted(
+        '{"rewrite":"train leaves","channel":"text"}',
+        '{"id":1,"answer":"noon"}',
+        '{"supported":true}',
+    )
+    result = await agent.run_agent(body, None, {}, harness, model)
+    assert result["answer"] == {"kind": "extract", "text": LINE["text"], "citation": 1}
+    assert result["items"][0]["video_id"] == hit["video_id"]
+    assert body.question in model.predict.await_args.args[1]
+    assert agent.hydrate.await_args.kwargs == {"recheck": True}
+
+
+async def test_stale_authorization_prevents_delivery(monkeypatch, harness):
+    hit = {
+        "video_id": uuid4(),
+        "channel": "subtitle",
+        "cue_id": uuid4(),
+        "excerpt": LINE["text"],
+        "start_ms": 40,
+        "end_ms": 90,
+    }
+    monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=([hit], set())))
+    agent.renew.side_effect = HTTPException(409)
+    model = scripted('{"id":1,"answer":"noon"}', '{"supported":true}')
+    with pytest.raises(HTTPException) as failure:
+        await agent.run_agent(agent.Question(question="Departure?"), None, {}, harness, model)
+    assert failure.value.status_code == 409
+
+
+async def test_anchor_cannot_change_scope_or_answer_another_question(harness):
+    anchor = agent.Anchor(video_id=uuid4(), cue_id=uuid4(), version=0, direction="next")
+    for q, v in (("What was said next?", uuid4()), ("Price?", anchor.video_id)):
+        with pytest.raises(HTTPException) as failure:
+            await agent.run_agent(
+                agent.Question(question=q, video_id=v, anchor=anchor), None, {}, harness, scripted()
+            )
+        assert failure.value.status_code == 422
+    agent.snapshot.assert_not_awaited()
+
+
+async def test_mixed_scene_checks_preserve_spatial_requirements_and_fall_back_to_cues():
+    text = "Find a kite above a train"
+    action = plan(text, "all")
+    assert action.scene(text) == "kite above a train"
+    model = scripted(
+        '{"match":false,"description":""}', '{"id":2,"answer":"noon"}', '{"supported":true}'
+    )
+    entries = [{"id": 1, "image": "noon", "channel": "frame"}, LINE]
+    assert await evaluate(model, "Find a train", entries, "train") == (2, LINE["text"])
+    assert model.predict.await_args_list[1].args[2] == [LINE]
+    assert await evaluate(scripted(), text, [], action.scene(text)) is None
+
+
+async def test_cancelled_client_stops_before_loading_model():
+    grounder = agent.grounding.Grounder(AsyncMock(return_value=True))
+    with pytest.raises(ConnectionAbortedError):
+        await grounder.predict("", "", [])
+    assert grounder.process is None
+
+
+async def test_retried_frames_are_not_decoded_twice(monkeypatch):
+    video = uuid4()
+    hits = [{"channel": "frame", "video_id": video, "frame_ms": n} for n in (0, 2, 4, 6)]
+    inspected = set()
+    monkeypatch.setattr(agent, "frame_image", lambda _, n: "image" + str(n))
+    first = await agent.inputs(hits, {video: "fixture"}, inspected)
+    second = await agent.inputs(hits, {video: "fixture"}, inspected)
+    assert [x["id"] for x in first] == [1, 2, 3]
+    assert [x["id"] for x in second] == [4]

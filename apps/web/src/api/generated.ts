@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/agent/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask */
+        post: operations["ask_api_v1_libraries__library_id__agent_query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/audit-logs": {
         parameters: {
             query?: never;
@@ -906,6 +923,108 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** AgentAnswer */
+        AgentAnswer: {
+            /** Citation */
+            citation: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "extract" | "visual";
+            /** Text */
+            text: string;
+        };
+        /** AgentHit */
+        AgentHit: {
+            /** Channel */
+            channel: string;
+            /** Clip Start Ms */
+            clip_start_ms?: number;
+            /**
+             * Cue Id
+             * Format: uuid
+             */
+            cue_id?: string;
+            /** End Ms */
+            end_ms: number;
+            /** Excerpt */
+            excerpt?: string;
+            first?: components["schemas"]["Segment"];
+            /** Frame Ms */
+            frame_ms?: number;
+            /** Label */
+            label?: string;
+            /** Language */
+            language?: string | null;
+            /** Reference */
+            reference: number;
+            /** Score */
+            score?: number;
+            /** Source */
+            source?: string;
+            /** Start Ms */
+            start_ms: number;
+            then?: components["schemas"]["Segment"];
+            /** Title */
+            title: string;
+            /** Version */
+            version?: number;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
+        /** AgentResult */
+        AgentResult: {
+            answer: components["schemas"]["AgentAnswer"] | null;
+            /** Items */
+            items: components["schemas"]["AgentHit"][];
+            /** Limitations */
+            limitations: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "grounded" | "matches" | "insufficient";
+            /** Steps */
+            steps: components["schemas"]["AgentStep"][];
+            /** Strategy */
+            strategy: string;
+        };
+        /** AgentStep */
+        AgentStep: {
+            /** Count */
+            count?: number;
+            /** Result */
+            result?: string;
+            /**
+             * Tool
+             * @enum {string}
+             */
+            tool: "plan" | "retrieve" | "context" | "correct" | "verify";
+        };
+        /** Anchor */
+        Anchor: {
+            /**
+             * Cue Id
+             * Format: uuid
+             */
+            cue_id: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "next" | "previous";
+            /** Version */
+            version: number;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
         /** Approval */
         Approval: {
             /**
@@ -1048,6 +1167,20 @@ export interface components {
              */
             reverse: boolean;
         };
+        /** Question */
+        Question: {
+            anchor?: components["schemas"]["Anchor"] | null;
+            /** Question */
+            question: string;
+            /**
+             * Scope
+             * @default all
+             * @enum {string}
+             */
+            scope: "all" | "visual" | "transcript";
+            /** Video Id */
+            video_id?: string | null;
+        };
         /** Reindex */
         Reindex: {
             /**
@@ -1138,6 +1271,13 @@ export interface components {
             offset: number;
             /** Query */
             query: string;
+        };
+        /** Segment */
+        Segment: {
+            /** At */
+            at: number;
+            /** Label */
+            label: string;
         };
         /** Sequence */
         Sequence: {
@@ -1341,6 +1481,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    ask_api_v1_libraries__library_id__agent_query_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Question"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -1,0 +1,594 @@
+"""Local corrective retrieval. Evidence is re-read under current policy before delivery."""
+
+import asyncio
+import base64
+import io
+from contextlib import closing
+from typing import Literal, NotRequired, TypedDict
+from uuid import UUID
+
+from fastapi import Depends, HTTPException, Request
+from pydantic import Field
+from sqlalchemy import select
+
+from indexer.api.deps import current, library, require, transaction, within
+from indexer.db import tables as t
+from indexer.db.session import engine
+from indexer.domain.types import Contract
+from indexer.media.decode import frames
+from indexer.policy.tracks import permitted
+from indexer.providers import grounding
+from indexer.providers.local import image_space
+from indexer.search.agent import Plan, Scope, clean, evaluate, plan, retry_terms, revise, shortlist
+from indexer.search.parse import Lookup
+
+from .review import playback_path, projected_revision, projected_text
+from .search import Filters, Search, snapshot, transcript_matches
+from .sequence import Sequence, Step, sequence
+from .similar import Related, multimodal, reviewed
+from .tracks import matches, published, track_query
+
+
+class Anchor(Contract):
+    video_id: UUID
+    cue_id: UUID
+    version: int = Field(ge=0, strict=True)
+    direction: Literal["next", "previous"]
+
+
+class Question(Contract):
+    question: str = Field(min_length=1, max_length=4096)
+    scope: Scope = "all"
+    video_id: UUID | None = None
+    anchor: Anchor | None = None
+
+
+class Segment(TypedDict):
+    at: int
+    label: str
+
+
+class AgentHit(TypedDict):
+    reference: int
+    video_id: UUID
+    title: str
+    start_ms: int
+    end_ms: int
+    channel: str
+    clip_start_ms: NotRequired[int]
+    frame_ms: NotRequired[int]
+    score: NotRequired[float]
+    excerpt: NotRequired[str]
+    label: NotRequired[str]
+    cue_id: NotRequired[UUID]
+    version: NotRequired[int]
+    source: NotRequired[str]
+    language: NotRequired[str | None]
+    first: NotRequired[Segment]
+    then: NotRequired[Segment]
+
+
+class AgentStep(TypedDict):
+    tool: Literal["plan", "retrieve", "context", "correct", "verify"]
+    result: NotRequired[str]
+    count: NotRequired[int]
+
+
+class AgentAnswer(TypedDict):
+    text: str
+    kind: Literal["extract", "visual"]
+    citation: int
+
+
+class AgentResult(TypedDict):
+    strategy: str
+    steps: list[AgentStep]
+    limitations: list[str]
+    items: list[AgentHit]
+    state: Literal["grounded", "matches", "insufficient"]
+    answer: AgentAnswer | None
+
+
+def row(hit, channel, **kwargs):
+    return {key: hit[key] for key in ("video_id", "title", "start_ms", "end_ms")} | {
+        "channel": channel,
+        **kwargs,
+    }
+
+
+def frame_image(media, ms):
+    """Decode the indexed tick, never a neighboring picture."""
+    with (
+        playback_path(media) as path,
+        closing(
+            frames(path, ms, min(media.duration_ms, ms + 1), allowed=(0, media.duration_ms))
+        ) as iterator,
+    ):
+        sample = next(iterator, None)
+        if not sample or int(sample[0]) != ms:
+            return None
+        pic = sample[1].to_image()
+        if sample[1].rotation:
+            pic = pic.rotate(sample[1].rotation, expand=True)
+        pic.thumbnail((512, 512))
+        out = io.BytesIO()
+        pic.save(out, format="JPEG", quality=91)
+        return base64.b64encode(out.getvalue()).decode()
+
+
+def cue_query(user, generation, rev):
+    o, p = t.observations.c, t.publications.c
+    return (
+        select(
+            o.id,
+            o.start_ms,
+            o.end_ms,
+            projected_text().label("excerpt"),
+            projected_revision().label("version"),
+            o.provenance,
+            o.language,
+        )
+        .join(t.publications, p.partition_id == o.partition_id)
+        .where(
+            within(t.observations, user),
+            within(t.publications, user),
+            o.channel == "subtitle",
+            p.generation_id == generation,
+            o.revision_id == rev,
+        )
+    )
+
+
+async def neighbor(db, user, generation, anchor):
+    media = await reviewed(db, user, anchor.video_id)
+    if not await permitted(db, user, media.revision_id):
+        raise HTTPException(404)
+    query = cue_query(user, generation, media.revision_id)
+    o = t.observations.c
+    source = (await db.execute(query.where(o.id == anchor.cue_id))).first()
+    if not source or source.version != anchor.version:
+        raise HTTPException(409)
+    if anchor.direction == "next":
+        query = query.where(o.start_ms >= source.end_ms).order_by(o.start_ms, o.id)
+    else:
+        query = query.where(o.end_ms <= source.start_ms).order_by(o.end_ms.desc(), o.id)
+    target = (await db.execute(query.limit(1))).first()
+    if not target:
+        return []
+    title = await db.scalar(
+        select(t.sources.c.title).where(within(t.sources, user), t.sources.c.id == anchor.video_id)
+    )
+    return [
+        {
+            "video_id": anchor.video_id,
+            "title": title,
+            "channel": "subtitle",
+            "cue_id": target.id,
+            "start_ms": target.start_ms,
+            "end_ms": target.end_ms,
+        }
+    ]
+
+
+async def retrieve(db, user, body, action, query, generation):
+    ids = (body.video_id,) if body.video_id else ()
+    missing: set[str] = set()
+    if body.anchor:
+        return await neighbor(db, user, generation, body.anchor), missing
+    if action.tool == "track":
+        kind, selector, words = track_query(query)
+        page = await matches(
+            db,
+            user,
+            kind,
+            selector=selector,
+            words=words,
+            video_ids=ids,
+            limit=10,
+            exact_name=isinstance(selector, str) and kind != "ocr",
+        )
+        if page["more"]:
+            missing.add("limited")
+        return [
+            row(item, kind, label=item["label"], fragment_id=item["fragment_id"])
+            for item in page["items"]
+        ], missing
+    if action.tool == "sequence":
+        request = Sequence(
+            first=Step(channel="subtitle", query=query),
+            then=Step(channel="subtitle", query=action.then),
+            video_id=body.video_id,
+        )
+        result = await sequence(request, user, db)
+        if result["partial"]:
+            missing.add("limited")
+        return [
+            row(
+                hit,
+                "sequence",
+                first=hit["first"],
+                then=hit["then"],
+                clip_start_ms=hit["clip_start_ms"],
+            )
+            for hit in result["items"]
+        ], missing
+    intent = action.tool
+    exact = intent in ("literal", "paired")
+    literal = []
+    if intent != "visual":
+        batch = await transcript_matches(
+            Search(query=action.phrase or query, filters=Filters(video_ids=ids), limit=32),
+            user,
+            db,
+            Lookup("exact" if exact else "terms", action.phrase or query),
+        )
+        literal = batch["items"]
+        if batch["state"] == "partial":
+            missing.add("limited")
+    lines = [
+        row(hit, "subtitle", cue_id=hit["id"], literal=True, excerpt=hit["excerpt"])
+        for hit in literal
+    ]
+    if intent == "literal":
+        return lines, missing
+    channels = {"caption": ("subtitle",), "paired": ("frame",), "visual": ("frame",)}.get(
+        intent, ()
+    )
+    result = await multimodal(
+        Related(query=query),
+        user,
+        db,
+        video_ids=ids,
+        channels=channels,
+        literal=literal,
+        limit=24,
+        require_overlap=intent == "paired",
+    )
+    missing.update(result["missing"])
+    if result.get("more_screen_text") or result.get("has_more"):
+        missing.add("limited")
+    visual = result["visual"] or {}
+    if visual.get("unindexed_video_count"):
+        missing.add("unindexed")
+    ranked = []
+    exact_text = {str(hit["id"]): hit["excerpt"] for hit in literal}
+    for item in result["items"]:
+        evidence = item["matches"]
+        if item.get("cue_id"):
+            if intent == "paired" and "frame" in evidence:
+                ranked.append(
+                    row(
+                        item,
+                        "paired",
+                        cue_id=UUID(item["cue_id"]),
+                        frame_ms=evidence["frame"]["at"],
+                        excerpt=exact_text[str(item["cue_id"])],
+                    )
+                )
+            elif intent != "paired":
+                ranked.append(
+                    row(
+                        item, "subtitle", cue_id=UUID(item["cue_id"]), literal="keyword" in evidence
+                    )
+                )
+        elif "ocr" in evidence and intent == "hybrid":
+            ranked.append(
+                row(
+                    item,
+                    "ocr",
+                    fragment_id=UUID(item["id"].split("/")[-1]),
+                    label=evidence["ocr"]["text"],
+                )
+            )
+    if intent == "paired":
+        return ranked, missing
+    pictures = [
+        row(
+            hit,
+            "frame",
+            clip_start_ms=hit["clip_start_ms"],
+            frame_ms=hit["start_ms"],
+            score=hit["score"],
+        )
+        for hit in visual.get("items", [])[:5]
+    ]
+    return shortlist([ranked, lines, pictures], limit=12), missing
+
+
+async def hydrate(db, user, generation, hits, body, *, recheck=False):
+    sources = {}
+    for hit in hits:
+        video = hit["video_id"]
+        if body.video_id and body.video_id != video:
+            raise HTTPException(404)
+        if video not in sources:
+            media = await reviewed(db, user, video)
+            if not await permitted(db, user, media.revision_id):
+                raise HTTPException(404)
+            sources[video] = media
+        media = sources[video]
+        rev = media.revision_id
+        if hit.get("revision_id", rev) != rev:
+            raise HTTPException(409)
+        hit["revision_id"] = rev
+        if hit.get("cue_id"):
+            c = (
+                await db.execute(
+                    cue_query(user, generation, rev).where(t.observations.c.id == hit["cue_id"])
+                )
+            ).first()
+            if (
+                not c
+                or hit["start_ms"] != c.start_ms
+                or hit["end_ms"] != c.end_ms
+                or hit.get("excerpt", c.excerpt) != c.excerpt
+                or (recheck and hit["version"] != c.version)
+            ):
+                raise HTTPException(409)
+            hit.update(
+                excerpt=c.excerpt,
+                version=c.version,
+                language=c.language,
+                source="reviewed" if c.version else c.provenance,
+            )
+        if hit["channel"] == "sequence":
+            for event in (hit["first"], hit["then"]):
+                if not await db.scalar(
+                    cue_query(user, generation, rev)
+                    .where(
+                        t.observations.c.start_ms == event["at"], projected_text() == event["label"]
+                    )
+                    .limit(1)
+                ):
+                    raise HTTPException(409)
+        if "frame_ms" in hit:
+            b = t.frame_batches.c
+            ms = hit["frame_ms"]
+            if not hit["start_ms"] <= ms < hit["end_ms"] or not await db.scalar(
+                select(b.id)
+                .where(
+                    within(t.frame_batches, user),
+                    b.revision_id == rev,
+                    b.space == image_space(),
+                    b.times_ms.contains([ms]),
+                )
+                .limit(1)
+            ):
+                raise HTTPException(409)
+        if hit.get("fragment_id"):
+            kind = hit["channel"]
+            f = t.fragments.c
+            statement = (
+                published(user, rev, kind)
+                .join(t.fragments, f.track_id == t.tracks.c.id)
+                .where(
+                    within(t.fragments, user),
+                    f.id == hit["fragment_id"],
+                    f.start_ms == hit["start_ms"],
+                    f.end_ms == hit["end_ms"],
+                    t.tracks.c.label == hit["label"],
+                )
+            )
+            if not await permitted(db, user, rev, kind) or not await db.scalar(statement):
+                raise HTTPException(409)
+    return sources
+
+
+async def inputs(hits, sources, inspected):
+    entries = []
+    pictures = 0
+    for index, hit in enumerate(hits, 1):
+        evidence = {"id": index, "channel": hit["channel"]}
+        if "frame_ms" in hit:
+            key = hit["video_id"], hit["frame_ms"]
+            if key in inspected or pictures >= 3:
+                continue
+            try:
+                picture = await asyncio.to_thread(
+                    frame_image, sources[hit["video_id"]], hit["frame_ms"]
+                )
+            except (OSError, ValueError, PermissionError):
+                continue
+            if not picture:
+                continue
+            evidence["image"] = picture
+            pictures += 1
+            inspected.add(key)
+        if hit.get("excerpt") or hit["channel"] == "ocr":
+            text = hit.get("excerpt") or hit["label"]
+            if len(text) <= 420:
+                evidence["text"] = clean(text)
+        if "image" in evidence or "text" in evidence:
+            entries.append(evidence)
+    return entries
+
+
+async def renew(db, request, user, generation):
+    session = await current(request, db)
+    actor = await require("read")(library_id=user["library_id"], session=session, db=db)
+    if actor != user or generation != await snapshot(db, actor):
+        raise HTTPException(409)
+
+
+def response(action, steps, missing, hits, *, answer=None, kind=None, citation=None):
+    return {
+        "strategy": action.tool,
+        "steps": steps,
+        "limitations": sorted(missing),
+        "items": [dict(item, reference=i) for i, item in enumerate(hits, 1)],
+        "state": "grounded" if answer else "matches" if hits else "insufficient",
+        "answer": {"text": answer, "kind": kind, "citation": citation} if answer else None,
+    }
+
+
+async def run_agent(body, request, user, db, model):
+    question = body.question.strip()
+    if (
+        not question
+        or body.anchor
+        and (body.scope == "visual" or body.video_id != body.anchor.video_id)
+    ):
+        raise HTTPException(422)
+    if body.anchor:
+        expected = (
+            "What was said next?"
+            if body.anchor.direction == "next"
+            else "What was said just before?"
+        )
+        if question != expected:
+            raise HTTPException(422)
+        action = Plan(tool="literal", query=question)
+    else:
+        action = plan(question, body.scope, bool(track_query(question)))
+    steps: list[dict[str, str | int]] = [{"tool": "plan", "result": action.tool}]
+    if action.tool == "clarify":
+        return response(action, steps, {"clarify"}, [])
+    generation = await snapshot(db, user)
+    if not generation:
+        return response(action, steps, {"empty"}, [])
+    hits, missing = await retrieve(db, user, body, action, action.query, generation)
+    if len(hits) > 9:
+        missing.add("limited")
+    hits = hits[:9]
+    sources = await hydrate(db, user, generation, hits, body)
+    steps.append({"tool": "retrieve", "count": len(hits)})
+    if body.anchor or action.tool == "literal":
+        if action.direction and not body.anchor:
+            if len(hits) > 4:
+                missing.add("limited")
+            adjacent = []
+            for hit in hits[:4]:
+                anchor = Anchor(
+                    video_id=hit["video_id"],
+                    cue_id=hit["cue_id"],
+                    version=hit["version"],
+                    direction=action.direction,
+                )
+                adjacent.extend(await neighbor(db, user, generation, anchor))
+            hits = shortlist([adjacent])
+            await hydrate(db, user, generation, hits, body)
+            steps.append({"tool": "context", "count": len(hits)})
+        await renew(db, request, user, generation)
+        await hydrate(db, user, generation, hits, body, recheck=True)
+        return response(
+            action,
+            steps,
+            missing,
+            hits,
+            answer=hits[0]["excerpt"] if hits else None,
+            kind="extract",
+            citation=1,
+        )
+    if action.tool in ("sequence", "track"):
+        await renew(db, request, user, generation)
+        return response(action, steps, missing, hits)
+    can_generate = grounding.available()
+    if not can_generate:
+        missing.add("verifier")
+    quote = None
+    scene = action.scene(question)
+    # The initial scoped transaction protects projection reads only. Never hold
+    # it while waiting on a local generation process or a queued request.
+    inspected: set[tuple] = set()
+    await db.commit()
+    for attempt in range(2):
+        entries = await inputs(hits, sources, inspected) if can_generate else []
+        if can_generate and len(entries) < len(hits) and not attempt:
+            missing.add("limited")
+        if can_generate and entries:
+            try:
+                quote = await evaluate(model, question, entries, scene)
+                checked = len(entries)
+                if scene and quote and hits[quote[0] - 1].get("frame_ms") is not None:
+                    checked = sum(
+                        1 for entry in entries if entry["id"] <= quote[0] and entry.get("image")
+                    )
+                steps.append(
+                    {
+                        "tool": "verify",
+                        "result": "supported" if quote else "insufficient",
+                        "count": checked,
+                    }
+                )
+            except ConnectionAbortedError:
+                raise HTTPException(499) from None
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
+                missing.add("verifier")
+                can_generate = False
+                await model.close()
+        if (
+            (not hits and action.tool == "visual" and "visual" in missing)
+            or quote
+            or attempt
+            or not action.correctable
+            or (not can_generate and any(h.get("literal") for h in hits))
+        ):
+            break
+        followup = action
+        rewrite = None
+        if can_generate:
+            try:
+                proposal = await revise(model, question, action.query)
+                rewrite = proposal.rewrite
+                if (
+                    action.tool == "hybrid"
+                    and proposal.channel != "hybrid"
+                    and retry_terms(question, action.query, rewrite) == rewrite
+                ):
+                    followup = Plan(
+                        tool="visual" if proposal.channel == "frame" else "caption", query=rewrite
+                    )
+            except ConnectionAbortedError:
+                raise HTTPException(499) from None
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
+                missing.add("rewrite")
+        corrected = retry_terms(question, action.query, rewrite)
+        if not corrected:
+            break
+        steps.append({"tool": "correct", "result": "rewrite" if corrected == rewrite else "focus"})
+        if followup.tool != action.tool:
+            steps.append({"tool": "plan", "result": followup.tool})
+        async with engine.begin() as fresh:
+            await renew(fresh, request, user, generation)
+            await hydrate(fresh, user, generation, hits, body, recheck=True)
+            more, unavailable = await retrieve(fresh, user, body, followup, corrected, generation)
+            missing.update(unavailable)
+            hits = shortlist([more, hits])
+            sources = await hydrate(fresh, user, generation, hits, body)
+            steps.append({"tool": "retrieve", "count": len(more)})
+    async with engine.begin() as fresh:
+        await renew(fresh, request, user, generation)
+        await hydrate(fresh, user, generation, hits, body, recheck=True)
+        if quote:
+            ref, answer = quote
+            selected = hits[ref - 1]
+            if "frame_ms" not in selected:
+                # Bind the delivered answer to the original projection even if
+                # prompt delimiters in source material had to be escaped.
+                text = selected.get("excerpt") or selected.get("label")
+                if not text or answer not in text:
+                    return response(action, steps, missing, hits)
+            return response(
+                action,
+                steps,
+                missing,
+                hits,
+                answer=answer,
+                kind="visual" if "frame_ms" in selected else "extract",
+                citation=ref,
+            )
+        return response(action, steps, missing, hits)
+
+
+@library.post("/agent/query", response_model=AgentResult)
+async def ask(
+    body: Question, request: Request, user=Depends(require("read")), db=Depends(transaction)
+):
+    model = grounding.Grounder(request.is_disconnected)
+    try:
+        async with asyncio.timeout(165):
+            return await run_agent(body, request, user, db, model)
+    except TimeoutError:
+        raise HTTPException(504, "Evidence review timed out") from None
+    finally:
+        await model.close()

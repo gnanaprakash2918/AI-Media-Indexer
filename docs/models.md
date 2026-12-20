@@ -64,3 +64,25 @@ Search **All media** for a term such as `orbit` to include recognized labels. Us
 ### Scoring throughput check
 
 Run `uv run python -m tools.score_bench` to compare the previous one-vector-at-a-time text scoring loop with the current 128-row batches. On this development machine a fixed set of 8,192 random unit vectors of dimension 1,024 took a median 523.062 ms with the scalar loop and 28.186 ms with batches across five alternating trials. The first 20 ranks matched in order. The largest absolute score difference was 4.10 × 10⁻⁸. Chromium tests were active on the same host during measurement. This isolates in-memory scoring and validation. It excludes database reads, loading a model, embedding a query and playback. Synthetic random inputs cannot measure language accuracy or semantic relevance.
+
+## Ask AI and corrective retrieval
+
+The optional [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/tree/89644892e4d85e24eaac8bacfd4f463576704203) worker runs locally in the existing Windows PyTorch environment. The checkpoint has 4,255,140,312 bytes of weights. The repository stores a revision and SHA-256 digest for each file in `profiles/rag.json`. Model files stay under the ignored `.local/models/qwen3-vl-2b` directory.
+
+Use the Python 3.12 environment from the [tracking setup](ui.md) or create it once with the commands below. Skip the first three commands if that environment is already installed. Run from the repository root. Only installation needs network access.
+
+```powershell
+uv venv --python 3.12 .local/masks-gpu
+uv pip install --python .local/masks-gpu/Scripts/python.exe --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0 torchvision==0.25.0
+uv pip install --python .local/masks-gpu/Scripts/python.exe transformers==5.27.1 pillow==13.0.0 numpy==2.5.5 safetensors==0.8.0
+uv run python -m tools.local_rag install
+uv run python -m tools.local_rag check
+```
+
+Enable local retrieval with the local owner, fixture profile and local object store. Install SigLIP 2 and BGE-M3 as above for frame and multilingual text similarity. Start the updated API from this checkout. Settings reports the files detected. Each generation process rechecks all hashes and requires at least 5050 MiB of free CUDA memory before loading. It uses BF16 when supported and FP16 otherwise. Each API process admits one generation session at a time. It closes the child at the end of the request, including a timeout. This bounds GPU residency at the cost of a cold start for each new question. A failed load or invalid output leaves the permitted candidates available for manual review.
+
+The endpoint `POST /api/v1/libraries/{library_id}/agent/query` uses a closed plan and reads existing authorized projections. Exact quotes, neighboring captions, named tracks and ordered phrases have deterministic routes. For other questions the server combines the available lexical, semantic, OCR and visual rankings. It selects up to nine candidates per pass. At most three new indexed images enter a pass, each decoded at the cited tick and scaled to a maximum edge of 512 pixels. Text longer than 420 characters stays out of model input. The server never sends a full recording to the model. A paired scene must fall inside the requested literal caption interval. Captions are excluded from that picture check.
+
+The versioned prompts and output schemas are in `src/indexer/providers/prompts/rag_v1.py`. The answer must select an existing source. Text answers must occur verbatim and display the whole cue to preserve context. Visual descriptions are interpretations of a sampled still. A separate call to the same model checks the proposed answer against the single cited source. These checks can share model errors. If support is missing, the model can suggest one alternate query and a channel within the original scope. Fallback uses a focused keyword. The server combines both rankings and tests against the original question. It rechecks permissions, the publication generation, source revision and applicable cue or frame before delivery. No model can change a library, recording, timestamp, permission or access an external tool.
+
+The GPU tests in `apps/web/gpu/agent.spec.ts` and `visual.spec.ts` use generated video, supplied text and a silent source. They exercise the current app and real models on disposable data. These fixtures cannot measure multilingual accuracy, full-library recall, fine-grained motion, identity, or production error rates.
