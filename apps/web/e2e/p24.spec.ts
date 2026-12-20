@@ -79,20 +79,16 @@ test("recover and delete an owner recording, including evidence and media", asyn
     "/api/v1/libraries/" +
     session.memberships.find((m: { id: string }) => !root.endsWith(m.id)).id;
   await page.goto("/ingest");
-  await page
-    .getByLabel("Media file")
-    .setInputFiles({
-      name,
-      mimeType: "video/mp4",
-      buffer: readFileSync(path.resolve("../../.local/fixtures/lantern.mp4")),
-    });
-  await page
-    .getByLabel("Subtitle file")
-    .setInputFiles({
-      name: "index.srt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("1\n00:00:01,000 --> 00:00:03,000\n" + id + "\n"),
-    });
+  await page.getByLabel("Media file").setInputFiles({
+    name,
+    mimeType: "video/mp4",
+    buffer: readFileSync(path.resolve("../../.local/fixtures/lantern.mp4")),
+  });
+  await page.getByLabel("Subtitle file").setInputFiles({
+    name: "index.srt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("1\n00:00:01,000 --> 00:00:03,000\n" + id + "\n"),
+  });
   await page.getByRole("button", { name: "Start upload" }).click();
   await expect(
     page.getByRole("button", { name: "Approve and index" }),
@@ -143,9 +139,18 @@ test("recover and delete an owner recording, including evidence and media", asyn
   expect((await page.request.get(asset)).ok()).toBeTruthy();
   await page.getByRole("button", { name: "Grid view" }).click();
   await remove.click();
-  await page
-    .getByRole("button", { name: "Delete recording", exact: true })
-    .click();
+  // Range reads may finish before deletion or lose authorization afterwards.
+  // Capture every response, including requests that outlive the mounted video.
+  const [responses] = await Promise.all([
+    Promise.all(
+      Array.from({ length: 12 }, () =>
+        page.request.get(asset, { headers: { Range: "bytes=0-15" } }),
+      ),
+    ),
+    page.getByRole("button", { name: "Delete recording", exact: true }).click(),
+  ]);
+  for (const response of responses)
+    expect([206, 404]).toContain(response.status());
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Recordings" })).toBeVisible();
   await expect(remove).toHaveCount(0);

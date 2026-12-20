@@ -36,7 +36,7 @@ async def permissions(user=Depends(require("read")), db=Depends(transaction)):
 @library.post("/withdrawals")
 async def withdraw(
     idempotency_key: str = Header(min_length=1),
-    user=Depends(require("read")),
+    user=Depends(require("read", exclusive=True)),
     db=Depends(transaction),
 ):
     lib = t.libraries.c

@@ -135,7 +135,10 @@ async def job_info(job_id: UUID, user=Depends(require("import")), db=Depends(tra
 
 @library.post("/jobs/{job_id}/actions")
 async def action(
-    job_id: UUID, body: Action, user=Depends(require("import")), db=Depends(transaction)
+    job_id: UUID,
+    body: Action,
+    user=Depends(require("import", exclusive=True)),
+    db=Depends(transaction),
 ):
     allowed, state = {
         "pause": (["ready", "running", "retry_wait"], "paused"),

@@ -47,7 +47,7 @@ async def current(request: Request, db=Depends(transaction)):
     return row
 
 
-async def membership_rows(db, principal, library_id=None):
+async def membership_rows(db, principal, library_id=None, *, exclusive=False):
     sql = (
         select(t.libraries, t.memberships.c.role)
         .join(t.memberships)
@@ -55,13 +55,20 @@ async def membership_rows(db, principal, library_id=None):
         .order_by(t.libraries.c.title)
     )
     if library_id:
-        sql = sql.where(t.libraries.c.id == library_id)
+        # Lock the library before a handler can lock a revision, job or track.
+        # Deletion and publication use the same order. PostgreSQL is otherwise
+        # free to lock the revision first in a joined playback permission query.
+        sql = sql.where(t.libraries.c.id == library_id).with_for_update(
+            read=not exclusive, of=t.libraries
+        )
     return (await db.execute(sql)).mappings().all()
 
 
-def require(action):
+def require(action, *, exclusive=False):
     async def authorize(library_id: UUID, db=Depends(transaction), session=Depends(current)):
-        rows = await membership_rows(db, session.principal_id, library_id)
+        rows = await membership_rows(
+            db, session.principal_id, library_id, exclusive=exclusive or action == "edit"
+        )
         if not rows:
             raise HTTPException(404)
         row = rows[0]

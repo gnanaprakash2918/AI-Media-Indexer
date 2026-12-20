@@ -99,7 +99,7 @@ async def pending(user=Depends(require("review")), db=Depends(transaction)):
 
 @library.delete("/videos/{video_id}", status_code=204)
 async def delete_recording(
-    video_id: UUID, user=Depends(require("review")), db=Depends(transaction)
+    video_id: UUID, user=Depends(require("review", exclusive=True)), db=Depends(transaction)
 ):
     if (
         settings.profile != "fixture"
