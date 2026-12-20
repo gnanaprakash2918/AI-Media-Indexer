@@ -143,12 +143,38 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await button("Close clip").click();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(clips.first()).toBeVisible();
+    const identity = clips.first().locator(".track-identity");
+    await identity.locator("summary").click();
+    await expect(identity).toContainText("Voice ID 1");
+    const voiceID = await identity.locator("code").first().innerText();
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (value: string) => {
+            document.body.dataset.copied = value;
+          },
+        },
+      }),
+    );
+    await identity.getByRole("button", { name: "Copy ID" }).click();
+    expect(await page.evaluate(() => document.body.dataset.copied)).toBe(
+      voiceID,
+    );
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.getByRole("link", { name: "Search", exact: true }).click();
+    await identity
+      .getByRole("button", { name: "Find clips", exact: true })
+      .click();
     const box = page.getByRole("searchbox", { name: "Search subtitles" });
+    await expect(box).toHaveValue("Voice ID " + voiceID);
+    await expect(page.getByLabel("Recording", { exact: true })).toHaveValue(
+      video,
+    );
+    await expect(clips).toHaveCount(3);
+    expect(page.url()).not.toContain(voiceID);
     await box.fill("Speaker 2");
     await button("Find moments").click();
     await expect(clips).toHaveCount(2);
@@ -229,6 +255,47 @@ test("locate separate face appearances and returning voices, play clips, remove 
     expect(atlas).toHaveLength(2);
     expect(atlas[0].group_id).toEqual(atlas[1].group_id);
     expect((await lookup("Face 2")).tracks.items).toHaveLength(1);
+    const faceID = atlas.find(
+      (item: { original: string }) => item.original === "Face 1",
+    ).id;
+    const face = (await lookup("face ID " + faceID)).tracks.items;
+    expect(face).toHaveLength(1);
+    expect(face[0]).toMatchObject({
+      id: faceID,
+      original: "Face 1",
+      label: "Atlas",
+    });
+    expect((await lookup(faceID)).tracks.items).toHaveLength(1);
+    expect((await lookup("Voice ID " + faceID)).tracks.items).toEqual([]);
+    expect(
+      (await lookup("Face group ID " + atlas[0].group_id)).tracks.items,
+    ).toHaveLength(2);
+    const wrongVideo = await page.request.post(api + "/search", {
+      headers: { "X-CSRF": csrf },
+      data: { query: faceID, filters: { video_ids: [crypto.randomUUID()] } },
+    });
+    expect((await wrongVideo.json()).tracks.items).toEqual([]);
+    const ask = async (question: string) => {
+      const response = await page.request.post(api + "/agent/query", {
+        headers: { "X-CSRF": csrf },
+        data: { question, video_id: video },
+      });
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const answer = await ask(faceID);
+    expect(answer.strategy).toBe("track");
+    expect(answer.items).toHaveLength(1);
+    expect(answer.items[0]).toMatchObject({
+      channel: "face",
+      track_id: faceID,
+      original: "Face 1",
+      label: "Atlas",
+      explanation: { reason: "track_id" },
+    });
+    expect(
+      (await ask("face group ID " + atlas[0].group_id)).items,
+    ).toHaveLength(2);
     await clips.first().getByRole("button", { name: "Edit group" }).click();
     await page.getByText("Review original tracks").click();
     await button("Detach Face 2").click();
@@ -256,6 +323,23 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await button("Close suggestions").click();
     const river = await lookup("voice named River");
     expect(river.tracks.items).toHaveLength(3);
+    expect((await lookup(voiceID)).tracks.items).toHaveLength(3);
+    expect((await ask("voice ID " + voiceID)).items).toHaveLength(3);
+    expect(
+      (await lookup("voice id " + voiceID + " with railway")).tracks.items,
+    ).toHaveLength(1);
+    const orderedIds = await page.request.post(api + "/search/sequence", {
+      headers: { "X-CSRF": csrf },
+      data: {
+        video_id: video,
+        first: { channel: "face", query: faceID },
+        then: { channel: "voice", query: "Voice ID " + voiceID },
+      },
+    });
+    expect((await orderedIds.json()).items[0]).toMatchObject({
+      first: { label: "Atlas" },
+      then: { label: "River" },
+    });
     const ordered = await page.request.post(api + "/search/sequence", {
       headers: { "X-CSRF": csrf },
       data: {
@@ -386,6 +470,8 @@ test("locate separate face appearances and returning voices, play clips, remove 
     expect((await removing).status()).toBe(204);
     await expect(clips.locator("b")).toHaveText(["Face 2"]);
     expect((await lookup("face named Atlas")).tracks.items).toHaveLength(0);
+    expect((await lookup(faceID)).tracks.items).toEqual([]);
+    expect((await ask(faceID)).items).toEqual([]);
     expect((await lookup("object named Atlas")).tracks.items).toHaveLength(1);
     expect((await lookup("voice named Stale")).tracks.items).toHaveLength(3);
     await button("Voices").click();
@@ -401,6 +487,8 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await button("Confirm removal").click();
     expect((await removedVoice).status()).toBe(204);
     expect((await lookup("voice named Stale")).tracks.items).toHaveLength(0);
+    expect((await lookup(voiceID)).tracks.items).toEqual([]);
+    expect((await ask(voiceID)).items).toEqual([]);
     expect(
       (
         await page.request.delete(api + "/videos/" + video, {

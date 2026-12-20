@@ -1,5 +1,6 @@
 import { useEffect, useRef, useMemo, useState } from "react";
-import { Navigate, Routes, Route } from "react-router-dom";
+import { OpenTrackSearch } from "../features/search/TrackIdentity";
+import { Navigate, Routes, Route, useNavigate } from "react-router-dom";
 import {
   client,
   type Library as LibraryInfo,
@@ -35,6 +36,8 @@ export function Workspace({
   const graph = useRef<GraphContext | null>(null);
   const conversation = useRef<Turn[]>([]);
   const search = useRef<SearchState | null>(null);
+  const [searchVersion, nextSearch] = useState(0);
+  const navigate = useNavigate();
   const [controller] = useState(() => new AbortController());
   const prefix = "/libraries/" + library.id;
   const root = "/l/" + library.id;
@@ -57,7 +60,7 @@ export function Workspace({
       controller.abort();
     };
   }, [controller, prefix]);
-  return (
+  const routes = (
     <div className="work-pane">
       <Routes>
         <Route
@@ -158,6 +161,7 @@ export function Workspace({
               path="/l/:id/search"
               element={
                 <SearchPage
+                  key={searchVersion}
                   api={api}
                   root={root}
                   memory={search}
@@ -208,5 +212,22 @@ export function Workspace({
         />
       </Routes>
     </div>
+  );
+  return (
+    <OpenTrackSearch.Provider
+      value={(query, video) => {
+        search.current = {
+          query,
+          video_id: video,
+          mode: "fast",
+          language: "",
+          scroll: 0,
+        };
+        nextSearch((n) => n + 1);
+        navigate(root + "/search");
+      }}
+    >
+      {routes}
+    </OpenTrackSearch.Provider>
   );
 }

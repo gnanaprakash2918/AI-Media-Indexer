@@ -1,4 +1,5 @@
 import "./tracks.css";
+import { TrackIdentity } from "./TrackIdentity";
 import { Layers3, Scissors, ScanLine } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -30,6 +31,7 @@ type Hit = {
   explanation?: Explanation;
   id: string;
   fragment_id: string;
+  original?: string;
   state: string;
   group_id: string;
   video_id: string;
@@ -569,6 +571,13 @@ export function TrackResults({
               {hit.excerpt}
             </p>
           )}
+          <TrackIdentity
+            id={hit.id}
+            group={hit.group_id}
+            kind={hit.kind}
+            video={hit.video_id}
+            original={hit.original}
+          />
           <EvidenceScore info={hit.explanation} />
           {hit.kind === "face" && hit.box && (
             <Link

@@ -22,6 +22,11 @@ const reasons: Record<string, string> = {
     "Recognized screen text matched the query. Check the lettering in the image.",
   overlap:
     "This track overlaps a search hit. Overlap alone cannot identify a speaker or a person.",
+  track_id:
+    "This clip belongs to the exact track ID in this recording. Renaming the track does not change its ID.",
+  group_id: "The track belongs to the selected group in this recording.",
+  number:
+    "This track has the requested original number. Numbers can repeat across recordings.",
   track:
     "This indexed interval passed the track filters. Labels apply within this recording and cannot prove identity.",
   similar:

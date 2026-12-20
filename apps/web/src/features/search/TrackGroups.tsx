@@ -58,9 +58,15 @@ export function useGroups(
   const rows = selected.flatMap((id) => groups.get(id) ?? []);
   const filtered = Array.from(groups.entries()).filter(([, members]) =>
     members.some((t) =>
-      [t.label, t.original].some((s) =>
-        s.toLowerCase().includes(query.trim().toLowerCase()),
-      ),
+      [
+        t.label,
+        t.original,
+        t.id,
+        t.group_id,
+        kind + " ID " + t.id,
+        kind + " group ID " + t.group_id,
+        t.original.replace(/^(Face|Voice) (\d+)$/i, "$1 ID $2"),
+      ].some((s) => s.toLowerCase().includes(query.trim().toLowerCase())),
     ),
   );
   function choose(ids: string[], focus = false) {
@@ -184,7 +190,7 @@ export function useGroups(
           <input
             type="search"
             aria-label="Find a group"
-            placeholder="Find a name or track number"
+            placeholder="Find by name, number or ID"
             value={query}
             maxLength={64}
             onChange={(e) => search(e.target.value)}

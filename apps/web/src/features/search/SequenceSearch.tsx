@@ -12,8 +12,8 @@ const channels = {
   subtitle: "Transcript",
   ocr: "Screen text",
   mask: "Tracked object",
-  face: "Face name or number",
-  voice: "Voice name or number",
+  face: "Face name, number or ID",
+  voice: "Voice name, number or ID",
 };
 type Step = { channel: keyof typeof channels; query: string };
 type Point = { at: number; label: string };
@@ -65,7 +65,7 @@ function Field({
         dir="auto"
         placeholder={
           track
-            ? "Name or track number"
+            ? "Name, number or full ID"
             : step.channel === "frame"
               ? "Describe a scene"
               : "Words to find"
@@ -152,8 +152,8 @@ export function SequenceSearch({
         </div>
         <small>
           Both steps must occur in order in one recording. Face and voice names
-          and numbers belong to that recording. Use a saved name or an original
-          number.
+          and numbers belong to that recording. Use a saved name, an original
+          number or a full track ID.
         </small>
         {pending && <p role="status">Comparing events…</p>}
         {error && (

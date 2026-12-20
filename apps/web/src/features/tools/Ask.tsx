@@ -17,6 +17,7 @@ import { Clip } from "../search/Clip";
 import { formatElapsed } from "../review/clock";
 import { moment, type ToolProps, useLoad, type Video } from "./RecordingTool";
 import { EvidenceScore, AnswerBasis } from "../search/EvidenceScore";
+import { TrackIdentity } from "../search/TrackIdentity";
 import "./ask.css";
 
 type Mode = "all" | "visual" | "transcript";
@@ -28,7 +29,7 @@ const tools: Record<string, string> = {
   hybrid: "Multimodal search",
   caption: "Transcript search",
   literal: "Exact wording",
-  track: "Named tracks",
+  track: "Track lookup",
   visual: "Visual search",
   sequence: "Ordered captions",
   paired: "Scene and speech",
@@ -150,9 +151,11 @@ export function Ask({
         fail(
           e instanceof RequestError && e.status === 409
             ? "The source or its permissions changed. Run the question again."
-            : e instanceof RequestError && e.status === 404
-              ? "The recording or the agent service is unavailable. Check the local API and access."
-              : "Unable to review this question. Narrow it to a recording and try again.",
+            : e instanceof RequestError && e.status === 422
+              ? "Check the ID or question. Try Face ID 1, Voice ID 2 or a full track ID."
+              : e instanceof RequestError && e.status === 404
+                ? "The recording or the agent service is unavailable. Check the local API and access."
+                : "Unable to review this question. Narrow it to a recording and try again.",
         );
     } finally {
       if (!ac.signal.aborted) wait(false);
@@ -264,7 +267,8 @@ export function Ask({
         ) : (
           <small>
             Ask checks local sources and can retry weak matches once. Use quotes
-            for exact captions. The first model check can take a minute.
+            for exact captions. In All media, paste a track ID or try Face ID 1
+            or Voice ID 2.
           </small>
         )}
         {error && <p role="alert">{error}</p>}
@@ -352,6 +356,13 @@ export function Ask({
                   )}
                 </div>
               </Link>
+              <TrackIdentity
+                kind={h.channel}
+                id={h.track_id}
+                group={h.group_id}
+                video={h.video_id}
+                original={h.original}
+              />
               <EvidenceScore
                 info={h.explanation}
                 label={h === citation ? "Why this answer" : "Why this clip"}

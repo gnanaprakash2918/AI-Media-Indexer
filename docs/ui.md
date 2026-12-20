@@ -182,3 +182,20 @@ The answer links to its cited clip. **Play clip** previews a bounded interval. *
 Open **Why this clip**, **Why this matched** or **Why this ranked** on a result. **Why this answer** expands the cited source in Ask AI. The card shows which evidence supports the match and how the score was calculated. Where a time link is available, select it to inspect the caption or sampled frame. A revised search can bring a clip into the list even when the original search missed it.
 
 **Confidence** uses a four-level evidence scale. A score of 0/3 means the check failed or similarity was nonpositive. A score of 1/3 marks a suggestion, 2/3 marks a matching condition, and 3/3 marks a checked source. For an exact quote, 3/3 means the text appears in the current caption. Playback is still needed to check whether the caption accurately reflects speech. The evidence level cannot establish who spoke or turned up in a scene. See [score calculations](evaluation.md#auditing-result-scores).
+
+## Find clips by face or voice ID
+
+Open **Faces & voices**, choose the recording and expand **Face ID** or **Voice ID** on a clip. **Find clips** opens Search scoped to that recording and track. **Copy ID** copies the full track ID. Paste it into **All media** in Search or Ask AI. A short prefix in a card helps distinguish tracks. Expand the card to copy the complete value.
+
+| Example | Result |
+| --- | --- |
+| `Face ID 2` or `Face #2` | Appearances of the original numbered track, including after a rename. |
+| `Voice ID 1` or `Speaker #1` | Indexed turns for that voice number. |
+| `Voice ID 1 saying "railway"` | Voice turns overlapping a caption containing the phrase. Overlap cannot verify who said it. |
+| `Face ID 2 with train` | Face appearances overlapping a caption containing the word. |
+| Full track UUID | Clips from that exact face or voice track. You can also prefix it with `Face ID` or `Voice ID` to require the type. |
+| `Face group ID` or `Voice group ID` followed by the group UUID | All current tracks in the saved group. Use **Find group clips** or **Copy group search** on a grouped clip. |
+
+Short numbers repeat across recordings. Select a recording to narrow the results. A full ID targets one indexed track and stays the same through renaming and grouping. Removal or replacement of the index can retire an ID. Sequence search accepts the matching track ID, number or name in either face or voice step. To search for the literal text of an ID, quote it. Searches respect current library access and analysis permissions.
+
+For longer lists use **Next clips** and **Previous clips** in Search. Each page requests up to 20 clips with the same ID, recording and language constraints. The server checks current access on every request. Ask AI shows a shorter list. Expand the ID on one of its results and choose **Find clips** to open that track in Search.

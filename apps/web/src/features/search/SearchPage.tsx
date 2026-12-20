@@ -16,7 +16,7 @@ import {
   Bookmark,
   Trash2,
 } from "lucide-react";
-import { post, type Client } from "../../api/client";
+import { RequestError, post, type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 interface Hit {
@@ -46,8 +46,10 @@ interface Recording {
 function parsePair(query: string) {
   return /^show "([^"]+)" during "([^"]+)"$/is.exec(query);
 }
+const trackPageSize = 20;
 export interface SearchState extends Scope {
   scroll: number;
+  offset?: number;
 }
 interface Saved extends Scope {
   id: string;
@@ -108,6 +110,13 @@ export function SearchPage({
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState(pair?.[2] ?? memory.current?.query ?? "");
+  const searchBox = useRef<HTMLTextAreaElement>(null);
+  const trackLookup =
+    !onlyText &&
+    !combined &&
+    /^(?:(?:show\s+)?(?:faces?|voices?|speakers?)(?:\s|[_#:=\-]|$)|[a-f\d]{8}-[a-f\d-]{27}$)/i.test(
+      query.trim(),
+    );
   const incomplete =
     !query.trim() || (combined && (!scene.trim() || /"/.test(scene + query)));
   const [language, setLanguage] = useState(memory.current?.language ?? "");
@@ -122,6 +131,7 @@ export function SearchPage({
 
   const [response, setResponse] = useState<Result>();
   const [lookup, setLookup] = useState<Scope>();
+  const [trackOffset, setTrackOffset] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(new AbortController());
@@ -147,7 +157,12 @@ export function SearchPage({
       .catch(() => {
         if (!controller.signal.aborted) setNotice("Saved searches unavailable");
       });
-    if (memory.current) void submit(memory.current.scroll);
+    if (memory.current)
+      void submit(
+        memory.current.scroll,
+        memory.current,
+        memory.current.offset ?? 0,
+      );
     return () => {
       controller.abort();
       request.current.abort();
@@ -211,7 +226,7 @@ export function SearchPage({
   function remember() {
     if (memory.current) memory.current.scroll = window.scrollY;
   }
-  async function submit(scroll = 0, definition = currentScope) {
+  async function submit(scroll = 0, definition = currentScope, offset = 0) {
     if (definition === currentScope && incomplete) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
     if (!submitted.trim()) return;
@@ -226,6 +241,8 @@ export function SearchPage({
         ...post({
           query: submitted,
           mode: searchMode,
+          offset,
+          limit: trackPageSize,
           filters: {
             language: lang || null,
             channels: definition.transcript_only ? ["subtitle"] : [],
@@ -236,20 +253,29 @@ export function SearchPage({
       });
       if (!controller.signal.aborted) {
         setResponse(data);
+        setTrackOffset(offset);
         memory.current = {
           ...definition,
+          offset,
           query: submitted,
           language: lang,
           mode: searchMode,
           scroll,
         };
-        if (scroll)
+        if (scroll || offset)
           requestAnimationFrame(() => {
             if (!controller.signal.aborted) window.scrollTo(0, scroll);
           });
       }
     } catch (e) {
-      if (!controller.signal.aborted) setError((e as Error).message);
+      if (!controller.signal.aborted)
+        setError(
+          e instanceof RequestError &&
+            e.status === 422 &&
+            /^(?:show\s+)?(?:faces?|voices?|speakers?)/i.test(submitted.trim())
+            ? "Select All media and enter a track number or a complete ID. Try Face ID 1 or Voice ID 2."
+            : (e as Error).message,
+        );
     } finally {
       if (!controller.signal.aborted) setPending(false);
     }
@@ -360,6 +386,7 @@ export function SearchPage({
             <div className="search-field">
               <Search size={21} />
               <textarea
+                ref={searchBox}
                 dir="auto"
                 role="searchbox"
                 aria-label={
@@ -374,7 +401,7 @@ export function SearchPage({
                     ? "Exact words in the transcript"
                     : onlyText
                       ? "Find words in transcripts"
-                      : "Describe a scene or search spoken words"
+                      : "Describe a scene, search spoken words or paste a track ID"
                 }
                 maxLength={combined ? 3900 : 4096}
                 value={query}
@@ -420,13 +447,15 @@ export function SearchPage({
                 <option value="ar">العربية</option>
               </select>
               <small>
-                {combined
-                  ? "Same time"
-                  : /^".+"$/s.test(query.trim())
-                    ? "Exact phrase"
-                    : query.trim().endsWith("?")
-                      ? "Question"
-                      : "All terms"}
+                {trackLookup
+                  ? "Track lookup"
+                  : combined
+                    ? "Same time"
+                    : /^".+"$/s.test(query.trim())
+                      ? "Exact phrase"
+                      : query.trim().endsWith("?")
+                        ? "Question"
+                        : "All terms"}
               </small>
               <button
                 className="end"
@@ -445,7 +474,14 @@ export function SearchPage({
               {[
                 '"Blue Lantern"',
                 ...(!onlyText
-                  ? ["Voice 1", "Faces", "Objects", "Scenes", "Screen text"]
+                  ? [
+                      "Face ID 1",
+                      "Voice ID 1",
+                      "Faces",
+                      "Objects",
+                      "Scenes",
+                      "Screen text",
+                    ]
                   : []),
                 'When do the subtitles mention "Blue Lantern"?',
               ].map((sample) => (
@@ -454,6 +490,14 @@ export function SearchPage({
                   onClick={() => {
                     reset();
                     setQuery(sample);
+                    if (sample.includes(" ID "))
+                      requestAnimationFrame(() => {
+                        searchBox.current?.focus();
+                        searchBox.current?.setSelectionRange(
+                          sample.length - 1,
+                          sample.length,
+                        );
+                      });
                   }}
                 >
                   {sample}
@@ -545,9 +589,11 @@ export function SearchPage({
             )}
           {pending && (
             <p role="status">
-              {onlyText
-                ? "Searching transcripts…"
-                : "Comparing indexed frames and transcript cues…"}
+              {trackLookup
+                ? "Finding indexed tracks…"
+                : onlyText
+                  ? "Searching transcripts…"
+                  : "Comparing indexed frames and transcript cues…"}
             </p>
           )}
           {error && <p role="alert">{error}</p>}
@@ -585,7 +631,9 @@ export function SearchPage({
                         ? "Tracked objects"
                         : response.track_kind === "voice"
                           ? "Speech turns"
-                          : "Face appearances"}
+                          : response.track_kind === "track"
+                            ? "Track clips"
+                            : "Face appearances"}
                 </h2>
                 <Link
                   className="end"
@@ -601,8 +649,12 @@ export function SearchPage({
                 </Link>
               </div>
               <small>
-                Labels are local to a recording. Overlapping captions are
-                context only.{" "}
+                Labels and numbers are local to a recording. Overlapping
+                captions are context only.{" "}
+                {["face", "voice", "track"].includes(
+                  response.track_kind ?? "",
+                ) &&
+                  "Select a recording for a number, or paste a full track ID to find just that track."}
                 {response.track_kind === "ocr" && (
                   <>
                     Sampled frames can miss text. Filter with{" "}
@@ -616,20 +668,32 @@ export function SearchPage({
                   </>
                 )}
               </small>
-              <TrackResults api={api} root={root} page={response.tracks} />
-              {response.tracks.more && (
-                <Link
-                  to={
-                    response.track_kind === "ocr" ||
-                    response.track_kind === "scene" ||
-                    response.track_kind === "mask"
-                      ? root + "/tracking"
-                      : root + "/people?kind=" + response.track_kind
-                  }
-                >
-                  See more clips by recording
-                </Link>
+              {lookup && (trackOffset > 0 || response.tracks.more) && (
+                <nav className="row" aria-label="Track result pages">
+                  <button
+                    disabled={!trackOffset}
+                    onClick={() =>
+                      submit(
+                        0,
+                        lookup,
+                        Math.max(0, trackOffset - trackPageSize),
+                      )
+                    }
+                  >
+                    Previous clips
+                  </button>
+                  <span>Page {1 + trackOffset / trackPageSize}</span>
+                  <button
+                    disabled={!response.tracks.more}
+                    onClick={() =>
+                      submit(0, lookup, trackOffset + trackPageSize)
+                    }
+                  >
+                    Next clips
+                  </button>
+                </nav>
               )}
+              <TrackResults api={api} root={root} page={response.tracks} />
             </section>
           )}
           {response && !response.tracks && !response.retrieval?.constrained && (

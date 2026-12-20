@@ -671,7 +671,7 @@
     },
     "P26": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -684,13 +684,13 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 17.688
+          "seconds": 18.563
         }
       ],
       "blocked_by": [
-        "IME and stale requests, complete clause editor, reference images"
+        "IME, out-of-order responses, broader multilingual filters, clause editor and reference-image search remain open. Production accuracy has not been evaluated."
       ],
-      "revision_or_diff_id": "f1635ab1122c1bd824259e1f99b517232dda2d19009a785b9737fa0c3256f8c6",
+      "revision_or_diff_id": "7297a1a28be3dcb36d882ddf00630990a6180ac0815bf0473255e3c507fe6589",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {
