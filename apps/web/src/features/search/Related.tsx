@@ -1,3 +1,4 @@
+import "../library/frame-strip.css";
 import { ObjectLookup } from "../search/ObjectLookup";
 import { Clip, ClipLink, timeSpan } from "./Clip";
 import { matchEnd, type Timing } from "./clipBounds";

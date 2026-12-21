@@ -773,13 +773,13 @@
             "p28"
           ],
           "exit": 0,
-          "seconds": 17.375
+          "seconds": 14.796
         }
       ],
       "blocked_by": [
-        "Long recordings, real rapid cuts and occlusion, and calibrated speaker identity still need validation."
+        "Long-recording behavior, display scaling beyond the tested viewports, and assistive-technology validation remain open."
       ],
-      "revision_or_diff_id": "d4538c0ad9a26110347a3c23de0101e388b00feedced5c7ee15373acf67efb8c",
+      "revision_or_diff_id": "4b653c51609451efcaac2167f29e7d9dbd415c00ebf86898e5a3b2c0383474d3",
       "receipt": "docs/receipts/P28.md"
     },
     "P29": {

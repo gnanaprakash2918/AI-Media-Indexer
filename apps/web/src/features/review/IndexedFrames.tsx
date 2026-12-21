@@ -1,3 +1,4 @@
+import "../library/frame-strip.css";
 import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Film } from "lucide-react";
 import type { Client } from "../../api/client";
