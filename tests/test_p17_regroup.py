@@ -666,3 +666,83 @@ def test_main_seed_reunites_27_tracks_the_old_edge_only_pass_left_apart(monkeypa
     assert auto_groups.face_changes(previous, result["groups"], set(result["usable"])) == [
         list(range(27))
     ]
+
+
+def test_extra_face_in_hd_pass_does_not_replace_or_duplicate_existing_subject(monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from tools import local_tracks as lt
+
+    image = np.zeros((360, 640, 3), dtype=np.uint8)
+    image[:50] = 128
+    large = np.zeros((900, 1600, 3), dtype=np.uint8)
+    main = np.array(
+        [30, 60, 80, 100, 50, 80, 90, 80, 70, 100, 50, 120, 80, 120, 0.92], dtype=np.float32
+    )
+    duplicate = lt.detailed_landmarks(main, image.shape, large.shape)
+    duplicate[0] += 4
+    other = np.array(
+        [950, 200, 32, 45, 958, 216, 972, 216, 964, 224, 959, 235, 971, 235, 0.89], dtype=np.float32
+    )
+    weak = other.copy()
+    weak[0] = 1200
+    weak[-1] = 0.67
+    frame = SimpleNamespace(width=1920, height=1080)
+    monkeypatch.setattr(lt, "detector_image", lambda *a, **k: large)
+    monkeypatch.setattr(lt, "detect_faces", lambda *a: main[None])
+    rejected = []
+    monkeypatch.setattr(lt, "_confirm_subject", lambda image, detector, face: rejected.append(face))
+    detector = SimpleNamespace(
+        setInputSize=lambda shape: None,
+        detect=lambda im: (None, np.stack([duplicate, other, weak])),
+    )
+    measured, found = lt.frame_faces(frame, image, detector)
+    assert measured is large and len(found) == 2 and len(rejected) == 1
+    np.testing.assert_allclose(lt.detailed_landmarks(found[0], large.shape, image.shape), main)
+    np.testing.assert_allclose(found[1], other)
+    # No unnecessary work for a stationary scene or a failed confirmation.
+    assert lt.frame_faces(frame, image, detector, probe=False)[0] is image
+    detector.detect = lambda im: (None, np.stack([duplicate, weak]))
+    assert lt.frame_faces(frame, image, detector)[0] is image
+
+
+def test_established_face_group_needs_two_encoders_and_disjoint_measured_times():
+    import numpy as np
+
+    from tools.track_compare import attach_supported_faces
+
+    a, b, c = np.eye(3)
+    rows = [{"spans": [[i * 100, i * 100 + 90]]} for i in range(6)]
+    # One off-angle sighting falls below EdgeFace's ordinary joining threshold.
+    angled = 0.46 * a + np.sqrt(1 - 0.46**2) * b
+    aligned = 0.64 * a + np.sqrt(1 - 0.64**2) * b
+    groups = [[0, 1, 2], [4, 5]]
+    left = [a, a, a, angled, c, c]
+    right = [a, a, a, aligned, c, c]
+    assert attach_supported_faces(rows, groups, left, right) == [[0, 1, 2, 3], [4, 5]]
+    assert groups == [[0, 1, 2], [4, 5]]
+    # Agreement in EdgeFace alone, or a similarly convincing competing group,
+    # is insufficient evidence for automatic assignment.
+    assert attach_supported_faces(rows, groups, left, [a, a, a, c, c, c]) == groups
+    assert attach_supported_faces(rows, groups, [a, a, a, angled, a, a], right) == groups
+    rows[3]["spans"].append((51, 80))
+    assert attach_supported_faces(rows, groups, left, right) == groups
+
+
+def test_new_face_assignments_cannot_recruit_or_hide_simultaneous_competitors():
+    import numpy as np
+
+    from tools.track_compare import attach_supported_faces
+
+    a, b, c = np.eye(3)
+    rows = [{"spans": [[i * 100, i * 100 + 90]]} for i in range(6)]
+    rows[4]["spans"] = [[340, 410]]
+    first = 0.5 * a + np.sqrt(0.75) * b
+    second = 0.48 * a + np.sqrt(1 - 0.48**2) * b
+    # This candidate is similar to the new additions alone.
+    bridge = 0.2 * a + 0.8 * b + np.sqrt(0.32) * c
+    signals = [a, a, a, first, second, bridge]
+    assert attach_supported_faces(rows, [[0, 1, 2]], signals, signals) == [[0, 1, 2, 3]]
+    assert attach_supported_faces(rows, [[0, 1]], signals, signals) == [[0, 1]]

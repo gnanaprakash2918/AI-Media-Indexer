@@ -58,7 +58,10 @@ Open **Dashboard** and click a recording. Use the row below its thumbnail to swi
    Choose **Cluster Voices** in **Voices** to regroup speakers. For individual corrections open **Clip details** or **Manage clusters**.
 
 Grouping preserves manual edits and uses existing detections. **Run again**
-replaces that analysis, including its names and edits.
+replaces that analysis, including its names and edits. To fix split groups, use
+**Cluster Faces** first. If a face never appeared in the index, only a fresh
+face detection pass can find it. Test on a new recording before replacing an
+edited analysis. See [detection and grouping checks](docs/models.md#face-and-speaker-grouping-checks).
 
 If **Faces** reports an older API, click **Recheck API** after restarting.
 To verify the running API in a spare PowerShell tab, run the following command.

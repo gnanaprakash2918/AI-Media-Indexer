@@ -83,7 +83,7 @@ def spans(row):
 
 
 def disjoint(rows, members):
-    intervals = sorted(span for index in members for span in spans(rows[index]))
+    intervals = sorted((a, b) for index in members for a, b in spans(rows[index]))
     return all(b <= c for (_, b), (c, _) in pairwise(intervals))
 
 

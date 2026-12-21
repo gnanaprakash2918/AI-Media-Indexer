@@ -116,6 +116,7 @@ On Windows with the installed local people environment, run these in the checkou
 
 ```powershell
 .local/people/Scripts/python.exe -m tools.check_face_groups
+.local/people/Scripts/python.exe -m tools.check_face_recall
 .local/people/Scripts/python.exe -m tools.check_voice_groups
 .local/people/Scripts/python.exe -m tools.check_voice_groups --wespeaker
 ```
@@ -123,6 +124,10 @@ On Windows with the installed local people environment, run these in the checkou
 Both checks generate disposable fixtures. The first uses a drawn avatar, foreshortening, in-plane rotation, lighting, backgrounds, glasses, scale and a simultaneous appearance exclusion. The second uses Microsoft Hazel and Zira reading different and identical phrases with changes in speech rate and added noise. Permutations reuse the same samples. These checks cannot establish performance on distinct real faces, genuine profiles, similar speakers, overlapping speech or other languages. The labels remain anonymous estimates for one recording.
 
 ### Automatic face grouping
+
+[Google Photos describes](https://support.google.com/photos/answer/6128838?hl=en) face detection, numerical representations, similarity grouping and user review. It can also use evidence from adjacent captures and clothing. [FaceNet](https://arxiv.org/abs/1503.03832) describes embedding research. These sources do not specify the current production pipeline, weights or merge thresholds. This implementation uses local measurements and groups only within a recording. It never treats clothing, timing or voice alone as proof of a face match.
+
+For high-resolution video the worker also checks a larger image for additional faces when it has already located a foreground subject. It maps existing landmarks into the second image and suppresses duplicates. A weak extra proposal must yield a single centered, high-confidence face after local alignment. The worker limits weak refinements to eight per frame and skips redundant probes in static scenes. The same box and time are rechecked during grouping. Rebuilding face tracks is needed to recover missing detections. This operation replaces face edits. **Cluster Faces** only compares existing observations.
 
 The first pass follows [FaceManager on main at e92a78c](https://github.com/gnanaprakash2918/AI-Media-Indexer/blob/e92a78cd63e51feff1ab5605fb57b23884096fcd/core/processing/identity.py). That branch defines DBSCAN in the utility. Its ingestion path inserts a face without a cluster ID. This branch invokes the utility’s approach during ingestion and when you choose **Group similar**.
 
@@ -137,16 +142,21 @@ The [73,084,333-byte ONNX export](https://github.com/yakhyo/edgeface-onnx/releas
 
 The second pass starts with an EdgeFace cosine threshold of 0.54. The speaker thresholds are 0.70 for WeSpeaker and 0.65 for ERes2Net. Two strong matches between different views can rescue a borderline face pair. EdgeFace can reconcile separate groups with support from multiple members and a leave-one-out check for every member. If several groups are close, all competing groups must agree and have disjoint times before they can support a merge. These scores are local heuristics. They do not establish identity.
 
+An isolated track has one additional chance to join a group of at least three. Both encoders must prefer the same destination by a margin of 0.10. The EdgeFace centroid similarity must reach 0.40 and SFace 0.45. At least two original members must support that assignment in both spaces. A conflicting view, a simultaneous appearance or an ambiguous best group stops the assignment. Representatives remain fixed during this check to prevent newly added clips from recruiting more clips.
+
 ### Synthetic comparison
+
+The two-face check uses a fixed foreground avatar and 50 simultaneous smaller views of that same avatar with variations in scale, brightness, roll and simulated glasses. It checks secondary detection, then groups the secondary observations separately. The original worker recovered 21 secondary faces. The additional pass recovered 38, all grouped together, without duplicate detections or foreground errors. Twelve secondary faces were still missed. This is a controlled detector test. A real profile, crowded background, different identities or an actual occlusion can change the result.
 
 The source was [Synthetic Identity Faces by willalexm](https://huggingface.co/datasets/willalexm/synthetic-identity-faces/tree/ee3af7a4c93987f58db492149715ed6236c10729), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The first 400 validation images were used for tuning. The first 400 test images represent 15 other synthetic identities with machine labels. They include variations in pose, appearance and lighting. The benchmark shuffles these images, fits them into a lossless 640 × 640 video and treats each measured appearance as a separate track. Both passes used the same boxes and aligned crops. The 27-view subset uses the first 27 filenames in sorted order before shuffling. All 27 share one machine label.
 
 | Method | 27-view subset, largest group | Correct pairs out of 5,180 | Wrong cross-person pairs | Groups of two or more |
 | --- | ---: | ---: | ---: | ---: |
 | First pass with SFace and DBSCAN | 3 | 98 | 0 | 10 |
-| Combined automatic grouping | 27 | 5,040 | 0 | 15 |
+| Combined grouping at a864f64 | 27 | 5,040 | 0 | 15 |
+| Combined grouping with two-encoder support for isolated views | 27 | 5,131 | 0 | 15 |
 
-All 400 portraits produced one usable detection. The two-model extraction took 35.56 seconds on Windows with an RTX 4060 Laptop GPU. This excludes video creation, initial detection and clustering. The previous EdgeFace-only pipeline at `d7d8b41` recovered the same 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The new first pass adds work. This sample shows no overall recall gain over EdgeFace alone. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
+All 400 portraits produced one usable detection. The most recent two-model extraction took 31.94 seconds on Windows with an RTX 4060 Laptop GPU. This excludes video creation, initial detection and clustering. The previous EdgeFace-only pipeline at `d7d8b41` recovered the same 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The new first pass adds work. This sample shows no overall recall gain over EdgeFace alone. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
 
 The benchmark reuses images across pairs and has now been used to check multiple implementations. The source filters generated identities with a recognition model. These numbers cannot establish performance on private footage, crowded scenes, severe occlusion or any other product.
 

@@ -9,7 +9,13 @@ from itertools import combinations
 import numpy as np
 
 from tools import edgeface, main_faces
-from tools.local_tracks import audio_window, detector_image, frame_faces, track_candidates
+from tools.local_tracks import (
+    audio_window,
+    detailed_landmarks,
+    detector_image,
+    frame_faces,
+    track_candidates,
+)
 from tools.track_models import BASE, WESPEAKER, enhanced, ready
 
 
@@ -337,19 +343,6 @@ def sface_vector(crop, encoder):
     return normalized(original + alternate)
 
 
-def detailed_landmarks(face, detected_shape, detailed_shape):
-    """Map YuNet's box and five landmarks between the same oriented frame views."""
-    h, w = detected_shape[:2]
-    H, W = detailed_shape[:2]
-    factors = np.array([W / w, H / h], dtype=np.float32)
-    mapped = face.copy()
-    mapped[:2] *= factors
-    mapped[2:4] *= factors
-    points = mapped[4:14].reshape(5, 2)
-    points[:] = (points + 0.5) * factors - 0.5
-    return mapped
-
-
 @cache
 def edge_model():
     if not enhanced():
@@ -663,6 +656,77 @@ def automatic_faces(path, rows, *, main_only=False):
     return group_observations(rows, owners, pairs, use_edge=use_edge)
 
 
+def attach_supported_faces(rows, groups, edge, sface):
+    """Match an isolated sighting to established, independent examples.
+
+    Freeze both sets of representatives for the entire pass. A new member
+    cannot recruit another member, and a simultaneous rival still counts.
+    """
+    assigned = {i for g in groups for i in g}
+    pending = [
+        i
+        for i in range(len(rows))
+        if i not in assigned and edge[i] is not None and sface[i] is not None
+    ]
+    if not pending or not any(len(g) >= 3 for g in groups):
+        return groups
+    # Include two-track groups in competition even though they cannot accept a match.
+    anchors = []
+    edge_centers = []
+    sface_centers = []
+    for j, group in enumerate(groups):
+        if any(edge[i] is None or sface[i] is None for i in group):
+            continue
+        e = normalized(np.sum([edge[i] for i in group], axis=0))
+        s = normalized(np.sum([sface[i] for i in group], axis=0))
+        if e is None or s is None:
+            continue
+        anchors.append(j)
+        edge_centers.append(e)
+        sface_centers.append(s)
+    if not anchors:
+        return groups
+    proposals = []
+    ec, sc = np.stack(edge_centers), np.stack(sface_centers)
+    for start in range(0, len(pending), 64):
+        batch = pending[start : start + 64]
+        similarity = np.stack([edge[i] for i in batch]) @ ec.T
+        corroboration = np.stack([sface[i] for i in batch]) @ sc.T
+        for i, es, ss in zip(batch, similarity, corroboration, strict=True):
+            winner = int(es.argmax())
+            e, s = float(es[winner]), float(ss[winner])
+            j = anchors[winner]
+            group = groups[j]
+            if len(group) < 3 or e < 0.40 or s < 0.45:
+                continue
+            es[winner] = ss[winner] = -2
+            if e - es.max() < 0.10 or s - ss.max() < 0.10:
+                continue
+            # Both encoders must agree on the same two independent tracks.
+            support = 0
+            for member in group:
+                affinity = edge[i] @ edge[member]
+                if affinity < 0.17:
+                    break
+                if affinity >= 0.38 and sface[i] @ sface[member] >= 0.40:
+                    support += 1
+            else:
+                if support >= 2:
+                    proposals.append((-(e + s), main_faces.spans(rows[i])[0][0], i, j))
+    if not proposals:
+        return groups
+    result = [list(group) for group in groups]
+    for _, _, i, j in sorted(proposals):
+        group = result[j]
+        if len(group) >= 1000 or not main_faces.disjoint(rows, [*group, i]):
+            continue
+        if all(edge[i] @ edge[k] >= 0.17 for k in group):
+            group.append(i)
+    for group in result:
+        group.sort(key=lambda i: main_faces.spans(rows[i])[0][0])
+    return sorted(result, key=lambda g: (-len(g), main_faces.spans(rows[g[0]])[0][0], g[0]))
+
+
 def group_observations(rows, owners, pairs, *, use_edge):
     observations = []
     tracks = [[] for _ in rows]
@@ -717,7 +781,7 @@ def group_observations(rows, owners, pairs, *, use_edge):
             ):
                 continue
         groups.append(group)
-    report["groups"] = groups
+    report["groups"] = attach_supported_faces(rows, groups, vectors, sface_means)
     report["model"] += " + EdgeFace Base"
     report["usable"] = sorted(
         {i for i, v in enumerate(vectors) if v is not None} | {i for group in held for i in group}

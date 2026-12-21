@@ -238,16 +238,103 @@ def detect_faces(detector, image, recover=True):
     return None
 
 
-def frame_faces(frame, image, detector, recover=True):
-    """Keep the existing detector coordinates, retry an empty HD frame at higher resolution."""
+def detailed_landmarks(face, detected_shape, detailed_shape):
+    """Map YuNet's box and five landmarks between the same oriented frame views."""
+    h, w = detected_shape[:2]
+    H, W = detailed_shape[:2]
+    factors = np.array([W / w, H / h], dtype=np.float32)
+    mapped = face.copy()
+    mapped[:2] *= factors
+    mapped[2:4] *= factors
+    points = mapped[4:14].reshape(5, 2)
+    points[:] = (points + 0.5) * factors - 0.5
+    return mapped
+
+
+def _new_subject(face, known):
+    # Large changes in roll expand the enclosing box. IoU alone can leave
+    # duplicates. Be conservative when the centers are too close to resolve.
+    x, y, w, h = face[:4]
+    for row in known:
+        a, b, u, v = row[:4]
+        width = max(0, min(x + w, a + u) - max(x, a))
+        height = max(0, min(y + h, b + v) - max(y, b))
+        if width * height >= 0.40 * min(w * h, u * v):
+            return False
+    return True
+
+
+def _confirm_subject(image, detector, face):
+    """A weak proposal needs an isolated high-confidence, upright second measurement."""
+    import cv2
+
+    x, y, w, h = map(float, face[:4])
+    if min(w, h) < 16:
+        return None
+    tilt = float(np.degrees(np.arctan2(face[7] - face[5], face[6] - face[4])))
+    if abs(tilt) > 65:
+        return None
+    center = (x + w / 2, y + h / 2)
+    transform = cv2.getRotationMatrix2D(center, tilt, 128 / max(w, h))
+    transform[:, 2] += np.array([112, 112]) - center
+    patch = cv2.warpAffine(image, transform, (224, 224), borderMode=cv2.BORDER_REPLICATE)
+    detector.setInputSize((224, 224))
+    high = track_candidates(detector, patch)
+    if high is None or len(high) != 1:
+        return None
+    refined = high[0]
+    if (
+        refined[-1] < 0.85
+        or np.linalg.norm(refined[:2] + refined[2:4] * 0.5 - 112) > 20
+        or not 85 <= max(refined[2:4]) <= 170
+    ):
+        return None
+    inverse = cv2.invertAffineTransform(transform)
+    landmarks = refined[4:14].reshape(5, 2) @ inverse[:, :2].T + inverse[:, 2]
+    if np.any(landmarks < 0) or np.any(landmarks >= [image.shape[1], image.shape[0]]):
+        return None
+    # Keep the measured frame box but recover landmarks in the source orientation.
+    candidate = face.copy()
+    candidate[4:14] = landmarks.flatten()
+    candidate[-1] = refined[-1]
+    return candidate
+
+
+def frame_faces(frame, image, detector, recover=True, *, probe=True):
+    """Use an independent pass to find a small subject beside a larger face."""
     found = detect_faces(detector, image, recover)
-    if found is not None or not recover or max(frame.width, frame.height) <= 640:
+    if not recover or (found is not None and not probe) or max(frame.width, frame.height) <= 640:
         return image, found
     if np.ptp(image[::8, ::8], axis=(0, 1)).max() < 16:
-        return image, None
+        return image, found
     detailed = detector_image(frame, long_edge=1600)
-    found = detect_faces(detector, detailed, recover=False)
-    return detailed, found
+    height, width = detailed.shape[:2]
+    detector.setInputSize((width, height))
+    _, more = detector.detect(detailed)
+    if more is None:
+        return image, found
+    known = (
+        []
+        if found is None
+        else [detailed_landmarks(face, image.shape, detailed.shape) for face in found]
+    )
+    initial = len(known)
+    # Bound refinements separately from high-confidence proposals.
+    budget = 8
+    for candidate in more:
+        if not _new_subject(candidate, known):
+            continue
+        if candidate[-1] < 0.80:
+            if not budget:
+                continue
+            budget -= 1
+            candidate = _confirm_subject(detailed, detector, candidate)
+            if candidate is None:
+                continue
+        known.append(candidate)
+    if len(known) == initial:
+        return image, found
+    return detailed, np.stack(known)
 
 
 def faces(path, start, end, objects=False):
@@ -271,6 +358,8 @@ def faces(path, start, end, objects=False):
         next_at = start
         previous = None
         retry_at = start
+        detail_at = start
+        prior_detail = None
         for frame in source.decode(video):
             if frame.pts is None:
                 raise ValueError("Missing timestamp")
@@ -293,7 +382,22 @@ def faces(path, start, end, objects=False):
             else:
                 # Retry immediately on a lost face, then at most once a
                 # second while the shot remains empty.
-                measured, found = frame_faces(frame, image, detector, recover=ms >= retry_at)
+                # Global shot differences can hide a small moving subject.
+                # Skip redundant HD scans only for stationary scenes.
+                probe = cut or ms >= detail_at
+                if max(frame.width, frame.height) > 640:
+                    motion = cv2.resize(image, (128, 72), interpolation=cv2.INTER_AREA)
+                    if prior_detail is not None and not probe:
+                        change = cv2.absdiff(motion, prior_detail)
+                        probe = np.count_nonzero(change.max(axis=2) > 24) >= 4
+                    prior_detail = motion
+                measured, found = frame_faces(
+                    frame, image, detector, recover=cut or ms >= retry_at, probe=probe
+                )
+                if measured is not image:
+                    detail_at = ms
+                elif probe:
+                    detail_at = ms + 600
                 h, w = measured.shape[:2]
                 if found is not None:
                     retry_at = ms
