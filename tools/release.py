@@ -9,7 +9,25 @@ import tomllib
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+# A new screenshot at an old path still needs a separate synthetic-data review.
+SYNTHETIC_IMAGES = {
+    "apps/web/gpu/avatar.png": "e7966839bef51196b25ca85ffbeff1b0e2194635ba246a3d561183bb5b3e8395",
+    "docs/face-clips.png": "8eb830c1e079fc46a5ab19f3ebe41b918ce0774d059b6a25377e024ecb98c9f1",
+    "docs/sam-tracking.png": "ba5909a582cfb1a35023c9f823a4432b179dfb9b88d512c07e352cd5d3c1ac3e",
+    "docs/silent-frame-search.png": "401454b920ee643a6167d0266d07f1a9da0f35bc4e07283e84c41282127c66e3",
+    "docs/voice-clips.png": "1fb813f5842036656033122f0952702f8441318edadc0fb8165ba2494806cc1b",
+}
+
 ROOT_FILES = {
+    *SYNTHETIC_IMAGES,
+    "docs/architecture.svg",
+    "docs/branch-features.csv",
+    "docs/branch-heads.json",
+    "docs/branch-routes.csv",
+    "docs/receipts/ask-synthetic-v1.json",
+    "profiles/ocr.in",
+    "profiles/ocr.lock",
+    "profiles/rag.json",
     ".dockerignore",
     ".env.example",
     ".gitattributes",
@@ -97,7 +115,11 @@ def snapshot(revision):
                 continue
             if not allowed(info.filename) or (info.external_attr >> 28) == 10:
                 raise ValueError("Unexpected source entry: " + info.filename)
-            files[info.filename] = source.read(info)
+            data = source.read(info)
+            pin = SYNTHETIC_IMAGES.get(info.filename)
+            if pin and hashlib.sha256(data).hexdigest() != pin:
+                raise ValueError("Unreviewed fixture image: " + info.filename)
+            files[info.filename] = data
     return files
 
 
@@ -124,6 +146,7 @@ def package(out: Path):
         "revision": head,
         "status": state(phases),
         "local_image_ids": image_ids(),
+        "image_provenance": "Local inventory only. Image builds are not bound to this revision.",
         "alembic_revision": "019",
         "processors": ["srt-1"],
         "model_weights": [],

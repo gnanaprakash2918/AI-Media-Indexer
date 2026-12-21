@@ -1,3 +1,10 @@
+import io
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+
+from tools import release
 from tools.release import allowed, state
 
 
@@ -33,3 +40,26 @@ def test_source_only_and_complete():
     assert state(phases) == "ready_for_review"
     phases["P12"]["blocked_by"] = ["provider"]
     assert state(phases) == "candidate"
+
+
+def test_archive_covers_the_checkout():
+    # Git is required by the packager. Include the actual committed file list
+    # so an unreviewed addition cannot silently break the next candidate.
+    if Path(".git").exists():
+        files = release.snapshot("HEAD")
+    else:
+        # The unpacked candidate also carries its standalone fixture set.
+        files = {name for name in release.ROOT_FILES if Path(name).is_file()}
+    assert set(release.SYNTHETIC_IMAGES) <= set(files)
+    assert {"profiles/ocr.lock", "profiles/rag.json", "docs/branch-heads.json"} <= set(files)
+    assert not allowed("docs/unreviewed.csv")
+    assert not allowed("apps/web/gpu/new.png")
+
+
+def test_replaced_picture_blocks_packaging(monkeypatch):
+    archive = io.BytesIO()
+    with ZipFile(archive, "w") as source:
+        source.writestr("apps/web/gpu/avatar.png", b"unreviewed")
+    monkeypatch.setattr(release, "git", lambda *args: archive.getvalue())
+    with pytest.raises(ValueError, match="Unreviewed fixture"):
+        release.snapshot("ignored")
