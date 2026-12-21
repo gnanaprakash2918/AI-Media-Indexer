@@ -98,3 +98,9 @@ The local worker uses the existing Windows tracking environment for both provide
 | Sound events | [Sherpa-ONNX Zipformer Small](https://k2-fsa.github.io/sherpa/onnx/audio-tagging/pretrained_models.html), 91,932,865 bytes plus 14,675 bytes of labels | The full-precision AudioSet model classifies 16 kHz mono audio in three-second windows spaced up to 1.5 seconds apart. The final window follows the end of each audible run. Near-silent gaps of at least 750 ms separate runs. Overlapping labels are merged for up to 12 seconds. These are estimated windows, not precise sound boundaries. |
 
 The model outputs are category suggestions. The current cutoffs of 0.45 for objects and 0.35 for sounds are implementation choices pending holdout calibration. Short events, unsupported classes, mixing and sampling can cause misses. This path uses label retrieval and temporal rank fusion. Open-vocabulary audio embeddings, arbitrary scene narration and active-speaker verification remain separate evaluation work. Automatic indexing does not create SAM masks or biometric enrollment.
+
+## Long speech recordings
+
+For recordings over ten minutes with known duration, the worker streams one FFmpeg decode into ten-minute blocks at 16 kHz mono. Each block includes up to five seconds of audio from its neighbors. The block containing the midpoint of each recognized word owns that word. Without word timings, the same rule applies to the entire segment. Offsets come from audio sample counts on the normalized recording timeline.
+
+Automatic recognition can choose a language per block and stores it on each cue. An explicit language setting overrides detection. This bounds the decoded audio in memory. Text and cue metadata still accumulate. Timing jitter near a boundary, language changes inside a block, overlapping voices and drift on damaged inputs still need evaluation against human labels.

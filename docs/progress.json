@@ -334,8 +334,8 @@
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {
-      "state": "blocked",
-      "last_step": 0,
+      "state": "working",
+      "last_step": 2,
       "checks": [
         {
           "command": [
@@ -346,13 +346,13 @@
             "tests/test_p11_speech.py"
           ],
           "exit": 0,
-          "seconds": 3.297
+          "seconds": 6.875
         }
       ],
       "blocked_by": [
-        "Real speech, alignment, locale tests, all quality metrics and worker path"
+        "Real multilingual recordings, word alignment, within-block language switches, overlap accuracy, code-switching and long-run recovery remain unqualified."
       ],
-      "revision_or_diff_id": "eb68fcc2911a21c294dfaa29525fd091deb06b217b444ee0f4944e4993423c10",
+      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
       "receipt": "docs/receipts/P11.md"
     },
     "P12": {

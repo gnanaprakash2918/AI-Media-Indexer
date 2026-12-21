@@ -89,8 +89,15 @@ def recognize(target, language, duration):
         raise ValueError("Local speech unavailable")
     emit("provider.start", provider="speech")
     result = subprocess.run(
-        [str(SPEECH_PYTHON.resolve()), "-m", "tools.local_speech", str(target), language],
-        timeout=18000,
+        [
+            str(SPEECH_PYTHON.resolve()),
+            "-m",
+            "tools.local_speech",
+            str(target),
+            language,
+            str(duration),
+        ],
+        timeout=max(18000, duration // 1000 + 900),
         check=True,
         env=environment(),
         stdout=subprocess.PIPE,
@@ -98,8 +105,12 @@ def recognize(target, language, duration):
     )
     data = json.loads(result.stdout)
     cues = [
-        (start, min(end, duration), text)
-        for start, end, text in data["cues"]
+        (start, min(end, duration), text, locale)
+        for (start, end, text), locale in zip(
+            data["cues"],
+            data.get("cue_languages", [data["language"]] * len(data["cues"])),
+            strict=True,
+        )
         if 0 <= start < min(end, duration) and text.strip()
     ]
     emit("provider.batch", provider="speech", cues=len(cues))
@@ -163,7 +174,7 @@ async def save_cues(db, source, rows, partition, annotation, method, language, s
         segments = []
         observations = []
         links = []
-        for start, end, text in batch:
+        for start, end, text, *languages in batch:
             bounds = span(start, end)
             segment, observation = uuid4(), uuid4()
             ids.append(observation)
@@ -178,7 +189,7 @@ async def save_cues(db, source, rows, partition, annotation, method, language, s
                     "partition_id": partition,
                     "stream_id": annotation,
                     "text": text,
-                    "language": language,
+                    "language": languages[0] if languages else language,
                     "channel": "subtitle",
                     "provider_key": method,
                     "provenance": "sidecar" if side else "asr",
@@ -311,7 +322,7 @@ async def build_index(job, vectors, outline):
     if job.stage == "frames" and not vectors:
         raise ValueError("No visual encoder")
     if vectors or not rebuilding or job.stage == "reindex":
-        times = [(start, end) for start, end, _ in cues]
+        times = [(cue[0], cue[1]) for cue in cues]
         if job.stage in ("frames", "embeddings"):
             async with engine.begin() as db:
                 if not await decide(db, job, rev.id, "process", None, job.epoch):

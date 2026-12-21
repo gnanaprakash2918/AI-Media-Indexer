@@ -34,6 +34,17 @@ def main():
     model = WhisperModel(
         str(check("speech")), device="cuda", compute_type="float16", local_files_only=True
     )
+    if len(sys.argv) > 3 and int(sys.argv[3]) > 600000:
+        from tools.index_progress import report
+        from tools.speech_windows import long_recording
+
+        try:
+            data = long_recording(model, sys.argv[1], sys.argv[2], detect, report)
+            print(json.dumps(data, allow_nan=False))
+        finally:
+            for handle in handles:
+                handle.close()
+        return
     audio = decode_audio(sys.argv[1])
     language = detect(model, audio) if sys.argv[2] == "und" else sys.argv[2]
     # Keep original times. VAD concatenation can span long gaps or drop vocals.
