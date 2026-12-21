@@ -156,7 +156,7 @@ test("busy face suggestions retry and a failed model can be retried in place", a
       status,
       json:
         status === 200
-          ? { items: [], clusters: [], limited: false }
+          ? { items: [], clusters: [], limited: false, model: "EdgeFace Base" }
           : { detail: "private provider error" },
     });
   });
@@ -164,7 +164,7 @@ test("busy face suggestions retry and a failed model can be retried in place", a
   await page.getByRole("button", { name: "Suggest face groups" }).click();
   const box = page.getByRole("region", { name: "Similar tracks" });
   const retry = box.getByRole("button", { name: "Retry comparison" });
-  await expect(box.getByRole("alert")).toContainText("SFace");
+  await expect(box.getByRole("alert")).toContainText("Face comparison");
   await expect(box).not.toContainText("private provider");
   await retry.click();
   await expect(box.getByRole("alert")).toContainText("timed out");
@@ -172,6 +172,7 @@ test("busy face suggestions retry and a failed model can be retried in place", a
   await expect(box.getByRole("alert")).toContainText("restart the API");
   await retry.click();
   await expect(box).toContainText("No similar groups found");
+  await expect(box).toContainText("EdgeFace Base");
   expect(statuses).toHaveLength(0);
 });
 

@@ -4,11 +4,13 @@ import json
 import sys
 from bisect import bisect_left, insort
 from functools import cache
+from itertools import combinations
 
 import numpy as np
 
+from tools import edgeface
 from tools.local_tracks import audio_window, detector_image, frame_faces
-from tools.track_models import BASE, ready
+from tools.track_models import BASE, enhanced, ready
 
 
 def normalized(vec):
@@ -18,46 +20,59 @@ def normalized(vec):
     return vec.flatten() / norm if norm > 1e-6 else None
 
 
-def _supported(left, right, matrix, threshold):
+def _supported(left, right, matrix, threshold, *, edge=False):
     """A weak pair needs consistent, independent support across the whole set."""
     if max(len(left), len(right)) < 2:
         return False
     a, b = matrix[left], matrix[right]
     cross = a @ b.T
     # Reject dissimilar pairs and tracks supported by just one bridging example.
-    floor = max(0.40, threshold - 0.23)
+    floor = 0.17 if edge else max(0.40, threshold - 0.23)
+    centroid_floor = 0.40 if edge else threshold - 0.10
+    member_floor = 0.48 if edge else threshold
     if cross.min() < floor:
         return False
     for scores, other in ((cross, b), (cross.T, a)):
         if scores.shape[1] == 1:
             continue
         centroid_length = np.linalg.norm(other.sum(axis=0))
-        if (
-            centroid_length < 1e-6
-            or (scores.sum(axis=1) / centroid_length).min() < threshold - 0.10
-        ):
+        if centroid_length < 1e-6 or (scores.sum(axis=1) / centroid_length).min() < centroid_floor:
             return False
         # Require multiple independently supported rows on BOTH sides.
         # A singleton must itself match at least two members of the larger set.
         supports = np.count_nonzero(scores >= threshold - 0.10, axis=1)
         if np.count_nonzero(supports >= 2) < min(2, len(scores)):
             return False
-    # A member must pass the original automatic threshold without using its
+    # A member must pass the leave-one-out check without using its
     # own embedding to strengthen the group it is being compared with.
     joined = np.concatenate((a, b))
     others = joined.sum(axis=0) - joined
     lengths = np.linalg.norm(others, axis=1)
     return bool(
         (lengths > 1e-6).all()
-        and (np.einsum("ij,ij->i", joined, others) >= threshold * lengths).all()
+        and (np.einsum("ij,ij->i", joined, others) >= member_floor * lengths).all()
     )
 
 
-def _reconcile(groups, intervals, matrix, threshold):
+def _coherent_rivals(i, j, score, scores, means, intervals):
+    """A tie can represent the same face in several shots. Require all rivals to agree."""
+    if score < 0.64:
+        return False
+    rivals = np.flatnonzero(scores > score - 0.06)
+    if not 0 < len(rivals) <= 8:
+        return False
+    return all(
+        means[a] @ means[b] >= 0.58 and not simultaneous(intervals[a], intervals[b])
+        for a, b in combinations([i, j, *rivals], 2)
+    )
+
+
+def _reconcile(groups, intervals, matrix, threshold, *, edge=False):
     """Revisit fragmented groups using independent observations, never just a pair."""
     # Bound both the number of refinement rounds and temporary score storage.
     # Only groups with at least two independent tracks can act as destinations.
-    for _ in range(6):
+    proposal_floor = 0.50 if edge else threshold + 0.02
+    for _ in range(10 if edge else 6):
         if len(groups) < 2 or all(len(group) == 1 for group in groups):
             break
         means = np.stack([matrix[group].mean(axis=0) for group in groups])
@@ -72,18 +87,20 @@ def _reconcile(groups, intervals, matrix, threshold):
             if len(targets) < len(groups) // 2:
                 # Avoid an extra full pairwise pass over unrelated singletons.
                 plausible = sample @ target_means.T
-                candidates = np.flatnonzero(plausible.max(axis=1) >= threshold + 0.02) + start
+                candidates = np.flatnonzero(plausible.max(axis=1) >= proposal_floor) + start
             else:
                 candidates = np.arange(start, start + len(sample))
             for i, scores in zip(candidates, means[candidates] @ means.T, strict=True):
                 scores[i] = -2
                 j = int(scores.argmax())
                 score = float(scores[j])
-                if len(groups[j]) < max(2, len(groups[i])) or score < threshold + 0.02:
+                if len(groups[j]) < max(2, len(groups[i])) or score < proposal_floor:
                     continue
                 # Even overlapping rivals count as ambiguity, never as proof.
                 scores[j] = -2
-                if score - scores.max() < 0.06:
+                if score - scores.max() < 0.06 and not (
+                    edge and _coherent_rivals(i, j, score, scores, means, intervals)
+                ):
                     continue
                 proposals.append((score, i, j))
         taken = set()
@@ -93,7 +110,7 @@ def _reconcile(groups, intervals, matrix, threshold):
                 continue
             if simultaneous(intervals[i], intervals[j]):
                 continue
-            if not _supported(groups[i], groups[j], matrix, threshold):
+            if not _supported(groups[i], groups[j], matrix, threshold, edge=edge):
                 continue
             groups[j] = sorted(groups[j] + groups[i])
             intervals[j] = sorted(intervals[j] + intervals[i])
@@ -148,7 +165,7 @@ def view_score(score, left, right, threshold):
     return score
 
 
-def clusters(rows, vectors, threshold, *, views=None):
+def clusters(rows, vectors, threshold, *, views=None, edge=False):
     """Form complete-link seeds, then check for corroborated splits."""
     valid = {i: v for i, vec in enumerate(vectors) if (v := normalized(vec)) is not None}
     if len(valid) < 2:
@@ -208,7 +225,7 @@ def clusters(rows, vectors, threshold, *, views=None):
             groups[selected].append(i)
             for a, b in times:
                 insort(intervals[selected], (a, b))
-    groups = _reconcile(groups, intervals, matrix, threshold)
+    groups = _reconcile(groups, intervals, matrix, threshold, edge=edge)
     matches = [
         sorted((order[j] for j in group), key=lambda i: (spans(i)[0][0], i))
         for group in groups
@@ -256,7 +273,7 @@ def face_window():
     return np.clip((1.18 - r) / 0.56, 0, 1).astype(np.float32)
 
 
-def face_vector(image, face, detector, encoder, *, confirm=False):
+def aligned_crop(image, face, detector, encoder, *, confirm=False):
     import cv2
 
     # Realign strongly tilted faces inside the measured region. Never switch
@@ -282,6 +299,12 @@ def face_vector(image, face, detector, encoder, *, confirm=False):
                 confirm = False
         if confirm:
             return None
+    return crop
+
+
+def sface_vector(crop, encoder):
+    import cv2
+
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY).astype(np.float32)
     mask = face_window()
     # Remove broad spatial lighting changes from the auxiliary view only.
@@ -313,10 +336,29 @@ def detailed_landmarks(face, detected_shape, detailed_shape):
     return mapped
 
 
-def faces(path, rows):
+@cache
+def edge_model():
+    if not enhanced():
+        return None
+    if not ready("edgeface"):
+        raise ValueError("Invalid EdgeFace weights")
+    return edgeface.EdgeFace(BASE / edgeface.MODEL)
+
+
+def faces(path, rows, *, legacy=False):
     import av
 
     detector, encoder = face_models()
+    model = None if legacy else edge_model()
+    pending = []
+
+    def flush():
+        if pending:
+            ids, crops = zip(*pending, strict=True)
+            for i, vector in zip(ids, model.embed(crops), strict=True):
+                vectors[i] = vector
+            pending.clear()
+
     times: dict[int, list[int]] = {}
     for i, row in enumerate(rows):
         times.setdefault(row["start_ms"], []).append(i)
@@ -360,10 +402,17 @@ def faces(path, rows):
                         match = detailed_landmarks(match, image.shape, detail.shape)
                         source_image = detail
                     if min(match[2:4]) >= 24:
-                        vectors[i] = face_vector(
-                            source_image, match, detector, encoder, confirm=small
-                        )
-    return vectors, 0.55
+                        crop = aligned_crop(source_image, match, detector, encoder, confirm=small)
+                        if crop is None:
+                            continue
+                        if model is None:
+                            vectors[i] = sface_vector(crop, encoder)
+                        else:
+                            pending.append((i, crop))
+                            if len(pending) == edgeface.BATCH:
+                                flush()
+    flush()
+    return vectors, edgeface.THRESHOLD if model else 0.55
 
 
 @cache
@@ -410,7 +459,7 @@ def _extract(kind, path, rows):
             a, b = row["start_ms"], row["end_ms"]
             if not 0 <= a < b:
                 raise ValueError("Invalid sample")
-            # SFace uses one measured frame. The speaker encoder needs at most ten seconds.
+            # Each face uses one measured frame. The speaker encoder needs at most ten seconds.
             b = min(b, a + (10000 if kind == "voice" else 1))
             if b - start > 300000 or a - end > 5000:
                 break
@@ -442,7 +491,6 @@ def consensus(vectors, minimum, *, eligible=None):
     if len(valid) > 3:
         # Additional views can outvote one bad measurement. A second
         # internally consistent pair or two equally good subsets is ambiguous.
-        from itertools import combinations
 
         for size in range(len(valid), len(vectors) // 2, -1):
             sets = [
@@ -535,9 +583,9 @@ def simultaneous(left, right):
     return False
 
 
-def matches(rows, vectors, threshold, mode, *, views=None):
+def matches(rows, vectors, threshold, mode, *, views=None, edge=False):
     if mode == "automatic":
-        return clusters(rows, vectors, threshold, views=views)
+        return clusters(rows, vectors, threshold, views=views, edge=edge)
     # Broaden suggestions only for a human to review. No automatic write uses this floor.
     review = threshold - 0.10
     if mode == "clusters":
@@ -557,4 +605,12 @@ if __name__ == "__main__":
         raise ValueError("Invalid window")
     gallery: list | None = [] if kind == "face" else None
     vectors, threshold = representatives(kind, path, rows, views=gallery)
-    print(json.dumps(matches(rows, vectors, threshold, mode, views=gallery)))
+    edge = kind == "face" and edge_model() is not None
+    result = matches(rows, vectors, threshold, mode, views=gallery, edge=edge)
+    if kind == "face" and sys.argv[4:] == ["--report"]:
+        result = {
+            "groups": result,
+            "usable": [i for i, vector in enumerate(vectors) if vector is not None],
+            "model": "EdgeFace Base" if edge else "SFace",
+        }
+    print(json.dumps(result))

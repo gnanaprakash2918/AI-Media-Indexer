@@ -699,7 +699,7 @@ export function TrackResults({
 }
 
 function comparisonProblem(error: unknown, kind: Kind) {
-  const model = kind === "face" ? "SFace" : "3D-Speaker";
+  const model = kind === "face" ? "Face comparison" : "3D-Speaker";
   if (!(error instanceof RequestError))
     return "Connection interrupted. Check that the local API is running.";
   switch (error.status) {
@@ -760,6 +760,7 @@ function Suggestions({
   close: () => void;
 }) {
   type Comparison = {
+    model?: string;
     items: Hit[];
     clusters?: Hit[][];
     unusable?: boolean;
@@ -867,8 +868,8 @@ function Suggestions({
         </button>
       </div>
       <small>
-        {kind === "face" ? "SFace · Appearance" : "3D-Speaker · Sound"}{" "}
-        similarity{" "}
+        {page?.model && page.model + " · "}
+        {kind === "face" ? "Appearance" : "Sound"} similarity{" "}
         {anchor || windowMs === null
           ? "across this recording"
           : "in this five-minute window"}

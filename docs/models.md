@@ -30,7 +30,9 @@ For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting
 
 ## Optional local tracking
 
-For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet and SFace for face grouping and pyannote segmentation with ERes2Net for voice grouping. Automatic comparison uses the same local weights as manual suggestions. Comparison spans the recording and checks every interval for collisions. The initial automatic cosine thresholds are 0.55 for faces and 0.65 for voices. Competing groups require a margin of 0.06. A close face pair can qualify through two distinct pairs of consistent views scoring at least 0.61. A further merge of fragmented groups requires independent support across the groups and a check of each member against the rest of the proposed group without its own embedding. These are local heuristics with no calibrated identity guarantees. Automatic groups are capped at 1,000 tracks to keep them editable. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections. **Tracking & masks** uses [SAM 2.1 Tiny](ui.md#install-the-optional-mask-processor-on-windows) for prompted object segmentation. The five pinned SAM files occupy 155,915,242 bytes. Verify them with `uv run python -m indexer.providers.mask`. The worker creates a local model process when a run starts. Scene detection compares downscaled frames locally and requires no additional weights.
+For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet for detection and landmark alignment. [Install EdgeFace Base](ui.md#enable-edgeface-base-on-windows) to compare faces. Older setups without the optional model use SFace. Speaker grouping uses pyannote segmentation with ERes2Net. The app checks every interval for collisions. Automatic groups are capped at 1,000 tracks. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections.
+
+**Tracking & masks** uses [SAM 2.1 Tiny](ui.md#install-the-optional-mask-processor-on-windows) for prompted object segmentation. The five pinned SAM files occupy 155,915,242 bytes. Verify them with `uv run python -m indexer.providers.mask`. The worker creates a local model process when a run starts. Scene detection compares downscaled frames locally and requires no additional weights.
 
 ## Deployment boundary
 
@@ -118,3 +120,26 @@ On Windows with the installed local people environment, run these in the checkou
 ```
 
 Both checks generate disposable fixtures. The first uses a drawn avatar, foreshortening, in-plane rotation, lighting, backgrounds, glasses, scale and a simultaneous appearance exclusion. The second uses Microsoft Hazel and Zira reading different and identical phrases with changes in speech rate and added noise. Permutations reuse the same samples. These checks cannot establish performance on distinct real faces, genuine profiles, similar speakers, overlapping speech or other languages. The labels remain anonymous estimates for one recording.
+
+### EdgeFace Base
+
+The [73,084,333-byte ONNX export](https://github.com/yakhyo/edgeface-onnx/releases/tag/weights) is pinned in `tools/track_models.py`. The local process checks the digest before inference. It compares up to 16 aligned 112 × 112 RGB crops and their reflections in one batch. Both views contribute a single normalized 512-dimensional observation. CUDA can fall back to CPU with the same model. The process returns group indices, the model name and which inputs were measurable. It discards embeddings after each comparison.
+
+Initial cosine thresholds are 0.54 for EdgeFace Base, 0.55 for SFace and 0.65 for voices. Two strong matches between different views can rescue a borderline face pair. EdgeFace can reconcile separate groups with support from multiple members and a leave-one-out check for every member. If several groups are close, all competing groups must agree and have disjoint times before they can support a merge. These scores are local heuristics. They do not establish identity.
+
+### Synthetic comparison
+
+The source was [Synthetic Identity Faces by willalexm](https://huggingface.co/datasets/willalexm/synthetic-identity-faces/tree/ee3af7a4c93987f58db492149715ed6236c10729), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The first 400 validation images were used for tuning. The first 400 test images represent 15 other synthetic identities with machine labels. They include variations in pose, appearance and lighting. The benchmark shuffles these images, fits them into a lossless 640 × 640 video and treats each measured appearance as a separate track. Both pipelines use the same detected boxes. Timings include repeat decoding, landmark detection, embedding and grouping. They exclude creating the video and the initial detection pass.
+
+| Pipeline | Correct same-person pairs out of 5,180 | Wrong cross-person pairs | Groups of two or more | Comparison time |
+| --- | ---: | ---: | ---: | ---: |
+| SFace on CPU | 3,460 | 4 | 32 | 53.75 s |
+| EdgeFace Base on RTX 4060 Laptop | 5,040 | 0 | 15 | 28.75 s |
+
+Both runs had 400 usable detections. These are single runs on Windows. The pairs reuse the same images. The source filters generated identities with a recognition model. This comparison cannot establish performance on private footage, crowded scenes, severe occlusion or any other product.
+
+To reproduce, save the `image` bytes served by the Hugging Face dataset viewer for test rows 0 through 399, default configuration, as `{identity}_{var}.jpg` in a disposable folder. The benchmark checks a combined digest of the filenames and bytes. It stops if the sample changes. The repository includes no portraits from this dataset.
+
+```powershell
+.local/people/Scripts/python.exe -m tools.check_face_benchmark .local/fixtures/synthetic-test
+```

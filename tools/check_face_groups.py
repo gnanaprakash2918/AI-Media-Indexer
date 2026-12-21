@@ -1,4 +1,4 @@
-"""Exercise YuNet and SFace using altered views of the synthetic test avatar.
+"""Exercise the installed detector and face encoder using altered views of the synthetic test avatar.
 
 Run with .local/people/Scripts/python.exe -m tools.check_face_groups.
 Roll and foreshortening in a flat fixture do not validate genuine profile accuracy.
@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from tools.local_tracks import faces
-from tools.track_compare import matches, representatives
+from tools.track_compare import edge_model, matches, representatives
 
 
 def views():
@@ -93,19 +93,21 @@ def verify(folder):
             raise ValueError(f"Missing or ambiguous detection at {at}")
         rows.append({"start_ms": at, "end_ms": at + 100, "box": {"xyxy": boxes[0][0]}})
     vectors, threshold = representatives("face", path, rows)
-    groups = matches(rows, vectors, threshold, "automatic")
+    groups = matches(rows, vectors, threshold, "automatic", edge=edge_model() is not None)
     print("Synthetic view groups", groups)
     if groups != [list(range(len(rows)))]:
         raise ValueError("Synthetic views did not group")
     rng = np.random.default_rng(399)
     for _ in range(100):
         order = rng.permutation(len(rows))
-        shuffled = matches(rows, [vectors[i] for i in order], threshold, "automatic")
+        shuffled = matches(
+            rows, [vectors[i] for i in order], threshold, "automatic", edge=edge_model() is not None
+        )
         if shuffled != groups:
             raise ValueError("View order changed the group")
     print("All 19 views stayed together across 100 shuffles.")
     rows[1]["spans"] = [(0, 100), (200, 300)]
-    groups = matches(rows, vectors, threshold, "automatic")
+    groups = matches(rows, vectors, threshold, "automatic", edge=edge_model() is not None)
     if any(0 in group and 1 in group for group in groups):
         raise ValueError("Simultaneous appearances grouped")
     print("Simultaneous observations stayed separate")
@@ -133,7 +135,7 @@ def verify_small_faces(folder):
         if len(boxes) == 1
     ]
     vectors, threshold = representatives("face", path, rows)
-    groups = matches(rows, vectors, threshold, "automatic")
+    groups = matches(rows, vectors, threshold, "automatic", edge=edge_model() is not None)
     usable = sum(v is not None for v in vectors)
     print("1080p test", len(rows), "detected,", usable, "usable, groups", list(map(len, groups)))
     if usable != 30 or groups != [list(range(30))]:

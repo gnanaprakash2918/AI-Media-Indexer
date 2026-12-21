@@ -13,6 +13,10 @@ SEG = "sherpa-onnx-pyannote-segmentation-3-0"
 SOUND = "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15"
 SOUND_URL = SHERPA + "audio-tagging-models/" + SOUND + ".tar.bz2"
 FILES = {
+    "edgeface_base.onnx": (
+        "b56942f072c67385f44734b9458b0ccc4a2226888a113f77e0c802ad0c77b4c3",
+        "https://github.com/yakhyo/edgeface-onnx/releases/download/weights/edgeface_base.onnx",
+    ),
     "yolox.onnx": (
         "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
         "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/object_detection_yolox/object_detection_yolox_2022nov.onnx",
@@ -47,6 +51,7 @@ WEIGHTS = {
     "object": ["yolox.onnx"],
     "sound": [SOUND + "/model.onnx", SOUND + "/class_labels_indices.csv"],
     "comparison": ["sface.onnx", "yunet.onnx"],
+    "edgeface": ["edgeface_base.onnx"],
     "face": ["yunet.onnx"],
     "voice": [SEG + "/model.onnx", "speaker.onnx"],
 }
@@ -63,9 +68,13 @@ def ready(kind):
         return False
 
 
-def install():
+def install(only=None):
     archives = {}
     for name, (expected, url) in FILES.items():
+        if only is not None and name != only:
+            continue
+        if only is None and name == "edgeface_base.onnx" and not enhanced():
+            continue
         path = BASE / name
         if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == expected:
             continue
@@ -93,10 +102,18 @@ def install():
         tmp.replace(path)
 
 
+def enhanced():
+    return (BASE / "edgeface_base.onnx").exists()
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["install"]:
         install()
+    if sys.argv[1:] == ["edgeface"]:
+        install("edgeface_base.onnx")
     for kind in WEIGHTS:
+        if kind == "edgeface" and not enhanced():
+            continue
         if not ready(kind):
             sys.exit(f"Missing or invalid {kind} weights")
         print(kind, "verified")

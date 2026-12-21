@@ -21,6 +21,7 @@ MODELS = {
     },
     "face": {"yunet.onnx": 232589},
     "face_comparison": {"sface.onnx": 38696353, "yunet.onnx": 232589},
+    "edgeface": {"edgeface_base.onnx": 73084333},
     "voice": {
         "speaker.onnx": 39593762,
         "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913,
@@ -53,6 +54,16 @@ def installed(kind):
         return OCR_PYTHON.is_file() and all((base / name).is_file() for name in MODEL_HASHES)
     if kind == "scene":
         return True
+    if kind == "edgeface":
+        runtime = PYTHON.parents[1] / "Lib/site-packages/onnxruntime/__init__.py"
+        if not runtime.is_file():
+            return False
+    if (
+        kind == "face_comparison"
+        and Path(".local/models/people/edgeface_base.onnx").exists()
+        and not installed("edgeface")
+    ):
+        return False
     try:
         return PYTHON.is_file() and all(
             (Path(".local/models/people") / name).stat().st_size == size

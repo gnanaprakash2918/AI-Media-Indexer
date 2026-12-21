@@ -1,4 +1,4 @@
-"""Recompare whole automatic groups without resetting reviewed memberships."""
+"""Revisit unreviewed face tracks and voice groups without resetting manual edits."""
 
 from collections import defaultdict
 from uuid import UUID
@@ -64,7 +64,40 @@ def expand(tracks, groups):
 
 async def snapshot(db, user, source, kind):
     tracks = await eligible(db, user, source, kind)
-    return tracks, await observations(db, user, kind, tracks)
+    # Start faces from their original tracks. An old, incorrect group must
+    # not collapse unrelated faces into a single vector before comparison.
+    inputs = {key: {"group_id": key} for key in tracks} if kind == "face" else tracks
+    return tracks, await observations(db, user, kind, inputs)
+
+
+def face_changes(tracks, groups, usable):
+    """Only revise complete, changed memberships. Preserve stable group IDs."""
+    previous = defaultdict(set)
+    for key, row in tracks.items():
+        previous[row["group_id"]].add(key)
+    frozen = {key for members in previous.values() if not members <= usable for key in members}
+    # If a proposed group touches protected evidence, withhold that entire
+    # connected component. Other components remain independent.
+    linked = {key: group for group in groups for key in group}
+    pending = list(frozen)
+    while pending:
+        key = pending.pop()
+        for peer in linked.pop(key, ()):
+            if peer not in frozen:
+                old = previous[tracks[peer]["group_id"]]
+                frozen.update(old)
+                pending.extend(old)
+    changed = [
+        group
+        for group in groups
+        if group[0] not in frozen and set(group) != previous[tracks[group[0]]["group_id"]]
+    ]
+    changed.extend(
+        [key]
+        for key, row in tracks.items()
+        if key not in frozen and key not in linked and len(previous[row["group_id"]]) > 1
+    )
+    return changed
 
 
 async def run(db, user, video_id: UUID, kind, request):
@@ -113,9 +146,12 @@ async def run(db, user, video_id: UUID, kind, request):
 
     if _busy.locked():
         raise HTTPException(429)
+    report: dict | None = {} if kind == "face" else None
     async with _busy:
         try:
-            groups = await grouping.compare(kind, backend.path(asset.object_ref), rows, check)
+            groups = await grouping.compare(
+                kind, backend.path(asset.object_ref), rows, check, report=report
+            )
         except grouping.ComparisonUnavailable:
             grouping.unavailable(kind)
             raise HTTPException(503) from None
@@ -126,8 +162,15 @@ async def run(db, user, video_id: UUID, kind, request):
         # Any manual move, rename, detach or reindex invalidates the comparison.
         if not unchanged(tracks, latest):
             raise HTTPException(409)
-        groups = expand(latest, groups)
+        if report is not None:
+            groups = face_changes(latest, groups, report.get("usable", set()))
+        else:
+            groups = expand(latest, groups)
         if groups:
             await grouping.persist(fresh, user, latest, groups)
             await event(fresh, user, "track.corrected", groups[0][0])
-    return {"groups": len(groups), "members": sum(map(len, groups))}
+    separated = sum(len(group) == 1 for group in groups)
+    response = {"groups": len(groups) - separated, "members": sum(map(len, groups)) - separated}
+    if report:
+        response.update(model=report["model"], separated=separated, compared=len(report["usable"]))
+    return response

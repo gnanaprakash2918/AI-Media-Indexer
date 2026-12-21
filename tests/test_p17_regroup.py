@@ -15,6 +15,38 @@ from indexer.worker.stages import tracks as worker
 from tools.seed import identity, seed
 
 
+def test_edgeface_uses_rgb_mirrors_and_rejects_bad_pairs():
+    import numpy as np
+
+    from tools.edgeface import combine, prepare
+
+    crop = np.zeros((112, 112, 3), dtype=np.uint8)
+    crop[0, 0, 2] = 255
+    inputs = prepare([crop])
+    assert inputs.shape == (2, 3, 112, 112)
+    assert inputs[0, :, 0, 0].tolist() == [1, -1, -1]
+    np.testing.assert_array_equal(inputs[0], inputs[1, :, :, ::-1])
+    x = np.zeros((6, 512), np.float32)
+    x[0, 0], x[1, 1], x[2, 2] = 10, 1, 1
+    x[4:, 4] = [np.nan, 1]
+    valid, missing, invalid = combine(x, 3)
+    np.testing.assert_allclose(valid[:2], [2**-0.5] * 2)
+    assert missing is invalid is None
+    with pytest.raises(ValueError):
+        combine(x[:, :128], 3)
+
+
+def test_rebuild_can_split_incorrect_automatic_faces_without_churning_good_ids():
+    from indexer.api.routes.auto_groups import face_changes
+
+    tracks = {i: {"group_id": name} for i, name in enumerate("aaabbcd")}
+    assert face_changes(tracks, [[0, 1, 2], [3, 4]], set(tracks)) == []
+    assert face_changes(tracks, [[0, 1], [3, 4], [5, 6]], set(tracks)) == [[0, 1], [5, 6], [2]]
+    # An unmeasurable face freezes its entire old group. Do not infer absence.
+    assert face_changes(tracks, [[0, 5], [3, 4]], {0, 1, 3, 4, 5, 6}) == []
+    assert face_changes(tracks, [], set()) == []
+
+
 @pytest.mark.parametrize("kind", ["face", "voice"])
 async def test_reconsider_five_automatic_groups_with_revision_history(kind, monkeypatch):
     await seed()
@@ -96,20 +128,24 @@ async def test_reconsider_five_automatic_groups_with_revision_history(kind, monk
             )
         before, evidence = await auto_groups.snapshot(db, owner, source, kind)
         keys, samples = grouping.samples(kind, evidence)
-        # Five existing pairs, one unmatched singleton, no names, detaches or unknowns.
-        assert len(keys) == 6
         assert len(before) == 11
-        assert sorted(len(row["spans"]) for row in samples) == [1, 2, 2, 2, 2, 2]
         if kind == "face":
-            assert all(len(row["examples"]) == 3 for row in samples)
-        pairs = [key for key, row in zip(keys, samples, strict=True) if len(row["spans"]) == 2]
-        merged = auto_groups.expand(before, [pairs])
+            assert len(keys) == 11
+            assert all(len(row["examples"]) == 3 and len(row["spans"]) == 1 for row in samples)
+            merged = auto_groups.face_changes(
+                before, [[by_key[str(i)] for i in range(10)]], set(keys)
+            )
+        else:
+            assert len(keys) == 6
+            assert sorted(len(row["spans"]) for row in samples) == [1, 2, 2, 2, 2, 2]
+            pairs = [key for key, row in zip(keys, samples, strict=True) if len(row["spans"]) == 2]
+            merged = auto_groups.expand(before, [pairs])
         assert len(merged) == 1 and set(merged[0]) == {by_key[str(i)] for i in range(10)}
         await grouping.persist(db, owner, before, merged)
         after, evidence = await auto_groups.snapshot(db, owner, source, kind)
         assert set(before) == set(after)
         assert not auto_groups.unchanged(before, after)
-        assert len(grouping.samples(kind, evidence)[0]) == 2
+        assert len(grouping.samples(kind, evidence)[0]) == (11 if kind == "face" else 2)
         for key in merged[0]:
             current = after[key]
             assert current["revision"] == 2
@@ -359,3 +395,63 @@ def test_separate_view_pairs_can_support_a_near_miss_but_one_view_cannot(monkeyp
     assert tc.view_score(0.32, gallery[0], gallery[1], 0.55) == 0.32
     rows[1]["spans"] = [(400, 1500)]
     assert tc.matches(rows, vectors, threshold, "automatic", views=gallery) == []
+
+
+def test_face_report_rejects_unknown_model_and_bad_measurements():
+    data = {"model": "EdgeFace Base", "usable": [0, 1], "groups": [[0, 1]]}
+    keys = ["a", "b"]
+    assert grouping.face_report(data, keys) == ([[0, 1]], set(keys), "EdgeFace Base")
+    for change in (
+        {"model": "unregistered"},
+        {"usable": [0, 0]},
+        {"usable": [False]},
+        {"usable": [2]},
+    ):
+        with pytest.raises(ValueError):
+            grouping.face_report({**data, **change}, keys)
+
+
+def test_edgeface_reconciliation_requires_independent_agreement_and_no_overlap():
+    import numpy as np
+
+    from tools.track_compare import _coherent_rivals, _supported
+
+    means = np.tile([1.0, 0.0], (4, 1))
+    intervals = [[(i * 100, i * 100 + 80)] for i in range(4)]
+    scores = np.array([-2.0, -2.0, 0.70, 0.69])
+    assert _coherent_rivals(0, 1, 0.72, scores, means, intervals)
+    intervals[-1] = [(210, 230)]
+    assert not _coherent_rivals(0, 1, 0.72, scores, means, intervals)
+    intervals[-1] = [(310, 330)]
+    means[-1] = [0, 1]
+    assert not _coherent_rivals(0, 1, 0.72, scores, means, intervals)
+    assert not _supported([0], [1], means, 0.54, edge=True)
+    assert not _supported([0], [1, 3], means, 0.54, edge=True)
+    assert _supported([0], [1, 2], means, 0.54, edge=True)
+
+
+def test_edgeface_gpu_retry_keeps_embedding_space(monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from tools.edgeface import EdgeFace
+
+    def fail(*args):
+        raise RuntimeError("Synthetic GPU failure")
+
+    gpu = SimpleNamespace(
+        get_inputs=lambda: [SimpleNamespace(name="x")],
+        get_providers=lambda: ["CUDAExecutionProvider"],
+        run=fail,
+    )
+    cpu = SimpleNamespace(run=lambda *_: [np.eye(2, 512, dtype=np.float32)])
+    model = EdgeFace.__new__(EdgeFace)
+    model.session = gpu
+    monkeypatch.setattr(
+        model, "_load", lambda providers: cpu if providers == ["CPUExecutionProvider"] else None
+    )
+    result = model.embed([np.zeros((112, 112, 3), dtype=np.uint8)])
+    assert model.session is cpu
+    assert len(result) == 1 and result[0].shape == (512,)
+    assert np.isclose(np.linalg.norm(result[0]), 1)

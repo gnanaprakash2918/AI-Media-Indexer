@@ -481,7 +481,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 5.735
+          "seconds": 6.156
         },
         {
           "command": [
@@ -494,13 +494,13 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 27.218
+          "seconds": 26.422
         }
       ],
       "blocked_by": [
-        "True profile and lookalike evaluation, large multi-person crossings, calibration by language and acoustic setting, per-person consent and long-program drift remain open."
+        "Independent real-world verification under consent, lookalikes, multi-person crossings, variable quality footage, per-person withdrawal, long-program drift and measured end-to-end throughput remain open."
       ],
-      "revision_or_diff_id": "bce0de7b0cf8f98e8dee53326ec54a8b87c977a3f41d318042f70f77a8292173",
+      "revision_or_diff_id": "e85d674f286e82355126d35b07a516a05a67661e99cdfa769b77508d555c3082",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

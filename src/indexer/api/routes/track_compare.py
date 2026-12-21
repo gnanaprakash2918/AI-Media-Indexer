@@ -210,6 +210,7 @@ async def compare(
                 kind,
                 str(backend.path(row.object_ref)),
                 "anchor" if fragment else "clusters",
+                *(["--report"] if kind == "face" else []),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
@@ -240,6 +241,9 @@ async def compare(
         raise HTTPException(503)
     try:
         indices = json.loads(output)
+        model = "3D-Speaker"
+        if kind == "face":
+            indices, _, model = grouping.face_report(indices, list(range(len(values))))
     except ValueError:
         emit("grouping.unavailable", logging.ERROR, stage=kind, reason="invalid")
         raise HTTPException(503) from None
@@ -247,7 +251,7 @@ async def compare(
         raise HTTPException(404)
     emit("grouping.complete", stage=kind, candidates=len(inputs), results=len(indices or []))
     if indices is None:
-        return {"items": [], "limited": False, "unusable": True}
+        return {"items": [], "limited": False, "unusable": True, "model": model}
     # Re-read authorized rows after inference, including names and group edits.
     batches = [indices] if fragment else indices
     ids = [inputs[i].fragment_id for batch in batches for i in batch]
@@ -268,6 +272,7 @@ async def compare(
         if fragment or len(matches) > 1:
             result.append(matches)
     return {
+        "model": model,
         "items": result[0] if fragment else [],
         "clusters": [] if fragment else result,
         "limited": limited,

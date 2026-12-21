@@ -53,6 +53,24 @@ test("merge face clusters, separate a member and correct a single diarized turn"
     expect(auto[0].group_id).toEqual(auto[1].group_id);
     expect(await lookup("face group ID " + auto[0].group_id)).toHaveLength(2);
     await page.reload();
+    const recheck = page.waitForResponse((r) =>
+      r.url().endsWith("/face/auto-group"),
+    );
+    await button("Group similar").click();
+    const comparison = await (await recheck).json();
+    expect(comparison).toMatchObject({
+      groups: 0,
+      members: 0,
+      separated: 0,
+      compared: 2,
+    });
+    expect(["EdgeFace Base", "SFace"]).toContain(comparison.model);
+    await expect(
+      page.getByText(comparison.model + " compared 2 tracks.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    expect((await lookup("faces"))[0].group_id).toBe(auto[0].group_id);
     await reviewAutomaticFaces(page);
     const backfill = await page.request.post(
       api + "/videos/" + video + "/tracks/face/auto-group",

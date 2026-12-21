@@ -198,7 +198,7 @@ export function Settings({ api, root }: ToolProps) {
               ],
               ["RapidOCR", "Screen text", value.channels.includes("ocr")],
               [
-                "SFace",
+                value.channels.includes("edgeface") ? "EdgeFace Base" : "SFace",
                 "Face comparison",
                 value.channels.includes("face_comparison"),
               ],

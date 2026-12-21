@@ -81,13 +81,15 @@ Choose **Settings → Clip previews** or **Clip settings** in the player. Set **
 
 ### Automatic face and voice groups
 
-When you approve face tracking or voice separation, the worker groups repeated appearances or speaker turns across the recording. It compares measured views of each face using SFace and separate speech windows using ERes2Net. Low-confidence, conflicting and overlapping observations cannot establish a match. The models use local files and discard comparison vectors. A group is an estimate within one recording. Face groups and voice groups stay independent.
+When you approve face tracking or voice separation, the worker groups repeated appearances or speaker turns across the recording. It compares measured views of each face using EdgeFace Base when installed, or SFace on older setups and separate speech windows using ERes2Net. Low-confidence, conflicting and overlapping observations cannot establish a match. The models use local files and discard comparison vectors. A group is an estimate within one recording. Face groups and voice groups stay independent.
 
 The gallery marks automatic groups **Auto**. Choose a portrait or play a voice sample before naming it. Select a group and choose **Add clips** to set it as the destination. Check the other clips or tracks and confirm with **Merge into cluster**. Choose **Move clip** to change a destination or **Separate clip** followed by **Remove from cluster** to keep an indexed clip on its own. **Remove indexed group** deletes the indexed observations and label history after confirmation.
 
-For an existing index, open **Faces** or **Voices** and choose **Group similar**. It compares whole automatic groups and ungrouped tracks in the selected recording. The automatic pass skips manually named, moved or detached groups. For faces, the comparison samples up to three views of each appearance and up to five across a large group. It checks the original color crop and a mirrored view with broad shadows reduced. A borderline average requires two strong matches across different views to support a pair. For voices, the comparison uses up to three isolated turns or separate windows from a sustained turn. Simultaneous appearances and conflicting samples can prevent a merge.
+For an existing index, select a recording and choose **Group similar** separately in **Faces** and **Voices**.
 
-Use **Group similar** separately in **Faces** and **Voices** to revisit existing observations without clearing names. If a named group is missing an appearance, choose **Add clips** on that group and review the candidate clips. Grouping cannot recover faces that were never detected. New indexing uses a larger frame on misses and checks motion within each shot. **Run again** replaces that channel and its edits, so avoid it when you want to keep corrections.
+- **Faces** checks individual tracks again, even when they are already in one automatic group. An incorrect automatic group can split, and matching appearances can join across shots. The result shows the comparison model and number of usable tracks. If any member lacks a usable face, the app leaves that group and connected proposals unchanged.
+- **Voices** compares whole automatic groups using up to three isolated turns or separate windows from a sustained turn.
+- The automatic pass skips groups with manual names, moves or detachments. To add a missing appearance to a named group, choose **Add clips**. Grouping only uses existing detections. **Run again** replaces that channel and its edits.
 
 If the automatic pass finds no additional confident matches, the app opens suggestions for review. You can also choose **Suggest face groups** or **Suggest voice groups** at any time. Play each clip. Choose **Select all matches**, clear any incorrect suggestions, then choose **Group selected tracks**. Enter a name and choose **Group & save**. This changes all tracks in those groups. Weaker matches and manual groups always need your review. Use **Manage clusters** to combine groups that do not appear in the suggestions.
 
@@ -97,7 +99,7 @@ For a missing comparison model, use the installation steps below, restart the se
 2. Under **Faces**, choose **Index faces**. Green outlines on thumbnails show the first detection. A cut, gap or ambiguous crossing can create a new track. Face numbers describe appearances and carry no identity.
 3. Under **Voices**, choose **Separate voices**. Select a track to play its intervals. Overlapping and short turns can be unassigned. **Filter** matches overlapping caption text, including corrections. This cannot prove which person said a particular word.
 4. Use **Name face** or **Name voice** on a clip. Enter a local alias for the reviewed non-personal material. A name applies to every clip in that group. **Find a group** filters the track buttons by alias or original number.
-5. Choose **Find similar faces** or **Find similar voices** on a clip to search the whole recording. The studio compares the selected clip against eligible groups in batches of 64. SFace needs clear face landmarks and ERes2Net needs an isolated turn of at least one second. Review the clips, check matching groups and choose **Group selected tracks**. Enter an alias and choose **Group & save**. Select the saved group to browse its appearances or turns. These manual suggestions leave the existing groups unchanged until you save. For a broader overview, **Suggest face groups** and **Suggest voice groups** compare up to 512 eligible groups across the recording by default. Choose a five-minute window for a narrower pass. Suggestions require review and do not change saved clusters.
+5. Choose **Find similar faces** or **Find similar voices** on a clip to search the whole recording. The studio compares the selected clip against eligible groups in batches of 64. Face comparison needs clear landmarks and ERes2Net needs an isolated turn of at least one second. Review the clips, check matching groups and choose **Group selected tracks**. Enter an alias and choose **Group & save**. Select the saved group to browse its appearances or turns. These manual suggestions leave the existing groups unchanged until you save. For a broader overview, **Suggest face groups** and **Suggest voice groups** compare up to 512 eligible groups across the recording by default. Choose a five-minute window for a narrower pass. Suggestions require review and do not change saved clusters.
 6. Use **Edit group** and **Review original tracks** to detach one track. **Ungroup all** restores the original labels. Running the analysis again replaces the reviewed groups. Face and voice groups stay separate.
 7. In **Search**, enter the alias on its own in **All media** to find exact name matches, or try `voice named River`, `face named Atlas`, and `object named Backpack`. Quoting the whole query searches spoken or supplied text. Entering an original number still finds its individual clips.
 8. In **Search** or **Ask AI** try `Faces`, `Voice 1`, `Speaker 2`, or `Voice 1 with railway`. For an exact text search quote the entire phrase. A label is scoped to a recording. The initial detector can split tracks at five-minute boundaries, so review returning subjects before naming groups.
@@ -117,6 +119,19 @@ uv venv --python 3.12 .local/people
 uv pip install --python .local/people/Scripts/python.exe sherpa-onnx==2.0.4 opencv-python-headless==5.1.0.95 av==19.1.0 numpy==2.5.5
 uv run python -m tools.track_models install
 ```
+
+### Enable EdgeFace Base on Windows
+
+With the people environment and tracking models installed above, run the following in PowerShell on a CUDA 12 system. Check the [EdgeFace project](https://github.com/otroshi/edgeface) and [ONNX export](https://github.com/yakhyo/edgeface-onnx) terms for your use. The installer checks the model digest before use.
+
+```powershell
+$packages = Get-Content profiles/encoders.lock | Where-Object { $_ -match '^(onnxruntime-gpu|nvidia-.*|numpy)==' }
+uv pip install --python .local/people/Scripts/python.exe $packages
+uv run python -m tools.track_models edgeface
+.local/people/Scripts/python.exe -m tools.check_face_groups
+```
+
+For a CPU-only installation, substitute `uv pip install --python .local/people/Scripts/python.exe onnxruntime==1.23.2` for the first two lines. Use one ONNX Runtime package per environment. [Restart the API and worker](../RUN.md#restart-after-a-clustering-update). Check **Settings** for **EdgeFace Base** and use **Group similar** in **Faces** to revisit earlier results.
 
 ## Track an object and inspect its mask
 

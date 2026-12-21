@@ -45,8 +45,11 @@ With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 2. Press **Ctrl+C** in the worker and API tabs. Leave Docker and the web app running.
 3. For a clustering-only update, rerun the `uv run uvicorn` line in tab 1,
    wait for startup, then rerun the worker command in tab 2.
-4. Refresh the studio. In **Faces & voices**, choose a recording and click
-   **Group similar** separately under **Faces** and **Voices**.
+4. Refresh the studio. Under **Settings**, check that face comparison shows
+   **EdgeFace Base**. If needed, follow [model setup](docs/ui.md#enable-edgeface-base-on-windows).
+5. In **Faces & voices**, choose a recording, open **Faces** and click
+   **Group similar**. The result shows the model and how many tracks it compared.
+   Repeat under **Voices** only if you also want to regroup speakers.
 
 Grouping preserves manual edits and uses existing detections. **Run again**
 replaces that analysis, including its names and edits.

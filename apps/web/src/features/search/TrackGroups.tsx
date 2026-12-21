@@ -216,10 +216,12 @@ export function useGroups(
     const automatic = eligible.filter((members) =>
       members.every((t) => t.revision === 0 || t.automatic),
     );
+    const canRecheckFaces =
+      kind === "face" && automatic.some((members) => members.length > 1);
     async function groupSimilar() {
       if (grouping || saving) return;
       clearMatches();
-      if (automatic.length < 2) {
+      if (automatic.length < 2 && !canRecheckFaces) {
         inform(
           "Your edits are protected. Review suggested matches before merging.",
         );
@@ -229,23 +231,47 @@ export function useGroups(
       comparing(true);
       inform("");
       try {
-        const result = await api<{ groups: number; members: number }>(
+        const result = await api<{
+          groups: number;
+          members: number;
+          separated?: number;
+          model?: string;
+          compared?: number;
+        }>(
           "/videos/" + video + "/tracks/" + kind + "/auto-group",
           post({ decision: "reviewed_local_nonpersonal" }),
         );
-        inform(
-          result.groups
-            ? "Grouped " +
-                result.members +
-                " tracks into " +
-                result.groups +
-                (result.groups === 1 ? " cluster." : " clusters.")
-            : "No additional matches were strong enough to group.",
-        );
-        if (result.groups) {
+        const message = [];
+        if (result.model && result.compared !== undefined)
+          message.push(
+            result.model + " compared " + result.compared + " tracks.",
+          );
+        if (result.groups)
+          message.push(
+            "Grouped " +
+              result.members +
+              " tracks into " +
+              result.groups +
+              (result.groups === 1 ? " cluster." : " clusters."),
+          );
+        if (result.separated)
+          message.push(
+            "Separated " +
+              result.separated +
+              (result.separated === 1 ? " track." : " tracks."),
+          );
+        const changed = result.groups || result.separated;
+        if (!changed)
+          message.push(
+            kind === "face"
+              ? "No automatic groups changed."
+              : "No additional matches were strong enough to group.",
+          );
+        inform(message.join(" "));
+        if (changed) {
           filter("");
           reload();
-        } else {
+        } else if (eligible.length > 1) {
           reviewMatches();
         }
       } catch (error) {
@@ -392,17 +418,22 @@ export function useGroups(
                   )}
                 </>
               )}
-              {groupingAvailable && eligible.length > 1 && (
-                <button
-                  className="end"
-                  disabled={grouping}
-                  onClick={groupSimilar}
-                  title="Compare automatic groups and ungrouped tracks across this recording. Your manual edits stay in place."
-                >
-                  <Sparkles size={16} />
-                  {grouping ? "Comparing…" : "Group similar"}
-                </button>
-              )}
+              {groupingAvailable &&
+                (eligible.length > 1 || canRecheckFaces) && (
+                  <button
+                    className="end"
+                    disabled={grouping}
+                    onClick={groupSimilar}
+                    title={
+                      kind === "face"
+                        ? "Recheck individual face tracks. Automatic groups may split or merge. Your manual edits stay in place."
+                        : "Compare automatic groups and ungrouped tracks across this recording. Your manual edits stay in place."
+                    }
+                  >
+                    <Sparkles size={16} />
+                    {grouping ? "Comparing…" : "Group similar"}
+                  </button>
+                )}
             </>
           )}
         </div>

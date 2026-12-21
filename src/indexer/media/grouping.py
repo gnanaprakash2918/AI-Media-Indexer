@@ -92,12 +92,26 @@ def assignments(groups, keys):
     return [[keys[i] for i in group] for group in groups]
 
 
+def face_report(data, keys):
+    if (
+        not isinstance(data, dict)
+        or data.get("model") not in ("EdgeFace Base", "SFace")
+        or "groups" not in data
+        or not isinstance(indices := data.get("usable"), list)
+        or len(indices) > len(keys)
+        or any(type(i) is not int or not 0 <= i < len(keys) for i in indices)
+        or len(set(indices)) != len(indices)
+    ):
+        raise ValueError("Invalid face report")
+    return data["groups"], {keys[i] for i in indices}, data["model"]
+
+
 class ComparisonUnavailable(Exception):
     pass
 
 
 @tracked
-async def compare(kind, path, rows, check):
+async def compare(kind, path, rows, check, *, report=None):
     keys, inputs = samples(kind, rows)
     if len(inputs) < 2:
         return []
@@ -113,6 +127,7 @@ async def compare(kind, path, rows, check):
             kind,
             str(path),
             "automatic",
+            *(["--report"] if report is not None else []),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -136,7 +151,13 @@ async def compare(kind, path, rows, check):
     if proc.returncode:
         raise ComparisonUnavailable
     try:
-        groups = assignments(json.loads(output), keys)
+        data = json.loads(output)
+        if report is not None:
+            data, usable, model = face_report(data, keys)
+            report.update(usable=usable, model=model)
+        groups = assignments(data, keys)
+        if report is not None and any(key not in usable for group in groups for key in group):
+            raise ValueError("Unmeasured group member")
     except ValueError as exc:
         raise ComparisonUnavailable from exc
     emit(
