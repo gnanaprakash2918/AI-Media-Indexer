@@ -58,3 +58,42 @@ def test_review_all_installed_analyses_adapts_to_actual_streams(monkeypatch):
     with pytest.raises(HTTPException) as error:
         uploads.approved_analyses(review, {"video"})
     assert error.value.status_code == 503
+
+
+async def test_long_cue_batch_preserves_every_reference_in_order():
+    from uuid import uuid4
+
+    from indexer.db import tables as t
+    from indexer.worker.stages.index import save_cues
+
+    class Capture:
+        def __init__(self):
+            self.tables = {table: [] for table in (t.observations, t.segments, t.links)}
+            self.calls = 0
+
+        async def execute(self, statement, items):
+            self.calls += 1
+            assert 1 <= len(items) <= 512
+            self.tables[statement.table].extend(items)
+
+    job = {"tenant_id": uuid4(), "library_id": uuid4(), "revision_id": uuid4()}
+    cues = [(i * 1000, i * 1000 + 700, "வணக்கம் " + str(i)) for i in range(2049)]
+    capture = Capture()
+    ids = await save_cues(capture, job, cues, uuid4(), uuid4(), "srt-1", "ta", True)
+    assert capture.calls == 15 and len(set(ids)) == len(cues)
+    for cue, observation, segment, link, identity in zip(
+        cues,
+        capture.tables[t.observations],
+        capture.tables[t.segments],
+        capture.tables[t.links],
+        ids,
+        strict=True,
+    ):
+        assert link["observation_id"] == observation["id"] == identity
+        assert link["segment_id"] == segment["id"]
+        assert (segment["start_ms"], segment["end_ms"], observation["text"]) == cue
+        assert observation["language"] == "ta" and observation["provenance"] == "sidecar"
+        assert segment["revision_id"] == job["revision_id"]
+    empty = Capture()
+    assert await save_cues(empty, job, [], uuid4(), uuid4(), "asr", "en", False) == []
+    assert empty.calls == 0

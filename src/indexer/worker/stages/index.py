@@ -3,6 +3,7 @@ import hashlib
 import json
 import subprocess
 from fractions import Fraction
+from itertools import batched
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -151,6 +152,44 @@ def span(start, end):
         "end_pts": end,
         "continuity_id": "0",
     }
+
+
+async def save_cues(db, source, rows, partition, annotation, method, language, side):
+    """Batch by dependency within the publication transaction, preserving vector order."""
+    ids = []
+    for batch in batched(rows, 512):
+        segments = []
+        observations = []
+        links = []
+        for start, end, text in batch:
+            bounds = span(start, end)
+            segment, observation = uuid4(), uuid4()
+            ids.append(observation)
+            segments.append(
+                {**source, **bounds, "id": segment, "level": "cue", "segmentation_version": method}
+            )
+            observations.append(
+                {
+                    **source,
+                    **bounds,
+                    "id": observation,
+                    "partition_id": partition,
+                    "stream_id": annotation,
+                    "text": text,
+                    "language": language,
+                    "channel": "subtitle",
+                    "provider_key": method,
+                    "provenance": "sidecar" if side else "asr",
+                    "uncertainty": {"start": [0, 0], "end": [0, 0]}
+                    if side
+                    else {"timing": "estimated"},
+                }
+            )
+            links.append({**scope(source), "segment_id": segment, "observation_id": observation})
+        await db.execute(t.segments.insert(), segments)
+        await db.execute(t.observations.insert(), observations)
+        await db.execute(t.links.insert(), links)
+    return ids
 
 
 async def index(job):
@@ -351,38 +390,7 @@ async def index(job):
             )
             .returning(t.partitions.c.id)
         )
-        ids = []
-        for start, end, text in rows:
-            bounds = span(start, end)
-            segment, observation = uuid4(), uuid4()
-            ids.append(observation)
-            await db.execute(
-                t.segments.insert().values(
-                    **source, **bounds, id=segment, level="cue", segmentation_version=method
-                )
-            )
-            await db.execute(
-                t.observations.insert().values(
-                    **source,
-                    **bounds,
-                    id=observation,
-                    partition_id=partition,
-                    stream_id=annotation,
-                    text=text,
-                    language=language,
-                    channel="subtitle",
-                    provider_key=method,
-                    provenance="sidecar" if side else "asr",
-                    uncertainty={"start": [0, 0], "end": [0, 0]}
-                    if side
-                    else {"timing": "estimated"},
-                )
-            )
-            await db.execute(
-                t.links.insert().values(
-                    **scope(job), segment_id=segment, observation_id=observation
-                )
-            )
+        ids = await save_cues(db, source, rows, partition, annotation, method, language, bool(side))
         await captions.save(db, job, ids, [0] * len(ids), caption_vectors)
         await db.execute(
             t.coverage.insert().values(
