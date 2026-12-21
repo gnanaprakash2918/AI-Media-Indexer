@@ -144,6 +144,10 @@ The second pass starts with an EdgeFace cosine threshold of 0.54. The speaker th
 
 An isolated track has one additional chance to join a group of at least three. Both encoders must prefer the same destination by a margin of 0.10. The EdgeFace centroid similarity must reach 0.40 and SFace 0.45. At least two original members must support that assignment in both spaces. A conflicting view, a simultaneous appearance or an ambiguous best group stops the assignment. Representatives remain fixed during this check to prevent newly added clips from recruiting more clips.
 
+If redetection misses an indexed face, the hybrid comparison retries the recorded region at the same time. It requires a single centered detection with confidence of at least 0.85 and a box intersection over union of at least 0.60. For a track with only two views, an EdgeFace score between 0.28 and 0.40 can be rescued when SFace similarity reaches 0.46.
+
+A final pass looks for split groups. At least one side must have two tracks. It compares the original track vectors across the two groups, requiring median EdgeFace similarity of at least 0.45 and mean SFace similarity of at least 0.32. Each side needs two supporting tracks, or one for a singleton. Conflicting times, weak matches and incompatible close competitors can block a merge. Both sides of a proposed group merge are checked for competing matches, including later shots. The pass runs for at most 12 rounds, skips comparisons above 4,096 active groups and limits merged groups to 1,000 tracks. There is no target number of people.
+
 ### Synthetic comparison
 
 The two-face check uses a fixed foreground avatar and 50 simultaneous smaller views of that same avatar with variations in scale, brightness, roll and simulated glasses. It checks secondary detection, then groups the secondary observations separately. The original worker recovered 21 secondary faces. The additional pass recovered 38, all grouped together, without duplicate detections or foreground errors. Twelve secondary faces were still missed. This is a controlled detector test. A real profile, crowded background, different identities or an actual occlusion can change the result.
@@ -155,8 +159,9 @@ The source was [Synthetic Identity Faces by willalexm](https://huggingface.co/da
 | First pass with SFace and DBSCAN | 3 | 98 | 0 | 10 |
 | Combined grouping at a864f64 | 27 | 5,040 | 0 | 15 |
 | Combined grouping with two-encoder support for isolated views | 27 | 5,131 | 0 | 15 |
+| With direct comparisons across split groups | 27 | 5,152 | 0 | 15 |
 
-All 400 portraits produced one usable detection. The most recent two-model extraction took 31.94 seconds on Windows with an RTX 4060 Laptop GPU. This excludes video creation, initial detection and clustering. The previous EdgeFace-only pipeline at `d7d8b41` recovered the same 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The new first pass adds work. This sample shows no overall recall gain over EdgeFace alone. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
+All 400 portraits produced one usable detection. The most recent two-model extraction took 32.12 seconds on Windows with an RTX 4060 Laptop GPU. This excludes video creation, initial detection and clustering. The previous EdgeFace-only pipeline at `d7d8b41` recovered 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The combined method missed 28 pairs on this sample. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
 
 The benchmark reuses images across pairs and has now been used to check multiple implementations. The source filters generated identities with a recognition model. These numbers cannot establish performance on private footage, crowded scenes, severe occlusion or any other product.
 

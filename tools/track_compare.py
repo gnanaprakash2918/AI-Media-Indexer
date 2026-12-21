@@ -352,6 +352,40 @@ def edge_model():
     return edgeface.EdgeFace(BASE / edgeface.MODEL)
 
 
+def recover_crop(image, box, detector, encoder):
+    """Reacquire one measured subject locally if full-frame redetection missed it."""
+    import cv2
+
+    h, w = image.shape[:2]
+    x, y, r, b = np.asarray(box, dtype=float) * [w, h, w, h]
+    width, height = r - x, b - y
+    if min(width, height) < 16:
+        return None
+    # Center the exact recorded region. A nearby, higher-scoring face cannot
+    # substitute for the missing one, even in an old or lower-resolution index.
+    scale = 128 / max(width, height)
+    transform = np.array(
+        [[scale, 0, 112 - scale * (x + r) / 2], [0, scale, 112 - scale * (y + b) / 2]]
+    )
+    patch = cv2.warpAffine(image, transform, (224, 224), borderMode=cv2.BORDER_REPLICATE)
+    detector.setInputSize((224, 224))
+    _, found = detector.detect(patch)
+    if found is None or len(found) != 1:
+        return None
+    face = found[0]
+    if face[-1] < 0.85:
+        return None
+    target = np.array([width, height]) * scale
+    half = target / 2
+    lo, hi = face[:2], face[:2] + face[2:4]
+    if np.any(np.abs((lo + hi) / 2 - 112) > target * 0.14):
+        return None
+    common = np.maximum(0, np.minimum(hi, 112 + half) - np.maximum(lo, 112 - half)).prod()
+    if common < 0.60 * (target.prod() + face[2:4].prod() - common):
+        return None
+    return encoder.alignCrop(patch, face)
+
+
 def faces(path, rows, *, legacy=False, density=False):
     import av
 
@@ -384,7 +418,7 @@ def faces(path, rows, *, legacy=False, density=False):
             image, found = frame_faces(frame, detector_image(frame), detector)
             h, w = image.shape[:2]
             if found is None:
-                continue
+                found = ()
             detail = None
             for i in times[ms]:
                 # Reacquire the same measured box and landmarks. Abstain on ambiguous matches.
@@ -397,6 +431,7 @@ def faces(path, rows, *, legacy=False, density=False):
                         and np.max(np.abs(observed - rows[i]["box"]["xyxy"])) < 0.003
                     ):
                         matches.append(face)
+                crop = None
                 if len(matches) == 1:
                     match = matches[0]
                     small = min(match[2:4]) < 24
@@ -411,17 +446,21 @@ def faces(path, rows, *, legacy=False, density=False):
                         source_image = detail
                     if min(match[2:4]) >= 24:
                         crop = aligned_crop(source_image, match, detector, encoder, confirm=small)
-                        if crop is None:
-                            continue
-                        if primary is not None:
-                            primary[i] = main_faces.encode(encoder, crop)
-                        if model is None:
-                            if primary is None:
-                                vectors[i] = sface_vector(crop, encoder)
-                        else:
-                            pending.append((i, crop))
-                            if len(pending) == edgeface.BATCH:
-                                flush()
+                if crop is None and not legacy and len(matches) <= 1:
+                    if detail is None:
+                        detail = detector_image(frame, long_edge=2560)
+                    crop = recover_crop(detail, rows[i]["box"]["xyxy"], detector, encoder)
+                if crop is None:
+                    continue
+                if primary is not None:
+                    primary[i] = main_faces.encode(encoder, crop)
+                if model is None:
+                    if primary is None:
+                        vectors[i] = sface_vector(crop, encoder)
+                else:
+                    pending.append((i, crop))
+                    if len(pending) == edgeface.BATCH:
+                        flush()
     flush()
     if primary is not None:
         return list(zip(primary, vectors, strict=True)), None
@@ -727,6 +766,93 @@ def attach_supported_faces(rows, groups, edge, sface):
     return sorted(result, key=lambda g: (-len(g), main_faces.spans(rows[g[0]])[0][0], g[0]))
 
 
+def reconcile_views(rows, groups, edge, sface):
+    """Merge split appearances with direct support in both encoders, never a chain."""
+    assigned = {i for g in groups for i in g}
+    valid = {i for i in range(len(rows)) if edge[i] is not None and sface[i] is not None}
+    held = [g for g in groups if not valid.issuperset(g)]
+    active = [g for g in groups if valid.issuperset(g)]
+    active.extend([i] for i in sorted(valid - assigned))
+    if not 2 <= len(active) <= 4096:
+        return groups
+
+    def time(i):
+        return main_faces.spans(rows[i])[0][0], i
+
+    def join(a, b):
+        if max(len(a), len(b)) < 2 or len(a) + len(b) > 1000:
+            return False
+        if not main_faces.disjoint(rows, a + b):
+            return False
+
+        def cosine(vectors):
+            return np.stack([vectors[i] for i in a]) @ np.stack([vectors[i] for i in b]).T
+
+        ec, sc = cosine(edge), cosine(sface)
+        # Direct similarities are not length-normalized group prototypes. One
+        # exceptional pair must not compensate for an otherwise weak match.
+        if ec.min() < 0.17 or np.median(ec) < 0.45 or sc.mean() < 0.32:
+            return False
+        both = (ec >= 0.42) & (sc >= 0.33)
+        for side, g in ((both, a), (both.T, b)):
+            if np.count_nonzero(side.any(axis=1)) < min(2, len(g)):
+                return False
+        return True
+
+    for _ in range(12):
+        if len(active) < 2:
+            break
+        active.sort(key=lambda g: (-len(g), time(g[0])))
+        e, s = [
+            np.stack([np.mean([vectors[i] for i in g], axis=0) for g in active])
+            for vectors in (edge, sface)
+        ]
+        largest = sum(len(g) > 1 for g in active)
+        if not largest:
+            break
+        proposals = []
+        ambiguous = set()
+        for start in range(0, len(active), 64):
+            scores = e[start : start + 64] @ e[:largest].T
+            seconds = s[start : start + 64] @ s[:largest].T
+            for i, (ec, sc) in enumerate(zip(scores, seconds, strict=True), start):
+                # A near tie matters on either side, including later groups.
+                # Otherwise the same faces merge differently in another shot order.
+                ranked = 0.7 * ec + 0.3 * sc
+                if i < largest:
+                    ranked[i] = -2
+                j = int(ranked.argmax())
+                if ranked[j] < 0.425 or ec[j] < 0.46 or sc[j] < 0.32:
+                    continue
+                rivals = np.flatnonzero(ranked >= ranked[j] - 0.045)
+                if len(rivals) > 8 or any(
+                    k != j
+                    and (
+                        e[k] @ e[j] < 0.44
+                        or s[k] @ s[j] < 0.32
+                        or not main_faces.disjoint(rows, active[k] + active[j])
+                    )
+                    for k in rivals
+                ):
+                    ambiguous.add(i)
+                    continue
+                if j > i:
+                    continue
+                proposals.append((-float(ranked[j]), i, j))
+        removed = set()
+        targets = set()
+        for _, i, j in sorted(proposals):
+            if j in ambiguous or i in targets or j in removed or not join(active[i], active[j]):
+                continue
+            active[j] = sorted(active[j] + active[i], key=time)
+            targets.add(j)
+            removed.add(i)
+        if not removed:
+            break
+        active = [g for i, g in enumerate(active) if i not in removed]
+    return sorted(held + [g for g in active if len(g) > 1], key=lambda g: (-len(g), time(g[0])))
+
+
 def group_observations(rows, owners, pairs, *, use_edge):
     observations = []
     tracks = [[] for _ in rows]
@@ -750,7 +876,18 @@ def group_observations(rows, owners, pairs, *, use_edge):
     for track in tracks:
         selected = []
         evidence = [v for _, v in track if v is not None]
-        vectors.append(consensus(evidence, 0.40, eligible=selected))
+        representative = consensus(evidence, 0.40, eligible=selected)
+        # A change of angle can make two views disagree in one encoder.
+        # Only rescue a pair when the second encoder independently supports it.
+        if (
+            representative is None
+            and len(track) == 2
+            and len(evidence) == 2
+            and (evidence[0] @ evidence[1] >= 0.28 and track[0][0] @ track[1][0] >= 0.46)
+        ):
+            selected.extend(evidence)
+            representative = normalized(evidence[0] + evidence[1])
+        vectors.append(representative)
         views.append(np.stack(selected) if len(selected) > 1 else None)
         sface_means.append(normalized(np.sum([v for v, _ in track], axis=0)) if track else None)
 
@@ -781,7 +918,8 @@ def group_observations(rows, owners, pairs, *, use_edge):
             ):
                 continue
         groups.append(group)
-    report["groups"] = attach_supported_faces(rows, groups, vectors, sface_means)
+    supported = attach_supported_faces(rows, groups, vectors, sface_means)
+    report["groups"] = reconcile_views(rows, supported, vectors, sface_means)
     report["model"] += " + EdgeFace Base"
     report["usable"] = sorted(
         {i for i, v in enumerate(vectors) if v is not None} | {i for group in held for i in group}

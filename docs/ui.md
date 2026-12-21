@@ -96,15 +96,20 @@ When you approve face tracking or voice separation, the worker groups repeated a
 
 The gallery marks automatic groups **Auto**. Choose a portrait or play a voice sample before naming it. Select a group and choose **Add clips** to set it as the destination. Check the other clips or tracks and confirm with **Merge into cluster**. Choose **Move clip** to change a destination or **Separate clip** followed by **Remove from cluster** to keep an indexed clip on its own. **Remove indexed group** deletes the indexed observations and label history after confirmation.
 
-For an existing index, pick the recording and use **Cluster Faces** or **Cluster Voices**. **Face Gallery** lets you filter by name or review unresolved appearances. Open a portrait to zoom in. Pinning changes the display picture for that group. **Voice Intelligence** lets you play one segment at a time. Open **Clusters** to review related appearances or turns. Use **Clip details** for the clip controls and **Manage clusters** for bulk edits. Removing an indexed segment deletes that observation. Separating it retains it as a standalone track.
+For an existing index, pick the recording and use **Cluster Faces** or **Cluster Voices**. The face gallery opens on **Grouped** when repeated appearances are available. Each card represents at least two face tracks. A track is a stretch of video in which the app followed a face. A person may have many tracks or end up in more than one group.
+
+- **Single tracks** shows appearances that have no other tracks in their group. The gallery opens here if all tracks are separate.
+- **All tracks** shows every tracked appearance. **Unresolved** and **Named** filter these by whether a name has been assigned. An unnamed group can have many unresolved tracks.
+- Open a portrait to zoom in. Pinning changes the display picture for that group. In **Voice Intelligence**, play one segment at a time or open **Clusters** to review related turns.
+- Use **Clip details** for individual controls and **Manage clusters** for bulk edits. Removing an indexed segment deletes that observation. Separating it retains it as a standalone track.
 
 - **Faces** checks individual tracks again, even when they are already in one automatic group. An incorrect automatic group can split, and matching appearances can join across shots. The result shows the comparison method, number of measured tracks and initial DBSCAN group count. The final gallery includes groups connected by the second pass and tracks left for manual review. If any member lacks a usable face, the app leaves that group and connected proposals unchanged.
 - **Voices** compares whole automatic groups using up to three isolated turns or separate windows from a sustained turn.
 - The automatic pass skips groups with manual names, moves or detachments. To add a missing appearance to a named group, choose **Add clips**. Grouping only uses existing detections. **Run again** replaces that channel and its edits.
 
-If the automatic pass finds no additional confident matches, the app opens suggestions for review. You can also choose **Suggest face groups** or **Suggest voice groups** at any time. Play each clip. Choose **Select all matches**, clear any incorrect suggestions, then choose **Group selected tracks**. Enter a name and choose **Group & save**. This changes all tracks in those groups. Weaker matches and manual groups always need your review. Use **Manage clusters** to combine groups that do not appear in the suggestions.
+After **Cluster Faces**, the gallery shows the outcome even if nothing changed. Check how many tracks were protected or had no usable face sample. To review possible matches when there are multiple groups, choose **Suggest face groups** or **Suggest voice groups**. Play each clip. Choose **Select all matches**, clear any incorrect suggestions, then choose **Group selected tracks**. Enter a name and choose **Group & save**. This changes all tracks in those groups. Weaker matches and manual groups always need your review. Use **Manage clusters** to combine groups that do not appear in the suggestions.
 
-For a missing comparison model, use the installation steps below, restart the services and choose **Group similar**.
+For a missing comparison model, use the installation steps below, restart the services and choose **Cluster Faces** or **Cluster Voices**.
 
 1. Open [Faces & voices](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/people) from the sidebar or player. Choose a reviewed, non-personal recording. Each analysis needs separate approval. Use these controls for existing uploads if you skipped an option during ingest.
 2. Under **Faces**, choose **Index faces**. Green outlines on thumbnails show the first detection. A cut, gap or ambiguous crossing can create a new track. Face numbers describe appearances and carry no identity.
@@ -142,7 +147,7 @@ uv run python -m tools.track_models edgeface
 .local/people/Scripts/python.exe -m tools.check_face_groups
 ```
 
-For a CPU-only installation, substitute `uv pip install --python .local/people/Scripts/python.exe onnxruntime==1.23.2` for the first two lines. Use one ONNX Runtime package per environment. [Restart the API and worker](../RUN.md#restart-after-a-clustering-update). Check **Settings** for **SFace + DBSCAN + EdgeFace Base** under **Automatic face grouping** and use **Group similar** in **Faces** to revisit earlier results.
+For a CPU-only installation, substitute `uv pip install --python .local/people/Scripts/python.exe onnxruntime==1.23.2` for the first two lines. Use one ONNX Runtime package per environment. [Restart the API and worker](../RUN.md#restart-after-a-clustering-update). Check **Settings** for **SFace + DBSCAN + EdgeFace Base** under **Automatic face grouping** and use **Cluster Faces** in **Faces** to revisit earlier results.
 
 ## Track an object and inspect its mask
 

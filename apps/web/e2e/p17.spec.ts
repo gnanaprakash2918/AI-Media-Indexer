@@ -516,7 +516,11 @@ test("Face Gallery labels one track, zooms, merges and rechecks the affected clu
   await button("Merge").click();
   await button("Named (2)").click();
   await expect(page.locator(".map-faces article")).toHaveCount(2);
-  await button("Clusters (3)").click();
+  await button("Single tracks (2)").click();
+  await expect(page.locator(".map-faces article")).toHaveCount(2);
+  await button("Grouped (1)").click();
+  await expect(page.locator(".map-clusters > article")).toHaveCount(1);
+  await expect(page.getByText(/4 face tracks. 2 in 1 group/)).toBeVisible();
   await page.locator(".map-expand").first().click();
   await expect(page.locator(".map-members article")).toHaveCount(2);
   await page.locator(".map-star").first().click();
@@ -529,7 +533,7 @@ test("Face Gallery labels one track, zooms, merges and rechecks the affected clu
     fullPage: true,
   });
   await page.setViewportSize({ width: 375, height: 770 });
-  await button("All (4)").click();
+  await button("All tracks (4)").click();
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBeTruthy();
@@ -622,4 +626,70 @@ test("Voice Intelligence edits one turn and presents the same audio under its sp
   ).toBeVisible();
   expect(removed).toBeTruthy();
   await expect(page.locator(".map-table tbody tr")).toHaveCount(1);
+});
+
+test("many face tracks open on repeated groups and keep single observations available", async ({
+  page,
+}) => {
+  await enter(page);
+  const video = crypto.randomUUID();
+  const identities = Array.from({ length: 32 }, () => crypto.randomUUID());
+  const tracks = Array.from({ length: 320 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    group_id: i < 192 ? identities[i % 32] : crypto.randomUUID(),
+    first_ms: i * 1200,
+    label: i < 192 ? "Face " + ((i % 32) + 1) : "Face " + (i + 1),
+    original: "Face " + (i + 1),
+    state: "estimated",
+    count: 1,
+    revision: i < 192 ? 1 : 0,
+    automatic: i < 192 && i % 32 !== 0,
+  }));
+  await page.route("**/tracks/face", (r) =>
+    r.fulfill({
+      json: {
+        available: true,
+        grouping_available: true,
+        grouping_method: "face_dbscan_edge",
+        items: [
+          {
+            video_id: video,
+            title: "Synthetic crowd",
+            duration_ms: 480000,
+            tracks,
+            job: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/tracks/face/samples", (r) => r.fulfill({ json: {} }));
+  await page.route("**/tracks/face/auto-group", (r) =>
+    r.fulfill({
+      json: {
+        groups: 0,
+        members: 0,
+        compared: 307,
+        model: "SFace + DBSCAN + EdgeFace Base",
+      },
+    }),
+  );
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  const btn = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(btn("Grouped (32)")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".map-clusters > article")).toHaveCount(24);
+  await expect(
+    page.getByText(/320 face tracks. 192 in 32 groups/),
+  ).toBeVisible();
+  await btn("Single tracks (128)").click();
+  await expect(page.locator(".map-faces article")).toHaveCount(24);
+  await expect(btn("Label Face 193")).toBeVisible();
+  await btn("All tracks (320)").click();
+  await btn("Cluster Faces").click();
+  await expect(
+    page.getByText(/Kept 6 edited or protected tracks unchanged/),
+  ).toContainText("7 without a usable face sample");
+  await expect(btn("Grouped (32)")).toHaveAttribute("aria-pressed", "true");
+  await expect(btn("Suggest face groups")).toBeVisible();
+  await page.screenshot({ path: "../../.local/screens/grouped-recording.png" });
 });

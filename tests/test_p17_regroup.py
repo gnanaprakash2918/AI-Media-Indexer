@@ -746,3 +746,108 @@ def test_new_face_assignments_cannot_recruit_or_hide_simultaneous_competitors():
     signals = [a, a, a, first, second, bridge]
     assert attach_supported_faces(rows, [[0, 1, 2]], signals, signals) == [[0, 1, 2, 3]]
     assert attach_supported_faces(rows, [[0, 1]], signals, signals) == [[0, 1]]
+
+
+def test_recovery_only_accepts_one_centered_measurement(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from tools.track_compare import recover_crop
+
+    image = np.zeros((200, 320, 3), dtype=np.uint8)
+    patch = np.zeros((224, 224, 3), dtype=np.uint8)
+    cv = SimpleNamespace(BORDER_REPLICATE=0, warpAffine=lambda *_args, **_kwargs: patch)
+    monkeypatch.setitem(sys.modules, "cv2", cv)
+    good = np.array([48, 48, 128, 128] + [0] * 10 + [0.91])
+    aligned = object()
+    model = SimpleNamespace(alignCrop=lambda p, f: aligned)
+
+    def check(found, box=(0.25, 0.1, 0.75, 0.9)):
+        detector = SimpleNamespace(
+            setInputSize=lambda shape: None, detect=lambda patch: (None, found)
+        )
+        return recover_crop(image, box, detector, model)
+
+    assert check(good[None]) is aligned
+    assert check(np.stack([good, good])) is None
+    assert check(None) is None
+    assert check(good[None], (0.25, 0.1, 0.26, 0.12)) is None
+    for idx, value in [(0, 85), (1, 78), (2, 70), (-1, 0.66)]:
+        wrong = good.copy()
+        wrong[idx] = value
+        assert check(wrong[None]) is None
+
+
+def test_two_encoders_can_join_split_groups_but_not_competing_or_concurrent_faces():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    rows = [{"spans": [[i * 100, i * 100 + 50]]} for i in range(6)]
+    x, y, z = np.eye(3)
+    angle = 0.46 * x + np.sqrt(1 - 0.46**2) * y
+    groups = [[0, 1], [2, 3], [4, 5]]
+    vectors = [x, x, angle, angle, z, z]
+    expected = [[0, 1, 2, 3], [4, 5]]
+    assert reconcile_views(rows, groups, vectors, vectors) == expected
+    assert groups == [[0, 1], [2, 3], [4, 5]]
+    # The two groups disagree in the independent encoder.
+    assert reconcile_views(rows, groups, vectors, [x, x, y, y, z, z]) == groups
+    # Similarity in a single camera angle must not bridge a second rival.
+    rival = 0.45 * x + np.sqrt(1 - 0.45**2) * z
+    from itertools import permutations
+
+    for order in permutations([angle, rival, x]):
+        other = [vector for vector in order for _ in range(2)]
+        assert reconcile_views(rows, groups, other, other) == groups
+    rows[3]["spans"].append([1, 45])
+    assert reconcile_views(rows, groups, vectors, vectors) == groups
+
+
+def test_face_grouping_recovers_two_views_only_with_independent_agreement(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda data: [-1] * len(data))
+    x, y = np.eye(2)
+    angle = 0.33 * x + np.sqrt(1 - 0.33**2) * y
+    rows = [{"spans": [[0, 100]]}, {"spans": [[200, 300]]}]
+    for second, expected in [(x, [[0, 1]]), (y, [])]:
+        result = tc.group_observations(
+            rows, [0, 0, 1], [(x, x), (second, angle), (x, x)], use_edge=True
+        )
+        assert result["groups"] == expected
+
+
+def test_similar_group_centers_without_direct_support_are_not_merged():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    # A centroid-only rule calls these a close match. No direct pair
+    # between the two groups has a high enough similarity.
+    basis = np.eye(14)
+    groups = [list(range(6)), list(range(6, 12))]
+    centers = [basis[12], 0.68 * basis[12] + np.sqrt(1 - 0.68**2) * basis[13]]
+    vectors = [np.sqrt(0.57) * centers[i // 6] + np.sqrt(0.43) * basis[i] for i in range(12)]
+    rows = [{"spans": [[i * 200, i * 200 + 50]]} for i in range(12)]
+    assert reconcile_views(rows, groups, vectors, vectors) == groups
+
+
+def test_multiple_compatible_views_are_support_not_competing_identities():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    # Every pair has 0.5 cosine similarity. A fixed margin against the
+    # second best match strands the remaining views despite consensus.
+    basis = np.eye(31)
+    vectors = [(basis[i] + basis[-1]) / np.sqrt(2) for i in range(30)]
+    rows = [{"spans": [[i * 200, i * 200 + 120]]} for i in range(30)]
+    assert reconcile_views(rows, [[0, 1], [2, 3], [4, 5]], vectors, vectors) == [list(range(30))]
+    # With no independent anchor in this pass, don't invent a group.
+    assert reconcile_views(rows, [], vectors, vectors) == []

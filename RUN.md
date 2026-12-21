@@ -57,6 +57,11 @@ Open **Dashboard** and click a recording. Use the row below its thumbnail to swi
    groups DBSCAN found first, and how many tracks were grouped or separated.
    Choose **Cluster Voices** in **Voices** to regroup speakers. For individual corrections open **Clip details** or **Manage clusters**.
 
+**Grouped** shows one card per group of two or more face tracks. **Single tracks**
+shows appearances the app has kept separate. **All tracks** counts every
+appearance, so the same person can contribute many tracks. None of these counts
+establishes the number of people in a recording.
+
 Grouping preserves manual edits and uses existing detections. **Run again**
 replaces that analysis, including its names and edits. To fix split groups, use
 **Cluster Faces** first. If a face never appeared in the index, only a fresh

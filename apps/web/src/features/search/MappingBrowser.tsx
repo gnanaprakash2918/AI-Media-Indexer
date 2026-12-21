@@ -419,7 +419,7 @@ function Clusters({
                   )}
                   <small>
                     {kind === "face"
-                      ? group.length + " face" + (group.length === 1 ? "" : "s")
+                      ? group.length + " face tracks"
                       : count(group) +
                         " segment" +
                         (count(group) === 1 ? "" : "s")}
@@ -758,7 +758,12 @@ export function MappingBrowser(props: Props) {
   const face = kind === "face";
   const base = "/videos/" + video + "/tracks/" + kind;
   const key = "Mapping." + kind + video;
-  const [tab, set] = useViewState(key + ".tab", "all");
+  const [view, set] = useViewState(key + ".tab", face ? "clusters" : "all");
+  const singles = [...groups.values()].filter(
+    (group) => group.length === 1,
+  ).length;
+  const repeated = groups.size - singles;
+  const tab = face && view === "clusters" && !repeated ? "singles" : view;
   const [query, search] = useViewState(key + ".query", "");
   const [index, go] = useViewState(key + ".index", 0);
   const [stars, pin] = useViewState<string[]>(key + ".stars", []);
@@ -767,10 +772,11 @@ export function MappingBrowser(props: Props) {
   const names = tracks.filter(named).length;
   const tabs = face
     ? ([
-        ["all", "All", tracks.length],
+        ["clusters", "Grouped", repeated],
+        ["singles", "Single tracks", singles],
+        ["all", "All tracks", tracks.length],
         ["unresolved", "Unresolved", tracks.length - names],
         ["named", "Named", names],
-        ["clusters", "Clusters", groups.size],
       ] as const)
     : ([
         ["all", "All Segments", count(tracks)],
@@ -785,10 +791,11 @@ export function MappingBrowser(props: Props) {
   const filtered = tracks.filter(
     (t) =>
       matches(t) &&
+      (tab !== "singles" || groups.get(t.group_id)?.length === 1) &&
       (tab === "named" ? named(t) : tab === "unresolved" ? !named(t) : true),
   );
   const clusters = [...groups.values()]
-    .filter((m) => m.some(matches))
+    .filter((m) => (!face || m.length > 1) && m.some(matches))
     .sort(
       (a, b) =>
         Number(stars.includes(b[0].group_id)) -
@@ -823,11 +830,26 @@ export function MappingBrowser(props: Props) {
             disabled={busy}
             onClick={() => {
               report("");
+              if (face) {
+                set("clusters");
+                search("");
+                go(0);
+              }
               void run();
             }}
           >
             <Sparkles size={16} />
             {busy ? "Clustering…" : face ? "Cluster Faces" : "Cluster Voices"}
+          </button>
+        )}
+        {groups.size > 1 && (
+          <button
+            className="map-suggest"
+            disabled={busy}
+            onClick={props.suggest}
+          >
+            <Sparkles size={15} />
+            Suggest {kind} groups
           </button>
         )}
         <button className="end" onClick={() => open()}>
@@ -840,7 +862,15 @@ export function MappingBrowser(props: Props) {
       </div>
       <p>
         {face
-          ? "View all face occurrences or grouped clusters."
+          ? tracks.length +
+            " face tracks. " +
+            (tracks.length - singles) +
+            " in " +
+            repeated +
+            (repeated === 1 ? " group" : " groups") +
+            " · " +
+            singles +
+            " single. A person may appear in several tracks."
           : "Review speaker segments and group matching voices."}{" "}
         {model && <span>{model}</span>}
       </p>
@@ -864,6 +894,7 @@ export function MappingBrowser(props: Props) {
             <button
               key={id}
               aria-pressed={tab === id}
+              disabled={face && id === "clusters" && !repeated}
               onClick={() => {
                 set(id);
                 go(0);
@@ -924,12 +955,6 @@ export function MappingBrowser(props: Props) {
           )}
           <Pager offset={start} more={start + 24 < total} move={go} />
         </>
-      )}
-      {groups.size > 1 && (
-        <button className="map-suggest" disabled={busy} onClick={props.suggest}>
-          <Sparkles size={15} />
-          Suggest {kind} groups
-        </button>
       )}
       {item && (
         <MappingDialog

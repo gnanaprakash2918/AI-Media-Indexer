@@ -481,7 +481,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 5.375
+          "seconds": 5.984
         },
         {
           "command": [
@@ -494,13 +494,13 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 34.781
+          "seconds": 36.203
         }
       ],
       "blocked_by": [
-        "Still missed 12 secondary faces and 49 same-identity pairs. Real profiles, lookalikes, crowds, per-person consent, fully qualified withdrawal, gated pyannote 3.1, hardware and long-program throughput remain open. Generated portraits and avatars do not establish field accuracy."
+        "Missed 12 secondary faces and 28 same-identity pairs on reused synthetic data. Real profiles, lookalikes, crowds, independent labels, per-person consent, withdrawal qualification, gated pyannote 3.1 and long-program throughput remain open. Generated portraits do not establish field accuracy."
       ],
-      "revision_or_diff_id": "c4a7af16313224e438c7426a15aa5309e71ee47fe307c834ce2df9d1a2e2564a",
+      "revision_or_diff_id": "385e017cf697b36762819fb7645e58cf1d65fa916f634fb37e1dea304359acf4",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

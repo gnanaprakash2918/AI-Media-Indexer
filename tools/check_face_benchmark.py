@@ -123,6 +123,13 @@ def run(directory):
                 round(time.monotonic() - start, 2),
                 flush=True,
             )
+            if use_edge and (
+                len(pairs) != correct
+                or correct < 5131
+                or result["compared"] != len(files)
+                or max(map(len, subset["groups"]), default=0) != len(repeated)
+            ):
+                raise ValueError("Face grouping regressed on the pinned synthetic reference")
 
 
 if __name__ == "__main__":

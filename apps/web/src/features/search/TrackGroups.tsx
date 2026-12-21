@@ -287,6 +287,28 @@ export function useGroups(
               result.separated +
               (result.separated === 1 ? " track." : " tracks."),
           );
+        if (kind === "face") {
+          const eligibleCount = automatic.reduce(
+            (total, group) => total + group.length,
+            0,
+          );
+          const protectedCount = tracks.length - eligibleCount;
+          if (protectedCount)
+            message.push(
+              "Kept " +
+                protectedCount +
+                (protectedCount === 1
+                  ? " edited or protected track"
+                  : " edited or protected tracks") +
+                " unchanged.",
+            );
+          if (result.compared !== undefined && result.compared < eligibleCount)
+            message.push(
+              eligibleCount -
+                result.compared +
+                " without a usable face sample.",
+            );
+        }
         const changed = result.groups || result.separated;
         if (!changed)
           message.push(
@@ -298,7 +320,7 @@ export function useGroups(
         if (changed) {
           filter("");
           reload();
-        } else if (eligible.length > 1) {
+        } else if (eligible.length > 1 && (!browser || kind !== "face")) {
           reviewMatches();
         }
       } catch (error) {
