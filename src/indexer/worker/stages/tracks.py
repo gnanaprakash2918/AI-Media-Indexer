@@ -13,7 +13,15 @@ from indexer.db.session import engine
 from indexer.domain.errors import Conflict
 from indexer.media import grouping
 from indexer.media.tracking import Tracker, validate_box
-from indexer.policy.tracks import METHODS, OCR_PYTHON, PYTHON, installed, permitted
+from indexer.policy.tracks import (
+    MAIN_VOICE,
+    METHODS,
+    OCR_PYTHON,
+    PYTHON,
+    installed,
+    permitted,
+    voice_method,
+)
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.telemetry import emit
@@ -215,7 +223,7 @@ async def publish(db, job, rows, *, groups=()):
                 end_pts=row.get("end_pts", b),
                 continuity_id="rendition-" + row.get("time_base", "ms"),
                 confidence=row.get("confidence", 0.0),
-                method=METHODS[kind],
+                method=row.get("method", METHODS[kind]),
             )
         )
         if kind in ("scene", "sound"):
@@ -295,19 +303,29 @@ async def analyze(job):
         await commit(job, scenes, publish)
         return
     rows = []
+    provider = voice_method() if job.stage == "voice" else None
+    runtime = OCR_PYTHON if job.stage == "ocr" else MAIN_VOICE if provider == "main" else PYTHON
+    module = (
+        "tools.local_ocr"
+        if job.stage == "ocr"
+        else "tools.main_voices"
+        if provider == "main"
+        else "tools.local_tracks"
+    )
     for start in range(0, row.duration_ms, 300000):
         end = min(start + 300000, row.duration_ms)
         await check()
         if backend.stat(row.object_ref) != (row.size, row.version):
             raise ValueError("Rendition changed")
         proc = await asyncio.create_subprocess_exec(
-            str((OCR_PYTHON if job.stage == "ocr" else PYTHON).resolve()),
+            str(runtime.resolve()),
             "-m",
-            "tools.local_ocr" if job.stage == "ocr" else "tools.local_tracks",
+            module,
             job.stage,
             str(backend.path(row.object_ref)),
             str(start),
             str(end),
+            *(["--wespeaker"] if provider == "wespeaker" else []),
             env=environment(),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -327,7 +345,12 @@ async def analyze(job):
                         exit_code=abs(proc.returncode),
                     )
                     raise ValueError("Provider failed")
-                rows.extend(unpack(job.stage, json.loads(data), start, end))
+                batch = unpack(job.stage, json.loads(data), start, end)
+                if provider in ("wespeaker", "main"):
+                    version = "3.1" if provider == "main" else "3.0-onnx"
+                    for item in batch:
+                        item["method"] = f"pyannote-{version}+wespeaker-resnet34-lm"
+                rows.extend(batch)
                 emit(
                     "provider.batch",
                     provider=job.stage,

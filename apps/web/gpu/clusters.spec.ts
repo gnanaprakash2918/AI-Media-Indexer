@@ -35,6 +35,7 @@ test("merge face clusters, separate a member and correct a single diarized turn"
     await page
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
+    await button("Clip details").click();
     await expect(clips).toHaveCount(2);
     {
       const pick = clips

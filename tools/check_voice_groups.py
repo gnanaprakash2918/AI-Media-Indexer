@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 
-def verify(folder):
+def verify(folder, wespeaker=False):
     base = Path(folder)
     subprocess.run(
         [
@@ -83,29 +83,45 @@ def verify(folder):
                     item["spans"], key=lambda pair: pair[1] - pair[0]
                 )
     result = subprocess.check_output(
-        [sys.executable, "-m", "tools.track_compare", "voice", str(path), "automatic"],
+        [
+            sys.executable,
+            "-m",
+            "tools.track_compare",
+            "voice",
+            str(path),
+            "automatic",
+            *(["--wespeaker", "--corroborate"] if wespeaker else []),
+        ],
         input=json.dumps(rows).encode(),
     )
     if json.loads(result) != [[0, 1, 2, 3, 4]]:
         raise ValueError("The five synthetic groups did not merge cleanly")
     print("All five synthetic groups matched. The other voice stayed separate.")
-    from tools.track_compare import clusters, representatives
+    from tools.track_compare import clusters, corroborate_speakers, representatives
 
     # Treat all 12 turns as independently fragmented tracks. Vary which
     # speaker and noise condition is encountered first, without re-encoding.
     clips = [{"start_ms": a, "end_ms": b} for item in rows for a, b in item["spans"]]
-    vectors, threshold = representatives("voice", path, clips)
+    vectors, threshold = representatives("voice", path, clips, wespeaker=wespeaker)
+    if wespeaker:
+        fallback, cutoff = representatives("voice", path, clips)
     rng = np.random.default_rng(294)
     for _ in range(100):
         order = rng.permutation(len(clips))
-        grouped = clusters(clips, [vectors[i] for i in order], threshold)
+        shuffled = [clips[i] for i in order]
+        current = [vectors[i] for i in order]
+        grouped = clusters(shuffled, current, threshold)
+        if wespeaker:
+            grouped = corroborate_speakers(
+                shuffled, grouped, current, clusters(shuffled, [fallback[i] for i in order], cutoff)
+            )
         members = {frozenset(int(order[i]) for i in group) for group in grouped}
         if members != {frozenset(range(10)), frozenset((10, 11))}:
             raise ValueError("Fragmented turns split or crossed speakers")
     print("Two speakers stayed distinct in 100 permutations of 12 separate phrases.")
 
 
-def paired_phrases(folder):
+def paired_phrases(folder, wespeaker=False):
     """Check speaker separation when both voices say exactly the same words."""
     from itertools import combinations
 
@@ -162,8 +178,11 @@ for($i=0;$i -lt 8;$i++){
                     f.writeframes(np.clip(x, -32768, 32767).astype("<i2").tobytes())
                     rows.append({"start_ms": start, "end_ms": round(1000 * f.getnframes() / rate)})
                     f.writeframes(bytes(2 * rate))
-    vecs, thr = tc.representatives("voice", path, rows)
+    vecs, thr = tc.representatives("voice", path, rows, wespeaker=wespeaker)
     result = tc.clusters(rows, vecs, thr)
+    if wespeaker:
+        fallback, cutoff = tc.representatives("voice", path, rows)
+        result = tc.corroborate_speakers(rows, result, vecs, tc.clusters(rows, fallback, cutoff))
     pairs = [(a, b) for group in result for a, b in combinations(group, 2)]
     correct = sum(a % 2 == b % 2 for a, b in pairs)
     print(
@@ -179,5 +198,12 @@ for($i=0;$i -lt 8;$i++){
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
-        verify(folder)
-        paired_phrases(folder)
+        import argparse
+
+        parser = argparse.ArgumentParser()
+        parser.add_argument(
+            "--wespeaker", action="store_true", help="Test WeSpeaker with ERes2Net corroboration"
+        )
+        options = parser.parse_args()
+        verify(folder, options.wespeaker)
+        paired_phrases(folder, options.wespeaker)

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from indexer.api.deps import within
 from indexer.db import tables as t
 from indexer.media import grouping
-from indexer.policy.tracks import PYTHON, permitted
+from indexer.policy.tracks import PYTHON, permitted, voice_method
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.telemetry import emit, tracked
@@ -127,7 +127,9 @@ async def compare(
     )
     if kind == "voice":
         query = query.join(t.turns, t.turns.c.fragment_id == f.id).where(
-            within(t.turns, user), t.turns.c.overlap_group.is_(None), f.end_ms - f.start_ms >= 1000
+            within(t.turns, user),
+            t.turns.c.overlap_group.is_(None),
+            f.end_ms - f.start_ms >= (1000 if voice_method() == "eres2net" else 800),
         )
     inputs = []
     candidates = query
@@ -200,6 +202,7 @@ async def compare(
         }
     if _busy.locked():
         raise HTTPException(429, headers={"Retry-After": "1"})
+    wespeaker = kind == "voice" and voice_method() != "eres2net"
     async with _busy:
         emit("grouping.started", stage=kind, candidates=len(inputs))
         try:
@@ -211,6 +214,7 @@ async def compare(
                 str(backend.path(row.object_ref)),
                 "anchor" if fragment else "clusters",
                 *(["--report"] if kind == "face" else []),
+                *(["--wespeaker"] if wespeaker else []),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
@@ -241,7 +245,7 @@ async def compare(
         raise HTTPException(503)
     try:
         indices = json.loads(output)
-        model = "3D-Speaker"
+        model = "WeSpeaker ResNet34-LM" if wespeaker else "3D-Speaker"
         if kind == "face":
             indices, _, model = grouping.face_report(indices, list(range(len(values))))
     except ValueError:

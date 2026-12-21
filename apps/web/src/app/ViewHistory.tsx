@@ -21,7 +21,9 @@ const View = createContext<Entry | null>(null);
 export function HistoryScope({ children }: { children: ReactNode }) {
   const [entries] = useState(() => new Map<string, Entry>());
   return (
-    <HistoryEntries.Provider value={entries}>{children}</HistoryEntries.Provider>
+    <HistoryEntries.Provider value={entries}>
+      {children}
+    </HistoryEntries.Provider>
   );
 }
 
@@ -124,6 +126,10 @@ function Page({
   children: ReactNode;
 }) {
   const [entry] = useState(initial);
+  const location = useLocation();
+  useLayoutEffect(() => {
+    entry.url = location.pathname + location.search;
+  }, [entry, location.pathname, location.search]);
   useLayoutEffect(() => {
     entries.delete(id);
     entries.set(id, entry);

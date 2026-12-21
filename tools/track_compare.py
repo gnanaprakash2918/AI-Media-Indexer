@@ -10,7 +10,7 @@ import numpy as np
 
 from tools import edgeface, main_faces
 from tools.local_tracks import audio_window, detector_image, frame_faces, track_candidates
-from tools.track_models import BASE, enhanced, ready
+from tools.track_models import BASE, WESPEAKER, enhanced, ready
 
 
 def normalized(vec):
@@ -436,34 +436,38 @@ def faces(path, rows, *, legacy=False, density=False):
 
 
 @cache
-def voice_model():
+def voice_model(wespeaker=False):
     import sherpa_onnx as s
 
-    if not ready("voice"):
+    if not ready("wespeaker" if wespeaker else "voice"):
         raise ValueError("Missing weights")
-    config = s.SpeakerEmbeddingExtractorConfig(model=str(BASE / "speaker.onnx"), num_threads=2)
+    config = s.SpeakerEmbeddingExtractorConfig(
+        model=str(BASE / (WESPEAKER if wespeaker else "speaker.onnx")), num_threads=2
+    )
     return s.SpeakerEmbeddingExtractor(config)
 
 
-def voices(path, rows):
-    encoder = voice_model()
+def voices(path, rows, *, wespeaker=False):
+    encoder = voice_model(wespeaker) if wespeaker else voice_model()
     start = min(r["start_ms"] for r in rows)
     end = max(r["end_ms"] for r in rows)
     samples = audio_window(path, start, end)
 
     def vector(row):
         a, b = row["start_ms"] - start, row["end_ms"] - start
-        if b - a < 1000:
+        if b - a < (800 if wespeaker else 1000):
             return None
         stream = encoder.create_stream()
-        stream.accept_waveform(16000, samples[a * 16 : min(b, a + 10000) * 16])
+        stream.accept_waveform(
+            16000, samples[a * 16 : min(b, a + (30000 if wespeaker else 10000)) * 16]
+        )
         stream.input_finished()
         return np.asarray(encoder.compute(stream)) if encoder.is_ready(stream) else None
 
-    return [vector(row) for row in rows], 0.65
+    return [vector(row) for row in rows], 0.7 if wespeaker else 0.65
 
 
-def _extract(kind, path, rows, *, extractor=None):
+def _extract(kind, path, rows, *, extractor=None, voice_limit=10000):
     """Seek to sparse appearances. Keep only a bounded audio/video span in memory."""
     extract = extractor or {"face": faces, "voice": voices}[kind]
     order = sorted(range(len(rows)), key=lambda i: rows[i]["start_ms"])
@@ -480,7 +484,7 @@ def _extract(kind, path, rows, *, extractor=None):
             if not 0 <= a < b:
                 raise ValueError("Invalid sample")
             # Each face uses one measured frame. The speaker encoder needs at most ten seconds.
-            b = min(b, a + (10000 if kind == "voice" else 1))
+            b = min(b, a + (voice_limit if kind == "voice" else 1))
             if b - start > 300000 or a - end > 5000:
                 break
             samples.append({**row, "end_ms": b})
@@ -554,7 +558,7 @@ def speaker_windows(row):
     return [(a, min(a + 10000, b)) for a, b in longest]
 
 
-def representatives(kind, path, rows, *, views=None):
+def representatives(kind, path, rows, *, views=None, wespeaker=False):
     """Pool up to five face views or three isolated speech windows in memory."""
     samples, counts = [], []
     for row in rows:
@@ -563,16 +567,36 @@ def representatives(kind, path, rows, *, views=None):
             samples.extend(examples)
             counts.append(len(examples))
             continue
-        windows = speaker_windows(row)
+        if wespeaker:
+            spans = (
+                [row["anchor"]]
+                if "anchor" in row
+                else row.get("spans") or [(row["start_ms"], row["end_ms"])]
+            )
+            windows = [(a, min(b, a + 30000)) for a, b in spans if b - a >= 800]
+        else:
+            windows = speaker_windows(row)
         samples.extend({"start_ms": a, "end_ms": b} for a, b in windows)
         counts.append(len(windows))
     if not samples:
         return [None] * len(rows), 0.65
-    vectors, threshold = _extract(kind, path, samples)
+    if wespeaker:
+        from functools import partial
+
+        vectors, threshold = _extract(
+            kind, path, samples, extractor=partial(voices, wespeaker=True), voice_limit=30000
+        )
+    else:
+        vectors, threshold = _extract(kind, path, samples)
     output = []
     start = 0
     for count in counts:
         group = vectors[start : start + count]
+        if wespeaker:
+            valid = [v for vec in group if (v := normalized(vec)) is not None]
+            output.append(normalized(np.mean(valid, axis=0)) if valid else None)
+            start += count
+            continue
         if kind == "face":
             # Missing landmarks are not conflicting observations.
             group = [vec for vec in group if vec is not None]
@@ -701,6 +725,32 @@ def group_observations(rows, owners, pairs, *, use_edge):
     return report
 
 
+def corroborate_speakers(rows, primary, vectors, secondary):
+    """Recover split turns only when both models support the complete group."""
+    chosen = {i: set(group) for group in primary for i in group}
+    for group in secondary:
+        members = set(group)
+        if any(not chosen.get(i, set()) <= members for i in group):
+            continue
+        if any(vectors[i] is None for i in group) or not main_faces.disjoint(rows, group):
+            continue
+        # Each member must match the other voices without counting itself.
+        matrix = np.stack([vectors[i] for i in group])
+        others = matrix.sum(axis=0) - matrix
+        floor = 0.50 if len(group) == 2 else 0.40
+        lengths = np.linalg.norm(others, axis=1)
+        if (lengths < 1e-6).any() or (
+            np.einsum("ij,ij->i", matrix, others) < floor * lengths
+        ).any():
+            continue
+        for i in group:
+            chosen[i] = members
+    return sorted(
+        [sorted(g) for i, g in chosen.items() if i == min(g)],
+        key=lambda g: (-len(g), g[0]),
+    )
+
+
 if __name__ == "__main__":
     kind, path = sys.argv[1:3]
     mode = sys.argv[3] if len(sys.argv) > 3 else "anchor"
@@ -713,9 +763,19 @@ if __name__ == "__main__":
         print(json.dumps(report if "--report" in sys.argv[4:] else report["groups"]))
         sys.exit(0)
     gallery: list | None = [] if kind == "face" else None
-    vectors, threshold = representatives(kind, path, rows, views=gallery)
+    vectors, threshold = representatives(
+        kind, path, rows, views=gallery, wespeaker=kind == "voice" and "--wespeaker" in sys.argv[4:]
+    )
     edge = kind == "face" and edge_model() is not None
     result = matches(rows, vectors, threshold, mode, views=gallery, edge=edge)
+    if (
+        kind == "voice"
+        and mode == "automatic"
+        and "--corroborate" in sys.argv[4:]
+        and "--wespeaker" in sys.argv[4:]
+    ):
+        other, cutoff = representatives("voice", path, rows)
+        result = corroborate_speakers(rows, result, vectors, clusters(rows, other, cutoff))
     if kind == "face" and sys.argv[4:] == ["--report"]:
         result = {
             "groups": result,

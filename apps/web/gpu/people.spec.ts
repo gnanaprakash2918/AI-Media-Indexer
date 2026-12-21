@@ -14,6 +14,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await page
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
+    await button("Clip details").click();
     const clips = page.locator(".track-result");
     await expect(clips).toHaveCount(2, { timeout: 45000 });
     await expect(clips.nth(1)).toContainText("00:00:04.000");

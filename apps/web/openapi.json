@@ -1044,6 +1044,37 @@
         "title": "RemoveGroup",
         "type": "object"
       },
+      "RemoveMember": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "const": "remove_indexed_member",
+            "title": "Decision",
+            "type": "string"
+          },
+          "fragment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragment Id"
+          },
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          }
+        },
+        "required": [
+          "member",
+          "decision"
+        ],
+        "title": "RemoveMember",
+        "type": "object"
+      },
       "Rerank": {
         "properties": {
           "coverage": {
@@ -4679,6 +4710,72 @@
           }
         },
         "summary": "Remove Group"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/remove-member": {
+      "post": {
+        "operationId": "remove_member_api_v1_libraries__library_id__videos__video_id__tracks__kind__remove_member_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Member"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/samples": {

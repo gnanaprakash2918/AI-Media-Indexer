@@ -2,6 +2,7 @@ import { useViewState } from "../../app/ViewHistory";
 import { Preview } from "../library/Preview";
 import { Clip } from "./Clip";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MappingBrowser, type MappingProps } from "./MappingBrowser";
 import { useClusterEditor } from "./ClusterEditor";
 import {
   ScanFace,
@@ -212,7 +213,11 @@ export function useGroups(
       </>
     );
   }
-  function panel(current: string, filter: (id: string) => void) {
+  function panel(
+    current: string,
+    filter: (id: string) => void,
+    browser?: MappingProps,
+  ) {
     const focused = groups.get(current);
     const eligible = [...groups.values()].filter((members) =>
       members.every((t) => t.state === "estimated"),
@@ -377,6 +382,31 @@ export function useGroups(
         wait(false);
       }
     }
+    if (browser)
+      return (
+        <MappingBrowser
+          {...browser}
+          api={api}
+          video={video}
+          kind={kind}
+          tracks={tracks}
+          groups={groups}
+          reload={reload}
+          run={
+            groupingAvailable && (eligible.length > 1 || canRecheckFaces)
+              ? groupSimilar
+              : undefined
+          }
+          busy={grouping}
+          status={groupMessage}
+          problem={groupError}
+          manage={() => {
+            editor.begin();
+            browser.open();
+          }}
+          suggest={reviewMatches}
+        />
+      );
     return (
       <>
         <div className="row group-heading">

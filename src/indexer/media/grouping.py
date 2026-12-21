@@ -9,7 +9,7 @@ from uuid import uuid4
 from indexer.api.deps import scope
 from indexer.db import tables as t
 from indexer.db.session import settings
-from indexer.policy.tracks import PYTHON, installed
+from indexer.policy.tracks import PYTHON, installed, voice_method
 from indexer.telemetry import emit, tracked
 
 
@@ -54,6 +54,7 @@ def face_examples(items):
 
 def samples(kind, rows):
     """One comparison per group, with all its intervals for collision checks."""
+    minimum = 800 if kind == "voice" and voice_method() != "eres2net" else 1000
     by_key: dict = {}
     for row in rows:
         by_key.setdefault(row["key"], []).append(row)
@@ -66,7 +67,7 @@ def samples(kind, rows):
             continue
         if kind == "voice":
             start, end = max(spans, key=lambda span: span[1] - span[0])
-            if end - start < 1000:
+            if end - start < minimum:
                 continue
             sample = {"start_ms": start, "end_ms": end, "box": None}
         else:
@@ -141,6 +142,15 @@ async def compare(kind, path, rows, check, *, report=None):
             str(path),
             "automatic",
             *(["--report"] if report is not None else []),
+            *(["--wespeaker"] if kind == "voice" and voice_method() != "eres2net" else []),
+            *(
+                ["--corroborate"]
+                if kind == "voice"
+                and settings.voice_grouping == "auto"
+                and voice_method() == "wespeaker"
+                and installed("eres2net")
+                else []
+            ),
             *(["--main-only"] if kind == "face" and face_method() == "face_dbscan" else []),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,

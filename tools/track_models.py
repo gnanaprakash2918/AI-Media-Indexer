@@ -12,7 +12,12 @@ SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 SEG = "sherpa-onnx-pyannote-segmentation-3-0"
 SOUND = "sherpa-onnx-zipformer-small-audio-tagging-2024-04-15"
 SOUND_URL = SHERPA + "audio-tagging-models/" + SOUND + ".tar.bz2"
+WESPEAKER = "wespeaker_en_voxceleb_resnet34_LM.onnx"
 FILES = {
+    WESPEAKER: (
+        "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
+        SHERPA + "speaker-recongition-models/" + WESPEAKER,
+    ),
     "edgeface_base.onnx": (
         "b56942f072c67385f44734b9458b0ccc4a2226888a113f77e0c802ad0c77b4c3",
         "https://github.com/yakhyo/edgeface-onnx/releases/download/weights/edgeface_base.onnx",
@@ -53,6 +58,7 @@ WEIGHTS = {
     "comparison": ["sface.onnx", "yunet.onnx"],
     "edgeface": ["edgeface_base.onnx"],
     "face": ["yunet.onnx"],
+    "wespeaker": [SEG + "/model.onnx", WESPEAKER],
     "voice": [SEG + "/model.onnx", "speaker.onnx"],
 }
 
@@ -111,7 +117,11 @@ if __name__ == "__main__":
         install()
     if sys.argv[1:] == ["edgeface"]:
         install("edgeface_base.onnx")
+    if sys.argv[1:] == ["wespeaker"]:
+        install(WESPEAKER)
     for kind in WEIGHTS:
+        if kind == "wespeaker" and not (BASE / WESPEAKER).exists():
+            continue
         if kind == "edgeface" and not enhanced():
             continue
         if not ready(kind):

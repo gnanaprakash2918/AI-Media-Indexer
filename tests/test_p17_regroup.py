@@ -219,6 +219,35 @@ async def test_reconsider_five_automatic_groups_with_revision_history(kind, monk
             )
             == 3
         )
+        # A segment deletion must not remove another member or its other turns.
+        second = uuid4()
+        result = (
+            (await db.execute(select(t.fragments).where(t.fragments.c.id == fragment)))
+            .mappings()
+            .one()
+        )
+        await db.execute(
+            t.fragments.insert().values(
+                **{**result, "id": second, "start_ms": 46000, "end_ms": 47000}
+            )
+        )
+        single = tracks.RemoveMember(
+            member={"id": target, "revision": 3},
+            fragment_id=fragment,
+            decision="remove_indexed_member",
+        )
+        await tracks.remove_member(video, kind, single, owner, db)
+        with pytest.raises(HTTPException) as stale:
+            await tracks.remove_member(video, kind, single, owner, db)
+        assert stale.value.status_code == 409
+        assert (
+            await db.scalar(select(t.fragments.c.track_id).where(t.fragments.c.id == second))
+            == target
+        )
+        assert not await db.scalar(select(t.fragments.c.id).where(t.fragments.c.id == fragment))
+        assert (
+            await db.scalar(select(t.tracks.c.label).where(t.tracks.c.id == target)) == "Reviewed"
+        )
         await worker.erase(db, owner, revision, kind, selected=[target])
         assert not await db.scalar(
             select(t.corrections.c.id).where(t.corrections.c.target_ref == fragment)

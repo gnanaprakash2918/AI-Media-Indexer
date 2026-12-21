@@ -13,6 +13,7 @@ from indexer.telemetry import decision
 Kind = Literal["voice", "face", "scene", "ocr", "sound", "object"]
 OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
 PYTHON = Path(".local/people/Scripts/python.exe")
+MAIN_VOICE = Path(".local/pyannote/Scripts/python.exe")
 MODELS = {
     "object": {"yolox.onnx": 35858002},
     "sound": {
@@ -22,6 +23,10 @@ MODELS = {
     "face": {"yunet.onnx": 232589},
     "face_comparison": {"sface.onnx": 38696353, "yunet.onnx": 232589},
     "edgeface": {"edgeface_base.onnx": 73084333},
+    "wespeaker": {
+        "wespeaker_en_voxceleb_resnet34_LM.onnx": 26530589,
+        "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913,
+    },
     "voice": {
         "speaker.onnx": 39593762,
         "sherpa-onnx-pyannote-segmentation-3-0/model.onnx": 5992913,
@@ -46,7 +51,35 @@ STREAMS = {
 }
 
 
+def voice_method():
+    requested = settings.voice_grouping
+    if requested != "auto":
+        return requested
+    if (
+        MAIN_VOICE.is_file()
+        and Path(".local/models/pyannote/ready").is_file()
+        and installed("wespeaker")
+    ):
+        return "main"
+    return "wespeaker" if installed("wespeaker") else "eres2net"
+
+
+def voice_available():
+    method = voice_method()
+    if method == "main":
+        return (
+            MAIN_VOICE.is_file()
+            and Path(".local/models/pyannote/ready").is_file()
+            and installed("wespeaker")
+        )
+    return installed("wespeaker" if method == "wespeaker" else "eres2net")
+
+
 def installed(kind):
+    if kind == "voice":
+        return voice_available()
+    if kind == "eres2net":
+        kind = "voice"
     if kind == "ocr":
         from indexer.providers.ocr import MODEL_HASHES
 

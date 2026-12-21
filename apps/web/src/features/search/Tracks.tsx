@@ -4,7 +4,7 @@ import "./tracks.css";
 import { TrackIdentity } from "./TrackIdentity";
 import { Layers3, Scissors, ScanLine } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   AudioLines,
   ScanFace,
@@ -35,7 +35,7 @@ type Catalog = {
   grouping_method?: string;
   items: Source[];
 };
-type Hit = {
+export type Hit = {
   explanation?: Explanation;
   id: string;
   fragment_id: string;
@@ -60,18 +60,16 @@ export function Tracks({ api, root }: ToolProps) {
   const kind = params.get("kind") === "voice" ? "voice" : "face";
   const source = params.get("source");
   function change(next: Kind, video?: string | null) {
-    set(video ? { kind: next, source: video } : { kind: next });
+    set({
+      kind: next,
+      ...(video ? { source: video } : {}),
+      ...(params.get("view") === "clips" ? { view: "clips" } : {}),
+    });
   }
   return (
     <section className="people">
-      <header>
-        <h1>Faces &amp; voices</h1>
-        <p>
-          Similar appearances and speaker turns are grouped automatically within
-          each recording. Review a group to name it or correct a match.
-        </p>
-      </header>
       <div className="row track-tabs">
+        <h1>Faces &amp; voices</h1>
         <button
           aria-pressed={kind === "face"}
           onClick={() => change("face", source)}
@@ -175,7 +173,7 @@ function Collection({
         <small>
           {faces
             ? "Face tracking · YuNet · 5 samples/s"
-            : "Speaker diarization · Pyannote + 3D-Speaker"}
+            : "Speaker diarization"}
         </small>
         {selected ? (
           <IndexControl
@@ -268,9 +266,9 @@ function IndexControl({
     <>
       <div className="row">
         <span role="status">
-          {!job
+          {!job && !source.tracks.length
             ? "Not indexed yet"
-            : job.state === "committed"
+            : !job || job.state === "committed"
               ? source.tracks.length
                 ? source.tracks.length +
                   " " +
@@ -286,7 +284,9 @@ function IndexControl({
         {available ? (
           !confirm && (
             <button className="primary end" onClick={() => show(true)}>
-              {job?.state === "committed" ? "Run again" : action}
+              {job?.state === "committed" || source.tracks.length > 0
+                ? "Run again"
+                : action}
             </button>
           )
         ) : (
@@ -340,6 +340,23 @@ function Diary({
   groupingAvailable?: boolean;
   groupingMethod?: string;
 }) {
+  const [params, changeParams] = useSearchParams();
+  const location = useLocation();
+  const details = params.get("view") === "clips";
+  function layout(clips: boolean) {
+    if (clips === details) return;
+    const next = new URLSearchParams(params);
+    if (clips) next.set("view", "clips");
+    else next.delete("view");
+    changeParams(next, {
+      replace: true,
+      preventScrollReset: true,
+      state: {
+        ...location.state,
+        viewKey: location.state?.viewKey ?? location.key,
+      },
+    });
+  }
   const [anchor, compare] = useState<Hit | null>();
   const [scan, rescan] = useState(0);
   const windows = Array.from(
@@ -357,6 +374,7 @@ function Diary({
     reload,
     !!groupingAvailable,
     () => {
+      layout(true);
       chooseWindow(null);
       rescan((n) => n + 1);
       compare(null);
@@ -393,11 +411,11 @@ function Diary({
     fail(false);
     api<{ tracks: TrackPage }>("/search", {
       ...post({
-        query: kind + (words ? " with " + words : ""),
+        query: kind + (details && words ? " with " + words : ""),
         limit: 12,
         offset,
         filters: {
-          group_id: track || null,
+          group_id: (details && track) || null,
           video_ids: [source.video_id],
           channels: [kind],
         },
@@ -411,7 +429,16 @@ function Diary({
         if (!abort.signal.aborted) fail(true);
       });
     return () => abort.abort();
-  }, [api, source.video_id, source.tracks, kind, offset, track, words]);
+  }, [
+    api,
+    source.video_id,
+    source.tracks,
+    kind,
+    offset,
+    track,
+    words,
+    details,
+  ]);
   return (
     <section>
       {groupingAvailable === undefined ? (
@@ -435,143 +462,186 @@ function Diary({
           </p>
         )
       )}
-      {groups.panel(track, (id) => {
-        move(0);
-        set(id);
-      })}
-      {!groups.organizing && groups.groups.size > 1 && (
-        <div className="row suggest-toolbar">
-          <button
-            onClick={() => {
-              groups.choose([]);
-              compare(null);
-            }}
-          >
-            <ScanLine size={16} />
-            Suggest {kind} groups
-          </button>
-          {windows.length > 1 && (
-            <select
-              aria-label="Comparison window"
-              value={windowMs ?? ""}
-              onChange={(e) => {
-                chooseWindow(e.target.value === "" ? null : +e.target.value);
-                compare(undefined);
-              }}
-            >
-              <option value="">Whole recording</option>
-              {windows.map((start) => (
-                <option key={start} value={start}>
-                  {formatElapsed(start)} –{" "}
-                  {formatElapsed(Math.min(source.duration_ms, start + 300000))}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
-      {anchor !== undefined && (
-        <Suggestions
-          key={anchor?.fragment_id ?? windowMs ?? "all/" + scan}
-          windowMs={windowMs}
-          video={source.video_id}
-          groups={groups.groups}
-          api={api}
-          kind={kind}
-          anchor={anchor}
-          close={() => compare(undefined)}
-          choose={(ids) => {
-            if (anchor) compare(undefined);
-            groups.choose(ids, true);
+      {details && (
+        <button
+          className="mapping-back"
+          onClick={() => {
+            move(0);
+            set("");
+            compare(undefined);
+            layout(false);
           }}
-        />
-      )}
-      {page && page.items.length > 0 && (
-        <div className="clip-scale" aria-label="Position of clips on this page">
-          <div>
-            {page.items.map((item) => (
-              <span
-                key={item.fragment_id}
-                title={item.label + " " + formatElapsed(item.start_ms)}
-                style={{
-                  left: (100 * item.start_ms) / source.duration_ms + "%",
-                  width:
-                    (100 * (item.end_ms - item.start_ms)) / source.duration_ms +
-                    "%",
-                }}
-              />
-            ))}
-          </div>
-          <div className="row">
-            <small>00:00:00</small>
-            <small className="end">
-              {formatElapsed(source.duration_ms).slice(0, -4)}
-            </small>
-          </div>
-        </div>
-      )}
-      <form
-        className="row track-filter"
-        onSubmit={(e) => {
-          e.preventDefault();
-          move(0);
-          filter(text.trim());
-        }}
-      >
-        <input
-          type="search"
-          value={text}
-          maxLength={160}
-          placeholder="Find words in overlapping captions"
-          aria-label="Filter clips by caption"
-          onChange={(e) => write(e.target.value)}
-        />
-        <button>
-          <Search size={16} /> Filter
+        >
+          Back to {kind === "face" ? "Face Gallery" : "Voice Intelligence"}
         </button>
-        {words && (
-          <button
-            type="button"
-            onClick={() => {
+      )}
+      {groups.panel(
+        track,
+        (id) => {
+          move(0);
+          set(id);
+        },
+        details
+          ? undefined
+          : {
+              method: groupingMethod,
+              page,
+              error,
+              offset,
+              move,
+              root,
+              open: (id = "") => {
+                set(id);
+                move(0);
+                layout(true);
+              },
+            },
+      )}
+      {details && (
+        <>
+          {!groups.organizing && groups.groups.size > 1 && (
+            <div className="row suggest-toolbar">
+              <button
+                onClick={() => {
+                  groups.choose([]);
+                  compare(null);
+                }}
+              >
+                <ScanLine size={16} />
+                Suggest {kind} groups
+              </button>
+              {windows.length > 1 && (
+                <select
+                  aria-label="Comparison window"
+                  value={windowMs ?? ""}
+                  onChange={(e) => {
+                    chooseWindow(
+                      e.target.value === "" ? null : +e.target.value,
+                    );
+                    compare(undefined);
+                  }}
+                >
+                  <option value="">Whole recording</option>
+                  {windows.map((start) => (
+                    <option key={start} value={start}>
+                      {formatElapsed(start)} –{" "}
+                      {formatElapsed(
+                        Math.min(source.duration_ms, start + 300000),
+                      )}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+          {anchor !== undefined && (
+            <Suggestions
+              key={anchor?.fragment_id ?? windowMs ?? "all/" + scan}
+              windowMs={windowMs}
+              video={source.video_id}
+              groups={groups.groups}
+              api={api}
+              kind={kind}
+              anchor={anchor}
+              close={() => compare(undefined)}
+              choose={(ids) => {
+                if (anchor) compare(undefined);
+                groups.choose(ids, true);
+              }}
+            />
+          )}
+          {page && page.items.length > 0 && (
+            <div
+              className="clip-scale"
+              aria-label="Position of clips on this page"
+            >
+              <div>
+                {page.items.map((item) => (
+                  <span
+                    key={item.fragment_id}
+                    title={item.label + " " + formatElapsed(item.start_ms)}
+                    style={{
+                      left: (100 * item.start_ms) / source.duration_ms + "%",
+                      width:
+                        (100 * (item.end_ms - item.start_ms)) /
+                          source.duration_ms +
+                        "%",
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="row">
+                <small>00:00:00</small>
+                <small className="end">
+                  {formatElapsed(source.duration_ms).slice(0, -4)}
+                </small>
+              </div>
+            </div>
+          )}
+          <form
+            className="row track-filter"
+            onSubmit={(e) => {
+              e.preventDefault();
               move(0);
-              write("");
-              filter("");
+              filter(text.trim());
             }}
           >
-            Clear
-          </button>
-        )}
-      </form>
-      {error ? (
-        <p role="alert">Unable to load clips.</p>
-      ) : page ? (
-        <TrackResults
-          api={api}
-          root={root}
-          page={page}
-          controls={groups.controls}
-          compare={
-            groups.organizing
-              ? undefined
-              : (hit) => {
-                  groups.choose([]);
-                  compare(hit);
-                }
-          }
-        />
-      ) : (
-        <p role="status">Loading clips…</p>
-      )}
-      {!!page && (offset > 0 || page.more) && (
-        <div className="row">
-          <button disabled={!offset} onClick={() => move(offset - 12)}>
-            Previous clips
-          </button>
-          <span>Page {offset / 12 + 1}</span>
-          <button disabled={!page.more} onClick={() => move(offset + 12)}>
-            Next clips
-          </button>
-        </div>
+            <input
+              type="search"
+              value={text}
+              maxLength={160}
+              placeholder="Find words in overlapping captions"
+              aria-label="Filter clips by caption"
+              onChange={(e) => write(e.target.value)}
+            />
+            <button>
+              <Search size={16} /> Filter
+            </button>
+            {words && (
+              <button
+                type="button"
+                onClick={() => {
+                  move(0);
+                  write("");
+                  filter("");
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </form>
+          {error ? (
+            <p role="alert">Unable to load clips.</p>
+          ) : page ? (
+            <TrackResults
+              api={api}
+              root={root}
+              page={page}
+              controls={groups.controls}
+              compare={
+                groups.organizing
+                  ? undefined
+                  : (hit) => {
+                      groups.choose([]);
+                      compare(hit);
+                    }
+              }
+            />
+          ) : (
+            <p role="status">Loading clips…</p>
+          )}
+          {!!page && (offset > 0 || page.more) && (
+            <div className="row">
+              <button disabled={!offset} onClick={() => move(offset - 12)}>
+                Previous clips
+              </button>
+              <span>Page {offset / 12 + 1}</span>
+              <button disabled={!page.more} onClick={() => move(offset + 12)}>
+                Next clips
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

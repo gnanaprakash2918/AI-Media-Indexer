@@ -1,0 +1,439 @@
+.mapping {
+  --map-accent: #a5b4fc;
+  color: var(--ink);
+  margin: 22px 0;
+  font-family: Inter, system-ui, sans-serif;
+}
+:root[data-theme="light"] .mapping {
+  --map-accent: #4f46e5;
+}
+.map-title {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.map-title h2 {
+  margin: 0 4px 0 0;
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.mapping > p {
+  color: var(--muted);
+  margin: 7px 0 18px;
+}
+.mapping > p[role="alert"] {
+  color: var(--danger);
+}
+.mapping > p span {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 12px;
+}
+.mapping button {
+  gap: 6px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.mapping .map-run {
+  border-color: color-mix(in srgb, var(--map-accent) 62%, transparent);
+  color: var(--map-accent);
+  background: none;
+}
+.mapping .map-run:hover {
+  background: var(--soft);
+}
+.map-tools,
+.map-tabs,
+.map-actions,
+.map-cluster-bar,
+.map-expand,
+.map-avatar,
+.map-face,
+.map-tools label {
+  display: flex;
+  align-items: center;
+}
+.map-tools {
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.map-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.map-tabs button {
+  border-radius: 0;
+  min-height: 48px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  white-space: nowrap;
+  background: none;
+  padding: 0 16px;
+}
+.map-tabs button[aria-pressed="true"] {
+  border-color: #818cf8;
+  color: var(--map-accent);
+  background: transparent;
+}
+.map-tools label {
+  gap: 6px;
+  color: var(--muted);
+  padding-inline: 10px;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  margin-bottom: 6px;
+}
+.map-tools label:focus-within {
+  outline: 2px solid var(--map-accent);
+}
+.map-tools input {
+  border: none;
+  padding: 0;
+  min-height: 34px;
+  background: transparent;
+  outline: none;
+  width: 174px;
+}
+.map-faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+  gap: 14px;
+}
+.map-faces article,
+.map-table,
+.map-clusters > article {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.map-faces article {
+  padding: 12px 6px 6px;
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
+}
+.map-faces article:hover,
+.map-faces article:focus-within {
+  border-color: var(--map-accent);
+}
+.map-faces .map-portrait {
+  display: flex;
+  flex-direction: column;
+  background: none;
+  border: 0;
+  height: auto;
+  width: 100%;
+  gap: 6px;
+  padding: 4px;
+}
+.map-face,
+.map-avatar {
+  border-radius: 50%;
+  justify-content: center;
+  background: var(--raised);
+  color: var(--muted);
+}
+.map-face {
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  flex: none;
+  margin: 0 auto 5px;
+}
+.map-face .preview,
+.map-face .preview canvas {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  max-height: none;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+.map-face .preview canvas,
+.map-face .preview svg {
+  grid-area: 1/1;
+}
+.map-name,
+.map-portrait time,
+.map-table small {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.map-name {
+  display: inline-block;
+  max-width: 100%;
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 12%, transparent);
+  border-radius: 16px;
+  padding: 2px 10px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.map-actions {
+  justify-content: center;
+  gap: 2px;
+}
+.map-actions button,
+.map-star {
+  width: 33px;
+  height: 33px;
+  min-height: 33px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+}
+.map-actions button:hover,
+.map-star[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--map-accent);
+}
+.map-actions [title^="Delete"]:hover {
+  color: var(--danger);
+}
+.map-star[aria-pressed="true"] {
+  color: var(--gold);
+}
+.map-table {
+  overflow-x: auto;
+}
+.map-table table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.map-table th,
+.map-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.map-table th {
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--raised);
+}
+.map-table tr:last-child td {
+  border: none;
+}
+.map-table td:first-child {
+  max-width: 180px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.map-table td time {
+  font-variant-numeric: tabular-nums;
+}
+.map-table td .map-id {
+  border-radius: 18px;
+  font-size: 12px;
+  padding: 3px 10px;
+  min-height: 28px;
+  background: none;
+}
+.map-table .clip-trigger,
+.map-cluster-bar .clip-trigger {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+.map-clusters {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.map-cluster-bar {
+  gap: 8px;
+  padding: 10px 14px;
+  flex-wrap: wrap;
+}
+.map-cluster-bar .map-expand {
+  background: none;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 16px;
+  flex: 1;
+  min-width: min(220px, 100%);
+  padding: 6px 0;
+  border: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.map-expand > svg {
+  margin-left: auto;
+  flex: none;
+}
+.map-expand small {
+  display: block;
+  margin-top: 4px;
+}
+.map-avatar {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 52px;
+}
+.map-avatar .map-face {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+}
+.map-avatar b {
+  position: absolute;
+  bottom: -2px;
+  right: -4px;
+  color: white;
+  background: #4f46e5;
+  padding: 2px 6px;
+  border-radius: 20px;
+  font-size: 11px;
+}
+.map-members {
+  border-top: 1px solid var(--line);
+  padding: 14px;
+  min-width: 0;
+}
+.map-pager {
+  justify-content: center;
+  margin: 16px auto;
+}
+.map-dialog {
+  width: min(420px, 94vw);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: 16px;
+  padding: 22px;
+}
+.map-dialog::backdrop {
+  background: rgb(4 6 17 / 0.68);
+}
+.map-dialog form,
+.map-dialog label {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.map-dialog h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.map-dialog .map-face {
+  width: min(280px, 76vw);
+  height: auto;
+  aspect-ratio: 1;
+}
+.map-dialog input,
+.map-dialog select {
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  border-radius: 9px;
+}
+.map-dialog footer {
+  justify-content: flex-end;
+}
+.map-dialog .map-danger {
+  background: #b91c1c;
+  color: white;
+}
+.map-suggest,
+.mapping-back {
+  margin-top: 16px;
+}
+@media (max-width: 660px) {
+  .map-tabs button {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .map-tools label,
+  .map-tools input {
+    width: 100%;
+  }
+  .map-title .end {
+    margin-left: 0;
+  }
+  .map-title h2 {
+    width: 100%;
+  }
+  .map-faces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .map-actions button {
+    min-width: 28px;
+    width: 29px;
+  }
+  .map-members .map-faces {
+    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  }
+  .map-cluster-bar .map-expand {
+    flex-basis: 100%;
+  }
+  .map-table table,
+  .map-table td,
+  .map-table tbody {
+    display: block;
+  }
+  .map-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .map-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    padding: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .map-table td {
+    padding: 5px;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .map-table td:nth-child(1),
+  .map-table td:nth-child(2) {
+    grid-column: 1/-1;
+    max-width: 100%;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .map-faces article:hover {
+    transform: scale(1.02);
+  }
+}
+
+.people .track-tabs h1 {
+  margin: 0 auto 0 0;
+  font-size: 22px;
+}
+.people .source-picker {
+  padding: 14px 18px;
+  gap: 6px 24px;
+}
+@media (min-width: 850px) {
+  .people .source-picker {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .people .source-picker > label {
+    grid-row: 1/3;
+  }
+  .people .source-picker > .track-consent,
+  .people .source-picker > p {
+    grid-column: 1/-1;
+  }
+}

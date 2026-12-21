@@ -211,7 +211,11 @@ export function Settings({ api, root }: ToolProps) {
               ],
               ["YuNet", "Face tracking", value.channels.includes("face")],
               [
-                "Pyannote + 3D-Speaker",
+                value.channels.includes("voice_main")
+                  ? "Pyannote 3.1 + WeSpeaker"
+                  : value.channels.includes("voice_wespeaker")
+                    ? "Pyannote 3.0 + WeSpeaker (ONNX)"
+                    : "Pyannote + 3D-Speaker",
                 "Speaker diarization",
                 value.channels.includes("voice"),
               ],

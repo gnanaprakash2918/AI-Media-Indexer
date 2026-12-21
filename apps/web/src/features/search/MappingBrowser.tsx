@@ -1,0 +1,954 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  AudioLines,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Expand,
+  Layers3,
+  Merge,
+  MoveUpRight,
+  Pencil,
+  ScanFace,
+  Search,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
+import { post, RequestError, type Client } from "../../api/client";
+import { useViewState } from "../../app/ViewHistory";
+import { Preview } from "../library/Preview";
+import { formatElapsed } from "../review/clock";
+import { Clip } from "./Clip";
+import { labelTracks, type Track } from "./TrackGroups";
+import type { TrackPage, Hit } from "./Tracks";
+import "./mapping.css";
+
+export type MappingProps = {
+  page?: TrackPage;
+  error: boolean;
+  offset: number;
+  move: (offset: number) => void;
+  method?: string;
+  open: (id?: string) => void;
+  root: string;
+};
+type Kind = "face" | "voice";
+type Edit = {
+  rows: Track[];
+  action: "name" | "delete" | "move" | "merge" | "zoom";
+  hit?: Hit;
+  single?: boolean;
+};
+type Props = MappingProps & {
+  api: Client;
+  video: string;
+  kind: Kind;
+  tracks: Track[];
+  groups: Map<string, Track[]>;
+  reload: () => void;
+  run?: () => void;
+  busy: boolean;
+  problem: string;
+  status: string;
+  suggest: () => void;
+  manage: () => void;
+};
+type Sample = { start_ms: number; end_ms?: number; box?: number[] };
+const count = (rows: Track[]) => rows.reduce((n, t) => n + t.count, 0);
+const named = (t: Track) => t.label !== t.original;
+const version = ({ id, revision }: Track) => ({ id, revision });
+const editable = (rows: Track[]) => rows.every((t) => t.state === "estimated");
+function Pager({
+  offset,
+  more,
+  move,
+  size = 24,
+}: {
+  offset: number;
+  more: boolean;
+  move: (n: number) => void;
+  size?: number;
+}) {
+  if (!offset && !more) return null;
+  return (
+    <div className="map-pager row">
+      <button
+        disabled={!offset}
+        onClick={() => move(Math.max(0, offset - size))}
+      >
+        <ChevronLeft size={15} />
+        Previous
+      </button>
+      Page {1 + offset / size}
+      <button disabled={!more} onClick={() => move(offset + size)}>
+        Next
+        <ChevronRight size={15} />
+      </button>
+    </div>
+  );
+}
+function useSamples(api: Client, base: string, tracks: Track[]) {
+  const ids = tracks
+    .filter((t) => t.state === "estimated")
+    .map((t) => t.id)
+    .join(",");
+  const previews = tracks.map((t) => t.preview_fragment ?? "").join(",");
+  const [samples, set] = useState<Record<string, Sample>>({});
+  useEffect(() => {
+    const controller = new AbortController();
+    set({});
+    if (ids)
+      api<Record<string, Sample>>(base + "/samples", {
+        ...post({ ids: ids.split(",") }),
+        signal: controller.signal,
+      })
+        .then((result) => {
+          if (!controller.signal.aborted) set(result);
+        })
+        .catch(() => {});
+    return () => controller.abort();
+  }, [api, base, ids, previews]);
+  return samples;
+}
+function Face({
+  api,
+  video,
+  track,
+  sample,
+}: {
+  api: Client;
+  video: string;
+  track: Track;
+  sample?: Sample;
+}) {
+  return (
+    <span className="map-face">
+      {sample?.box ? (
+        <Preview
+          api={api}
+          video={video}
+          at={sample.start_ms}
+          box={sample.box}
+          crop
+        />
+      ) : (
+        <ScanFace aria-label={"No preview for " + track.label} size={32} />
+      )}
+    </span>
+  );
+}
+function Actions({
+  rows,
+  hit,
+  edit,
+  cluster = false,
+}: {
+  rows: Track[];
+  hit?: Hit;
+  edit: (item: Edit) => void;
+  cluster?: boolean;
+}) {
+  if (!editable(rows)) return <small>Uncertain</small>;
+  const common = { rows, hit, single: !cluster };
+  return (
+    <div className="map-actions">
+      <button
+        title="Rename"
+        aria-label={"Rename " + rows[0].label}
+        onClick={() => edit({ ...common, action: "name" })}
+      >
+        <Pencil size={16} />
+      </button>
+      <button
+        title={cluster ? "Merge clusters" : "Move to cluster"}
+        aria-label={(cluster ? "Merge " : "Move ") + rows[0].label}
+        onClick={() => edit({ ...common, action: cluster ? "merge" : "move" })}
+      >
+        {cluster ? <Merge size={17} /> : <MoveUpRight size={17} />}
+      </button>
+      <button
+        title={cluster ? "Delete cluster" : "Delete"}
+        aria-label={"Delete " + rows[0].label}
+        onClick={() => edit({ ...common, action: "delete" })}
+      >
+        <Trash2 size={16} />
+      </button>
+    </div>
+  );
+}
+type CollectionProps = {
+  api: Client;
+  video: string;
+  base: string;
+  edit: (e: Edit) => void;
+  open: (id?: string) => void;
+};
+function Faces({ items, ...props }: CollectionProps & { items: Track[] }) {
+  const { api, base, video, edit } = props;
+  const samples = useSamples(api, base, items);
+  return (
+    <div className="map-faces">
+      {items.map((track) => (
+        <article key={track.id}>
+          <button
+            className="map-portrait"
+            title={track.original}
+            aria-label={"Label " + track.original}
+            disabled={track.state !== "estimated"}
+            onClick={() =>
+              edit({ rows: [track], action: "name", single: true })
+            }
+          >
+            <Face
+              api={api}
+              video={video}
+              track={track}
+              sample={samples[track.id]}
+            />
+            {named(track) ? (
+              <strong className="map-name">{track.label}</strong>
+            ) : (
+              <time>{(track.first_ms / 1000).toFixed(1)}s</time>
+            )}
+            <small>{track.original}</small>
+          </button>
+          <div className="map-actions">
+            <button
+              aria-label={"Zoom " + track.original}
+              title="Zoom"
+              onClick={() => edit({ rows: [track], action: "zoom" })}
+            >
+              <Expand size={15} />
+            </button>
+            <Actions rows={[track]} edit={edit} />
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+function Voices({
+  api,
+  page,
+  tracks,
+  open,
+  edit,
+}: {
+  api: Client;
+  page: TrackPage;
+  tracks: Track[];
+  open: MappingProps["open"];
+  edit: CollectionProps["edit"];
+}) {
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  return (
+    <div className="map-table">
+      <table aria-label="Voice segments">
+        <thead>
+          <tr>
+            {[
+              "Media",
+              "Time Range",
+              "Speaker ID",
+              "Name",
+              "Audio",
+              "Actions",
+            ].map((title) => (
+              <th key={title}>{title}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {page.items.map((hit) => {
+            const row = byId.get(hit.id);
+            if (!row) return null;
+            return (
+              <tr key={hit.fragment_id}>
+                <td title={hit.title}>{hit.title}</td>
+                <td>
+                  <time>
+                    {formatElapsed(hit.start_ms)} – {formatElapsed(hit.end_ms)}
+                  </time>
+                </td>
+                <td>
+                  <button
+                    className="map-id"
+                    title={row.id}
+                    onClick={() => open(row.group_id)}
+                  >
+                    {row.original}
+                  </button>
+                </td>
+                <td>
+                  {named(row) ? (
+                    <strong className="map-name">{row.label}</strong>
+                  ) : (
+                    <small>{hit.overlap ? "Overlap" : "Unnamed"}</small>
+                  )}
+                </td>
+                <td>
+                  <Clip api={api} hit={hit} channel="tracks" />
+                </td>
+                <td>
+                  <Actions rows={[row]} hit={hit} edit={edit} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+function Members({
+  rows,
+  kind,
+  ...props
+}: CollectionProps & { rows: Track[]; kind: Kind }) {
+  const [offset, move] = useState(0);
+  const [page, set] = useState<TrackPage>();
+  const [failed, fail] = useState(false);
+  const { api, video } = props;
+  const group = rows[0].group_id;
+  useEffect(() => {
+    if (kind !== "voice") return;
+    const ac = new AbortController();
+    set(undefined);
+    fail(false);
+    api<{ tracks: TrackPage }>("/search", {
+      ...post({
+        query: "voice",
+        limit: 12,
+        offset,
+        filters: { group_id: group, video_ids: [video], channels: ["voice"] },
+      }),
+      signal: ac.signal,
+    })
+      .then((data) => {
+        if (!ac.signal.aborted) set(data.tracks);
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) fail(true);
+      });
+    return () => ac.abort();
+  }, [api, video, kind, rows, group, offset]);
+  return (
+    <div className="map-members">
+      {kind === "face" ? (
+        <>
+          <Faces {...props} items={rows.slice(offset, offset + 24)} />
+          <Pager offset={offset} more={offset + 24 < rows.length} move={move} />
+        </>
+      ) : failed ? (
+        <p role="alert">
+          Unable to load segments. Close and reopen the cluster.
+        </p>
+      ) : page ? (
+        <>
+          <Voices {...props} page={page} tracks={rows} />
+          <Pager offset={offset} more={page.more} size={12} move={move} />
+        </>
+      ) : (
+        <p role="status">Loading segments…</p>
+      )}
+    </div>
+  );
+}
+function Clusters({
+  rows,
+  kind,
+  stars,
+  star,
+  ...props
+}: CollectionProps & {
+  rows: Track[][];
+  kind: Kind;
+  stars: string[];
+  star: (id: string) => void;
+}) {
+  const [expanded, toggle] = useState<string[]>([]);
+  const { api, video, base, edit, open } = props;
+  const samples = useSamples(
+    api,
+    base,
+    rows.map((g) => g[0]),
+  );
+  return (
+    <div className="map-clusters">
+      {rows.map((group) => {
+        const first = group[0],
+          id = first.group_id;
+        const on = expanded.includes(id),
+          sample = samples[first.id];
+        const favorite = stars.includes(id);
+        return (
+          <article key={id}>
+            <div className="map-cluster-bar">
+              <button
+                className="map-expand"
+                aria-expanded={on}
+                onClick={() =>
+                  toggle(
+                    on
+                      ? expanded.filter((key) => key !== id)
+                      : [...expanded, id],
+                  )
+                }
+              >
+                <span className="map-avatar">
+                  {kind === "face" ? (
+                    <Face
+                      api={api}
+                      video={video}
+                      track={first}
+                      sample={sample}
+                    />
+                  ) : (
+                    <AudioLines size={24} />
+                  )}
+                  <b>{kind === "face" ? group.length : count(group)}</b>
+                </span>
+                <span>
+                  {named(first) ? (
+                    <strong className="map-name">{first.label}</strong>
+                  ) : (
+                    <strong>{first.label}</strong>
+                  )}
+                  <small>
+                    {kind === "face"
+                      ? group.length + " face" + (group.length === 1 ? "" : "s")
+                      : count(group) +
+                        " segment" +
+                        (count(group) === 1 ? "" : "s")}
+                  </small>
+                </span>
+                {on ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+              </button>
+              {kind === "face" ? (
+                <button
+                  className="map-star"
+                  aria-pressed={favorite}
+                  title={favorite ? "Remove Main" : "Mark as Main Character"}
+                  onClick={() => star(id)}
+                >
+                  <Star size={17} fill={favorite ? "currentColor" : "none"} />
+                </button>
+              ) : sample?.end_ms ? (
+                <Clip
+                  api={api}
+                  channel="tracks"
+                  hit={{
+                    video_id: video,
+                    title: first.label,
+                    start_ms: sample.start_ms,
+                    end_ms: sample.end_ms,
+                  }}
+                />
+              ) : null}
+              <Actions rows={group} edit={edit} cluster />
+              <button className="map-clips" onClick={() => open(id)}>
+                View clips
+              </button>
+            </div>
+            {on && <Members {...props} rows={group} kind={kind} />}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+function MappingDialog({
+  api,
+  video,
+  base,
+  kind,
+  item,
+  groups,
+  close,
+  finish,
+  open,
+}: Pick<Props, "api" | "video" | "kind" | "groups" | "open"> & {
+  base: string;
+  item: Edit;
+  close: () => void;
+  finish: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { action, rows, single, hit } = item;
+  const first = rows[0];
+  const [value, set] = useState(named(first) ? first.label : "");
+  const [target, choose] = useState("");
+  const [saving, wait] = useState(false);
+  const [error, fail] = useState("");
+  const samples = useSamples(api, base, action === "zoom" ? rows : []);
+  const noun = kind === "face" ? "Face" : "Voice";
+  const move = action === "move" || action === "merge";
+  const title =
+    action === "name"
+      ? single
+        ? kind === "face"
+          ? "Label Face"
+          : "Rename Speaker"
+        : "Rename " + noun + " Cluster"
+      : action === "delete"
+        ? "Delete " +
+          (single ? (hit ? "voice segment" : "face") : "cluster") +
+          "?"
+        : action === "merge"
+          ? "Merge " + noun + " Cluster"
+          : action === "zoom"
+            ? first.label
+            : "Move " + noun + " to Cluster";
+  const targets = [...groups.values()]
+    .filter((m) => editable(m) && m[0].group_id !== first.group_id)
+    .sort(
+      (a, b) =>
+        Number(named(b[0])) - Number(named(a[0])) || count(b) - count(a),
+    );
+  const options = [
+    ...new Set(targets.filter((m) => named(m[0])).map((m) => m[0].label)),
+  ];
+  useEffect(() => {
+    const node = ref.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  async function save() {
+    if (saving) return;
+    wait(true);
+    fail("");
+    try {
+      if (action === "delete") {
+        if (single)
+          await api(
+            base + "/remove-member",
+            post({
+              member: version(first),
+              fragment_id: hit?.fragment_id,
+              decision: "remove_indexed_member",
+            }),
+          );
+        else
+          await api(
+            base + "/remove",
+            post({
+              group_id: first.group_id,
+              members: rows.map(version),
+              decision: "remove_indexed_group",
+            }),
+          );
+      } else {
+        const label = value.trim();
+        const dest = targets.find((m) =>
+          move
+            ? m[0].group_id === target
+            : named(m[0]) && m[0].label.toLowerCase() === label.toLowerCase(),
+        );
+        if (
+          action === "name" &&
+          !dest &&
+          (!single ||
+            (groups.get(first.group_id)?.length === 1 &&
+              (!hit || first.count === 1)))
+        ) {
+          await labelTracks(api, video, kind, rows, label);
+        } else {
+          const selection = rows.map((row) => ({
+            ...version(row),
+            ...(hit ? { fragments: [hit.fragment_id] } : {}),
+          }));
+          await api(
+            base + "/clusters",
+            post({
+              selection,
+              ...(dest
+                ? {
+                    action: "move",
+                    destination: dest[0].group_id,
+                    target: dest.map(version),
+                  }
+                : { action: "create", ...(label ? { label } : {}) }),
+            }),
+          );
+        }
+      }
+      finish();
+    } catch (e) {
+      fail(
+        e instanceof RequestError && e.status === 409
+          ? "The grouping changed. Close this dialog and refresh."
+          : e instanceof RequestError && e.status === 422
+            ? "Use a unique name and check the selection."
+            : "Unable to save this edit. Refresh the recording and check the running API.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  const matches =
+    action === "name" &&
+    targets.some(
+      (m) =>
+        named(m[0]) && m[0].label.toLowerCase() === value.trim().toLowerCase(),
+    );
+  return (
+    <dialog
+      ref={ref}
+      className="map-dialog"
+      aria-labelledby="mapping-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!saving) close();
+      }}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <header className="row">
+          <h2 id="mapping-title">{title}</h2>
+          <button
+            type="button"
+            className="end"
+            disabled={saving}
+            aria-label="Close dialog"
+            onClick={close}
+          >
+            <X size={17} />
+          </button>
+        </header>
+        {action === "zoom" ? (
+          <>
+            <Face
+              api={api}
+              video={video}
+              track={first}
+              sample={samples[first.id]}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                open(first.group_id);
+              }}
+            >
+              View clips
+            </button>
+          </>
+        ) : (
+          <>
+            {action === "delete" ? (
+              <p>
+                Remove{" "}
+                {hit
+                  ? "this segment"
+                  : single
+                    ? first.original
+                    : "all " + count(rows) + " clips in " + first.label}{" "}
+                from this recording’s index? This cannot be undone. The original
+                media stays on disk.
+              </p>
+            ) : (
+              <>
+                {move && (
+                  <label>
+                    Destination cluster
+                    <select
+                      value={target}
+                      onChange={(e) => {
+                        choose(e.target.value);
+                        set("");
+                      }}
+                      required
+                    >
+                      <option value="">Choose a cluster</option>
+                      {single && (
+                        <option value="new">+ Create New Cluster</option>
+                      )}
+                      {targets.map((m) => (
+                        <option key={m[0].group_id} value={m[0].group_id}>
+                          {m[0].label} · {count(m)} clips
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {(!move || target === "new") && (
+                  <>
+                    <label>
+                      {kind === "face" ? "Name" : "Speaker Name"}
+                      <input
+                        autoFocus
+                        list="mapping-names"
+                        required={!move}
+                        maxLength={64}
+                        placeholder="Enter or select name"
+                        value={value}
+                        onChange={(e) => set(e.target.value)}
+                      />
+                    </label>
+                    <datalist id="mapping-names">
+                      {options.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    {matches && (
+                      <p>
+                        This name already exists. Saving will merge the
+                        selection into {value.trim()}.
+                      </p>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <footer className="row">
+              <button type="button" disabled={saving} onClick={close}>
+                Cancel
+              </button>
+              <button
+                className={action === "delete" ? "map-danger" : "primary"}
+                disabled={
+                  saving ||
+                  (action === "name" && !value.trim()) ||
+                  (move && !target)
+                }
+              >
+                {saving
+                  ? "Saving…"
+                  : action === "delete"
+                    ? "Delete"
+                    : action === "merge" || matches
+                      ? "Merge"
+                      : move
+                        ? "Move"
+                        : "Save"}
+              </button>
+            </footer>
+          </>
+        )}
+      </form>
+    </dialog>
+  );
+}
+export function MappingBrowser(props: Props) {
+  const {
+    kind,
+    video,
+    api,
+    groups,
+    tracks,
+    run,
+    busy,
+    status,
+    problem,
+    page,
+    error,
+    offset,
+    move,
+    open,
+    method,
+  } = props;
+  const face = kind === "face";
+  const base = "/videos/" + video + "/tracks/" + kind;
+  const key = "Mapping." + kind + video;
+  const [tab, set] = useViewState(key + ".tab", "all");
+  const [query, search] = useViewState(key + ".query", "");
+  const [index, go] = useViewState(key + ".index", 0);
+  const [stars, pin] = useViewState<string[]>(key + ".stars", []);
+  const [item, edit] = useState<Edit>();
+  const [notice, report] = useState("");
+  const names = tracks.filter(named).length;
+  const tabs = face
+    ? ([
+        ["all", "All", tracks.length],
+        ["unresolved", "Unresolved", tracks.length - names],
+        ["named", "Named", names],
+        ["clusters", "Clusters", groups.size],
+      ] as const)
+    : ([
+        ["all", "All Segments", count(tracks)],
+        ["clusters", "Clusters", groups.size],
+      ] as const);
+  const q = query.trim().toLowerCase();
+  const matches = (t: Track) =>
+    !q ||
+    [t.label, t.original, t.id, t.group_id].some((s) =>
+      s.toLowerCase().includes(q),
+    );
+  const filtered = tracks.filter(
+    (t) =>
+      matches(t) &&
+      (tab === "named" ? named(t) : tab === "unresolved" ? !named(t) : true),
+  );
+  const clusters = [...groups.values()]
+    .filter((m) => m.some(matches))
+    .sort(
+      (a, b) =>
+        Number(stars.includes(b[0].group_id)) -
+          Number(stars.includes(a[0].group_id)) || count(b) - count(a),
+    );
+  const total = tab === "clusters" ? clusters.length : filtered.length;
+  const start = Math.min(index, Math.max(0, Math.ceil(total / 24) - 1) * 24);
+  const common = { api, video, base, edit, open };
+  const model = face
+    ? method === "face_dbscan_edge"
+      ? "SFace + DBSCAN + EdgeFace Base"
+      : method === "face_dbscan"
+        ? "SFace + DBSCAN"
+        : null
+    : method === "main"
+      ? "Pyannote 3.1 + WeSpeaker"
+      : method === "wespeaker"
+        ? "Pyannote 3.0 + WeSpeaker (ONNX)"
+        : method === "eres2net"
+          ? "Pyannote 3.0 + 3D-Speaker"
+          : null;
+  return (
+    <section
+      className="mapping"
+      aria-label={face ? "Face Gallery" : "Voice Intelligence"}
+    >
+      <div className="row map-title">
+        <h2>{face ? "Face Gallery" : "Voice Intelligence"}</h2>
+        {run && (
+          <button
+            className="map-run"
+            disabled={busy}
+            onClick={() => {
+              report("");
+              void run();
+            }}
+          >
+            <Sparkles size={16} />
+            {busy ? "Clustering…" : face ? "Cluster Faces" : "Cluster Voices"}
+          </button>
+        )}
+        <button className="end" onClick={() => open()}>
+          Clip details
+        </button>
+        <button onClick={props.manage}>
+          <Layers3 size={16} />
+          Manage clusters
+        </button>
+      </div>
+      <p>
+        {face
+          ? "View all face occurrences or grouped clusters."
+          : "Review speaker segments and group matching voices."}{" "}
+        {model && <span>{model}</span>}
+      </p>
+      {problem && (
+        <p className="cluster-feedback" role="alert">
+          {problem}
+        </p>
+      )}
+      {(notice || status) && (
+        <p className="cluster-feedback" role="status">
+          {notice || status}
+        </p>
+      )}
+      <div className="map-tools">
+        <div
+          className="map-tabs"
+          role="group"
+          aria-label={face ? "Face views" : "Voice views"}
+        >
+          {tabs.map(([id, title, n]) => (
+            <button
+              key={id}
+              aria-pressed={tab === id}
+              onClick={() => {
+                set(id);
+                go(0);
+                move(0);
+              }}
+            >
+              {title} ({n})
+            </button>
+          ))}
+        </div>
+        {(face || tab === "clusters") && (
+          <label>
+            <Search size={16} />
+            <input
+              type="search"
+              aria-label="Search names and IDs"
+              placeholder="Search…"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+                go(0);
+              }}
+            />
+          </label>
+        )}
+      </div>
+      {!face && tab === "all" ? (
+        error ? (
+          <p role="alert">Unable to load segments.</p>
+        ) : page ? (
+          <>
+            <Voices {...common} tracks={tracks} page={page} />
+            <Pager offset={offset} move={move} size={12} more={page.more} />
+          </>
+        ) : (
+          <p role="status">Loading segments…</p>
+        )
+      ) : (
+        <>
+          {total === 0 ? (
+            <p role="status">No matches in this view.</p>
+          ) : tab === "clusters" ? (
+            <Clusters
+              {...common}
+              rows={clusters.slice(start, start + 24)}
+              kind={kind}
+              stars={stars}
+              star={(id) =>
+                pin(
+                  stars.includes(id)
+                    ? stars.filter((s) => s !== id)
+                    : [...stars, id],
+                )
+              }
+            />
+          ) : (
+            <Faces {...common} items={filtered.slice(start, start + 24)} />
+          )}
+          <Pager offset={start} more={start + 24 < total} move={go} />
+        </>
+      )}
+      {groups.size > 1 && (
+        <button className="map-suggest" disabled={busy} onClick={props.suggest}>
+          <Sparkles size={15} />
+          Suggest {kind} groups
+        </button>
+      )}
+      {item && (
+        <MappingDialog
+          {...props}
+          item={item}
+          base={base}
+          close={() => edit(undefined)}
+          finish={() => {
+            report(
+              item.action === "delete"
+                ? "Removed from the index."
+                : "Changes saved.",
+            );
+            edit(undefined);
+            props.reload();
+            if (item.action === "delete") move(0);
+          }}
+        />
+      )}
+    </section>
+  );
+}

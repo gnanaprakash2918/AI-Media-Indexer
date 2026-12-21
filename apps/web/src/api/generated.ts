@@ -842,6 +842,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/remove-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Member */
+        post: operations["remove_member_api_v1_libraries__library_id__videos__video_id__tracks__kind__remove_member_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/samples": {
         parameters: {
             query?: never;
@@ -1426,6 +1443,17 @@ export interface components {
             group_id: string;
             /** Members */
             members: components["schemas"]["Member"][];
+        };
+        /** RemoveMember */
+        RemoveMember: {
+            /**
+             * Decision
+             * @constant
+             */
+            decision: "remove_indexed_member";
+            /** Fragment Id */
+            fragment_id?: string | null;
+            member: components["schemas"]["Member"];
         };
         /** Rerank */
         Rerank: {
@@ -3514,6 +3542,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RemoveGroup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_api_v1_libraries__library_id__videos__video_id__tracks__kind__remove_member_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveMember"];
             };
         };
         responses: {

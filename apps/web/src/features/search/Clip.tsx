@@ -70,7 +70,11 @@ function usePreview(props: Props, destination?: LinkProps["to"]) {
         hash: location.hash,
       },
       {
-        state: { ...location.state, viewKey: location.key, preview: key },
+        state: {
+          ...location.state,
+          viewKey: location.state?.viewKey ?? location.key,
+          preview: key,
+        },
         preventScrollReset: true,
       },
     );

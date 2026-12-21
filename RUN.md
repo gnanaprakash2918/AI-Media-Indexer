@@ -49,9 +49,9 @@ With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
    **SFace + DBSCAN + EdgeFace Base**. See [model setup](docs/ui.md#enable-edgeface-base-on-windows)
    if the second pass is missing.
 5. In **Faces & voices**, choose a recording, open **Faces** and click
-   **Group similar**. The result shows how many tracks were compared, how many
+   **Cluster Faces**. The result shows how many tracks were compared, how many
    groups DBSCAN found first, and how many tracks were grouped or separated.
-   Repeat under **Voices** only if you also want to regroup speakers.
+   Choose **Cluster Voices** in **Voices** to regroup speakers. For individual corrections open **Clip details** or **Manage clusters**.
 
 Grouping preserves manual edits and uses existing detections. **Run again**
 replaces that analysis, including its names and edits.
@@ -66,7 +66,7 @@ $ready.channels | Where-Object { $_ -like 'face*' -or $_ -eq 'edgeface' }
 
 The default setup includes `face_dbscan_edge`. An API that reports only
 `face` and `face_comparison` still uses the older grouping code.
-If **Group similar** returns HTTP 503, check the models below and run this
+If clustering returns HTTP 503, check the models below and run this
 isolated check with the synthetic avatar. It exercises the same comparison
 process that the API and worker use. It leaves your library untouched.
 

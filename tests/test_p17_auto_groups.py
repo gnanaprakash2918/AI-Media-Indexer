@@ -22,7 +22,7 @@ def test_reappearing_speakers_keep_every_span_and_skip_unreliable_turns():
             turn("a", 0, 1300),
             turn("a", 3000, 7000),
             turn("b", 300000, 302000),
-            turn("short", 7200, 8000),
+            turn("short", 7200, 7999),
             turn("mixed", 1000, 3000, True),
             turn("unknown", 10000, 14000, uncertain=True),
         ],
@@ -131,7 +131,8 @@ async def test_auto_grouping_rechecks_permission_after_inference_and_never_sends
             raise Conflict
 
     async def launch(*args, **kwargs):
-        assert args[-1] == "automatic"
+        assert args[5] == "automatic"
+        assert set(args[6:]) <= {"--wespeaker", "--corroborate"}
 
         async def communicate(data):
             assert b"private" not in data and len(json.loads(data)) == 2
@@ -204,3 +205,60 @@ async def test_grouping_failure_classifies_without_private_details(
         await grouping.compare("voice", "fixture", rows, AsyncMock())
     assert str(raised.value) == reason
     assert raised.value.exit_code == exit_code
+
+
+def test_main_voice_turn_bounds_repeated_labels_and_overlap():
+    from tools.main_voices import turns
+
+    observed = []
+
+    def encode(a, b):
+        observed.append((a, b))
+        return np.array([1.0, 2.0])
+
+    rows = turns(
+        [
+            (0, 799, "A"),
+            (800, 1600, "A"),
+            (2000, 35000, "A"),
+            (36000, 38000, "B"),
+            (37000, 39000, "A"),
+        ],
+        encode,
+        0,
+        39000,
+    )
+    assert observed == [(800, 1600), (2000, 32000)]
+    assert rows[:2] == [["A", 800, 1600, False], ["A", 2000, 32000, False]]
+    assert all(x[0].startswith("uncertain-") and x[3] for x in rows[2:])
+    assert turns([(0, 1500, "A")], lambda *_: np.array([np.nan]), 0, 2000) == []
+
+
+def test_wespeaker_centroid_uses_each_clean_turn_and_bounds(monkeypatch):
+    from tools import track_compare as tc
+
+    def extract(kind, path, samples, **kw):
+        assert samples == [{"start_ms": 0, "end_ms": 800}, {"start_ms": 2000, "end_ms": 32000}]
+        assert kw["voice_limit"] == 30000
+        return [np.array([4.0, 0.0]), np.array([0.0, 3.0])], 0.7
+
+    monkeypatch.setattr(tc, "_extract", extract)
+    result, threshold = tc.representatives(
+        "voice", "fixture", [{"spans": [[0, 800], [810, 1200], [2000, 37000]]}], wespeaker=True
+    )
+    np.testing.assert_allclose(result[0], np.full(2, 1 / np.sqrt(2)))
+    assert threshold == 0.7
+
+
+def test_speaker_reconciliation_requires_full_groups_consensus_and_disjoint_turns():
+    from tools.track_compare import corroborate_speakers
+
+    rows = [{"spans": [[i * 10, i * 10 + 10]]} for i in range(6)]
+    a, b = np.eye(2)
+    vectors = [a, a, a, a, b, b]
+    primary = [[0, 1], [2, 3]]
+    assert corroborate_speakers(rows, primary, vectors, [[0, 1, 2, 3]]) == [[0, 1, 2, 3]]
+    assert corroborate_speakers(rows, primary, vectors, [[0, 1, 2]]) == primary
+    assert corroborate_speakers(rows, primary, vectors, [[0, 1, 2, 3, 4]]) == primary
+    rows[1]["spans"].append([30, 31])
+    assert corroborate_speakers(rows, primary, vectors, [[0, 1, 2, 3]]) == primary

@@ -80,6 +80,7 @@ test("loaded face portraits fill their circles in the gallery and cluster editor
     }),
   );
   await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  await page.getByRole("button", { name: "Clip details", exact: true }).click();
   const portrait = page.locator(".group-portrait");
   const canvas = portrait.locator("canvas");
   await portrait.scrollIntoViewIfNeeded();
@@ -182,7 +183,7 @@ test("automatic grouping waits only on busy, diagnoses stale services and never 
   method = "face_dbscan_edge";
   await page.getByRole("button", { name: "Recheck API" }).click();
   await expect(page.getByText(/uses older face grouping/)).toHaveCount(0);
-  const run = page.getByRole("button", { name: "Group similar" });
+  const run = page.getByRole("button", { name: "Cluster Faces" });
   await run.click();
   await expect(page.getByText(/Waiting for another comparison/)).toBeVisible();
   const error = page.locator(".cluster-feedback[role=alert]");
@@ -225,7 +226,7 @@ test("leaving Faces cancels a pending automatic grouping retry", async ({
   );
   await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
   await page.clock.install();
-  await page.getByRole("button", { name: "Group similar" }).click();
+  await page.getByRole("button", { name: "Cluster Faces" }).click();
   await expect(page.getByText(/Waiting for another comparison/)).toBeVisible();
   await page.getByRole("button", { name: "Voices", exact: true }).click();
   await expect(page.getByText(/Waiting for another comparison/)).toHaveCount(0);
@@ -249,6 +250,7 @@ test("busy face suggestions retry and a failed model can be retried in place", a
     });
   });
   await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  await page.getByRole("button", { name: "Clip details", exact: true }).click();
   await page.getByRole("button", { name: "Suggest face groups" }).click();
   const box = page.getByRole("region", { name: "Similar tracks" });
   const retry = box.getByRole("button", { name: "Retry comparison" });
@@ -342,6 +344,7 @@ for (const kind of ["face", "voice"]) {
       const button = (name: string) =>
         page.getByRole("button", { name, exact: true });
       if (kind === "voice") await button("Voices").click();
+      await button("Clip details").click();
       await expect(button("Group similar")).toBeVisible();
       await button("Group similar").click();
       await expect(button("Select all matches")).toBeVisible();
@@ -424,6 +427,7 @@ test("a voice ID stays expanded when the index changes as a clip closes", async 
   );
   await page.getByRole("link", { name: "Faces & voices" }).click();
   await page.getByRole("button", { name: "Voices", exact: true }).click();
+  await page.getByRole("button", { name: "Clip details", exact: true }).click();
   let release!: () => void;
   const hold = new Promise<void>((res) => (release = res));
   await page.route("**/api/v1/session", async (route) => {
@@ -446,4 +450,176 @@ test("a voice ID stays expanded when the index changes as a clip closes", async 
   await expect(identity.getByRole("button", { name: "Copy ID" })).toBeVisible();
   await identity.locator("summary").click();
   await expect(identity.getByRole("button", { name: "Copy ID" })).toBeHidden();
+});
+
+test("Face Gallery labels one track, zooms, merges and rechecks the affected cluster", async ({
+  page,
+}) => {
+  await enter(page);
+  const video = crypto.randomUUID();
+  const tracks = [1, 2, 3, 4].map((n) => ({
+    id: crypto.randomUUID(),
+    group_id: crypto.randomUUID(),
+    label: n === 1 ? "Morgan" : "Face " + n,
+    original: "Face " + n,
+    count: 1,
+    revision: n === 1 ? 1 : 0,
+    state: "estimated",
+    first_ms: n * 1000,
+  }));
+  await page.route("**/tracks/face", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        grouping_available: true,
+        grouping_method: "face_dbscan",
+        items: [
+          {
+            video_id: video,
+            title: "Synthetic",
+            duration_ms: 9000,
+            tracks,
+            job: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/tracks/face/samples", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.route("**/tracks/face/clusters", (route) => {
+    const data = route.request().postDataJSON();
+    expect(data.action).toBe("move");
+    expect(data.selection).toEqual([{ id: tracks[1].id, revision: 0 }]);
+    expect(data.destination).toEqual(tracks[0].group_id);
+    tracks[1].group_id = tracks[0].group_id;
+    tracks[1].label = "Morgan";
+    tracks[1].revision = 1;
+    return route.fulfill({
+      json: { group_id: tracks[0].group_id, label: "Morgan" },
+    });
+  });
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await expect(
+    page.getByRole("heading", { name: "Face Gallery" }),
+  ).toBeVisible();
+  await button("Unresolved (3)").click();
+  await expect(page.locator(".map-faces article")).toHaveCount(3);
+  await button("Zoom Face 2").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button("Label Face 2").click();
+  await page.getByLabel("Name", { exact: true }).fill("Morgan");
+  await button("Merge").click();
+  await button("Named (2)").click();
+  await expect(page.locator(".map-faces article")).toHaveCount(2);
+  await button("Clusters (3)").click();
+  await page.locator(".map-expand").first().click();
+  await expect(page.locator(".map-members article")).toHaveCount(2);
+  await page.locator(".map-star").first().click();
+  await expect(page.locator(".map-star").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.screenshot({
+    path: "../../.local/screens/mapping-clusters.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 375, height: 770 });
+  await button("All (4)").click();
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  await button("Delete Face 3").click();
+  await button("Cancel").click();
+  await expect(page.locator(".map-faces article")).toHaveCount(4);
+});
+test("Voice Intelligence edits one turn and presents the same audio under its speaker", async ({
+  page,
+}) => {
+  await enter(page);
+  const video = crypto.randomUUID();
+  const track = {
+    id: crypto.randomUUID(),
+    group_id: crypto.randomUUID(),
+    label: "Voice 1",
+    original: "Voice 1",
+    count: 2,
+    revision: 0,
+    state: "estimated",
+    first_ms: 0,
+  };
+  const items = [0, 1].map((i) => ({
+    ...track,
+    kind: "voice",
+    fragment_id: crypto.randomUUID(),
+    video_id: video,
+    title: "Synthetic call",
+    start_ms: i * 3000,
+    end_ms: i * 3000 + 2000,
+  }));
+  await page.route("**/tracks/voice", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        grouping_available: true,
+        grouping_method: "wespeaker",
+        items: [
+          {
+            video_id: video,
+            title: "Synthetic call",
+            duration_ms: 9000,
+            tracks: [track],
+            job: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/tracks/voice/samples", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.route("**/search", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ json: { tracks: { items, more: false } } })
+      : route.continue(),
+  );
+  let removed = false;
+  await page.route("**/tracks/voice/remove-member", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      member: { id: track.id, revision: 0 },
+      fragment_id: items[1].fragment_id,
+      decision: "remove_indexed_member",
+    });
+    removed = true;
+    items.pop();
+    track.count = 1;
+    return route.fulfill({ status: 204 });
+  });
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  await page.getByRole("button", { name: "Voices", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Voice Intelligence" }),
+  ).toBeVisible();
+  await expect(page.locator(".map-table .clip-trigger")).toHaveCount(2);
+  await page.screenshot({
+    path: "../../.local/screens/mapping-voices.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Clusters (1)", exact: true }).click();
+  await page.locator(".map-expand").first().click();
+  await expect(page.locator(".map-table tbody tr")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Delete Voice 1", exact: true })
+    .last()
+    .click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "All Segments (1)" }),
+  ).toBeVisible();
+  expect(removed).toBeTruthy();
+  await expect(page.locator(".map-table tbody tr")).toHaveCount(1);
 });

@@ -3,7 +3,7 @@
 import re
 import unicodedata
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import Field
@@ -21,6 +21,7 @@ from indexer.policy.tracks import (
     approved_purposes,
     installed,
     permitted,
+    voice_method,
 )
 from indexer.search import explain
 from indexer.search.track_ids import TrackRef, reference
@@ -382,6 +383,68 @@ async def arrange_clusters(
     )
 
 
+class RemoveMember(Contract):
+    member: labels.Member
+    fragment_id: UUID | None = None
+    decision: Literal["remove_indexed_member"]
+
+
+@library.post("/videos/{video_id}/tracks/{kind}/remove-member", status_code=204)
+async def remove_member(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    body: RemoveMember,
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    from indexer.worker.stages.tracks import erase
+
+    source = (
+        await db.execute(
+            recordings(user, kind).where(v.id == video_id).with_for_update(of=t.revisions)
+        )
+    ).first()
+    if not source or not await permitted(db, user, source.id, kind):
+        raise HTTPException(404)
+    await ensure_editable(db, user, source.id, kind)
+    authorized = published(user, source.id, kind)
+    member = body.member
+    track = (
+        await db.execute(authorized.add_columns(labels.revision(user)).where(k.id == member.id))
+    ).first()
+    if not track or track.state != "estimated":
+        raise HTTPException(404)
+    if track.revision != member.revision:
+        raise HTTPException(409)
+    selected = track.id
+    if body.fragment_id is not None:
+        # Detach and remove in the same locked transaction. The remaining
+        # turns keep their name and all existing group memberships.
+        await track_clusters.arrange(
+            db,
+            user,
+            authorized,
+            kind,
+            track_clusters.Arrange(
+                action="detach",
+                selection=(
+                    track_clusters.Selection(
+                        id=track.id, revision=track.revision, fragments=(body.fragment_id,)
+                    ),
+                ),
+            ),
+            uuid4(),
+            source.id,
+        )
+        selected = (
+            await db.execute(
+                select(f.track_id).where(within(t.fragments, user), f.id == body.fragment_id)
+            )
+        ).scalar_one()
+    await erase(db, user, source.id, kind, selected=[selected])
+    await event(db, user, "track.group_removed", video_id)
+
+
 class RemoveGroup(Contract):
     group_id: UUID
     members: tuple[labels.Member, ...] = Field(min_length=1, max_length=1000)
@@ -499,7 +562,9 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
     return {
         "available": installed(kind),
         "grouping_available": can_group,
-        "grouping_method": grouping.face_method() if kind == "face" and can_group else None,
+        "grouping_method": (grouping.face_method() if kind == "face" else voice_method())
+        if can_group
+        else None,
         "items": results,
     }
 

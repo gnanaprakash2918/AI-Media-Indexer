@@ -7,7 +7,7 @@ import sys
 import numpy as np
 
 from tools.index_progress import report
-from tools.track_models import BASE, SEG, SOUND, ready
+from tools.track_models import BASE, SEG, SOUND, WESPEAKER, ready
 
 
 def audio_window(path, start, end):
@@ -95,7 +95,7 @@ def sounds(path, start, end):
     return output
 
 
-def voices(path, start, end):
+def voices(path, start, end, *, wespeaker=False):
     import sherpa_onnx as s
 
     samples = audio_window(path, start, end)
@@ -109,7 +109,7 @@ def voices(path, start, end):
             num_threads=2,
         ),
         embedding=s.SpeakerEmbeddingExtractorConfig(
-            model=str(BASE / "speaker.onnx"), num_threads=2
+            model=str(BASE / (WESPEAKER if wespeaker else "speaker.onnx")), num_threads=2
         ),
         clustering=s.FastClusteringConfig(num_clusters=-1, threshold=0.5),
         min_duration_on=0.25,
@@ -135,10 +135,15 @@ def voices(path, start, end):
             return None
         return np.asarray(extractor.compute(stream))
 
+    if wespeaker:
+        # Sherpa can return a single local label across alternating voices.
+        # Check each clean turn against the same-label speaker centroids.
+        bounded = [(a, min(b, a + 30000), speaker) for a, b, speaker in spans if b - a >= 800]
+        return cluster(bounded, encode, minimum=800)
     return cluster(spans, encode)
 
 
-def cluster(spans, encode):
+def cluster(spans, encode, *, minimum=1000):
     """Split merged speech islands using clean turns. Discard vectors before returning."""
     centres: list[np.ndarray] = []
     sums: list[np.ndarray] = []
@@ -147,7 +152,7 @@ def cluster(spans, encode):
     for index, (a, b, local) in enumerate(spans, 1):
         report(b, index)
         overlap = any(x < b and y > a and label != local for x, y, label in spans)
-        vector = encode(a, b) if not overlap and b - a >= 1000 else None
+        vector = encode(a, b) if not overlap and b - a >= minimum else None
         if vector is None or not np.isfinite(vector).all() or np.linalg.norm(vector) < 1e-6:
             # A short or overlapping segment cannot establish a speaker match.
             key = f"uncertain-{len(output)}"
@@ -313,16 +318,17 @@ def faces(path, start, end, objects=False):
 
 
 if __name__ == "__main__":
-    kind, path, first, last = sys.argv[1:]
+    kind, path, first, last = sys.argv[1:5]
+    wespeaker = kind == "voice" and sys.argv[5:] == ["--wespeaker"]
     start, end = int(first), int(last)
-    if start < 0 or not 0 < end - start <= 300000 or not ready(kind):
+    if start < 0 or not 0 < end - start <= 300000 or not ready("wespeaker" if wespeaker else kind):
         raise ValueError("Invalid model or window")
     from functools import partial
 
     detect = {
         "object": partial(faces, objects=True),
         "face": faces,
-        "voice": voices,
+        "voice": partial(voices, wespeaker=wespeaker),
         "sound": sounds,
     }[kind]
     print(json.dumps(detect(path, start, end), allow_nan=False))

@@ -30,7 +30,7 @@ For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting
 
 ## Optional local tracking
 
-For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet for detection and landmark alignment. Automatic grouping runs SFace and DBSCAN first. [Install EdgeFace Base](ui.md#enable-edgeface-base-on-windows) to connect repeated appearances in the second pass. Speaker grouping uses pyannote segmentation with ERes2Net. The app checks every interval for collisions. Automatic groups are capped at 1,000 tracks. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections.
+For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet for detection and landmark alignment. Automatic grouping runs SFace and DBSCAN first. [Install EdgeFace Base](ui.md#enable-edgeface-base-on-windows) to connect repeated appearances in the second pass. Speaker grouping uses [local speaker models](#speaker-models-on-windows). The app checks every interval for collisions. Automatic groups are capped at 1,000 tracks. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections.
 
 **Tracking & masks** uses [SAM 2.1 Tiny](ui.md#install-the-optional-mask-processor-on-windows) for prompted object segmentation. The five pinned SAM files occupy 155,915,242 bytes. Verify them with `uv run python -m indexer.providers.mask`. The worker creates a local model process when a run starts. Scene detection compares downscaled frames locally and requires no additional weights.
 
@@ -117,6 +117,7 @@ On Windows with the installed local people environment, run these in the checkou
 ```powershell
 .local/people/Scripts/python.exe -m tools.check_face_groups
 .local/people/Scripts/python.exe -m tools.check_voice_groups
+.local/people/Scripts/python.exe -m tools.check_voice_groups --wespeaker
 ```
 
 Both checks generate disposable fixtures. The first uses a drawn avatar, foreshortening, in-plane rotation, lighting, backgrounds, glasses, scale and a simultaneous appearance exclusion. The second uses Microsoft Hazel and Zira reading different and identical phrases with changes in speech rate and added noise. Permutations reuse the same samples. These checks cannot establish performance on distinct real faces, genuine profiles, similar speakers, overlapping speech or other languages. The labels remain anonymous estimates for one recording.
@@ -134,7 +135,7 @@ The first pass follows [FaceManager on main at e92a78c](https://github.com/gnana
 
 The [73,084,333-byte ONNX export](https://github.com/yakhyo/edgeface-onnx/releases/tag/weights) is pinned in `tools/track_models.py`. The local process checks the digest before inference. It compares up to 16 aligned 112 × 112 RGB crops and their reflections in one batch. Both views contribute a single normalized 512-dimensional observation. CUDA can fall back to CPU with the same model. The process returns group indices, the model name and which inputs were measurable. It discards embeddings after each comparison.
 
-The second pass starts with an EdgeFace cosine threshold of 0.54. The voice threshold is 0.65. Two strong matches between different views can rescue a borderline face pair. EdgeFace can reconcile separate groups with support from multiple members and a leave-one-out check for every member. If several groups are close, all competing groups must agree and have disjoint times before they can support a merge. These scores are local heuristics. They do not establish identity.
+The second pass starts with an EdgeFace cosine threshold of 0.54. The speaker thresholds are 0.70 for WeSpeaker and 0.65 for ERes2Net. Two strong matches between different views can rescue a borderline face pair. EdgeFace can reconcile separate groups with support from multiple members and a leave-one-out check for every member. If several groups are close, all competing groups must agree and have disjoint times before they can support a merge. These scores are local heuristics. They do not establish identity.
 
 ### Synthetic comparison
 
@@ -154,3 +155,17 @@ To reproduce, save the `image` bytes served by the Hugging Face dataset viewer f
 ```powershell
 .local/people/Scripts/python.exe -m tools.check_face_benchmark .local/fixtures/synthetic-test
 ```
+
+### Speaker models on Windows
+
+After [people setup](ui.md#optional-model-setup-on-windows), install the 26.5 MB WeSpeaker ResNet34-LM ONNX encoder with `uv run python -m tools.track_models wespeaker`. In `VOICE_GROUPING=auto` the worker prefers the verified pyannote 3.1 environment below. Without it, the local segmenter uses WeSpeaker when installed, otherwise ERes2Net. Automatic comparisons can use ERes2Net to corroborate fragmented WeSpeaker groups when both encoders are available. Set `VOICE_GROUPING=wespeaker` or `VOICE_GROUPING=eres2net` to choose a single local encoder. Restart the API and worker after changing models.
+
+For the optional main-branch diarizer, first get access to [speaker diarization 3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) and [segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0). Supply a read token in the shell's `HF_TOKEN` during installation only. Keep it out of the repository. Run from the repository root in PowerShell.
+
+```powershell
+uv venv --python 3.12 .local/pyannote
+uv pip install --python .local/pyannote/Scripts/python.exe "pyannote.audio==3.4.0" "huggingface-hub<1" "torch==2.6.0" "torchaudio==2.6.0"
+.local/pyannote/Scripts/python.exe -m tools.main_voices install
+```
+
+The install command checks that both models load offline before marking the environment ready. This path uses the diarizer's speaker labels within each bounded window and checks WeSpeaker embeddings on clean turns of at least 800 ms using up to 30 seconds of audio. Overlaps need review. The local ONNX comparison pass links eligible groups across windows. The gated runtime still needs validation on approved footage. The synthetic voice checks exercise the offline encoders only.
