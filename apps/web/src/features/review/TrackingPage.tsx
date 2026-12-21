@@ -1,7 +1,7 @@
 import { useRestoredView, useViewState } from "../../app/ViewHistory";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracking.css";
-import { useState, useRef, useEffect, type PointerEvent } from "react";
+import { useState, useRef, useEffect, useMemo, type PointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AudioLines,
@@ -24,7 +24,12 @@ import { RenameMask, maskFailure } from "./MaskControls";
 import { type Selected, type Manifest, useLoad } from "../tools/RecordingTool";
 import { formatElapsed } from "./clock";
 import { Clip } from "../search/Clip";
-import { FaceFollow, useFaceFollow } from "./FaceFollow";
+import {
+  FaceFollow,
+  useFaceFollows,
+  addFace,
+  type FaceTarget,
+} from "./FaceFollow";
 import { TrackBox, TrackBoxToggle } from "./TrackBox";
 
 import {
@@ -375,13 +380,41 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const ticket = useRef(0);
   const selected = catalog?.items.find((item) => item.id === selection);
   const faceId = detection ?? selected?.prompt.detection_id;
-  const follow = useFaceFollow(
-    api,
-    video.id,
-    faceId,
-    detection ? anchor : (selected?.prompt.at_ms ?? 0),
-    at,
+  const [watched, watch] = useViewState<FaceTarget[]>(
+    "TrackingPage.faces" + video.id,
+    [],
   );
+  const [hidden, hide] = useViewState<string[]>(
+    "TrackingPage.hidden" + video.id,
+    [],
+  );
+  const faceAt = detection ? anchor : (selected?.prompt.at_ms ?? 0);
+  const targets = useMemo(
+    () =>
+      faceId && !watched.some((f) => f.id === faceId)
+        ? addFace(watched, faceId, faceAt)
+        : watched,
+    [watched, faceId, faceAt],
+  );
+  const follows = useFaceFollows(api, video.id, targets, at);
+  const follow = follows.rows.find((f) => f.id === faceId);
+  const showFace = !faceId || (!!follow?.data && !hidden.includes(faceId));
+  function keepFaces(exclude?: string) {
+    return targets.filter(
+      (t) => t.id !== exclude && follows.rows.some((row) => row.id === t.id),
+    );
+  }
+  function removeFace(id: string) {
+    const rest = keepFaces(id);
+    if (id === faceId) reset();
+    watch(rest);
+    hide(hidden.filter((h) => rest.some((t) => t.id === h)));
+  }
+  function toggleFace(id: string) {
+    hide((old) =>
+      old.includes(id) ? old.filter((h) => h !== id) : [...old, id],
+    );
+  }
   const measured = useMaskFrame(result, at, api, base + "/" + selection);
   const last = result?.last ?? result?.frames.at(-1);
   const boundary = selected?.prompt.reverse ? result?.frames[0] : last;
@@ -580,7 +613,14 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     }
   }
   function selectFace(face: FaceAnchor) {
+    const next = addFace(keepFaces(), face.detection_id, face.at_ms);
     reset();
+    watch(next);
+    hide(
+      hidden.filter(
+        (h) => h !== face.detection_id && next.some((t) => t.id === h),
+      ),
+    );
     showBoxes(true);
     style("Highlight");
     seek(face.at_ms);
@@ -590,6 +630,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     name(face.label);
   }
   function reset() {
+    watch([]);
+    hide([]);
     restoredSelection.current = "";
     stopAt.current = undefined;
     pick(false);
@@ -685,7 +727,10 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
           detection_id: detection,
         }),
       );
+      const keep = keepFaces();
       reset();
+      watch(keep);
+      hide(hidden);
       select(job_id);
       style("Highlight");
       refresh((i) => i + 1);
@@ -837,30 +882,41 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                     <span>{face.label}</span>
                   </button>
                 ))}
-              {frame && boxes && mode !== "Off" && (
-                <TrackBox box={frame.box} label={selected.label} />
+              {frame && boxes && mode !== "Off" && showFace && (
+                <TrackBox
+                  box={frame.box}
+                  label={selected.label}
+                  color={follow?.color}
+                />
               )}
               {drawn &&
-                (!detection || (!follow.failed && boxes && mode !== "Off")) && (
+                (!detection || (showFace && boxes && mode !== "Off")) && (
                   <TrackBox
                     box={box}
                     label={label}
+                    color={follow?.color}
                     draft
                     hideName={!boxes || mode === "Off"}
                   />
                 )}
-              {!drawn &&
-                !frame &&
-                boxes &&
+              {boxes &&
                 mode !== "Off" &&
                 !scrubbing &&
                 !!size[0] &&
-                follow.current &&
-                follow.data && (
-                  <TrackBox
-                    box={follow.current.box}
-                    label={follow.data.label}
-                  />
+                !picking &&
+                follows.rows.map(
+                  (row) =>
+                    row.current &&
+                    row.data &&
+                    !hidden.includes(row.id) &&
+                    !(row.id === faceId && (drawn || frame)) && (
+                      <TrackBox
+                        key={row.id}
+                        box={row.current.box}
+                        label={row.data.label}
+                        color={row.color}
+                      />
+                    ),
                 )}
               {drawn &&
                 points.map(([x, y, include], i) => (
@@ -990,10 +1046,10 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                   Check the box and approve it before running.
                 </small>
               </div>
-            ) : faceId ? (
+            ) : follows.rows.length ? (
               <small>
-                Use Play video to follow this face from here, or Play from start
-                for the entire recording.
+                Play from here or choose Play from start. Use Box &amp; name to
+                hide all face labels.
               </small>
             ) : (
               <small>
@@ -1007,20 +1063,24 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
             <ScanLine size={20} /> Object tracking
           </h2>
           <small>
-            Select a face to follow its indexed appearances across the video.
-            SAM masks one continuous shot.
+            Pick faces in the video to follow them across shots. Switch each box
+            on or off during playback.
           </small>
           <button
             disabled={!size[0] || busy || loadingFace}
             aria-pressed={picking}
             onClick={() => {
               movie.current?.pause();
-              reset();
+              faceFail("");
               pick(!picking);
             }}
           >
             <ScanFace size={16} />
-            Select a face
+            {picking
+              ? "Done selecting"
+              : follows.rows.length
+                ? "Add a face"
+                : "Select a face"}
           </button>
           {loadingFace && <small role="status">Loading face selection…</small>}
           {picking && (
@@ -1058,9 +1118,13 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
             </div>
           )}
           {faceError && <p role="alert">{faceError}</p>}
-          {faceId && (
+          {follows.rows.length > 0 && (
             <FaceFollow
-              state={follow}
+              rows={follows.rows}
+              hidden={hidden}
+              toggle={toggleFace}
+              remove={removeFace}
+              retry={follows.retry}
               seek={seek}
               play={playFromStart}
               people={root + "/people?kind=face&source=" + video.id}
@@ -1069,10 +1133,10 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
           )}
           <h3 className="sam-heading">Mask this shot</h3>
           <small>SAM 2.1 Tiny · Local video segmentation</small>
-          {detection && !follow.failed && (
+          {detection && follow?.data && (
             <small role="status">
-              Face selected at {formatElapsed(anchor)}. Return to this frame to
-              start masking.
+              Mask target · <bdi>{follow.data.label}</bdi> at{" "}
+              {formatElapsed(anchor)}. Return to this frame to start masking.
             </small>
           )}
           <div className="row prompt-tools">
@@ -1248,7 +1312,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 !catalog ||
                 !!activeJob ||
                 !valid ||
-                (!!detection && follow.failed) ||
+                (!!detection && !follow?.data) ||
                 !reviewed ||
                 !label.trim() ||
                 busy

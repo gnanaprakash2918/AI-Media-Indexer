@@ -1,7 +1,29 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { enter, review } from "./studio";
+
+async function mockClip(page: Page, clip: string) {
+  // Chromium needs a byte-range response for a seekable video.
+  const bytes = readFileSync(clip);
+  await page.route("**/media/*", (route) => {
+    const from = Number(
+      route
+        .request()
+        .headers()
+        .range?.match(/bytes=(\d+)-/)?.[1] ?? 0,
+    );
+    return route.fulfill({
+      status: 206,
+      contentType: "video/mp4",
+      headers: {
+        "Accept-Ranges": "bytes",
+        "Content-Range": `bytes ${from}-${bytes.length - 1}/${bytes.length}`,
+      },
+      body: bytes.subarray(from),
+    });
+  });
+}
 
 const tinyMask =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==";
@@ -186,25 +208,7 @@ for (const portrait of [false, true]) {
           "+faststart",
           clip,
         ]);
-        // Chromium needs a byte-range response for a seekable video.
-        const bytes = readFileSync(clip);
-        await page.route("**/media/*", (route) => {
-          const from = Number(
-            route
-              .request()
-              .headers()
-              .range?.match(/bytes=(\d+)-/)?.[1] ?? 0,
-          );
-          return route.fulfill({
-            status: 206,
-            contentType: "video/mp4",
-            headers: {
-              "Accept-Ranges": "bytes",
-              "Content-Range": `bytes ${from}-${bytes.length - 1}/${bytes.length}`,
-            },
-            body: bytes.subarray(from),
-          });
-        });
+        await mockClip(page, clip);
       }
       const label = "Taylor";
       await page.route("**/videos/*/timeline?*", (route) =>
@@ -552,4 +556,141 @@ test("older API resolves a detection through the timeline but a revoked face sta
   await expect(follow.getByRole("alert")).toContainText("unavailable");
   await expect(page.getByTestId("track-name")).toHaveCount(0);
   expect(reads).toBe(before);
+});
+
+test("follow multiple people with independent controls during playback", async ({
+  page,
+}) => {
+  const clip = test.info().outputPath("pair.mp4");
+  execFileSync("ffmpeg", [
+    "-nostdin",
+    "-v",
+    "error",
+    "-loop",
+    "1",
+    "-framerate",
+    "12",
+    "-i",
+    "gpu/avatar.png",
+    "-filter_complex",
+    "[0:v]crop=320:360,split=2[a][b];[b]hflip,hue=h=-18[c];[a][c]hstack",
+    "-t",
+    "14",
+    "-c:v",
+    "libx264",
+    "-pix_fmt",
+    "yuv420p",
+    "-movflags",
+    "+faststart",
+    clip,
+  ]);
+  await mockClip(page, clip);
+  await enter(page);
+  await review(page);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Tracking & masks", exact: true })
+    .click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const toggle = (name: string) =>
+    page.getByRole("switch", { name, exact: true });
+  const faces = [
+    {
+      at_ms: 0,
+      detection_id: "a",
+      label: "Alex",
+      box: [0.117, 0.2, 0.38, 0.75],
+    },
+    {
+      at_ms: 0,
+      detection_id: "b",
+      label: "Blair",
+      box: [0.62, 0.2, 0.883, 0.75],
+    },
+    {
+      at_ms: 0,
+      detection_id: "c",
+      label: "Alex again",
+      box: [0.117, 0.2, 0.38, 0.75],
+    },
+  ];
+  let repeated = false;
+  await page.route("**/face-anchors?*", (r) =>
+    r.fulfill({
+      json: {
+        available: true,
+        items: repeated ? faces.slice(1) : faces.slice(0, 2),
+      },
+    }),
+  );
+  await page.route("**/face-follow/*?*", (r) => {
+    const id = new URL(r.request().url()).pathname.split("/").at(-1);
+    const face = faces[id === "b" ? 1 : 0];
+    return r.fulfill({
+      json: {
+        label: face.label,
+        group_id: face.detection_id,
+        start_ms: 0,
+        end_ms: 14000,
+        appearances: 1,
+        previous_ms: null,
+        next_ms: null,
+        samples: Array.from({ length: 70 }, (_, i) => ({
+          at: i * 200,
+          end: i * 200 + 200,
+          start: 0,
+          fragment_id: face.detection_id,
+          box: face.box,
+        })),
+      },
+    });
+  });
+  const tags = page.getByTestId("track-name");
+  await button("Select a face").click();
+  await button("Select Alex").click();
+  await expect(toggle("Show Alex")).toBeChecked();
+  await button("Add a face").click();
+  await button("Select Blair").click();
+  await expect(tags).toHaveCount(2);
+  await expect(toggle("Show Blair")).toBeChecked();
+  await expect(page.getByText("Following 2 faces")).toBeVisible();
+  const colors = await tags.evaluateAll((tags) =>
+    tags.map((t) => getComputedStyle(t).backgroundColor),
+  );
+  expect(new Set(colors).size).toBe(2);
+  await button("Play from start").click();
+  await expect(button("Pause video")).toBeVisible();
+  await toggle("Show Blair").click();
+  await expect(tags).toHaveText(["Alex"]);
+  await toggle("Box & name").click();
+  await expect(tags).toHaveCount(0);
+  await toggle("Box & name").click();
+  await expect(tags).toHaveText(["Alex"]);
+  await expect(toggle("Show Blair")).not.toBeChecked();
+  await toggle("Show Blair").click();
+  await expect(tags).toHaveCount(2);
+  await expect(button("Pause video")).toBeVisible();
+  await page
+    .locator(".tracking-desk")
+    .screenshot({ path: "../../.local/screens/follow-multiple.png" });
+  await button("Navigate Alex appearances").click();
+  await expect(
+    page.getByText("Jump between appearances of Alex"),
+  ).toBeVisible();
+  repeated = true;
+  await button("Add a face").click();
+  await button("Select Alex again").click();
+  await expect(toggle("Show Alex")).toHaveCount(1);
+  await expect(tags).toHaveCount(2);
+  await button("Remove Alex from view").click();
+  await expect(tags).toHaveText(["Blair"]);
+  await expect(toggle("Show Alex")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toggle("Show Blair")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await button("Stop following").click();
+  await expect(tags).toHaveCount(0);
 });

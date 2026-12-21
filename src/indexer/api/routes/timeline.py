@@ -155,6 +155,7 @@ async def follow_face(
             )
     return {
         "label": anchor.label,
+        "group_id": anchor.group_id,
         "appearances": count,
         "previous_ms": previous,
         "next_ms": following,

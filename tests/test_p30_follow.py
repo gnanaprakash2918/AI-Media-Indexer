@@ -108,6 +108,7 @@ async def test_follow_face_returns_only_current_permitted_group_across_cuts(monk
         last = await window(60000)
         assert [s["at"] for s in last["samples"]] == [65000, 65200]
         assert last["next_ms"] is None
+        assert first["group_id"] == last["group_id"]
         with pytest.raises(HTTPException) as bad:
             await timeline.follow_face(video, uuid4(), 0, user, db)
         assert bad.value.status_code == 404

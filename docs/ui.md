@@ -149,17 +149,20 @@ uv run python -m tools.track_models edgeface
 
 For a CPU-only installation, substitute `uv pip install --python .local/people/Scripts/python.exe onnxruntime==1.23.2` for the first two lines. Use one ONNX Runtime package per environment. [Restart the API and worker](../RUN.md#restart-after-a-clustering-update). Check **Settings** for **SFace + DBSCAN + EdgeFace Base** under **Automatic face grouping** and use **Cluster Faces** in **Faces** to revisit earlier results.
 
-## Follow one face throughout a recording
+## Follow faces throughout a recording
 
-[See the switch and playback controls with a synthetic subject](face-follow.png).
+[See the controls with one indexed synthetic subject](face-follow.png) or [compare two simultaneous overlays with simulated detections](follow-multiple.png).
 
-1. Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/tracking), choose the recording and pause where the person is visible. Choose **Select a face** and click the outline or name. You can also open **Track this face** from a search result.
-2. Under **Follow face**, choose **Play from start** to watch the whole video. **Previous** and **Next** jump between appearances. Use **Box & name** above the video, beside **Mask style**, to hide or show the overlay during playback.
-3. The box follows one indexed face group in this recording. It disappears in gaps and returns when the group is detected again, including after a cut. If an appearance is missing, check **Review face groups** for split matches. If there are no detections, check whether face indexing finished in **Faces & voices**.
+1. Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/tracking), choose a recording and pause when someone is visible. Choose **Select a face** and click an outline or name. **Track this face** from a search result also opens this view.
+2. To track another person, pause where they appear, choose **Add a face** and select them. Repeat for anyone else you want to watch. People can appear in different shots. Each switch matches the color of its box.
+3. Choose **Play from start** for the whole recording or play from the current position. Each switch shows or hides one person during playback. **Box & name** above the video, beside the mask style menu, switches all overlays together and keeps the individual choices.
+4. Click a name to choose whose appearances **Previous** and **Next** jump between. Remove someone with the × beside their row. **Stop following** clears the list. These controls leave your saved groups alone.
+
+Boxes appear only for observed detections. Each box disappears in gaps and returns when the person's group is detected again, including after a cut. Check **Review face groups** for split matches. If there are no detections, check whether face indexing finished in **Faces & voices**.
 
 If **Using the timeline** appears, the running API predates the dedicated lookup. The player uses allowed timeline samples and the current group, with limited navigation in crowded shots. Restart the API in [tab 1](../RUN.md#tab-1--storage-and-api) for the dedicated lookup.
 
-Following a face uses existing detections. Only use **Track & mask** if you also want a pixel mask for a continuous shot.
+To generate a pixel mask, check **Mask target**. The last face picked in the picture is the target. **Track & mask** generates a mask for one subject in a continuous shot. Changing the navigation focus leaves this target in place.
 
 ## Track an object and inspect its mask
 

@@ -7,16 +7,24 @@ type Props = {
   draft?: boolean;
   hideName?: boolean;
   aspect?: number;
+  color?: string;
 };
 
 // The editor already fits the picture. In the player, match object-fit: contain
 // so the box excludes the letterboxing while the label stays in CSS pixels.
-export function TrackBox({ box, label, draft, aspect, hideName }: Props) {
+export function TrackBox({
+  box,
+  label,
+  draft,
+  aspect,
+  hideName,
+  color,
+}: Props) {
   const [left, top, right, bottom] = box;
   const center = ((left + right) / 2) * 100;
   const below = top < 0.13 && bottom < 0.8;
   return (
-    <div className="track-annotation">
+    <div className="track-annotation" style={{ color }}>
       <div
         className="track-picture"
         style={
@@ -44,6 +52,7 @@ export function TrackBox({ box, label, draft, aspect, hideName }: Props) {
             data-testid="track-name"
             dir="auto"
             style={{
+              backgroundColor: color,
               left: center + "%",
               transform: `translateX(-${center}%)`,
               top: below

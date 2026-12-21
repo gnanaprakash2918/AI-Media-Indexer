@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Play, SkipBack, SkipForward } from "lucide-react";
+import { Play, SkipBack, SkipForward, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Track } from "../search/TrackGroups";
 import type { Slice } from "./PlayerTracks";
@@ -19,6 +19,7 @@ type FaceWindow = {
   end_ms: number;
   label: string;
   appearances: number;
+  group_id: string;
   previous_ms: number | null;
   next_ms: number | null;
   samples: Sample[];
@@ -85,6 +86,7 @@ async function timelineWindow(
     start_ms: page.start_ms,
     end_ms: page.end_ms,
     label: owner.label,
+    group_id: owner.group_id,
     appearances: members.reduce((sum, t) => sum + t.count, 0),
     previous_ms: starts.filter((t) => t < start).at(-1) ?? null,
     next_ms: starts.find((t) => t >= page.end_ms) ?? null,
@@ -118,56 +120,111 @@ async function loadWindow(
   }
 }
 
-// Key each short window to its authorized detection, never to a displayed name.
-export function useFaceFollow(
+export type FaceTarget = { id: string; anchor: number; color: string };
+const colors = [
+  "#68ffd2",
+  "#ffbe74",
+  "#a5c4ff",
+  "#f6a6da",
+  "#e0ee77",
+  "#c7a7ff",
+];
+export function addFace(list: FaceTarget[], id: string, anchor: number) {
+  const prior = list.find((item) => item.id === id);
+  const color =
+    prior?.color ??
+    colors.find((c) => !list.some((f) => f.color === c)) ??
+    colors[list.length % colors.length];
+  return [...list.filter((item) => item.id !== id), { id, anchor, color }];
+}
+
+type Loaded = { key: string; data?: FaceWindow };
+export function useFaceFollows(
   api: Client,
   video: string,
-  detection: string | undefined,
-  anchor: number,
+  targets: FaceTarget[],
   at: number,
 ) {
   const start = Math.floor(at / 15000) * 15000;
-  const url = detection
-    ? "/videos/" +
-      video +
-      "/face-follow/" +
-      encodeURIComponent(detection) +
-      "?start_ms=" +
-      start
-    : "";
-  const [loaded, setLoaded] = useState<{ url: string; data?: FaceWindow }>();
+  const [loaded, setLoaded] = useState<Map<string, Loaded>>(new Map());
   const [retry, refresh] = useState(0);
+  const key = video + "/" + start;
   useEffect(() => {
-    setLoaded(undefined);
-    if (!url) return;
     const controller = new AbortController();
+    const { signal } = controller;
     let timer: number;
     async function read() {
-      try {
-        const data = await loadWindow(
-          api,
-          url,
-          video,
-          detection!,
-          anchor,
-          start,
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        setLoaded({ url, data });
-        timer = window.setTimeout(read, 30000);
-      } catch {
-        if (!controller.signal.aborted) setLoaded({ url });
-      }
+      // Share the timeline and catalog within this refresh only. An older
+      // server may be serving several faces in the same 15-second slice.
+      const requests = new Map<string, Promise<unknown>>();
+      const shared: Client = <T,>(path: string, options?: RequestInit) => {
+        if (options?.method) return api<T>(path, options);
+        if (!requests.has(path)) requests.set(path, api<T>(path, options));
+        return requests.get(path) as Promise<T>;
+      };
+      await Promise.all(
+        targets.map(async (target) => {
+          const url =
+            "/videos/" +
+            video +
+            "/face-follow/" +
+            encodeURIComponent(target.id) +
+            "?start_ms=" +
+            start;
+          let data: FaceWindow | undefined;
+          try {
+            data = await loadWindow(
+              shared,
+              url,
+              video,
+              target.id,
+              target.anchor,
+              start,
+              signal,
+            );
+          } catch {
+            // One removed face must not clear another person's evidence.
+          }
+          if (!signal.aborted)
+            setLoaded((old) => new Map(old).set(target.id, { key, data }));
+        }),
+      );
+      if (!signal.aborted) timer = window.setTimeout(read, 30000);
     }
-    void read();
+    setLoaded(
+      (old) =>
+        new Map(
+          [...old].filter(
+            ([id, x]) => x.key === key && targets.some((t) => t.id === id),
+          ),
+        ),
+    );
+    if (targets.length) void read();
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [api, url, video, detection, anchor, start, retry]);
-
-  const data = loaded?.url === url ? loaded.data : undefined;
+  }, [api, video, targets, start, key, retry]);
+  const matches = targets.map((target) => {
+    const result = loaded.get(target.id);
+    const valid = result?.key === key;
+    return {
+      ...target,
+      ...position(valid ? result.data : undefined, at),
+      failed: valid && !result.data,
+    };
+  });
+  // A second click on the same person in a later shot replaces their anchor.
+  const rows = matches.filter(
+    (m, i) =>
+      !m.data?.group_id ||
+      !matches
+        .slice(i + 1)
+        .some((other) => other.data?.group_id === m.data?.group_id),
+  );
+  return { rows, retry: () => refresh((n) => n + 1) };
+}
+function position(data: FaceWindow | undefined, at: number) {
   const seen = new Map<string, Sample>();
   const starts = new Set<number>();
   if (data && at >= data.start_ms && at < data.end_ms) {
@@ -192,75 +249,154 @@ export function useFaceFollow(
     ambiguous: seen.size > 1,
     previous,
     next,
-    failed: !!url && loaded?.url === url && !data,
-    retry: () => refresh((n) => n + 1),
   };
 }
 
+type Row = ReturnType<typeof useFaceFollows>["rows"][number];
 export function FaceFollow({
-  state,
+  rows,
+  hidden,
+  toggle,
+  remove,
+  retry,
   seek,
   play,
   people,
   clear,
 }: {
-  state: ReturnType<typeof useFaceFollow>;
+  rows: Row[];
+  hidden: string[];
+  toggle: (id: string) => void;
+  remove: (id: string) => void;
+  retry: () => void;
   seek: (ms: number) => void;
   play: () => void;
   people: string;
   clear: () => void;
 }) {
-  const { data, current, ambiguous, previous, next } = state;
+  const [focus, focusOn] = useState("");
+  const active =
+    rows.find((row) => row.id === focus && row.data) ??
+    [...rows].reverse().find((row) => row.data);
   return (
     <section className="face-follow" aria-label="Follow face">
-      {state.failed ? (
-        <div role="alert">
-          This face is unavailable. Check access or select it again.{" "}
-          <button onClick={state.retry}>Retry</button>
-        </div>
-      ) : !data ? (
-        <small role="status">Finding indexed appearances…</small>
-      ) : (
+      <strong>
+        {rows.length > 1 ? (
+          "Following " + rows.length + " faces"
+        ) : active ? (
+          <>
+            Following <bdi>{active.data?.label}</bdi>
+          </>
+        ) : (
+          "Follow face"
+        )}
+      </strong>
+      <div className="watched-faces">
+        {rows.map((row) => {
+          const { data, id, color } = row;
+          const on = !hidden.includes(id);
+          return (
+            <div
+              className="watched-face"
+              key={id}
+              data-active={active?.id === id}
+            >
+              {row.failed ? (
+                <div role="alert">
+                  This face is unavailable. Check access or select it again.{" "}
+                  <button onClick={retry}>Retry</button>
+                </div>
+              ) : !data ? (
+                <small role="status">Finding indexed appearances…</small>
+              ) : (
+                <>
+                  <button
+                    className="face-focus"
+                    aria-label={"Navigate " + data.label + " appearances"}
+                    aria-pressed={active?.id === id}
+                    onClick={() => focusOn(id)}
+                  >
+                    <span
+                      className="face-swatch"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span>
+                      <bdi>{data.label}</bdi>
+                      <small>
+                        {data.appearances}{" "}
+                        {data.appearances === 1 ? "appearance" : "appearances"}{" "}
+                        ·{" "}
+                        {row.ambiguous
+                          ? "Multiple matches in view"
+                          : row.current
+                            ? "Face in view"
+                            : "No detection here"}
+                      </small>
+                    </span>
+                  </button>
+                  <button
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={"Show " + data.label}
+                    className="track-box-toggle"
+                    onClick={() => toggle(id)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={on ? { backgroundColor: color } : undefined}
+                    />
+                  </button>
+                </>
+              )}
+              {rows.length > 1 && (
+                <button
+                  className="face-remove"
+                  aria-label={
+                    "Remove " + (data?.label ?? "face") + " from view"
+                  }
+                  onClick={() => remove(id)}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {active && (
         <>
-          <strong>
-            Following <bdi>{data.label}</bdi>
-          </strong>
-          <small>
-            {data.appearances}{" "}
-            {data.appearances === 1 ? "appearance" : "appearances"} ·{" "}
-            {ambiguous
-              ? "Multiple matches in view"
-              : current
-                ? "Face in view"
-                : "No detection here"}
-          </small>
-          {data.limited && (
-            <small>
-              Using the timeline. Restart the API for full appearance navigation
-              in crowded shots.
-            </small>
-          )}
           <button className="primary" onClick={play}>
             <Play size={15} /> Play from start
           </button>
+          {rows.length > 1 && (
+            <small>
+              Jump between appearances of <bdi>{active.data?.label}</bdi>
+            </small>
+          )}
           <div className="face-skip">
             <button
               aria-label="Previous appearance"
-              disabled={previous == null}
-              onClick={() => previous != null && seek(previous)}
+              disabled={active.previous == null}
+              onClick={() => active.previous != null && seek(active.previous)}
             >
               <SkipBack size={15} /> Previous
             </button>
             <button
               aria-label="Next appearance"
-              disabled={next == null}
-              onClick={() => next != null && seek(next)}
+              disabled={active.next == null}
+              onClick={() => active.next != null && seek(active.next)}
             >
               Next <SkipForward size={15} />
             </button>
           </div>
-          {next != null && (
-            <small>Next appearance at {formatElapsed(next)}</small>
+          {active.next != null && (
+            <small>Next appearance at {formatElapsed(active.next)}</small>
+          )}
+          {active.data?.limited && (
+            <small>
+              Using the timeline. Restart the API for full appearance navigation
+              in crowded shots.
+            </small>
           )}
           <small>
             Only indexed matches are shown.{" "}

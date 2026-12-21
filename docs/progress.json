@@ -832,7 +832,7 @@
             "tests/test_p30_follow.py"
           ],
           "exit": 0,
-          "seconds": 5.219
+          "seconds": 6.015
         },
         {
           "command": [
@@ -845,13 +845,13 @@
             "p30"
           ],
           "exit": 0,
-          "seconds": 48.328
+          "seconds": 61.032
         }
       ],
       "blocked_by": [
-        "P30 remains open for native fullscreen, rotation, non-square pixel and inverse-coordinate qualification, live permission removal, verified speaker highlights and the complete correction workflow. The overlays are previews only. P03 identity and release dependencies remain open. The timeline fallback is limited by the original page bounds. Named deep links require the isolated GPU rerun."
+        "P30 remains open for native fullscreen, rotation, non-square pixel and inverse-coordinate qualification, live permission removal, verified speaker highlights and the complete correction workflow. The overlays are previews only. P03 identity and release dependencies remain open. Multiple faces use indexed boxes. SAM produces one shot mask per prompt. Older APIs have limited timeline navigation. Accuracy on real multi-person video is unmeasured."
       ],
-      "revision_or_diff_id": "4b83532ac7ee3c741f5dbc67bcac31654ca3893ee8f1d3b94b25c26fa3681d85",
+      "revision_or_diff_id": "07edc8f5f7c646534ed07896ce42ca70f8956744d84aef116fdffa0bbb8c97f5",
       "receipt": "docs/receipts/P30.md"
     },
     "P31": {
