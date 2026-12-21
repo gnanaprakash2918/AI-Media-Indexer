@@ -1019,7 +1019,7 @@
             "tests/test_p37_logging.py"
           ],
           "exit": 0,
-          "seconds": 3.875
+          "seconds": 5.0
         },
         {
           "command": [
@@ -1032,7 +1032,7 @@
             "telemetry"
           ],
           "exit": 0,
-          "seconds": 11.516
+          "seconds": 22.375
         },
         {
           "command": [
@@ -1045,13 +1045,13 @@
             "p37"
           ],
           "exit": 0,
-          "seconds": 16.062
+          "seconds": 21.563
         }
       ],
       "blocked_by": [
-        "Worker drain and rollback under load, production metrics and alerting, provider images, inventory review, controlled migration failures and production release qualification remain open."
+        "Worker drain and rollback under load, production alerts, provider images, migration failure drills and production release qualification remain open."
       ],
-      "revision_or_diff_id": "afa5f220182b0d39c99f14358c87aeb4c1fa9e81cf914b3df705197d0773a1cb",
+      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
       "receipt": "docs/receipts/P37.md"
     },
     "P38": {

@@ -45,7 +45,9 @@ test("separate installed models from current published index evidence", async ({
   await enter(page);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const coverage = page.getByRole("region", { name: "Index coverage" });
-  await expect(coverage.getByText("Indexed frames")).toBeVisible();
+  await expect(
+    coverage.getByText("Indexed frames", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("RapidOCR")).toBeVisible();
   const dropdown = coverage.getByLabel("Index coverage source");
   const item = dropdown
