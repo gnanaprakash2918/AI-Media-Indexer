@@ -140,16 +140,17 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p03_access.py"
+            "tests/test_p03_access.py",
+            "tests/test_p03_oidc.py"
           ],
           "exit": 0,
-          "seconds": 6.484
+          "seconds": 9.328
         }
       ],
       "blocked_by": [
-        "Production identity, interval-level consent, expiry and complete withdrawal qualification remain open."
+        "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open."
       ],
-      "revision_or_diff_id": "fe62b4778154b7e74feeb90b350f130241e5ba472088d13128c3a9ea595897cc",
+      "revision_or_diff_id": "7416dcaa6100677a7e595591b950807fcb7d4827c3e7b5703866c36eab05dc1b",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {

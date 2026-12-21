@@ -45,7 +45,7 @@ SUITES = {
     "P07": ["tests/test_p07_subtitles.py"],
     "P05": [],
     "P04": ["tests/test_p04_jobs.py"],
-    "P03": ["tests/test_p03_access.py"],
+    "P03": ["tests/test_p03_access.py", "tests/test_p03_oidc.py"],
     "P02": ["tests/test_p02_storage.py"],
     "P00": ["tests/test_p00_bootstrap.py"],
     "P01": ["tests/test_p01_clock.py"],

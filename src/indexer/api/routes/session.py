@@ -170,29 +170,53 @@ async def capabilities(user=Depends(require("read"))):
 
 def configure_oidc(app):
     import os
+    from urllib.parse import urlsplit
 
+    from authlib.common.errors import AuthlibBaseError
     from authlib.integrations.starlette_client import OAuth
+    from joserfc.errors import JoseError
     from starlette.middleware.sessions import SessionMiddleware
 
+    issuer = os.environ["OIDC_ISSUER"]
+    callback_url = os.environ["OIDC_CALLBACK"]
+    metadata = os.environ["OIDC_METADATA"]
+    for value in (issuer, metadata, callback_url):
+        url = urlsplit(value)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username
+            or url.fragment
+            or "|" in value
+        ):
+            raise ValueError("Invalid OIDC endpoint")
+    app.state.oidc_issuer = issuer
     app.add_middleware(
         SessionMiddleware, secret_key=os.environ["SESSION_SECRET"], https_only=True, max_age=300
     )
     client = OAuth().register(
         "identity",
-        server_metadata_url=os.environ["OIDC_METADATA"],
+        server_metadata_url=metadata,
         client_id=os.environ["OIDC_CLIENT_ID"],
         client_secret=os.environ["OIDC_CLIENT_SECRET"],
-        client_kwargs={"scope": "openid"},
+        client_kwargs={"scope": "openid", "code_challenge_method": "S256"},
     )
 
     @app.get("/api/v1/auth/login")
     async def signin(request: Request):
-        return await client.authorize_redirect(request, os.environ["OIDC_CALLBACK"])
+        if (await client.load_server_metadata()).get("issuer") != issuer:
+            raise HTTPException(503, "Identity provider unavailable")
+        return await client.authorize_redirect(request, callback_url)
 
     @app.get("/api/v1/auth/callback")
     async def callback(request: Request, db=Depends(transaction)):
-        token = await client.authorize_access_token(request)
-        claims = token["userinfo"]
+        try:
+            token = await client.authorize_access_token(request)
+        except (AuthlibBaseError, JoseError):
+            raise HTTPException(401) from None
+        claims = token.get("userinfo") or {}
+        if not token.get("id_token") or claims.get("iss") != issuer or not claims.get("sub"):
+            raise HTTPException(401)
         response = RedirectResponse("/")
         await issue(db, request, response, claims["iss"] + "|" + claims["sub"])
         return response

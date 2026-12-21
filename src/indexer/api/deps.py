@@ -30,13 +30,24 @@ async def current(request: Request, db=Depends(transaction)):
         sid = UUID(request.cookies.get("indexer", ""))
     except ValueError:
         raise HTTPException(401) from None
-    statement = select(t.sessions).where(
-        t.sessions.c.id == sid, t.sessions.c.expires_at > func.now()
+    statement = (
+        select(t.sessions)
+        .join(t.principals)
+        .where(t.sessions.c.id == sid, t.sessions.c.expires_at > func.now())
     )
     if settings.auth_mode == "local":
         if not request.client or request.client.host not in ("127.0.0.1", "::1"):
             raise HTTPException(401)
-        statement = statement.join(t.principals).where(t.principals.c.subject_ref == LOCAL_OWNER)
+        statement = statement.where(t.principals.c.subject_ref == LOCAL_OWNER)
+    elif settings.auth_mode == "oidc":
+        issuer = getattr(request.app.state, "oidc_issuer", None)
+        if not issuer:
+            raise HTTPException(401)
+        statement = statement.where(
+            t.principals.c.subject_ref.startswith(issuer + "|", autoescape=True)
+        )
+    else:
+        statement = statement.where(t.principals.c.subject_ref.startswith("fixture:"))
     row = (await db.execute(statement)).mappings().first()
     if not row:
         raise HTTPException(401)

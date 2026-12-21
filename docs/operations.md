@@ -2,6 +2,12 @@
 
 Use the isolated fixture instructions in [README](../README.md). Never expose the development ports. Ports 5432, 6333 and 9000 are loopback-only PostgreSQL, Qdrant and SeaweedFS S3. The default fixture uses local disk for media. Keep .env, .local and the Compose volumes private and together. An empty installation needs a fresh Compose project and unused ports. Do not reuse an existing project's database with newly generated credentials.
 
+## Optional identity provider
+
+The local workspace still opens as its single loopback owner. A separate deployment using `AUTH_MODE=oidc` needs `OIDC_ISSUER` (the exact HTTPS issuer), `OIDC_METADATA`, `OIDC_CALLBACK`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and a private `SESSION_SECRET`. Use separate credentials, database and origin for each environment. Register the HTTPS callback ending in `/api/v1/auth/callback`. The broker must support the authorization code flow with [PKCE S256](https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.1). Only pre-provisioned `issuer|subject` principals with active library memberships can access data. Local fixture principals cannot cross into this mode.
+
+Discovery and callback denials are covered by isolated tests. A customer identity provider, full lifecycle provisioning, row-level security and end-to-end revocation drills still need qualification.
+
 ## Verification
 
 Run the two locked installs, Chromium installation, initialization, Compose, migrations, seed and fixture generation in README. Repeat the upgrade and then run these commands. Browser commands start and stop their own processes. Run them one at a time. Each full pass creates additional synthetic video revisions. The GPU checks have separate prerequisites in [models](models.md).
