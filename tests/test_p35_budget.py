@@ -64,3 +64,89 @@ def test_scoring_equivalence_benchmark():
     result = measure(count=257, rounds=1)
     assert result["top20_identical"]
     assert result["max_difference"] < 1e-6
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+async def test_prefetch_one_frame_batch_and_close_on_failure(monkeypatch, interrupt):
+    import asyncio
+    from threading import Event
+
+    import numpy as np
+
+    from indexer.worker.stages import vision
+
+    prefetched = Event()
+    closed = Event()
+    decoded = []
+    ranked = []
+
+    def stream(*_):
+        try:
+            for i in range(4):
+                decoded.append(i)
+                if i == 1:
+                    prefetched.set()
+                yield [i * 1000], [str(i)]
+        finally:
+            closed.set()
+
+    async def rank(request, times):
+        if not ranked:
+            assert await asyncio.to_thread(prefetched.wait, 1)
+            assert decoded == [0, 1]
+            if interrupt:
+                raise RuntimeError("model unavailable")
+        ranked.extend(times)
+        return np.array([[1.0]], dtype="<f4")
+
+    async def check():
+        pass
+
+    monkeypatch.setattr(vision, "batches", stream)
+    monkeypatch.setattr(vision, "rank", rank)
+    if interrupt:
+        with pytest.raises(RuntimeError, match="model unavailable"):
+            await vision.encode(None, 4000, check)
+        assert decoded == [0, 1]
+    else:
+        await vision.encode(None, 4000, check)
+        assert ranked == [0, 1000, 2000, 3000]
+    assert closed.is_set()
+
+
+async def test_cancelling_inference_joins_the_active_decoder(monkeypatch):
+    import asyncio
+    from threading import Event
+
+    from indexer.worker.stages import vision
+
+    busy, release, closed = Event(), Event(), Event()
+
+    def stream(*_):
+        try:
+            yield [0], ["first"]
+            busy.set()
+            release.wait(4)
+            yield [1], ["second"]
+        finally:
+            closed.set()
+
+    async def rank(request, times):
+        await asyncio.sleep(10)
+
+    async def check():
+        pass
+
+    monkeypatch.setattr(vision, "batches", stream)
+    monkeypatch.setattr(vision, "rank", rank)
+    task = asyncio.create_task(vision.encode(None, 2000, check))
+    try:
+        assert await asyncio.to_thread(busy.wait, 2)
+        task.cancel()
+        await asyncio.sleep(0)
+        assert not closed.is_set()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert closed.is_set()

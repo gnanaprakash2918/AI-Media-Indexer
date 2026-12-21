@@ -77,10 +77,14 @@ async def encode(path, duration, check, cuts=None):
     encoded = 0
     previous: dict[str, np.ndarray] = {}
     iterator = batches(path, duration, cuts)
+    # While the current images are with the encoder, decode at most one
+    # additional batch. Only one thread advances the generator at a time.
+    pending_decode = asyncio.create_task(asyncio.to_thread(next, iterator, None))
     try:
-        while batch := await asyncio.to_thread(next, iterator, None):
+        while batch := await asyncio.shield(pending_decode):
             times, pixels = batch
             await check()
+            pending_decode = asyncio.create_task(asyncio.to_thread(next, iterator, None))
             # Only byte-identical model inputs within this job may share inference.
             # Retain one batch so static scenes spanning a boundary remain cheap.
             pending: dict[str, int] = {}
@@ -99,8 +103,11 @@ async def encode(path, duration, check, cuts=None):
             encoded += len(times)
             measure("frames", encoded, times[-1], duration)
     finally:
-        iterator.close()
+        # Cancelling a thread future does not stop FFmpeg. Drain it before
+        # closing the iterator and preserve the original failure.
         stop()
+        await asyncio.gather(pending_decode, return_exceptions=True)
+        iterator.close()
     if not results:
         raise ValueError("No video frames decoded")
     return results

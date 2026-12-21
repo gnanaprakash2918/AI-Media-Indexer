@@ -69,3 +69,19 @@ Run `uv run python -m eval.report --truth eval/locked.jsonl --predictions .local
 Temporal intersection over union compares half-open spans in the same video revision. At each rank, one answer can claim one occurrence. Earlier assignments can move so that the matching has maximum cardinality at every prefix. Duplicate predictions cost precision. Identical gold spans for a query are rejected. For each threshold from 0.50 through 0.95 in 0.05 increments, average precision sums precision at ranks gaining a match and divides by the full positive count. The report averages over positive queries. Failed and abstained positives score zero. `eval.compare` includes paired deltas for these scores.
 
 Precision, recall and F1 pool all occurrence counts at 0.50, including extra hits on negative queries. Onset and exit errors in milliseconds apply to matched occurrences only. Always read these beside missed, extra, partial, failed and missing-channel counts. Negative queries are scored separately for abstention. Wrong-video rate refers to the first hit on positive queries. These metrics test temporal retrieval. Identity correctness, claim support and coverage for negative answers require separate labels and review.
+
+## Frame decode overlap
+
+Run `uv run python -m tools.prefetch_bench`. The workload is one generated 60-second FFmpeg testsrc2 recording at 320 × 180 and 12 fps. A deterministic stand-in hashes each encoder input, emits a fixed-width payload and waits 40 ms per batch. This isolates overlap with decoder and preparation work. The run uses Python allocation tracing and includes setup for the reader. It excludes real model startup, inference, SQL, storage, GPU and native decoder memory.
+
+Four alternating trials per version on Windows, concurrent with the synthetic GPU browser suite, gave the following local measurements. The baseline used the vision module from `64d343d` with the same harness. The candidate prepares at most one extra batch.
+
+| Measurement | Serial | One batch ahead |
+| --- | ---: | ---: |
+| Median seconds | 4.7385 | 3.8405 |
+| Peak traced Python bytes | 7,458,030 | 8,333,553 |
+| Encoded samples | 240 | 240 |
+| Calls | 20 | 20 |
+| Payload bytes | 737,280 | 737,280 |
+
+Every run produced the same fingerprint over encoder inputs, presentation times and retained cuts. This comparison cannot establish a real-world indexing rate or accuracy. The additional Python allocation is the cost of preparing a second batch.

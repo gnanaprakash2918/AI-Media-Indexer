@@ -951,7 +951,7 @@
     },
     "P35": {
       "state": "working",
-      "last_step": 1,
+      "last_step": 2,
       "checks": [
         {
           "command": [
@@ -962,13 +962,13 @@
             "tests/test_p35_budget.py"
           ],
           "exit": 0,
-          "seconds": 4.594
+          "seconds": 5.484
         }
       ],
       "blocked_by": [
-        "Time to searchable on representative media, cold start, concurrency, GPU pressure and production accuracy remain unqualified."
+        "Full inference throughput, native memory, sustained 6 and 120 hour runs, concurrent latency, storage and licensed accuracy gates remain open."
       ],
-      "revision_or_diff_id": "52b9031e4fbb029c271f5a1d19f6c685f1ca0e5d1c99333f7b4388d263faf086",
+      "revision_or_diff_id": "cf07d99be61e99e6554e02a82b77301f5e712efb886d8d0b24bad3c799b7a2d2",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {
