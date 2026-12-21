@@ -68,6 +68,27 @@ def test_ambiguity():
         assert tracker.update(0.5, [("case", box)], cut=True) != initial
 
 
+def test_quarter_second_at_12_fps_does_not_split_two_stationary_faces():
+    from indexer.worker.stages.tracks import face_spans
+
+    boxes = [[[0.1, 0.2, 0.4, 0.7], 0.96], [[0.6, 0.2, 0.9, 0.7], 0.98]]
+    # Each 200 ms target is mapped to the next available 12 fps source tick.
+    ticks = [0, 3, 5, 8, 10, 12]
+    frames = [
+        [round(tick * 1000 / 12), round((tick + 1) * 1000 / 12), tick, 1, 12, False, boxes]
+        for tick in ticks
+    ]
+    rows = face_spans(frames, 0, 1200)
+    assert len(rows) == 2
+    assert all([d["pts"] for d in r["detections"]] == ticks for r in rows)
+    for origin in [0.417, 360000.417]:
+        tracker = Tracker("gap")
+        seen = [("face", boxes[0][0])]
+        first = tracker.update(origin, seen)
+        assert tracker.update(origin + 0.250, seen) == first
+        assert tracker.update(origin + 0.501, seen) != first
+
+
 def test_sampled_face_spans_preserve_gaps_cuts_and_ticks():
     from indexer.api.routes.tracks import track_query
     from indexer.worker.stages.tracks import face_spans

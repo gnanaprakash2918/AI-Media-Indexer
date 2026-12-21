@@ -49,6 +49,12 @@ If the indicator stays on **Reconnecting**, check the API in tab 3 with `Invoke-
 
 Open **Dashboard** and click a recording. Use the row below its thumbnail to switch between frames, transcript, faces, voices, masks, scenes, detected objects, screen text, sounds, graph and jobs. Choose **All recordings** in Search to return to library-wide results. See [the recording controls](docs/ui.md#browse-a-single-recording).
 
+## Follow several faces
+
+Choose **Tracking & masks**, select a recording, pause on someone and choose **Select a face**. Use **Add a face** to pick each additional person. Start playback and use the color switches in the list, or **Box & name** for everyone. [See the controls](docs/ui.md#follow-faces-throughout-a-recording).
+
+If the player says **Using the timeline**, the API is still running an older build. When no upload is in progress, press **Ctrl+C** in tab 1 and rerun only the `uv run uvicorn` command from that tab. The web app and worker can stay open. To apply the corrected sampling interval to future indexing, restart tab 2 separately once **Jobs** shows no active indexing. Restarting does not rewrite existing face groups.
+
 ## Restart after a clustering update
 
 1. Check **Jobs** and wait for active indexing to finish.

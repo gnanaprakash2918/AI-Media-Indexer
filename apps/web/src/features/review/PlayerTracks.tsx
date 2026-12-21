@@ -6,6 +6,9 @@ import type { Client } from "../../api/client";
 import { formatElapsed } from "./clock";
 import { TrackBox } from "./TrackBox";
 
+// Match the maximum time between samples of one continuous indexed track.
+export const maxTrackGapMs = 250;
+
 type Span = {
   id: string;
   fragment_id: string;
@@ -110,7 +113,7 @@ export function useTimeline(
     visible?.items.filter((row) => row.start_ms <= ms && row.end_ms > ms) ?? [];
   const sample = new Map(
     visible?.samples
-      .filter((s) => s.at <= ms && s.at + 200 > ms)
+      .filter((s) => s.at <= ms && s.at + maxTrackGapMs > ms)
       .map((s) => [s.fragment_id, s]),
   );
   const faces = active.flatMap((item) => {

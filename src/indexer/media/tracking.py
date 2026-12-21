@@ -1,6 +1,8 @@
 from math import isfinite
 from uuid import NAMESPACE_URL, uuid5
 
+MAX_TRACK_GAP_MS = 250
+
 
 def validate_box(box):
     x, y, r, b = box
@@ -43,10 +45,12 @@ class Tracker:
     def update(self, seconds, detections, cut=False):
         if not isfinite(seconds) or self.last is not None and seconds <= self.last:
             raise ValueError("Unordered frame")
-        if cut or self.last is not None and seconds - self.last > 0.25:
+        elapsed = seconds - self.last if self.last is not None else 0
+        # Exact 250 ms gaps occur at 12 fps. Subtracting the rounded source
+        # clocks (e.g. 0.667 - 0.417) can overshoot by a fraction of a ns.
+        if cut or elapsed > MAX_TRACK_GAP_MS / 1000 + 1e-9:
             self.previous.clear()
             self.velocity.clear()
-        elapsed = seconds - self.last if self.last is not None else 0
         assignments: list[str | None] = []
         for i, (category, box) in enumerate(detections):
             validate_box(box)

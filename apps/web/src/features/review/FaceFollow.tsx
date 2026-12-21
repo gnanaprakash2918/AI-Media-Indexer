@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Play, SkipBack, SkipForward, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Track } from "../search/TrackGroups";
-import type { Slice } from "./PlayerTracks";
+import { maxTrackGapMs, type Slice } from "./PlayerTracks";
 import { RequestError, type Client } from "../../api/client";
 import type { Box } from "./useMaskFrame";
 import { formatElapsed } from "./clock";
@@ -76,7 +76,7 @@ async function timelineWindow(
       continue;
     samples.push({
       at: item.at,
-      end: Math.min(item.at + 200, fragment.end_ms),
+      end: Math.min(item.at + maxTrackGapMs, fragment.end_ms),
       start: fragment.start_ms,
       fragment_id: item.fragment_id,
       box: item.box as Box,

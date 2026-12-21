@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from indexer.api.deps import library, require, transaction, within
 from indexer.db import tables as t
+from indexer.media.tracking import MAX_TRACK_GAP_MS
 from indexer.policy.tracks import permitted
 
 from .masks import measured_ms, measurement_clock, measurements
@@ -54,7 +55,7 @@ async def timeline(
                 measurements(user, source.id)
                 .where(
                     f.id.in_([item.fragment_id for item in rows[:200]]),
-                    measurement_clock().between(start_ms - 201, end),
+                    measurement_clock().between(start_ms - MAX_TRACK_GAP_MS - 1, end),
                 )
                 .order_by(t.detections.c.pts, k.id)
                 .limit(2001)
@@ -131,7 +132,7 @@ async def follow_face(
         faces.add_columns(f.start_ms, f.end_ms)
         .where(
             f.id.in_(select(spans.c.id).where(a < end, spans.c.end_ms > start_ms)),
-            measurement_clock().between(start_ms - 201, end),
+            measurement_clock().between(start_ms - MAX_TRACK_GAP_MS - 1, end),
         )
         .order_by(d.pts, d.id)
         .limit(2001)
@@ -140,9 +141,15 @@ async def follow_face(
     if len(observations) > 2000:
         raise HTTPException(409, "Too many simultaneous face observations")
     samples = []
-    for item in observations:
+    # Only carry an observed box to the next sample in its continuous
+    # fragment. Never draw beyond the final observed frame or across a cut.
+    next_sample: dict[UUID, int] = {}
+    for item in reversed(observations):
         at = measured_ms(item)
-        stop = min(item.end_ms, at + 200)
+        stop = min(
+            item.end_ms, at + MAX_TRACK_GAP_MS, next_sample.get(item.fragment_id, item.end_ms)
+        )
+        next_sample[item.fragment_id] = at
         if item.start_ms <= at < end and start_ms < stop:
             samples.append(
                 {
@@ -161,5 +168,5 @@ async def follow_face(
         "next_ms": following,
         "start_ms": start_ms,
         "end_ms": end,
-        "samples": samples,
+        "samples": samples[::-1],
     }

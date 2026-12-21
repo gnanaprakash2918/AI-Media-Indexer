@@ -10,7 +10,7 @@ from sqlalchemy import BigInteger, cast, select
 from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
-from indexer.media.tracking import validate_box
+from indexer.media.tracking import MAX_TRACK_GAP_MS, validate_box
 from indexer.policy.tracks import permitted
 from indexer.providers.mask import installed
 from indexer.storage import store
@@ -119,12 +119,14 @@ async def anchors(
         # Show measured faces only within this fragment. Selecting one snaps to its sample.
         ms = measurement_clock()
         query = query.where(
-            f.start_ms <= at_ms, f.end_ms > at_ms, ms.between(at_ms - 201, at_ms + 1)
+            f.start_ms <= at_ms,
+            f.end_ms > at_ms,
+            ms.between(at_ms - MAX_TRACK_GAP_MS - 1, at_ms + 1),
         ).order_by(d.pts.desc(), k.id)
     faces: dict[UUID, dict] = {}
     for item in await db.execute(query):
         at = measured_ms(item)
-        if fragment_id or 0 <= at_ms - at <= 200:
+        if fragment_id or 0 <= at_ms - at < MAX_TRACK_GAP_MS:
             faces.setdefault(
                 item.id,
                 {

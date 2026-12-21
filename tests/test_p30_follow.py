@@ -71,7 +71,7 @@ async def test_follow_face_returns_only_current_permitted_group_across_cuts(monk
                 {
                     "key": str(i),
                     "start_ms": ms,
-                    "end_ms": ms + 240,
+                    "end_ms": ms + (290 if ms == 65000 else 240),
                     "uncertain": False,
                     "overlap": False,
                     "detections": [
@@ -82,7 +82,7 @@ async def test_follow_face_returns_only_current_permitted_group_across_cuts(monk
                             score=0.98,
                             **{"class": "face"},
                         )
-                        for delta in (0, 200)
+                        for delta in (0, 250 if ms == 65000 else 200)
                     ],
                 }
             )
@@ -106,7 +106,8 @@ async def test_follow_face_returns_only_current_permitted_group_across_cuts(monk
         assert [(s["at"], s["end"]) for s in middle["samples"]] == [(29900, 30100), (30100, 30140)]
         assert middle["previous_ms"] == 29900 and middle["next_ms"] == 65000
         last = await window(60000)
-        assert [s["at"] for s in last["samples"]] == [65000, 65200]
+        assert [s["at"] for s in last["samples"]] == [65000, 65250]
+        assert [s["end"] for s in last["samples"]] == [65250, 65290]
         assert last["next_ms"] is None
         assert first["group_id"] == last["group_id"]
         with pytest.raises(HTTPException) as bad:
