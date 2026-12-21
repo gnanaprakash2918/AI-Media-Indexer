@@ -12,6 +12,7 @@ from indexer.domain.types import Contract
 from indexer.policy.decide import decide, decide_many
 from indexer.providers.local import image_space
 from indexer.search import explain, rerank
+from indexer.search.aggregate import parse_measure
 from indexer.search.parse import parse_subtitles
 from indexer.search.track_ids import TrackRef
 from indexer.telemetry import emit, tracked
@@ -139,9 +140,12 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
 
 async def _search(body, user, db):
     from . import compound
+    from .measure import measure
     from .tracks import overlap_clips, query_matches, track_query
 
     filters = body.filters
+    if plan := parse_measure(body.query):
+        return await measure(db, user, body, plan)
     if (
         not filters.channels
         and not (filters.track_id or filters.group_id or body.offset)

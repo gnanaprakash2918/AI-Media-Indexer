@@ -571,7 +571,7 @@
     },
     "P21": {
       "state": "working",
-      "last_step": 3,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -580,16 +580,17 @@
             "pytest",
             "-q",
             "tests/test_p21_predicates.py",
-            "tests/test_p21_agent.py"
+            "tests/test_p21_agent.py",
+            "tests/test_p21_aggregate.py"
           ],
           "exit": 0,
-          "seconds": 3.718
+          "seconds": 4.594
         }
       ],
       "blocked_by": [
-        "Production approval, multilingual predicate coverage and human evaluation remain open. A track ID identifies an indexed track only."
+        "Totals describe published indexed observations only. Word alignment, uncertain boundaries, multilingual paraphrases, cross-recording order, queued overflow evaluation and human holdout accuracy remain open."
       ],
-      "revision_or_diff_id": "39cb9b406d25d94b53f7be95dcf9d57aefff6d280def9a64d4be533bca958167",
+      "revision_or_diff_id": "5d5307ec058b712a213e2e6005e9314038a49b4dbaf6ea16469e14008fcce9a5",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

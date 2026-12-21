@@ -186,6 +186,13 @@ async def check_cue_versions(db, user, revision, generation, candidates, vector)
             idempotency_key=str(uuid4()),
         )
     )
+    from indexer.api.routes.search import Search, _search
+
+    measured = await _search(Search(query='count "Corrected"'), user, db)
+    assert measured["measure"]["count"] == 1
+    assert measured["measure"]["total_ms"] == 51
+    assert measured["measure"]["clips"][0]["start_ms"] == 100
+    assert (await _search(Search(query='count "Original"'), user, db))["measure"]["count"] == 0
     text = np.zeros(1024, dtype="<f4")
     text[0] = 1
     await db.execute(
