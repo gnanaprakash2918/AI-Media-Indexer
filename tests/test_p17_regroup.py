@@ -1427,3 +1427,118 @@ def test_large_consistent_candidate_is_not_discarded_or_joined_through_an_outlie
     assert combine(rows, [], [list(range(81))], [y] + [x] * 80) == [list(range(1, 81))]
     rows[-1]["spans"] = rows[1]["spans"]
     assert combine(rows, [], [list(range(81))], [y] + [x] * 80) == [list(range(1, 80))]
+
+
+def test_partial_prior_does_not_hold_back_independent_face_matches(monkeypatch):
+    import numpy as np
+
+    from tools import query_faces as q
+    from tools import track_compare as tc
+
+    rows = [{"spans": [(i * 100, i * 100 + 50)], "prior": key} for i, key in enumerate("aabbcc")]
+    x = np.array([1.0, 0.0])
+    failed = (None, None, None)
+    views = [failed] + [(x, x, x)] * 5
+
+    def cluster(rows, owners, pairs, **kwargs):
+        ids = [i for i, (s, _) in zip(owners, pairs, strict=True) if s is not None]
+        return {"groups": [ids], "usable": ids}
+
+    monkeypatch.setattr(tc, "group_observations", cluster)
+    monkeypatch.setattr(q, "density", lambda data: np.zeros(len(data), dtype=int))
+    report = q.fuse(rows, list(range(6)), views)
+    assert report["compared"] == 5
+    assert report["usable"] == [2, 3, 4, 5]
+    assert report["groups"] == [[2, 3, 4, 5]]
+    tracks = {k: {"group_id": row["prior"]} for k, row in enumerate(rows)}
+    assert auto_groups.face_changes(tracks, report["groups"], set(report["usable"])) == [
+        [2, 3, 4, 5]
+    ]
+    # Even the complete matching track in group a cannot provide a bridge.
+    assert views[1][0] is x
+
+
+def test_reunite_confirmed_prior_groups_across_pose_without_relaxing_pair_matches():
+    import numpy as np
+
+    from tools import query_faces as q
+
+    rows = [{"spans": [(i * 100, i * 100 + 50)]} for i in range(9)]
+    previous = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    # Orthogonal pose components leave only 0.36 direct similarity. There
+    # are many independent witnesses but no match between isolated pairs.
+    basis = np.eye(11)
+    vectors = [0.60 * basis[0] + 0.80 * basis[i + 1] for i in range(8)] + [basis[-1]]
+    measurements = [(v, v, v) for v in vectors]
+    owners = list(range(9))
+    assert q.combine(rows, [], previous, vectors) == []
+
+    def rebuild():
+        return q.regroup_profiles(rows, [], previous, owners, measurements, vectors)
+
+    assert rebuild() == [list(range(8))]
+    # Temporal conflicts and even one dissenting model veto the union.
+    rows[7]["spans"] = rows[0]["spans"]
+    assert [sorted(g) for g in rebuild()] == previous
+    rows[7]["spans"] = [(700, 750)]
+    for i in previous[1]:
+        measurements[i] = (vectors[i], vectors[i], 0.6 * basis[9] + 0.8 * basis[i + 1])
+    assert rebuild() == previous
+    # A prior containing two different people is not an identity label.
+    previous[:] = [[0, 1, 2, 8]]
+    assert rebuild() == []
+
+
+def test_revalidated_groups_take_priority_over_a_conflicting_new_sighting():
+    import numpy as np
+
+    from tools import query_faces as q
+
+    rows = [{"spans": [(i * 100, i * 100 + 50)]} for i in range(8)]
+    rows[6]["spans"] = rows[4]["spans"]
+    v = np.array([1.0, 0.0])
+    x = np.array([0.0, 1.0])
+    observations = [(v, v, v)] * 8 + [(x, x, x)]
+    owners = [*range(8), 7]
+    # The last track switches faces. Its two samples must never vote for
+    # either identity or keep the remaining members from coming together.
+    arc = q.representatives(len(rows), owners, [a for a, _, _ in observations], 0.35)
+    assert arc[-1] is None
+    result = q.regroup_profiles(
+        rows, [[0, 1, 2, 6], [3, 4, 5]], [[0, 1, 2, 7], [3, 4, 5]], owners, observations, arc
+    )
+    assert result == [[0, 1, 2, 3, 4, 5]]
+
+
+def test_equally_plausible_incompatible_face_groups_remain_separate():
+    import numpy as np
+
+    from tools import query_faces as q
+
+    rows = [{"spans": [(i * 100, i * 100 + 50)]} for i in range(9)]
+    x, y = np.eye(2)
+    v = [x] * 3 + [(x + y) / np.sqrt(2)] * 3 + [y] * 3
+    groups = [[0, 1, 2], [3, 4, 5], [6, 7, 8]]
+    for ordered in (groups, groups[::-1]):
+        assert q.join_profiles(rows, ordered.copy(), [v, v, v]) == ordered
+    # Equally similar faces appearing together are also competing identities.
+    rows[6]["spans"] = rows[0]["spans"]
+    v = [x] * 9
+    assert q.join_profiles(rows, groups.copy(), [v, v, v]) == groups
+
+
+def test_two_unrelated_subgroups_cannot_confirm_an_incorrect_prior():
+    import numpy as np
+
+    from tools import query_faces as q
+
+    rows = [{"spans": [(i * 100, i * 100 + 50)]} for i in range(8)]
+    x, y = np.eye(2)
+    v = [x] * 4 + [y] * 4
+    # Each sample has a high score to the pooled mean, even without
+    # itself. There is nevertheless zero support between the two halves.
+    correct = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    result = q.regroup_profiles(
+        rows, correct, [list(range(8))], range(8), [(p, p, p) for p in v], v
+    )
+    assert result == correct

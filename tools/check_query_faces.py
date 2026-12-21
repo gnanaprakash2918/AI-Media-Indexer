@@ -118,10 +118,19 @@ def run(directory):
             return correct, wrong
 
         previous, _ = score("previous", base)
+        prior = {}
         for ingest in (True, False):
             score("branch", q.group_vectors(rows, arc, ingest=ingest))
-            correct, wrong = score("combined", q.fuse(rows, owners, observations, ingest=ingest))
+            combined = q.fuse(rows, owners, observations, ingest=ingest)
+            correct, wrong = score("combined", combined)
             failed |= bool(wrong or correct < previous)
+            if ingest:
+                prior = {i: group[0] for group in combined["groups"] for i in group}
+        # Reproduce the API's anonymous prior memberships without giving the
+        # matcher identity labels. A second pass must not lose correct pairs.
+        existing = [dict(row, prior=prior.get(i, i)) for i, row in enumerate(rows)]
+        recovered, wrong = score("regroup", q.fuse(existing, owners, observations))
+        failed |= bool(wrong or recovered < correct)
     if failed:
         raise ValueError("Check cross-person matches and lost pairs")
 

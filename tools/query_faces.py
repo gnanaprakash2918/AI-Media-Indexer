@@ -433,35 +433,156 @@ def refine(rows, groups, vectors, owners, measurements):
     return supported_profiles(rows, groups, vectors, companion, multiple=multiple)
 
 
+def consistent(group, banks):
+    """Require each track to match the other tracks, excluding its own vote."""
+    if not 3 <= len(group) <= 1000:
+        return False
+    votes = np.zeros((len(group), len(group)), dtype=np.uint8)
+    for bank in banks:
+        if any(bank[i] is None for i in group):
+            return False
+        data = np.stack([bank[i] for i in group])
+        votes += (data @ data.T) >= 0.25
+        peers = data.sum(axis=0) - data
+        if not (np.einsum("ij,ij->i", data, peers) > 0.40 * np.linalg.norm(peers, axis=1)).all():
+            return False
+    # Two equally sized, unrelated sets can each fit a pooled template.
+    # Require two encoders to confirm direct links to most other members.
+    np.fill_diagonal(votes, 0)
+    return bool((2 * np.count_nonzero(votes >= 2, axis=1) > len(group) - 1).all())
+
+
+def join_profiles(rows, active, banks):
+    """Match coherent groups across poses with support in every encoder."""
+    from itertools import combinations
+
+    from tools.track_compare import normalized, sufficient_coverage
+
+    def supported(a, b):
+        if len(a) + len(b) > 1000 or not main_faces.disjoint(rows, a + b):
+            return False
+        scores = []
+        for bank in banks:
+            left = np.stack([bank[k] for k in a])
+            right = np.stack([bank[k] for k in b])
+            cross = left @ right.T
+            if cross.min() < 0.10 or cross.mean() < 0.30:
+                return False
+            scores.append(cross)
+        arc, sface, edge = scores
+        return sufficient_coverage(arc, (sface + edge) / 2) and consistent(a + b, banks)
+
+    for _ in range(12):
+        if len(active) < 2:
+            break
+        centers = [
+            np.stack([normalized(np.sum([bank[k] for k in g], axis=0)) for g in active])
+            for bank in banks
+        ]
+        scores = np.minimum.reduce([bank @ bank.T for bank in centers])
+        np.fill_diagonal(scores, -1)
+        blocked = set()
+        for i, row in enumerate(scores):
+            # Two indistinguishable candidates that cannot be the same
+            # person must not be resolved by their position in the list.
+            rivals = np.flatnonzero(row >= max(0.50, row.max() - 0.045))
+            if (row >= 0.50).sum() > 16 or (
+                len(rivals) > 1
+                and (
+                    not main_faces.disjoint(rows, [k for j in rivals for k in active[j]])
+                    or any(scores[a, b] < 0.40 for a, b in combinations(rivals, 2))
+                )
+            ):
+                blocked.add(i)
+        candidates = [
+            (-scores[i, j], i, j)
+            for i, j in zip(*np.where(np.triu(scores, 1) >= 0.50), strict=True)
+            if i not in blocked and j not in blocked and supported(active[i], active[j])
+        ]
+        if not candidates:
+            break
+        busy = set()
+        for _, i, j in sorted(candidates):
+            if i in busy or j in busy:
+                continue
+            active[i] = active[i] + active[j]
+            active[j] = []
+            busy.update((i, j))
+        active = [g for g in active if g]
+    return active
+
+
+def regroup_profiles(rows, groups, previous, owners, measurements, vectors):
+    """Recheck prior groups before fresh links can reserve a conflicting time span."""
+    if len(rows) > 4096 or not any(len(g) >= 3 for g in previous):
+        return groups
+    sface = representatives(len(rows), owners, (s for _, s, _ in measurements), 0.35)
+    balanced = (getattr(e, "balanced", e) for _, _, e in measurements)
+    edge = representatives(len(rows), owners, balanced, 0.40)
+    banks = (vectors, sface, edge)
+    anchors = []
+    for group in previous:
+        # A measured contradiction is allowed to stand alone. It must
+        # never supply a vote in an appearance template.
+        members = [i for i in group if all(bank[i] is not None for bank in banks)]
+        if consistent(members, banks) and main_faces.disjoint(rows, members):
+            anchors.append(members)
+    if not anchors:
+        return groups
+    joined = join_profiles(rows, anchors, banks)
+    covered = {i for g in joined for i in g}
+    unaffected = [g for g in groups if covered.isdisjoint(g)]
+    return combine(rows, joined + unaffected, groups, vectors)
+
+
 def fuse(rows, owners, measurements, *, ingest=False):
     from tools.track_compare import group_observations
 
-    vectors = representatives(len(rows), owners, (v for v, _, _ in measurements), 0.35)
-    reference = group_vectors(rows, vectors, ingest=ingest)
-    base = group_observations(rows, owners, [(s, e) for _, s, e in measurements], use_edge=True)
-    seeds = supported_seeds(base["groups"], vectors)
-    groups = combine(rows, seeds, reference["groups"], vectors)
-    groups = refine(rows, groups, vectors, owners, measurements)
-    # Treat earlier automatic links as proposals only. They get the same
-    # independent member support, time and outlier checks as a fresh match.
     previous = {}
     for i, row in enumerate(rows):
         if "prior" in row:
             previous.setdefault(row["prior"], []).append(i)
+    previous = [g for g in previous.values() if len(g) > 1]
+
+    vectors = representatives(len(rows), owners, (v for v, _, _ in measurements), 0.35)
+    compared = {
+        i
+        for i, (v, s, _) in zip(owners, measurements, strict=True)
+        if v is not None or s is not None
+    }
+
+    def evidence(samples, arc):
+        pairs = [(s, e) for _, s, e in samples]
+        base = group_observations(rows, owners, pairs, use_edge=True)
+        return base["groups"], set(base["usable"]) | {i for i, v in enumerate(arc) if v is not None}
+
+    baseline, usable = evidence(measurements, vectors)
+    # A single unmeasured member freezes its old automatic group at write time.
+    # Do not let its other members bridge two otherwise independent proposals.
+    # Repeat descriptor clustering only, without decoding or running a model again.
+    held = {i for g in previous if not usable.issuperset(g) for i in g}
+    if held & usable:
+        vectors = [None if i in held else v for i, v in enumerate(vectors)]
+        measurements = [
+            (None, None, None) if i in held else sample
+            for i, sample in zip(owners, measurements, strict=True)
+        ]
+        baseline, usable = evidence(measurements, vectors)
+    reference = group_vectors(rows, vectors, ingest=ingest)
+    seeds = supported_seeds(baseline, vectors)
+    groups = combine(rows, seeds, reference["groups"], vectors)
+    groups = refine(rows, groups, vectors, owners, measurements)
+    # Treat earlier automatic links as proposals only. They get the same
+    # independent member support, time and outlier checks as a fresh match.
     if previous:
-        groups = combine(rows, groups, [g for g in previous.values() if len(g) > 1], vectors)
+        groups = combine(rows, groups, previous, vectors)
+        groups = regroup_profiles(rows, groups, previous, owners, measurements, vectors)
     return {
         "model": reference["model"],
         "primary": reference["primary"],
         "groups": groups,
-        "usable": sorted(set(base["usable"]) | set(reference["usable"])),
-        "compared": len(
-            {
-                i
-                for i, (v, s, _) in zip(owners, measurements, strict=True)
-                if v is not None or s is not None
-            }
-        ),
+        "usable": sorted(usable),
+        "compared": len(compared),
     }
 
 

@@ -125,13 +125,19 @@ The command verifies the pinned digests and runs a local inference and clusterin
 - Ingestion uses a chronological ArcFace gallery with a 0.55 cosine match threshold. **Cluster Faces** uses HDBSCAN with minimum cluster size 2, minimum samples 1, cosine distances and epsilon 0.30. If over half the tracks are noise, it retries with average linkage at distance 0.50. Above 4,096 tracks the gallery avoids allocating a quadratic distance matrix. Groups remain scoped to one recording. No global biometric database is created.
 - Both paths retain corroborating SFace and EdgeFace matches. An isolated pair with ArcFace similarity below 0.40 is withheld when both measurements exist. Linking two established groups requires support on both sides. A second comparison checks pose variation using ArcFace and combined SFace and EdgeFace scores. Earlier automatic groups can propose a link but must pass the new comparison again. Simultaneous appearances cannot join. Manual corrections and groups with incomplete evidence remain protected.
 
+When you run **Cluster Faces** again, an incomplete automatic group stays together and its measured members sit out the next comparison. This prevents one missing measurement from blocking a match between other groups. The second pass reuses descriptors in memory and discards them when the comparison exits.
+
+For up to 4,096 tracks, the matcher also rechecks earlier groups with at least three consistent tracks. Each track must match its peers in all three models without counting its own vote. Two models must also support direct matches to a majority of the other tracks. The matcher compares these groups across different poses before attaching individual sightings. It checks for competing matches, simultaneous appearances and weak support across groups. A track with contradictory views may appear separately for review.
+
+A named or manually edited group stays outside automatic clustering. To add a group you recognize, open **Clusters**, choose **Merge clusters** on the automatic group and select the named destination. Review the clips before confirming.
+
 For an optional regression test, use the 400 pinned synthetic portraits described below.
 
 ```powershell
 .local/people/Scripts/python.exe -m tools.check_query_faces .local/fixtures/synthetic-test
 ```
 
-On an RTX 4060 Laptop GPU system, both paths recovered four correct groups from 12 samples in a generated FFV1 video. On 400 portraits of 15 generated identities, the combined paths recovered 5,180 of 5,180 same-identity pairs under standard lighting. After downsampling and applying simulated lighting changes to the aligned crops, the previous matcher on these same crops recovered 4,367 pairs with one wrong pair. The gallery alone recovered 1,759 and the density path with average linkage recovered 1,581. Both combined paths recovered 4,645 pairs with zero wrong pairs. These samples informed the changes. They measure comparisons after detection and do not establish accuracy on unseen people, crowds, or dark video.
+On an RTX 4060 Laptop GPU system, both paths recovered four correct groups from 12 samples in a generated FFV1 video. On 400 portraits of 15 generated identities, the combined paths recovered 5,180 of 5,180 same-identity pairs under standard lighting. After downsampling and applying simulated lighting changes to the aligned crops, the previous matcher on these same crops recovered 4,367 pairs with one wrong pair. The gallery alone recovered 1,759 and the density path with average linkage recovered 1,581. Both combined paths recovered 4,645 pairs with zero wrong pairs. Rechecking those automatic gallery memberships with **Cluster Faces** recovered 4,699 of 5,180 pairs under simulated lighting with zero wrong pairs. It retained all 5,180 under standard lighting. The regrouping test supplies the earlier memberships without exposing the identity labels to the matcher. These samples informed the changes. They measure comparisons after detection and do not establish accuracy on unseen people, crowds, or dark video.
 
 ## Face and speaker grouping checks
 
