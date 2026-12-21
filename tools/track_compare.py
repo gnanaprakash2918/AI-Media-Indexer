@@ -97,6 +97,51 @@ def face_models():
     return detector, encoder
 
 
+@cache
+def face_window():
+    # SFace returns a landmark-aligned 112 px crop. Fade distant background
+    # without erasing the forehead or either side of the face.
+    y, x = np.mgrid[:112, :112]
+    r = ((x - 56) / 55) ** 2 + ((y - 59) / 62) ** 2
+    return np.clip((1.18 - r) / 0.56, 0, 1).astype(np.float32)
+
+
+def face_vector(image, face, detector, encoder):
+    import cv2
+
+    # Realign strongly tilted faces inside the measured region. Never switch
+    # to another face if a second detection or a displaced center is present.
+    dx, dy = face[6] - face[4], face[7] - face[5]
+    tilt = float(np.degrees(np.arctan2(dy, dx)))
+    crop = encoder.alignCrop(image, face)
+    if 12 <= abs(tilt) <= 65:
+        x, y, w, h = map(float, face[:4])
+        center = (x + w / 2, y + h / 2)
+        transform = cv2.getRotationMatrix2D(center, tilt, 128 / max(w, h))
+        transform[:, 2] += np.array([112, 112]) - center
+        patch = cv2.warpAffine(image, transform, (224, 224), borderMode=cv2.BORDER_REPLICATE)
+        detector.setInputSize((224, 224))
+        _, found = detector.detect(patch)
+        if found is not None and len(found) == 1:
+            refined = found[0]
+            center_error = np.linalg.norm(refined[:2] + refined[2:4] / 2 - 112)
+            if center_error < 22 and 85 <= max(refined[2:4]) <= 170:
+                crop = encoder.alignCrop(patch, refined)
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    mask = face_window()
+    interior = gray[mask > 0.9]
+    # Keep the original evidence and a luminance-normalized, mirrored view.
+    # Averaging both discourages matches that only share the same surroundings.
+    gain = np.clip(45 / max(float(interior.std()), 1), 0.65, 2.5)
+    balanced = np.clip(128 + (gray - interior.mean()) * gain * mask, 0, 255).astype(np.uint8)
+    mirror = cv2.cvtColor(cv2.flip(balanced, 1), cv2.COLOR_GRAY2BGR)
+    original = normalized(encoder.feature(crop))
+    alternate = normalized(encoder.feature(mirror))
+    if original is None or alternate is None:
+        return None
+    return normalized(original + alternate)
+
+
 def faces(path, rows):
     import av
 
@@ -133,7 +178,7 @@ def faces(path, rows):
                     ):
                         matches.append(face)
                 if len(matches) == 1:
-                    vectors[i] = encoder.feature(encoder.alignCrop(image, matches[0])).copy()
+                    vectors[i] = face_vector(image, matches[0], detector, encoder)
     return vectors, 0.55
 
 
@@ -212,11 +257,19 @@ def consensus(vectors, minimum):
 
 
 def representatives(kind, path, rows):
-    """Pool up to three isolated turns without splicing audio or saving vectors."""
-    if kind != "voice":
-        return _extract(kind, path, rows)
+    """Pool up to three separate measurements of the same group in memory."""
     samples, counts = [], []
     for row in rows:
+        if kind == "face":
+            examples = row.get("examples", [row])[:3]
+            samples.extend(examples)
+            counts.append(len(examples))
+            continue
+        if "anchor" in row:
+            a, b = row["anchor"]
+            samples.append({"start_ms": a, "end_ms": b})
+            counts.append(1)
+            continue
         spans = row.get("spans") or [(row["start_ms"], row["end_ms"])]
         longest = sorted(
             {(a, b) for a, b in spans if b - a >= 1000},
@@ -230,9 +283,37 @@ def representatives(kind, path, rows):
     output = []
     start = 0
     for count in counts:
-        output.append(consensus(vectors[start : start + count], 0.45))
+        group = vectors[start : start + count]
+        if kind == "face":
+            # Missing landmarks are not conflicting observations.
+            group = [vec for vec in group if vec is not None]
+        output.append(consensus(group, 0.40 if kind == "face" else 0.45))
         start += count
     return output, threshold
+
+
+def simultaneous(left, right):
+    first = iter(left)
+    span = next(first, None)
+    for start, end in right:
+        while span and span[1] <= start:
+            span = next(first, None)
+        if span and span[0] < end:
+            return True
+    return False
+
+
+def matches(rows, vectors, threshold, mode):
+    if mode == "automatic":
+        return clusters(rows, vectors, threshold)
+    # Broaden suggestions only for a human to review. No automatic write uses this floor.
+    review = threshold - 0.10
+    if mode == "clusters":
+        return clusters(rows, vectors, review)
+    hits = compare(vectors, review)
+    if not hits:
+        return hits
+    return [i for i in hits if not simultaneous(rows[0].get("spans", []), rows[i].get("spans", []))]
 
 
 if __name__ == "__main__":
@@ -243,9 +324,4 @@ if __name__ == "__main__":
     if not 0 < len(rows) <= limit or mode not in ("automatic", "clusters", "anchor"):
         raise ValueError("Invalid window")
     vectors, threshold = representatives(kind, path, rows)
-    result = (
-        clusters(rows, vectors, threshold)
-        if mode in ("automatic", "clusters")
-        else compare(vectors, threshold)
-    )
-    print(json.dumps(result))
+    print(json.dumps(matches(rows, vectors, threshold, mode)))

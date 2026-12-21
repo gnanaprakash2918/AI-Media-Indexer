@@ -22,7 +22,11 @@ SUITES = {
     "P27": ["tests/test_p27_saved.py"],
     "P25": ["tests/test_p25_jobs.py"],
     "P16": ["tests/test_p16_turns.py"],
-    "P17": ["tests/test_p17_tracks.py", "tests/test_p17_auto_groups.py"],
+    "P17": [
+        "tests/test_p17_tracks.py",
+        "tests/test_p17_auto_groups.py",
+        "tests/test_p17_regroup.py",
+    ],
     "P18": ["tests/test_p18_masks.py"],
     "P19": ["tests/test_p19_attribution.py"],
     "P20": ["tests/test_p20_graph.py"],

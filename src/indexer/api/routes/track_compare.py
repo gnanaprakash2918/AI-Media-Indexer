@@ -3,9 +3,10 @@
 import asyncio
 import json
 import logging
+from itertools import batched
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from indexer.api.deps import within
 from indexer.db import tables as t
@@ -18,11 +19,96 @@ from indexer.telemetry import emit, tracked
 _busy = asyncio.Semaphore(1)
 
 
+async def observations(db, user, kind, tracks):
+    f, d, u = t.fragments.c, t.detections.c, t.turns.c
+    rows: dict = {}
+    for ids in batched(tracks, 4000):
+        query = select(f.track_id, f.id.label("fragment"), f.start_ms, f.end_ms).where(
+            within(t.fragments, user), f.track_id.in_(ids)
+        )
+        if kind == "face":
+            thirds = (
+                query.outerjoin(
+                    t.detections,
+                    (d.fragment_id == f.id)
+                    & within(t.detections, user)
+                    & (d.status == "observed")
+                    & (d["class"] == "face"),
+                )
+                .add_columns(
+                    d.pts,
+                    d.box,
+                    d.score,
+                    func.ntile(3).over(partition_by=f.id, order_by=(d.pts, d.id)).label("period"),
+                )
+                .subquery()
+            )
+            ranked = select(
+                thirds,
+                func.row_number()
+                .over(
+                    partition_by=(thirds.c.fragment, thirds.c.period),
+                    order_by=(thirds.c.score.desc(), thirds.c.pts),
+                )
+                .label("rank"),
+            ).subquery()
+            query = select(ranked).where(ranked.c.rank == 1)
+        else:
+            query = query.outerjoin(
+                t.turns, (u.fragment_id == f.id) & within(t.turns, user)
+            ).add_columns(u.id.label("turn"), u.overlap_group)
+        for item in (await db.execute(query)).mappings():
+            row = rows.setdefault(
+                item["fragment"],
+                {
+                    "key": tracks[item["track_id"]]["group_id"],
+                    "fragment": item["fragment"],
+                    "start_ms": item["start_ms"],
+                    "end_ms": item["end_ms"],
+                    "uncertain": item.get("turn" if kind == "voice" else "pts") is None,
+                    "overlap": item.get("overlap_group") is not None,
+                    "detections": [],
+                },
+            )
+            if kind == "face" and item["pts"] is not None:
+                row["detections"].append(item)
+    return list(rows.values())
+
+
+def review_inputs(kind, inputs, evidence, fragment, window_ms):
+    """Compare all eligible appearances of each group, respecting a selected window."""
+    if window_ms is not None and not fragment:
+        start = window_ms // 300000 * 300000
+        evidence = [
+            row for row in evidence if start <= row["start_ms"] and row["end_ms"] <= start + 300000
+        ]
+    keys, requests = grouping.samples(kind, evidence)
+    by_group = dict(zip(keys, requests, strict=True))
+    if fragment and inputs[0].group_id not in by_group:
+        return [], []
+    matched = [item for item in inputs if item.group_id in by_group]
+    values = [by_group[item.group_id] for item in matched]
+    if fragment:
+        # Use the exact clip the reviewer picked. Keep every interval for collision checks.
+        anchor = inputs[0]
+        if kind == "voice":
+            values[0] = {**values[0], "anchor": [anchor.start_ms, anchor.end_ms]}
+        else:
+            _, selected = grouping.samples(
+                kind, [row for row in evidence if row["fragment"] == fragment]
+            )
+            if not selected:
+                return [], []
+            values[0] = {**selected[0], "spans": values[0]["spans"]}
+    return matched, values
+
+
 @tracked
 async def compare(
     db, user, source, kind, fragment, window_ms, query, *, offset=0, disconnected=None
 ):
     k, f, d = t.tracks.c, t.fragments.c, t.detections.c
+    permitted_tracks = query.where(k.state == "estimated").subquery()
     query = (
         query.join(t.fragments, f.track_id == k.id)
         .where(within(t.fragments, user), k.state == "estimated")
@@ -95,9 +181,23 @@ async def compare(
     if not grouping.available(kind):
         grouping.unavailable(kind)
         raise HTTPException(503)
-    values = [
-        {"start_ms": item.start_ms, "end_ms": item.end_ms, "box": item.box} for item in inputs
-    ]
+    members = await db.execute(
+        select(permitted_tracks).where(
+            permitted_tracks.c.group_id.in_([item.group_id for item in inputs])
+        )
+    )
+    evidence = await observations(db, user, kind, {r["id"]: r for r in members.mappings()})
+    inputs, values = review_inputs(kind, inputs, evidence, fragment, window_ms)
+    if fragment and not inputs:
+        return {"items": [], "limited": False, "unusable": True}
+    if len(inputs) < 2:
+        return {
+            "items": [],
+            "clusters": [],
+            "limited": limited,
+            "next_offset": offset + size if fragment and limited else None,
+            "compared": len(rows[:size]),
+        }
     if _busy.locked():
         raise HTTPException(429, headers={"Retry-After": "1"})
     async with _busy:
@@ -162,7 +262,7 @@ async def compare(
         matches = []
         for i in batch:
             item = valid.get(inputs[i].fragment_id)
-            if item and item.group_id not in seen:
+            if item and item.group_id == inputs[i].group_id and item.group_id not in seen:
                 seen.add(item.group_id)
                 matches.append(dict(item._mapping, video_id=source.video_id, title=source.title))
         if fragment or len(matches) > 1:

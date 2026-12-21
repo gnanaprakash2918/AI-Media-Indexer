@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import { Copy, Fingerprint, Search, ChevronDown } from "lucide-react";
+import { useViewState } from "../../app/ViewHistory";
 import "./identity.css";
 
 export const OpenTrackSearch = createContext<
@@ -12,15 +13,21 @@ export function TrackIdentity({
   group,
   original,
   video,
+  fragment,
 }: {
   kind: string;
   id?: string;
   group?: string;
   original?: string;
   video: string;
+  fragment?: string;
 }) {
   const search = useContext(OpenTrackSearch);
   const [message, report] = useState("");
+  const [open, expand] = useViewState(
+    "track.identity." + video + "." + (fragment ?? id),
+    false,
+  );
   if (!id || (kind !== "face" && kind !== "voice")) return null;
   const name = kind === "face" ? "Face" : "Voice";
   const number = original?.match(/^(?:Face|Voice) (\d+)$/i)?.[1];
@@ -34,8 +41,14 @@ export function TrackIdentity({
   }
   const groupQuery = group && group !== id ? name + " group ID " + group : "";
   return (
-    <details className="track-identity" onToggle={() => report("")}>
-      <summary>
+    <details className="track-identity" open={open}>
+      <summary
+        onClick={(event) => {
+          event.preventDefault();
+          report("");
+          expand(!open);
+        }}
+      >
         <Fingerprint size={15} aria-hidden="true" />
         {name} ID{number ? " " + number : ""} <span>{id.slice(0, 8)}…</span>
         <ChevronDown size={14} aria-hidden="true" />

@@ -61,6 +61,8 @@ export function useGroups(
   tracks: Track[],
   reload: () => void,
   groupingAvailable: boolean,
+  reviewMatches: () => void,
+  clearMatches: () => void,
 ) {
   const groups = useMemo(() => cluster(tracks), [tracks]);
   const [selected, pick] = useViewState<string[]>(
@@ -149,11 +151,22 @@ export function useGroups(
   }
   function panel(current: string, filter: (id: string) => void) {
     const focused = groups.get(current);
-    const untouched = tracks.filter(
-      (t) => t.state === "estimated" && t.revision === 0,
+    const eligible = [...groups.values()].filter((members) =>
+      members.every((t) => t.state === "estimated"),
+    );
+    const automatic = eligible.filter((members) =>
+      members.every((t) => t.revision === 0 || t.automatic),
     );
     async function groupSimilar() {
       if (grouping || saving) return;
+      clearMatches();
+      if (automatic.length < 2) {
+        inform(
+          "Your edits are protected. Review suggested matches before merging.",
+        );
+        reviewMatches();
+        return;
+      }
       comparing(true);
       inform("");
       try {
@@ -173,6 +186,8 @@ export function useGroups(
         if (result.groups) {
           filter("");
           reload();
+        } else {
+          reviewMatches();
         }
       } catch (error) {
         inform(
@@ -229,6 +244,7 @@ export function useGroups(
         );
         choose([]);
         search("");
+        inform("");
         filter(data.group_id ?? "");
         notify(
           detach
@@ -317,12 +333,12 @@ export function useGroups(
                   )}
                 </>
               )}
-              {groupingAvailable && untouched.length > 1 && (
+              {groupingAvailable && eligible.length > 1 && (
                 <button
                   className="end"
                   disabled={grouping}
                   onClick={groupSimilar}
-                  title="Compare only untouched tracks from this recording. Your edits stay in place."
+                  title="Compare automatic groups and ungrouped tracks across this recording. Your manual edits stay in place."
                 >
                   <Sparkles size={16} />
                   {grouping ? "Comparing…" : "Group similar"}

@@ -1,5 +1,6 @@
-"""Group untouched tracks from earlier indexes without resetting reviewed memberships."""
+"""Recompare whole automatic groups without resetting reviewed memberships."""
 
+from collections import defaultdict
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -15,57 +16,65 @@ from indexer.storage.local import Local
 from indexer.worker.scheduler import event
 
 from . import track_labels as labels
-from .track_compare import _busy
+from .track_compare import _busy, observations
+
+
+async def eligible(db, user, source, kind):
+    from .tracks import published
+
+    k, c = t.tracks.c, t.corrections.c
+    query = (
+        published(user, source.id, kind)
+        .add_columns(
+            k.session_id,
+            labels.revision(user),
+            labels.group_id(user),
+            labels.latest(user, c.id).label("parent"),
+            labels.latest(user, c.reason_code).label("reason"),
+        )
+        .order_by(k.id)
+    )
+    entries = (await db.execute(query)).mappings().all()
+    protected = {
+        item["group_id"]
+        for item in entries
+        if item["state"] != "estimated" or (item["revision"] and item["reason"] != "automatic")
+    }
+    return {item["id"]: item for item in entries if item["group_id"] not in protected}
+
+
+def unchanged(before, after):
+    return before.keys() == after.keys() and all(
+        before[key]["parent"] == after[key]["parent"] for key in before
+    )
+
+
+def expand(tracks, groups):
+    """Retain all original members and the manual editor's track limit."""
+    members = defaultdict(list)
+    for key, item in tracks.items():
+        members[item["group_id"]].append(key)
+    merged = []
+    for group in groups:
+        ids = [key for cluster in group for key in members[cluster]]
+        if len(ids) <= 1000:
+            merged.append(ids)
+    return merged
 
 
 async def snapshot(db, user, source, kind):
-    from .tracks import published
-
-    k, f, d, u = t.tracks.c, t.fragments.c, t.detections.c, t.turns.c
-    query = (
-        published(user, source.id, kind)
-        .join(t.fragments, f.track_id == k.id)
-        .where(within(t.fragments, user), k.state == "estimated", labels.revision(user) == 0)
-        .add_columns(k.session_id, f.id.label("fragment"), f.start_ms, f.end_ms)
-    )
-    if kind == "face":
-        query = (
-            query.join(t.detections, d.fragment_id == f.id)
-            .where(within(t.detections, user), d.status == "observed", d["class"] == "face")
-            .add_columns(d.pts, d.box, d.score)
-            .distinct(f.id)
-            .order_by(f.id, d.score.desc(), d.pts)
-        )
-    else:
-        query = (
-            query.join(t.turns, u.fragment_id == f.id)
-            .where(within(t.turns, user))
-            .add_columns(u.overlap_group)
-            .order_by(f.start_ms, f.id)
-        )
-    tracks, rows = {}, []
-    for item in (await db.execute(query)).mappings():
-        tracks[item["id"]] = item
-        rows.append(
-            {
-                "key": item["id"],
-                "start_ms": item["start_ms"],
-                "end_ms": item["end_ms"],
-                "uncertain": False,
-                "overlap": item.get("overlap_group") is not None,
-                "detections": [item] if kind == "face" else [],
-            }
-        )
-    return tracks, rows
+    tracks = await eligible(db, user, source, kind)
+    return tracks, await observations(db, user, kind, tracks)
 
 
 async def run(db, user, video_id: UUID, kind, request):
     from .tracks import ensure_editable, recordings
 
-    async def source_for(conn, actor):
-        source = (
-            await conn.execute(recordings(actor, kind).where(t.sources.c.id == video_id))
-        ).first()
+    async def source_for(conn, actor, *, lock=False):
+        query = recordings(actor, kind).where(t.sources.c.id == video_id)
+        if lock:
+            query = query.with_for_update(of=t.revisions)
+        source = (await conn.execute(query)).first()
         if not source or not await permitted(conn, actor, source.id, kind):
             raise HTTPException(404)
         await ensure_editable(conn, actor, source.id, kind)
@@ -73,7 +82,7 @@ async def run(db, user, video_id: UUID, kind, request):
 
     source = await source_for(db, user)
     tracks, rows = await snapshot(db, user, source, kind)
-    if len(tracks) < 2:
+    if len({row["key"] for row in rows}) < 2:
         return {"groups": 0, "members": 0}
     asset = (
         await db.execute(
@@ -91,7 +100,7 @@ async def run(db, user, video_id: UUID, kind, request):
     async def authorize(conn, action):
         session = await current(request, conn)
         actor = await require(action)(library_id=user["library_id"], db=conn, session=session)
-        if actor != user or (await source_for(conn, actor)).id != source.id:
+        if actor != user or (await source_for(conn, actor, lock=action == "edit")).id != source.id:
             raise HTTPException(409)
         if backend.stat(asset.object_ref) != (asset.size, asset.version):
             raise HTTPException(409)
@@ -113,10 +122,11 @@ async def run(db, user, video_id: UUID, kind, request):
 
     async with engine.begin() as fresh:
         await authorize(fresh, "edit")
-        latest, _ = await snapshot(fresh, user, source, kind)
+        latest = await eligible(fresh, user, source, kind)
         # Any manual move, rename, detach or reindex invalidates the comparison.
-        if latest.keys() != tracks.keys():
+        if not unchanged(tracks, latest):
             raise HTTPException(409)
+        groups = expand(latest, groups)
         if groups:
             await grouping.persist(fresh, user, latest, groups)
             await event(fresh, user, "track.corrected", groups[0][0])

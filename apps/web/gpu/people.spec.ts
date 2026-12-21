@@ -62,6 +62,9 @@ test("locate separate face appearances and returning voices, play clips, remove 
     const identity = clips.first().locator(".track-identity");
     await identity.locator("summary").click();
     await expect(identity).toContainText("Voice ID 1");
+    await expect(
+      identity.getByRole("button", { name: "Copy ID" }),
+    ).toBeVisible();
     const voiceID = await identity.locator("code").first().innerText();
     await page.evaluate(() =>
       Object.defineProperty(navigator, "clipboard", {

@@ -336,6 +336,7 @@ function Diary({
   groupingAvailable: boolean;
 }) {
   const [anchor, compare] = useState<Hit | null>();
+  const [scan, rescan] = useState(0);
   const windows = Array.from(
     new Set(source.tracks.map((t) => Math.floor(t.first_ms / 300000) * 300000)),
   );
@@ -350,6 +351,15 @@ function Diary({
     source.tracks,
     reload,
     groupingAvailable,
+    () => {
+      chooseWindow(null);
+      rescan((n) => n + 1);
+      compare(null);
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(".group-suggestions")?.focus(),
+      );
+    },
+    () => compare(undefined),
   );
   const [track, set] = useViewState(
     "Tracks.track" + kind + source.video_id,
@@ -449,7 +459,7 @@ function Diary({
       )}
       {anchor !== undefined && (
         <Suggestions
-          key={anchor?.fragment_id ?? windowMs ?? "all"}
+          key={anchor?.fragment_id ?? windowMs ?? "all/" + scan}
           windowMs={windowMs}
           video={source.video_id}
           groups={groups.groups}
@@ -642,6 +652,7 @@ export function TrackResults({
           )}
           <TrackIdentity
             id={hit.id}
+            fragment={hit.fragment_id}
             group={hit.group_id}
             kind={hit.kind}
             video={hit.video_id}
@@ -861,7 +872,8 @@ function Suggestions({
         {anchor || windowMs === null
           ? "across this recording"
           : "in this five-minute window"}
-        . Review each match before grouping. No reference vectors are saved.
+        . These suggestions can include weaker matches and edited groups. Review
+        each clip before merging. No reference vectors are saved.
       </small>
       {error ? (
         <div className="row" role="alert">

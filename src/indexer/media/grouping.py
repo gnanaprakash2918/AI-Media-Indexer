@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from itertools import pairwise
 from uuid import uuid4
 
 from indexer.api.deps import scope
@@ -15,8 +16,32 @@ def available(kind):
     return installed("face_comparison" if kind == "face" else "voice")
 
 
+def face_examples(items):
+    """Prefer clear observations from distinct moments in the current group."""
+    candidates = []
+    for item in items:
+        detections = sorted(item["detections"], key=lambda d: d["pts"])
+        # Avoid picking three adjacent frontal frames when the same track
+        # also contains clear side views. The API already bounds this to three.
+        cuts = [0, (len(detections) + 2) // 3, (len(detections) * 2 + 2) // 3, len(detections)]
+        best = [max(detections[a:b], key=lambda d: d["score"]) for a, b in pairwise(cuts) if b > a]
+        for rank, detection in enumerate(sorted(best, key=lambda d: -d["score"])):
+            box = detection["box"]
+            num, den = box["tb"]
+            at = round(detection["pts"] * num * 1000 / den)
+            if item["start_ms"] <= at < item["end_ms"]:
+                candidates.append((rank, -detection["score"], at, box))
+    examples: list[dict] = []
+    for _, _, at, box in sorted(candidates, key=lambda r: r[:3]):
+        if all(abs(at - other["start_ms"]) >= 180 for other in examples):
+            examples.append({"start_ms": at, "end_ms": at + 1, "box": box})
+            if len(examples) == 3:
+                break
+    return examples
+
+
 def samples(kind, rows):
-    """One measured face or isolated turn per track, with all intervals for exclusion."""
+    """One comparison per group, with all its intervals for collision checks."""
     by_key: dict = {}
     for row in rows:
         by_key.setdefault(row["key"], []).append(row)
@@ -25,27 +50,20 @@ def samples(kind, rows):
         if any(item["uncertain"] or item.get("overlap") for item in items):
             continue
         spans = sorted((item["start_ms"], item["end_ms"]) for item in items)
+        if any(b > c for (_, b), (c, _) in pairwise(spans)):
+            continue
         if kind == "voice":
             start, end = max(spans, key=lambda span: span[1] - span[0])
             if end - start < 1000:
                 continue
-            box = None
+            sample = {"start_ms": start, "end_ms": end, "box": None}
         else:
-            best = max(
-                (d for row in items for d in row["detections"]),
-                key=lambda d: d["score"],
-                default=None,
-            )
-            if not best:
+            examples = face_examples(items)
+            if not examples:
                 continue
-            box = best["box"]
-            num, den = box["tb"]
-            start = round(best["pts"] * num * 1000 / den)
-            if not any(a <= start < b for a, b in spans):
-                continue
-            end = start + 1
+            sample = {**examples[0], "examples": examples}
         keys.append(key)
-        values.append({"start_ms": start, "end_ms": end, "box": box, "spans": spans})
+        values.append({**sample, "spans": spans})
     return keys, values
 
 
@@ -126,15 +144,17 @@ def corrections(user, tracks, groups):
         group_id = str(uuid4())
         for key in group:
             row = tracks[key]
+            revision = row.get("revision", 0)
             yield dict(
                 **scope(user),
                 target_ref=row["id"],
                 actor=row["session_id"],
-                expected_revision=0,
-                new_revision=1,
+                expected_revision=revision,
+                new_revision=revision + 1,
+                supersedes=row.get("parent"),
                 action="label_track",
                 reason_code="automatic",
-                idempotency_key=f"automatic/{row['id']}",
+                idempotency_key=f"automatic/{row['id']}/{revision}",
                 patch={"group": group_id, "original": row["label"], "label": row["label"]},
             )
 
