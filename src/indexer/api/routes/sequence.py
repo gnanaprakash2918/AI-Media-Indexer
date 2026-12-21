@@ -11,7 +11,6 @@ from sqlalchemy import select
 from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import ID, Contract
-from indexer.policy.decide import decide
 from indexer.providers.local import enabled
 from indexer.search import explain
 from indexer.search.sequence import Event, frame_events, ordered_pairs
@@ -19,7 +18,7 @@ from indexer.search.track_ids import reference
 from indexer.telemetry import tracked
 
 from .search import snapshot, window
-from .similar import question_vector, visual_scores
+from .similar import question_vector, reviewed_sources, visual_scores
 from .tracks import matches
 
 
@@ -102,13 +101,9 @@ async def sequence(body: Sequence, user=Depends(require("read")), db=Depends(tra
         query = query.where(v.id == body.video_id)
     items: list[dict] = []
     partial = False
-    for row in await db.execute(query):
-        if (
-            not generation
-            or not await decide(db, user, row.id, "search", generation, user["epoch"])
-            or not await decide(db, user, row.id, "playback", None, user["epoch"])
-        ):
-            continue
+    if not generation:
+        return {"items": [], "partial": True, "visual": bool(vectors)}
+    async for row in reviewed_sources(db, user, query, generation):
         results: dict[int, list[Event]] = {}
         for i, step in enumerate(steps):
             if step.channel != "frame":

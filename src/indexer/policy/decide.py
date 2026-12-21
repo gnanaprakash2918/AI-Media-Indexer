@@ -6,39 +6,58 @@ from indexer.telemetry import decision
 
 
 @decision
-async def decide(db, user, revision_id, purpose, generation, epoch):
-    """Conservative whole-record permission for a fully reviewed non-personal source."""
-    rows = await db.execute(
-        select(t.libraries.c.epoch, t.libraries.c.active_generation_id, t.revisions.c.duration_ms)
-        .select_from(t.libraries.join(t.revisions, t.libraries.c.id == t.revisions.c.library_id))
-        .where(within(t.revisions, user), t.revisions.c.id == revision_id)
-        .with_for_update(read=True)
-    )
-    current = rows.first()
-    if (
-        not current
-        or current.epoch != epoch
-        or (generation and current.active_generation_id != generation)
-    ):
-        return False
-    r = t.reviews.c
-    ranges = (
-        await db.execute(
-            select(t.reviews).where(
-                within(t.reviews, user),
-                r.revision_id == revision_id,
-                r.epoch == epoch,
-                r.purpose == purpose,
+async def decide_many(db, user, revisions, purposes, generation, epoch):
+    """Require complete, unambiguous reviews for each purpose in one locked read."""
+    required = frozenset(purposes)
+    if not revisions or not required:
+        return set()
+    lib, rev, review = t.libraries.c, t.revisions.c, t.reviews.c
+    statement = (
+        select(
+            rev.id,
+            rev.duration_ms,
+            review.purpose,
+            review.decision,
+            review.participant_id,
+            review.start_ms,
+            review.end_ms,
+        )
+        .select_from(
+            t.libraries.join(t.revisions, lib.id == rev.library_id).join(
+                t.reviews, review.revision_id == rev.id
             )
         )
-    ).all()
-    return bool(ranges) and all(
-        row.decision == "nonpersonal"
-        and row.participant_id is None
-        and row.start_ms == 0
-        and row.end_ms == current.duration_ms
-        for row in ranges
+        .where(
+            within(t.revisions, user),
+            within(t.reviews, user),
+            lib.tenant_id == user["tenant_id"],
+            lib.epoch == epoch,
+            review.epoch == epoch,
+            rev.id.in_(revisions),
+            review.purpose.in_(required),
+        )
+        .order_by(rev.id, review.id)
+        .with_for_update(read=True)
     )
+    if generation is not None:
+        statement = statement.where(lib.active_generation_id == generation)
+    seen: dict = {}
+    blocked = set()
+    for row in await db.execute(statement):
+        if (
+            row.decision != "nonpersonal"
+            or row.participant_id is not None
+            or row.start_ms != 0
+            or row.end_ms != row.duration_ms
+        ):
+            blocked.add(row.id)
+        else:
+            seen.setdefault(row.id, set()).add(row.purpose)
+    return {key for key, found in seen.items() if key not in blocked and found == required}
+
+
+async def decide(db, user, revision_id, purpose, generation, epoch):
+    return bool(await decide_many(db, user, [revision_id], [purpose], generation, epoch))
 
 
 @decision

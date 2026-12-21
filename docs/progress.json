@@ -594,7 +594,7 @@
     },
     "P22": {
       "state": "working",
-      "last_step": 4,
+      "last_step": 5,
       "checks": [
         {
           "command": [
@@ -603,17 +603,18 @@
             "pytest",
             "-q",
             "tests/test_p22_fusion.py",
+            "tests/test_p22_scope.py",
             "tests/test_p22_agent.py",
             "tests/test_p22_rerank.py"
           ],
           "exit": 0,
-          "seconds": 3.718
+          "seconds": 5.531
         }
       ],
       "blocked_by": [
-        "Synthetic evidence only. Real multilingual holdout accuracy, end-to-end latency at scale, action accuracy and active-speaker attribution remain open."
+        "Unmeasured production latency, multilingual holdout precision, complete generation replay, external identity and human adjudication remain open."
       ],
-      "revision_or_diff_id": "183f4da953ff8703ce09b45bf98d02628799236fc74e772274c4f09b57de519e",
+      "revision_or_diff_id": "0c49b853694a9fe3629d16c705a2a080b4d58789840c12d79a212661b1291805",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

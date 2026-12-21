@@ -1,3 +1,4 @@
+from contextlib import aclosing
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -8,7 +9,7 @@ from sqlalchemy import Text, func, literal_column, select, true
 from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
-from indexer.policy.decide import decide
+from indexer.policy.decide import decide, decide_many
 from indexer.providers.local import image_space
 from indexer.search import explain, rerank
 from indexer.search.parse import parse_subtitles
@@ -62,8 +63,15 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
         )
     ).all()
     items = []
+    allowed = (
+        await decide_many(
+            db, user, [r.revision for r in rows], ("search",), generation, user["epoch"]
+        )
+        if generation
+        else set()
+    )
     for row in rows:
-        if generation and await decide(db, user, row.revision, "search", generation, user["epoch"]):
+        if row.revision in allowed:
             items.append(
                 {
                     "id": row.id,
@@ -256,6 +264,25 @@ async def _search(body, user, db):
 
 
 @tracked
+async def _approved_hits(db, user, statement, generation):
+    if not generation:
+        return
+    # Results are grouped by source. Carry just the final revision across page
+    # boundaries, and only within this transaction's shared lock.
+    previous = None
+    allowed: set[UUID] = set()
+    async with db.stream(statement) as stream:
+        async for page in stream.partitions(128):
+            revisions = {row.revision_id for row in page}
+            allowed = (allowed & {previous}) | await decide_many(
+                db, user, revisions - {previous}, ("search",), generation, user["epoch"]
+            )
+            previous = page[-1].revision_id
+            for row in page:
+                if row.revision_id in allowed:
+                    yield row
+
+
 async def transcript_matches(body, user, db, lookup):
     generation = await snapshot(db, user)
     if lookup.kind == "unsupported":
@@ -313,54 +340,50 @@ async def transcript_matches(body, user, db, lookup):
     items: list[dict] = []
     citations = []
     partial = False
-    async for row in await db.stream(
-        sql.order_by(t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
-    ):
-        if not generation or not await decide(
-            db, user, row.revision_id, "search", generation, user["epoch"]
-        ):
-            continue
-        if not lookup.visual and len(items) == body.limit:
-            partial = True
-            break
-        base = {"video_id": row.video_id, "revision_id": row.revision_id}
-        span = {"start_ms": row.start_ms, "end_ms": row.end_ms}
-        items.append(
-            dict(
-                **base,
-                **span,
-                id=row.id,
-                segment_id=row.segment_id,
-                excerpt=row.excerpt,
-                edited=row.edit_version > 0,
-                title=row.title,
-                language=row.language,
-                channel=row.channel,
-                score=1,
-                explanation=explain.direct(
-                    "paired" if lookup.visual else "exact" if quoted else "terms"
-                ),
-                timing_level="cue",
-                citation_ids=[row.id],
+    ordered = sql.order_by(t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
+    async with aclosing(_approved_hits(db, user, ordered, generation)) as hits:
+        async for row in hits:
+            if not lookup.visual and len(items) == body.limit:
+                partial = True
+                break
+            base = {"video_id": row.video_id, "revision_id": row.revision_id}
+            span = {"start_ms": row.start_ms, "end_ms": row.end_ms}
+            items.append(
+                dict(
+                    **base,
+                    **span,
+                    id=row.id,
+                    segment_id=row.segment_id,
+                    excerpt=row.excerpt,
+                    edited=row.edit_version > 0,
+                    title=row.title,
+                    language=row.language,
+                    channel=row.channel,
+                    score=1,
+                    explanation=explain.direct(
+                        "paired" if lookup.visual else "exact" if quoted else "terms"
+                    ),
+                    timing_level="cue",
+                    citation_ids=[row.id],
+                )
             )
-        )
-        citations.append(
-            dict(
-                **base,
-                span=span,
-                id=row.id,
-                generation_id=generation,
-                observation_ids=[row.id],
-                uncertainty_ms=row.uncertainty,
-                method=row.provider_key,
-                channel=row.channel,
-                verification_state="reviewed_edit"
-                if row.edit_version
-                else "automatic_transcript"
-                if row.provenance == "asr"
-                else "supplied_text",
+            citations.append(
+                dict(
+                    **base,
+                    span=span,
+                    id=row.id,
+                    generation_id=generation,
+                    observation_ids=[row.id],
+                    uncertainty_ms=row.uncertainty,
+                    method=row.provider_key,
+                    channel=row.channel,
+                    verification_state="reviewed_edit"
+                    if row.edit_version
+                    else "automatic_transcript"
+                    if row.provenance == "asr"
+                    else "supplied_text",
+                )
             )
-        )
     # Extract only from the exact, authorized result set for this request.
     answer = None
     if lookup.kind == "question":

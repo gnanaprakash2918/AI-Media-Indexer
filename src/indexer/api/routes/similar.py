@@ -1,8 +1,9 @@
 import asyncio
 import base64
+from collections import defaultdict
 from contextlib import closing
 from itertools import batched
-from typing import Literal
+from typing import Literal, NamedTuple
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
@@ -13,15 +14,15 @@ from indexer.api.deps import current, latest_revision, library, require, transac
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
-from indexer.policy.decide import decide
+from indexer.policy.decide import decide, decide_many
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
 from indexer.search import explain, rerank
 from indexer.search.moments import combine
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
-from .review import playback_path
-from .search import window
+from .review import playback_path, projected_revision, projected_text
+from .search import snapshot, window
 
 
 class Comparison(Contract):
@@ -68,19 +69,42 @@ async def reviewed(db, user, video):
     return row
 
 
-async def visual_scores(db, user, revision, question):
+async def reviewed_pages(db, user, statement, generation):
+    for page in (await db.execute(statement)).partitions(128):
+        allowed = await decide_many(
+            db, user, [r.id for r in page], ("search", "playback"), generation, user["epoch"]
+        )
+        if allowed:
+            yield [row for row in page if row.id in allowed]
+
+
+async def reviewed_sources(db, user, statement, generation):
+    async for page in reviewed_pages(db, user, statement, generation):
+        for row in page:
+            yield row
+
+
+async def visual_batch(db, user, revisions, question):
+    """One ordered stream per authorized page. Retain scores, never a library-sized matrix."""
     table = t.frame_batches
+    c = table.c
     query = (
-        select(table.c.times_ms, table.c.embeddings)
-        .where(within(table, user), table.c.revision_id == revision, table.c.space == image_space())
-        .order_by(table.c.ordinal)
+        select(c.revision_id, c.times_ms, c.embeddings)
+        .where(within(table, user), c.revision_id.in_(revisions), c.space == image_space())
+        .order_by(c.revision_id, c.ordinal)
+        .execution_options(yield_per=16)
     )
-    hits: list = []
-    async for batch in await db.stream(query):
-        vectors = unpack(batch.embeddings, len(batch.times_ms))
-        scores = vectors @ question
-        hits.extend(zip(batch.times_ms, scores.tolist(), strict=True))
+    hits: dict = defaultdict(list)
+    async with db.stream(query) as stream:
+        async for batch in stream:
+            scores = unpack(batch.embeddings, len(batch.times_ms)) @ question
+            hits[batch.revision_id].extend(zip(batch.times_ms, scores.tolist(), strict=True))
     return hits
+
+
+async def visual_scores(db, user, revision, question):
+    hits = await visual_batch(db, user, [revision], question)
+    return hits.get(revision, [])
 
 
 async def visual_matches(db, user, revision, question):
@@ -137,6 +161,109 @@ def text_scores(cues, vectors, query):
         matrix = unpack(b"".join(v for _, v in batch), len(batch), 1024)
         for (cue, _), score in zip(batch, matrix @ query, strict=True):
             yield cue.start_ms, float(score), cue.id
+
+
+async def score_cues(db, user, ids, generation, language, question, check, missing):
+    """Only current, published cue versions may contribute text scores."""
+    o, pub, vec = t.observations.c, t.publications.c, t.cue_vectors.c
+    query = (
+        select(
+            o.id,
+            o.revision_id,
+            o.start_ms,
+            o.end_ms,
+            o.language,
+            projected_text().label("text"),
+            projected_revision().label("version"),
+            vec.version.label("encoded"),
+            vec.embedding,
+        )
+        .select_from(
+            t.observations.join(t.publications, pub.partition_id == o.partition_id).outerjoin(
+                t.cue_vectors,
+                (vec.observation_id == o.id)
+                & within(t.cue_vectors, user)
+                & (vec.space == text_space()),
+            )
+        )
+        .where(
+            within(t.observations, user),
+            within(t.publications, user),
+            o.channel == "subtitle",
+            o.revision_id.in_(ids),
+            pub.generation_id == generation,
+        )
+        .order_by(o.revision_id, o.start_ms, o.id)
+    )
+    if language:
+        query = query.where(o.language == language)
+    cues: dict = defaultdict(list)
+    scores: dict = defaultdict(list)
+    pending: dict = defaultdict(list)
+    async with db.stream(query) as stream:
+        async for page in stream.partitions(128):
+            ready = []
+            vectors = {}
+            for row in page:
+                # Do not retain the embedding on the result row.
+                cue = Cue(
+                    row.id,
+                    row.revision_id,
+                    row.start_ms,
+                    row.end_ms,
+                    row.language,
+                    row.text,
+                    row.version,
+                )
+                cues[cue.revision_id].append(cue)
+                if row.encoded == row.version and row.embedding is not None:
+                    ready.append(cue)
+                    vectors[cue.id, cue.version] = row.embedding
+                elif len(pending[cue.revision_id]) < 128:
+                    pending[cue.revision_id].append(cue)
+                else:
+                    missing.add("unindexed transcript cues")
+            for cue, hit in zip(ready, text_scores(ready, vectors, question), strict=True):
+                scores[cue.revision_id].append(hit)
+    for revision, fallback in pending.items():
+        try:
+            data = await captions.encode([c.text for c in fallback], check)
+            vectors = {(c.id, c.version): v for c, v in zip(fallback, data, strict=True)}
+            scores[revision].extend(text_scores(fallback, vectors, question))
+            scores[revision].sort(key=lambda h: (h[0], h[2]))
+        except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+            missing.add("multilingual")
+    return cues, scores
+
+
+class Cue(NamedTuple):
+    id: UUID
+    revision_id: UUID
+    start_ms: int
+    end_ms: int
+    language: str | None
+    text: str
+    version: int
+
+
+async def scored_sources(
+    db, user, statement, visual, *, text=None, language=None, check=None, missing=None
+):
+    generation = await snapshot(db, user)
+    if not generation:
+        return
+    async for page in reviewed_pages(db, user, statement, generation):
+        ids = [row.id for row in page]
+        frames = await visual_batch(db, user, ids, visual) if visual is not None else {}
+        cues, scores = (
+            await score_cues(db, user, ids, generation, language, text, check, missing)
+            if text is not None
+            else ({}, {})
+        )
+        for row in page:
+            hits = frames.get(row.id, [])
+            hits.sort(key=lambda h: -h[1])
+            yield row, hits, cues.get(row.id, []), scores.get(row.id, [])
 
 
 @library.post("/search/related")
@@ -248,64 +375,33 @@ async def multimodal(
     )
     if video_ids:
         candidates = candidates.where(t.sources.c.id.in_(video_ids))
-    for row in (await db.execute(candidates)).all():
-        if not await decide(db, user, row.id, "search", None, user["epoch"]) or not await decide(
-            db, user, row.id, "playback", None, user["epoch"]
-        ):
-            continue
-        # Subtitle language scopes the text evidence only. Silent intervals
-        # and videos without captions still participate in visual search.
-        cues = []
-        if text_query is not None:
-            cues = (await window(row.video, 0, None, user, db))["items"]
-            if body.language:
-                cues = [c for c in cues if c.language == body.language]
-        hits = await visual_matches(db, user, row.id, visual) if visual is not None else []
-        if (
-            visual is not None
-            and not hits
-            and await db.scalar(
-                select(t.renditions.c.id)
-                .where(
-                    within(t.renditions, user),
-                    t.renditions.c.revision_id == row.id,
-                    t.renditions.c.mime.like("video/%"),
-                )
-                .limit(1)
-            )
-        ):
+    has_video = (
+        select(t.renditions.c.id)
+        .where(
+            within(t.renditions, user),
+            t.renditions.c.revision_id == t.revisions.c.id,
+            t.renditions.c.mime.like("video/%"),
+        )
+        .exists()
+        .label("has_video")
+    )
+    async for row, hits, cues, texts in scored_sources(
+        db,
+        user,
+        candidates.add_columns(has_video),
+        visual,
+        text=text_query,
+        language=body.language,
+        check=check,
+        missing=missing,
+    ):
+        if visual is not None and not hits and row.has_video:
             unindexed += 1
         if hits:
             frame_count += len(hits)
             video_count += 1
             if not require_overlap:
                 visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
-        texts = []
-        if cues and text_query is not None:
-            table = t.cue_vectors
-            records = await db.execute(
-                select(table)
-                .join(t.observations, table.c.observation_id == t.observations.c.id)
-                .where(
-                    within(table, user),
-                    t.observations.c.revision_id == row.id,
-                    table.c.space == text_space(),
-                )
-            )
-            vectors = {(v.observation_id, v.version): v.embedding for v in records}
-            fallback = [c for c in cues if (c.id, c.version) not in vectors]
-            if len(fallback) > 128:
-                missing.add("unindexed transcript cues")
-                fallback = fallback[:128]
-            if fallback:
-                try:
-                    data = await captions.encode([c.text for c in fallback], check)
-                    vectors.update(
-                        {(c.id, c.version): v for c, v in zip(fallback, data, strict=True)}
-                    )
-                except (RuntimeError, ValueError, OSError, KeyError, TypeError):
-                    missing.add("multilingual")
-            texts = list(text_scores(cues, vectors, text_query))
         if hits or texts or row.video in signal_videos:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
     ranked = combine(
@@ -375,12 +471,7 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
         candidates = candidates.where(t.sources.c.id == body.video_id)
     items = []
     count = 0
-    for row in (await db.execute(candidates)).all():
-        if not await decide(db, user, row.id, "search", None, user["epoch"]) or not await decide(
-            db, user, row.id, "playback", None, user["epoch"]
-        ):
-            continue
-        hits = await visual_matches(db, user, row.id, query)
+    async for row, hits, _, _ in scored_sources(db, user, candidates, query):
         count += len(hits)
         items.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
     return {"items": explained_frames(items), "frame_count": count}

@@ -425,6 +425,14 @@ def track_query(query):
     return kind, int(parsed[2]) if parsed[2] else None, (parsed[4] or "").strip('" ')
 
 
+async def approved_tracks(db, user, statement, kind):
+    for page in (await db.execute(statement)).partitions(128):
+        approved = await approved_purposes(db, user, [row.id for row in page])
+        for source in page:
+            if kind in approved.get(source.id, ()):
+                yield source
+
+
 async def query_matches(db, user, kind, **options):
     """Resolve a bare track UUID through the same scoped lookups as a typed ID."""
     if kind != "track":
@@ -489,9 +497,7 @@ async def matches(
             )
         )
     items: list[dict] = []
-    for source in await db.execute(sources):
-        if not await permitted(db, user, source.id, kind):
-            continue
+    async for source in approved_tracks(db, user, sources, kind):
         o = t.observations.c
         text = projected_text()
         cue = (
