@@ -89,6 +89,20 @@ def verify(folder):
     if json.loads(result) != [[0, 1, 2, 3, 4]]:
         raise ValueError("The five synthetic groups did not merge cleanly")
     print("All five synthetic groups matched. The other voice stayed separate.")
+    from tools.track_compare import clusters, representatives
+
+    # Treat all 12 turns as independently fragmented tracks. Vary which
+    # speaker and noise condition is encountered first, without re-encoding.
+    clips = [{"start_ms": a, "end_ms": b} for item in rows for a, b in item["spans"]]
+    vectors, threshold = representatives("voice", path, clips)
+    rng = np.random.default_rng(294)
+    for _ in range(100):
+        order = rng.permutation(len(clips))
+        grouped = clusters(clips, [vectors[i] for i in order], threshold)
+        members = {frozenset(int(order[i]) for i in group) for group in grouped}
+        if members != {frozenset(range(10)), frozenset((10, 11))}:
+            raise ValueError("Fragmented turns split or crossed speakers")
+    print("Two speakers stayed distinct in 100 permutations of 12 separate phrases.")
 
 
 if __name__ == "__main__":

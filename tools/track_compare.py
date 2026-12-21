@@ -18,8 +18,123 @@ def normalized(vec):
     return vec.flatten() / norm if norm > 1e-6 else None
 
 
+def _supported(left, right, matrix, threshold):
+    """A weak pair needs consistent, independent support across the whole set."""
+    if max(len(left), len(right)) < 2:
+        return False
+    a, b = matrix[left], matrix[right]
+    cross = a @ b.T
+    # Reject dissimilar pairs and tracks supported by just one bridging example.
+    floor = max(0.40, threshold - 0.23)
+    if cross.min() < floor:
+        return False
+    for scores, other in ((cross, b), (cross.T, a)):
+        if scores.shape[1] == 1:
+            continue
+        centroid_length = np.linalg.norm(other.sum(axis=0))
+        if (
+            centroid_length < 1e-6
+            or (scores.sum(axis=1) / centroid_length).min() < threshold - 0.10
+        ):
+            return False
+        # Require multiple independently supported rows on BOTH sides.
+        # A singleton must itself match at least two members of the larger set.
+        supports = np.count_nonzero(scores >= threshold - 0.10, axis=1)
+        if np.count_nonzero(supports >= 2) < min(2, len(scores)):
+            return False
+    # A member must pass the original automatic threshold without using its
+    # own embedding to strengthen the group it is being compared with.
+    joined = np.concatenate((a, b))
+    others = joined.sum(axis=0) - joined
+    lengths = np.linalg.norm(others, axis=1)
+    return bool(
+        (lengths > 1e-6).all()
+        and (np.einsum("ij,ij->i", joined, others) >= threshold * lengths).all()
+    )
+
+
+def _reconcile(groups, intervals, matrix, threshold):
+    """Revisit fragmented groups using independent observations, never just a pair."""
+    # Bound both the number of refinement rounds and temporary score storage.
+    # Only groups with at least two independent tracks can act as destinations.
+    for _ in range(6):
+        if len(groups) < 2 or all(len(group) == 1 for group in groups):
+            break
+        means = np.stack([matrix[group].mean(axis=0) for group in groups])
+        means /= np.maximum(np.linalg.norm(means, axis=1, keepdims=True), 1e-6)
+        proposals = []
+        targets = np.array([i for i, g in enumerate(groups) if 2 <= len(g) < 1000])
+        if not len(targets):
+            break
+        target_means = means[targets]
+        for start in range(0, len(groups), 64):
+            sample = means[start : start + 64]
+            if len(targets) < len(groups) // 2:
+                # Avoid an extra full pairwise pass over unrelated singletons.
+                plausible = sample @ target_means.T
+                candidates = np.flatnonzero(plausible.max(axis=1) >= threshold + 0.02) + start
+            else:
+                candidates = np.arange(start, start + len(sample))
+            for i, scores in zip(candidates, means[candidates] @ means.T, strict=True):
+                scores[i] = -2
+                j = int(scores.argmax())
+                score = float(scores[j])
+                if len(groups[j]) < max(2, len(groups[i])) or score < threshold + 0.02:
+                    continue
+                # Even overlapping rivals count as ambiguity, never as proof.
+                scores[j] = -2
+                if score - scores.max() < 0.06:
+                    continue
+                proposals.append((score, i, j))
+        taken = set()
+        removed = set()
+        for _, i, j in sorted(proposals, reverse=True):
+            if i in taken or j in taken or len(groups[i]) + len(groups[j]) > 1000:
+                continue
+            if simultaneous(intervals[i], intervals[j]):
+                continue
+            if not _supported(groups[i], groups[j], matrix, threshold):
+                continue
+            groups[j] = sorted(groups[j] + groups[i])
+            intervals[j] = sorted(intervals[j] + intervals[i])
+            taken.update((i, j))
+            removed.add(i)
+        if not removed:
+            break
+        groups = [g for i, g in enumerate(groups) if i not in removed]
+        intervals = [v for i, v in enumerate(intervals) if i not in removed]
+    return groups
+
+
+def _seed_order(matrix, threshold):
+    """Start from mutually similar triples instead of the first noisy sighting.
+
+    A sample between two dissimilar alternatives is never promoted. Bound the
+    local density calculation independently of recording length. Cross-block
+    comparisons still use every track.
+    """
+    for start in range(0, len(matrix), 512):
+        sample = matrix[start : start + 512]
+        if len(sample) < 3:
+            yield from range(start, start + len(sample))
+            continue
+        scores = sample @ sample.T
+        np.fill_diagonal(scores, -2)
+        first = scores.argmax(axis=1)
+        indices = np.arange(len(sample))
+        best = scores[indices, first].copy()
+        scores[indices, first] = -2
+        second = scores.argmax(axis=1)
+        next_best = scores[indices, second]
+        agree = np.einsum("ij,ij->i", sample[first], sample[second])
+        strength = np.where(
+            (next_best >= threshold) & (agree >= threshold), best + next_best + agree, 0
+        )
+        yield from (start + int(i) for i in np.argsort(-strength, kind="stable"))
+
+
 def clusters(rows, vectors, threshold):
-    """Greedy complete-link grouping. A bridge between dissimilar tracks never joins them."""
+    """Form complete-link seeds, then check for corroborated splits."""
     valid = {i: v for i, vec in enumerate(vectors) if (v := normalized(vec)) is not None}
     if len(valid) < 2:
         return []
@@ -30,6 +145,9 @@ def clusters(rows, vectors, threshold):
 
     order = sorted(valid, key=lambda i: (spans(i)[0][0], i))
     matrix = np.stack([valid[i] for i in order])
+    seed = list(_seed_order(matrix, threshold))
+    order = [order[i] for i in seed]
+    matrix = matrix[seed]
     groups: list[list[int]] = []
     intervals: list[list[tuple[int, int]]] = []
     leaders = np.empty(len(order), dtype=np.int32)
@@ -65,11 +183,13 @@ def clusters(rows, vectors, threshold):
             groups[selected].append(i)
             for a, b in times:
                 insort(intervals[selected], (a, b))
-    return [
-        [order[j] for j in group]
-        for group in sorted(groups, key=len, reverse=True)
+    groups = _reconcile(groups, intervals, matrix, threshold)
+    matches = [
+        sorted((order[j] for j in group), key=lambda i: (spans(i)[0][0], i))
+        for group in groups
         if len(group) > 1
     ]
+    return sorted(matches, key=lambda group: (-len(group), spans(group[0])[0][0], group[0]))
 
 
 def compare(vectors, threshold):
@@ -256,6 +376,26 @@ def consensus(vectors, minimum):
     return normalized(matrix[np.unique(pairs)].mean(axis=0))
 
 
+def speaker_windows(row):
+    """Spread evidence across long isolated turns without crossing turn boundaries."""
+    spans = [row["anchor"]] if "anchor" in row else row.get("spans")
+    spans = spans or [(row["start_ms"], row["end_ms"])]
+    longest = sorted(
+        {(a, b) for a, b in spans if b - a >= 1000}, key=lambda span: (span[0] - span[1], span[0])
+    )[:3]
+    if not longest:
+        return []
+    # For a single sustained turn use disjoint parts of the same selected
+    # interval. Prefer distinct turns when there are several.
+    if len(longest) == 1:
+        a, b = longest[0]
+        if b - a >= 15000:
+            width = min(10000, (b - a) // 3)
+            starts = [a, (a + b - width) // 2, b - width]
+            return [(start, start + width) for start in starts]
+    return [(a, min(a + 10000, b)) for a, b in longest]
+
+
 def representatives(kind, path, rows):
     """Pool up to three separate measurements of the same group in memory."""
     samples, counts = [], []
@@ -265,18 +405,9 @@ def representatives(kind, path, rows):
             samples.extend(examples)
             counts.append(len(examples))
             continue
-        if "anchor" in row:
-            a, b = row["anchor"]
-            samples.append({"start_ms": a, "end_ms": b})
-            counts.append(1)
-            continue
-        spans = row.get("spans") or [(row["start_ms"], row["end_ms"])]
-        longest = sorted(
-            {(a, b) for a, b in spans if b - a >= 1000},
-            key=lambda span: (span[0] - span[1], span[0]),
-        )[:3]
-        samples.extend({"start_ms": a, "end_ms": b} for a, b in longest)
-        counts.append(len(longest))
+        windows = speaker_windows(row)
+        samples.extend({"start_ms": a, "end_ms": b} for a, b in windows)
+        counts.append(len(windows))
     if not samples:
         return [None] * len(rows), 0.65
     vectors, threshold = _extract(kind, path, samples)

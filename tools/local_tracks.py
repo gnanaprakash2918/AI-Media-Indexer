@@ -141,6 +141,7 @@ def voices(path, start, end):
 def cluster(spans, encode):
     """Split merged speech islands using clean turns. Discard vectors before returning."""
     centres: list[np.ndarray] = []
+    sums: list[np.ndarray] = []
     speakers: list[str] = []
     output = []
     for index, (a, b, local) in enumerate(spans, 1):
@@ -162,11 +163,13 @@ def cluster(spans, encode):
                     key = f"uncertain-{len(output)}"
                 else:
                     key = str(i)
-                    combined = centres[i] + vector
-                    centres[i] = combined / np.linalg.norm(combined)
+                    # A noisy last turn must not outweigh all earlier clean speech.
+                    sums[i] = sums[i] + vector
+                    centres[i] = sums[i] / np.linalg.norm(sums[i])
             else:
                 key = str(len(centres))
                 centres.append(vector)
+                sums.append(vector)
                 speakers.append(local)
         output.append([key, a, b, overlap])
     return output

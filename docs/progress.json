@@ -457,13 +457,13 @@
             "tests/test_p16_turns.py"
           ],
           "exit": 0,
-          "seconds": 3.641
+          "seconds": 4.0
         }
       ],
       "blocked_by": [
-        "No personal identity support. Reanalysis resets labels. Window alignment, arbitrary turn splits and real language and overlap benchmarks remain open."
+        "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open."
       ],
-      "revision_or_diff_id": "26dda7e4da0b99a0ca6027c5d57e212a5a8010e70c7ac835a00c7f8df83833e4",
+      "revision_or_diff_id": "256e77d5e83038982da4a4582a4668130d9b5a1b9bbcc930a10f7a30c3562b3f",
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {

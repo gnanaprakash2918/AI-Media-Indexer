@@ -113,3 +113,66 @@ def test_group_labels_are_scoped_and_unambiguous():
     for members in ([], [member, member], [dict(member, revision=-1)]):
         with pytest.raises(ValidationError):
             Edit(members=members, label="River")
+
+
+def test_long_speaker_evidence_is_bounded_and_keeps_selected_turn(monkeypatch):
+    import numpy as np
+
+    from tools import track_compare as tc
+
+    row = {"start_ms": 0, "end_ms": 60000, "spans": [(0, 60000)], "anchor": [1000, 46000]}
+    assert tc.speaker_windows(row) == [(1000, 11000), (18500, 28500), (36000, 46000)]
+    assert tc.speaker_windows({"start_ms": 120, "end_ms": 15120}) == [
+        (120, 5120),
+        (5120, 10120),
+        (10120, 15120),
+    ]
+    assert tc.speaker_windows({"start_ms": 0, "end_ms": 850}) == []
+    seen = []
+
+    def extract(path, items):
+        seen.extend(items)
+        return [
+            np.array([0.0, 1.0]) if item["start_ms"] == 1000 else np.array([1.0, 0.0])
+            for item in items
+        ], 0.65
+
+    monkeypatch.setattr(tc, "voices", extract)
+    reps, _ = tc.representatives("voice", "synthetic", [row])
+    np.testing.assert_allclose(reps[0], [1, 0])
+    assert len(seen) == 3
+
+
+def test_short_noisy_turn_does_not_erase_the_speaker_history():
+    import numpy as np
+
+    from tools.local_tracks import cluster
+
+    angles = [0, 0, 0, 0, 0, 50, -40]
+    spans = [(i * 3000, i * 3000 + 2000, "A") for i in range(len(angles))]
+
+    def encode(a, b):
+        t = np.deg2rad(angles[a // 3000])
+        return np.array([np.cos(t), np.sin(t)])
+
+    assert {turn[0] for turn in cluster(spans, encode)} == {"0"}
+
+
+def test_returning_tracks_need_multiple_independent_links_and_no_collisions():
+    import numpy as np
+
+    from tools.track_compare import clusters
+
+    def views(degrees):
+        angles = np.deg2rad(degrees)
+        return np.column_stack((np.cos(angles), np.sin(angles)))
+
+    rows = [{"start_ms": i * 1000, "end_ms": i * 1000 + 800} for i in range(6)]
+    # First and last views alone do not pass, but both match the middle two.
+    vector = views([-28, -5, 5, 28, 140, 153])
+    assert clusters(rows, vector, 0.65) == [[0, 1, 2, 3], [4, 5]]
+    assert clusters(rows[:2], vector[[0, 3]], 0.65) == []
+    rows[0]["spans"] = [(0, 800), (3000, 3100)]
+    assert all(not {0, 3}.issubset(group) for group in clusters(rows, vector, 0.65))
+    # A single chain through two people cannot satisfy the holdout check.
+    assert all(len(g) < 4 for g in clusters(rows[:4], views([0, 32, 64, 96]), 0.65))
