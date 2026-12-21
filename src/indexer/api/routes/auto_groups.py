@@ -123,7 +123,9 @@ async def run(db, user, video_id: UUID, kind, request):
                 within(t.renditions, user), t.renditions.c.revision_id == source.id
             )
         )
-    ).one()
+    ).one_or_none()
+    if asset is None:
+        raise HTTPException(409, headers={"X-Grouping-Issue": "playback"})
     backend = store()
     if not isinstance(backend, Local):
         raise HTTPException(404)
@@ -135,8 +137,12 @@ async def run(db, user, video_id: UUID, kind, request):
         actor = await require(action)(library_id=user["library_id"], db=conn, session=session)
         if actor != user or (await source_for(conn, actor, lock=action == "edit")).id != source.id:
             raise HTTPException(409)
-        if backend.stat(asset.object_ref) != (asset.size, asset.version):
-            raise HTTPException(409)
+        try:
+            current_version = backend.stat(asset.object_ref)
+        except OSError:
+            raise HTTPException(409, headers={"X-Grouping-Issue": "playback"}) from None
+        if current_version != (asset.size, asset.version):
+            raise HTTPException(409, headers={"X-Grouping-Issue": "playback"})
 
     async def check():
         if await request.is_disconnected():
@@ -152,9 +158,10 @@ async def run(db, user, video_id: UUID, kind, request):
             groups = await grouping.compare(
                 kind, backend.path(asset.object_ref), rows, check, report=report
             )
-        except grouping.ComparisonUnavailable:
-            grouping.unavailable(kind)
-            raise HTTPException(503) from None
+        except grouping.ComparisonUnavailable as exc:
+            grouping.unavailable(kind, exc)
+            status = 504 if exc.reason == "timeout" else 503
+            raise HTTPException(status, headers={"X-Grouping-Issue": exc.reason}) from None
 
     async with engine.begin() as fresh:
         await authorize(fresh, "edit")

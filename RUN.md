@@ -42,9 +42,9 @@ With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 ## Restart after a clustering update
 
 1. Check **Jobs** and wait for active indexing to finish.
-2. Press **Ctrl+C** in the worker and API tabs. Leave Docker and the web app running.
+2. Press **Ctrl+C** in every worker tab and the API tab. Leave Docker and the web app running.
 3. For a clustering-only update, rerun the `uv run uvicorn` line in tab 1,
-   wait for startup, then rerun the worker command in tab 2.
+   wait for startup, then start one worker in tab 2.
 4. Refresh the studio. Under **Settings**, check that **Automatic face grouping** shows
    **SFace + DBSCAN + EdgeFace Base**. See [model setup](docs/ui.md#enable-edgeface-base-on-windows)
    if the second pass is missing.
@@ -55,6 +55,26 @@ With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 
 Grouping preserves manual edits and uses existing detections. **Run again**
 replaces that analysis, including its names and edits.
+
+If **Faces** reports an older API, click **Recheck API** after restarting.
+To verify the running API in a spare PowerShell tab, run the following command.
+
+```powershell
+$ready = Invoke-RestMethod 'http://127.0.0.1:18001/health/ready'
+$ready.channels | Where-Object { $_ -like 'face*' -or $_ -eq 'edgeface' }
+```
+
+The default setup includes `face_dbscan_edge`. An API that reports only
+`face` and `face_comparison` still uses the older grouping code.
+If **Group similar** returns HTTP 503, check the models below and run this
+isolated check with the synthetic avatar. It exercises the same comparison
+process that the API and worker use. It leaves your library untouched.
+
+```powershell
+Set-Location 'D:\AI-Media-Indexer'
+uv run python -m tools.track_models
+.local\people\Scripts\python.exe -m tools.check_face_groups
+```
 
 New uploads run both passes when you approve face tracking and the models are installed.
 For an older installation with an existing people environment, install the grouping

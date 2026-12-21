@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { enter } from "./studio";
 
 test("loaded face portraits fill their circles in the gallery and cluster editor", async ({
@@ -109,9 +109,7 @@ test("loaded face portraits fill their circles in the gallery and cluster editor
   );
 });
 
-test("busy face suggestions retry and a failed model can be retried in place", async ({
-  page,
-}) => {
+async function mockFaceTracks(page: Page, method = () => "face_dbscan_edge") {
   await enter(page);
   const video = crypto.randomUUID();
   const tracks = [1, 2].map((n) => ({
@@ -129,6 +127,7 @@ test("busy face suggestions retry and a failed model can be retried in place", a
       json: {
         available: true,
         grouping_available: true,
+        grouping_method: method() || undefined,
         items: [
           {
             video_id: video,
@@ -149,6 +148,95 @@ test("busy face suggestions retry and a failed model can be retried in place", a
       ? route.fulfill({ json: { tracks: { items: [], more: false } } })
       : route.continue(),
   );
+}
+
+test("automatic grouping waits only on busy, diagnoses stale services and never replays failed writes", async ({
+  page,
+}) => {
+  let method = "";
+  await mockFaceTracks(page, () => method);
+  const results: [number, string][] = [
+    [429, ""],
+    [503, "process"],
+    [409, "playback"],
+    [504, ""],
+    [500, "private provider error"],
+    [404, ""],
+    [200, ""],
+  ];
+  const keys: string[] = [];
+  await page.route("**/tracks/face/auto-group", (route) => {
+    const [status, issue] = results.shift()!;
+    keys.push(route.request().headers()["idempotency-key"]);
+    return route.fulfill({
+      status,
+      headers: { "X-Grouping-Issue": issue },
+      json:
+        status === 200
+          ? { groups: 1, members: 2 }
+          : { detail: "private provider error" },
+    });
+  });
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  await expect(page.getByText(/uses older face grouping/)).toBeVisible();
+  method = "face_dbscan_edge";
+  await page.getByRole("button", { name: "Recheck API" }).click();
+  await expect(page.getByText(/uses older face grouping/)).toHaveCount(0);
+  const run = page.getByRole("button", { name: "Group similar" });
+  await run.click();
+  await expect(page.getByText(/Waiting for another comparison/)).toBeVisible();
+  const error = page.locator(".cluster-feedback[role=alert]");
+  await expect(error).toContainText("stopped before finishing");
+  await expect(error).toContainText("HTTP 503");
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toEqual(keys[0]);
+  for (const text of [
+    "playback copy",
+    "timed out",
+    "restart the API",
+    "check access",
+  ]) {
+    await run.click();
+    await expect(error).toContainText(text);
+    await expect(error).not.toContainText("private provider error");
+  }
+  await run.click();
+  await expect(
+    page.getByText("Grouped 2 tracks into 1 cluster."),
+  ).toBeVisible();
+  await expect(error).toHaveCount(0);
+  expect(new Set(keys).size).toEqual(6);
+  expect(results).toHaveLength(0);
+});
+
+test("leaving Faces cancels a pending automatic grouping retry", async ({
+  page,
+}) => {
+  await mockFaceTracks(page);
+  let calls = 0;
+  await page.route("**/tracks/face/auto-group", (route) => {
+    calls++;
+    return route.fulfill({ status: 429 });
+  });
+  await page.route("**/tracks/voice", (route) =>
+    route.fulfill({
+      json: { items: [], available: true, grouping_available: true },
+    }),
+  );
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  await page.clock.install();
+  await page.getByRole("button", { name: "Group similar" }).click();
+  await expect(page.getByText(/Waiting for another comparison/)).toBeVisible();
+  await page.getByRole("button", { name: "Voices", exact: true }).click();
+  await expect(page.getByText(/Waiting for another comparison/)).toHaveCount(0);
+  await page.clock.fastForward(5000);
+  expect(calls).toEqual(1);
+});
+
+test("busy face suggestions retry and a failed model can be retried in place", async ({
+  page,
+}) => {
+  await mockFaceTracks(page);
   const statuses = [429, 503, 504, 500, 200];
   await page.route("**/tracks/face/similar", (route) => {
     const status = statuses.shift();

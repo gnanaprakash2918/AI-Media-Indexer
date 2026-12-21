@@ -12,7 +12,8 @@ import {
   ArrowUpRight,
   Search,
 } from "lucide-react";
-import { post, RequestError, type Client } from "../../api/client";
+import { comparisonProblem, withComparisonSlot } from "./comparison";
+import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 import { Preview } from "../library/Preview";
 import { Clip, ClipLink } from "./Clip";
@@ -30,7 +31,8 @@ type Source = {
 };
 type Catalog = {
   available: boolean;
-  grouping_available: boolean;
+  grouping_available?: boolean;
+  grouping_method?: string;
   items: Source[];
 };
 type Hit = {
@@ -203,6 +205,7 @@ function Collection({
           root={root}
           source={selected}
           groupingAvailable={catalog.grouping_available}
+          groupingMethod={catalog.grouping_method}
           reload={() => refresh((n) => n + 1)}
           kind={kind}
         />
@@ -329,11 +332,13 @@ function Diary({
   kind,
   reload,
   groupingAvailable,
+  groupingMethod,
 }: ToolProps & {
   source: Source;
   kind: Kind;
   reload: () => void;
-  groupingAvailable: boolean;
+  groupingAvailable?: boolean;
+  groupingMethod?: string;
 }) {
   const [anchor, compare] = useState<Hit | null>();
   const [scan, rescan] = useState(0);
@@ -350,7 +355,7 @@ function Diary({
     kind,
     source.tracks,
     reload,
-    groupingAvailable,
+    !!groupingAvailable,
     () => {
       chooseWindow(null);
       rescan((n) => n + 1);
@@ -414,6 +419,14 @@ function Diary({
           This API predates automatic grouping. Restart the API and worker, then
           refresh this page.
         </p>
+      ) : groupingAvailable && kind === "face" && !groupingMethod ? (
+        <div role="status" className="row cluster-feedback">
+          <span>
+            This API uses older face grouping. After Jobs finish, restart the
+            API and worker using RUN.md to recheck split groups.
+          </span>
+          <button onClick={reload}>Recheck API</button>
+        </div>
       ) : (
         !groupingAvailable && (
           <p role="status">
@@ -698,48 +711,6 @@ export function TrackResults({
   );
 }
 
-function comparisonProblem(error: unknown, kind: Kind) {
-  const model = kind === "face" ? "Face comparison" : "3D-Speaker";
-  if (!(error instanceof RequestError))
-    return "Connection interrupted. Check that the local API is running.";
-  switch (error.status) {
-    case 401:
-    case 403:
-    case 404:
-      return "This recording or track is no longer available for comparison. Refresh and check access.";
-    case 409:
-      return "The playback copy changed or is unavailable. Check playback and refresh the recording.";
-    case 422:
-      return "Select a comparison window within the recording.";
-    case 429:
-      return "Another comparison is still running. Retry when it finishes.";
-    case 502:
-      return "The local API is unreachable. Check the server and retry.";
-    case 503:
-      return (
-        model +
-        " could not run. Check the local tracking models and Python environment in Settings."
-      );
-    case 504:
-      return "The comparison timed out. Try a shorter window or start from a single clip.";
-    default:
-      return "The comparison failed in the API. If the app was updated, restart the API and refresh this page.";
-  }
-}
-
-function waitForComparison(signal: AbortSignal, delay: number) {
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      window.clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = window.setTimeout(done, delay);
-    signal.addEventListener("abort", done, { once: true });
-    if (signal.aborted) done();
-  });
-}
-
 function Suggestions({
   api,
   kind,
@@ -793,37 +764,19 @@ function Suggestions({
     async function scan() {
       const hits = new Map<string, Hit>();
       let offset = 0;
-      let busyRetries = 0;
       while (!abort.signal.aborted) {
-        let data: Comparison;
-        try {
-          data = await api<Comparison>(
-            "/videos/" + video + "/tracks/" + kind + "/similar",
-            {
-              ...post({
-                decision: "reviewed_local_nonpersonal",
-                fragment_id: anchor?.fragment_id,
-                window_ms: windowMs,
-                offset,
-              }),
-              signal: abort.signal,
-            },
-          );
-        } catch (error) {
-          if (abort.signal.aborted) return;
-          if (
-            !(error instanceof RequestError) ||
-            error.status !== 429 ||
-            busyRetries === 3
-          )
-            throw error;
-          setWaiting(true);
-          await waitForComparison(abort.signal, 1000 * 2 ** busyRetries++);
-          continue;
-        }
+        const data = await withComparisonSlot(abort.signal, setWaiting, () =>
+          api<Comparison>("/videos/" + video + "/tracks/" + kind + "/similar", {
+            ...post({
+              decision: "reviewed_local_nonpersonal",
+              fragment_id: anchor?.fragment_id,
+              window_ms: windowMs,
+              offset,
+            }),
+            signal: abort.signal,
+          }),
+        );
         if (abort.signal.aborted) return;
-        busyRetries = 0;
-        setWaiting(false);
         for (const h of data.items) hits.set(h.group_id, h);
         progress(offset + (data.compared ?? 0));
         if (!anchor || !data.next_offset || data.unusable) {

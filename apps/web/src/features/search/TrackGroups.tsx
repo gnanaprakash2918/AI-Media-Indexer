@@ -1,7 +1,7 @@
 import { useViewState } from "../../app/ViewHistory";
 import { Preview } from "../library/Preview";
 import { Clip } from "./Clip";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useClusterEditor } from "./ClusterEditor";
 import {
   ScanFace,
@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import { comparisonProblem, withComparisonSlot } from "./comparison";
 import { post, RequestError, type Client } from "../../api/client";
 
 export type Track = {
@@ -76,6 +77,9 @@ export function useGroups(
   const [query, search] = useViewState("TrackGroups.query" + kind + video, "");
   const [confirmRemove, askRemoval] = useState(false);
   const [grouping, comparing] = useState(false);
+  const pendingGroup = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingGroup.current?.abort(), []);
+  const [groupError, showError] = useState("");
   const [groupMessage, inform] = useState("");
   const [saving, wait] = useState(false);
   const [problem, fail] = useState("");
@@ -219,7 +223,8 @@ export function useGroups(
     const canRecheckFaces =
       kind === "face" && automatic.some((members) => members.length > 1);
     async function groupSimilar() {
-      if (grouping || saving) return;
+      if (pendingGroup.current || saving) return;
+      showError("");
       clearMatches();
       if (automatic.length < 2 && !canRecheckFaces) {
         inform(
@@ -228,20 +233,30 @@ export function useGroups(
         reviewMatches();
         return;
       }
+      const abort = new AbortController();
+      pendingGroup.current = abort;
+      const options = {
+        ...post({ decision: "reviewed_local_nonpersonal" }),
+        signal: abort.signal,
+      };
       comparing(true);
       inform("");
       try {
-        const result = await api<{
-          groups: number;
-          members: number;
-          separated?: number;
-          model?: string;
-          compared?: number;
-          primary?: number;
-        }>(
-          "/videos/" + video + "/tracks/" + kind + "/auto-group",
-          post({ decision: "reviewed_local_nonpersonal" }),
+        const result = await withComparisonSlot(
+          abort.signal,
+          (busy) =>
+            inform(busy ? "Waiting for another comparison to finish…" : ""),
+          () =>
+            api<{
+              groups: number;
+              members: number;
+              separated?: number;
+              model?: string;
+              compared?: number;
+              primary?: number;
+            }>("/videos/" + video + "/tracks/" + kind + "/auto-group", options),
         );
+        if (abort.signal.aborted) return;
         const message = [];
         if (result.model && result.compared !== undefined)
           message.push(
@@ -282,13 +297,15 @@ export function useGroups(
           reviewMatches();
         }
       } catch (error) {
-        inform(
-          error instanceof RequestError && error.status === 409
-            ? "Tracks changed. Refresh and try grouping again."
-            : "Grouping unavailable. Check local models and recording access.",
-        );
+        if (!abort.signal.aborted) {
+          inform("");
+          const code =
+            error instanceof RequestError ? " (HTTP " + error.status + ")" : "";
+          showError(comparisonProblem(error, kind, true) + code);
+        }
       } finally {
-        comparing(false);
+        pendingGroup.current = null;
+        if (!abort.signal.aborted) comparing(false);
       }
     }
 
@@ -444,6 +461,11 @@ export function useGroups(
             </>
           )}
         </div>
+        {groupError && (
+          <p role="alert" className="cluster-feedback">
+            {groupError}
+          </p>
+        )}
         {groupMessage && (
           <p role="status" className="cluster-feedback">
             {groupMessage}

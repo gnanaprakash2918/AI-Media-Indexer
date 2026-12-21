@@ -193,7 +193,9 @@ def clusters(rows, vectors, threshold, *, views=None, edge=False, initial=()):
     for group in initial:
         leaders[len(groups)] = offset
         groups.append(list(range(offset, offset + len(group))))
-        intervals.append(sorted(span for i in group for span in spans(i)))
+        # JSON delivers lists. Match the tuples used for insertion and
+        # bisection when later observations join a DBSCAN group.
+        intervals.append(sorted((a, b) for i in group for a, b in spans(i)))
         offset += len(group)
     # Bound pairwise similarity storage even on a long recording. A group must
     # match its first observation, then every other member, before admission.

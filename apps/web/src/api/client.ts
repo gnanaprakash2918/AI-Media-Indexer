@@ -20,7 +20,10 @@ type Options = RequestInit & {
 };
 export type Client = <T>(path: string, options?: Options) => Promise<T>;
 export class RequestError extends Error {
-  constructor(public status: number) {
+  constructor(
+    public status: number,
+    public groupingIssue?: string | null,
+  ) {
     super(
       (
         {
@@ -113,7 +116,11 @@ export function client(
         signal: cancellation,
       });
       cancellation.throwIfAborted();
-      if (!response.ok) throw new RequestError(response.status);
+      if (!response.ok)
+        throw new RequestError(
+          response.status,
+          response.headers.get("X-Grouping-Issue"),
+        );
       const value =
         response.status === 204
           ? undefined

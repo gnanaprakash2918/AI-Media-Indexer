@@ -4,6 +4,9 @@ Run with .local/people/Scripts/python.exe -m tools.check_face_groups.
 Roll and foreshortening in a flat fixture do not validate genuine profile accuracy.
 """
 
+import json
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -73,6 +76,26 @@ def accessory_views():
         yield im
 
 
+def verify_process(path, rows):
+    """Exercise the JSON boundary used by the worker and the regrouping API."""
+    payload = json.dumps([{**row, "spans": [(row["start_ms"], row["end_ms"])]} for row in rows])
+    for flags in ([], ["--report"]):
+        result = subprocess.run(
+            [sys.executable, "-m", "tools.track_compare", "face", path, "automatic", *flags],
+            input=payload,
+            text=True,
+            stdout=subprocess.PIPE,
+            check=True,
+        )
+        answer = json.loads(result.stdout)
+        if flags and not (0 < answer["primary"] and answer["compared"] == len(rows)):
+            raise ValueError("Expected first-pass matches and complete observations")
+        groups = answer["groups"] if flags else answer
+        if groups != [list(range(len(rows)))]:
+            raise ValueError("Grouping changed across the process boundary")
+    print("Automatic grouping passed for both worker and API requests.")
+
+
 def verify(folder):
     path = str(Path(folder) / "views.avi")
     output = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"FFV1"), 5, (480, 360))
@@ -114,6 +137,7 @@ def verify(folder):
         if shuffled != groups:
             raise ValueError("View order changed the group")
     print("All 19 views stayed together across 100 shuffles.")
+    verify_process(path, rows)
     rows[1]["spans"] = [(0, 100), (200, 300)]
     groups = group(range(len(rows)))
     if any(0 in group and 1 in group for group in groups):

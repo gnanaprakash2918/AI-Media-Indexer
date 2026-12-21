@@ -495,9 +495,11 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
                         "tracks": tracks.get(row.id, []),
                     }
                 )
+    can_group = kind in ("face", "voice") and grouping.available(kind)
     return {
         "available": installed(kind),
-        "grouping_available": kind in ("face", "voice") and grouping.available(kind),
+        "grouping_available": can_group,
+        "grouping_method": grouping.face_method() if kind == "face" and can_group else None,
         "items": results,
     }
 

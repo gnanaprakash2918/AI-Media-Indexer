@@ -164,3 +164,43 @@ def test_api_preloads_comparison_handlers_before_first_request():
 
     assert callable(tracks.track_compare.compare)
     assert callable(tracks.auto_groups.run)
+
+
+@pytest.mark.parametrize(
+    ("result", "reason", "exit_code"),
+    [
+        (TimeoutError(), "timeout", None),
+        (OSError("private path"), "process", None),
+        ((4, b""), "process", 4),
+        ((0, b"not json"), "invalid", None),
+    ],
+)
+async def test_grouping_failure_classifies_without_private_details(
+    monkeypatch, result, reason, exit_code
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from indexer.media import grouping
+
+    rows = [
+        {"key": i, "start_ms": i * 3000, "end_ms": i * 3000 + 1200, "uncertain": False}
+        for i in range(2)
+    ]
+
+    async def launch(*args, **kwargs):
+        async def communicate(data):
+            if isinstance(result, Exception):
+                raise result
+            return result[1], None
+
+        return SimpleNamespace(
+            communicate=communicate, returncode=0 if isinstance(result, Exception) else result[0]
+        )
+
+    monkeypatch.setattr(grouping, "available", lambda _: True)
+    monkeypatch.setattr(grouping.asyncio, "create_subprocess_exec", launch)
+    with pytest.raises(grouping.ComparisonUnavailable) as raised:
+        await grouping.compare("voice", "fixture", rows, AsyncMock())
+    assert str(raised.value) == reason
+    assert raised.value.exit_code == exit_code

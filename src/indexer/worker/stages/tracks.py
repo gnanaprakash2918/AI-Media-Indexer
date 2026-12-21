@@ -352,9 +352,9 @@ async def analyze(job):
 
         try:
             groups = await grouping.compare(job.stage, backend.path(row.object_ref), rows, recheck)
-        except grouping.ComparisonUnavailable:
+        except grouping.ComparisonUnavailable as exc:
             # Detection remains useful if optional appearance comparison fails.
-            grouping.unavailable(job.stage)
+            grouping.unavailable(job.stage, exc)
 
     async def publish_grouped(db, job, results):
         await publish(db, job, results, groups=groups)

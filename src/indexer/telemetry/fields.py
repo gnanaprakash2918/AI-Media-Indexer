@@ -91,7 +91,7 @@ VALUES = {
     "lane": "cpu primary",
     "strategy": "hybrid caption visual literal paired track sequence clarify compound",
     "tool": "plan retrieve context correct verify cite expand select check",
-    "reason": "disabled language no_text unavailable timeout invalid capacity",
+    "reason": "disabled language no_text unavailable timeout invalid capacity process",
     "backend": "s3 local",
     "profile": "fixture base plus live",
 }

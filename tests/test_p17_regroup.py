@@ -535,6 +535,30 @@ def test_second_pass_reunites_27_appearances_but_not_the_other_face(monkeypatch)
     assert all(not {1, 10}.issubset(group) for group in result["groups"])
 
 
+def test_json_spans_allow_extra_matches_into_dbscan_groups_but_block_collisions(monkeypatch):
+    import json
+
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(
+        main_faces, "cluster_faces", lambda xs: main_faces.bounded_labels(np.stack(xs))
+    )
+    # The inference subprocess receives arrays over stdin, even for tuple intervals.
+    rows = [{"spans": [(i * 100, i * 100 + 100)]} for i in range(6)]
+    rows[4]["spans"].append((800, 900))
+    rows[5]["spans"].append((899, 920))
+    payload = json.loads(json.dumps(rows))
+    a, b, c, d = np.eye(4)
+    pairs = [(a, a)] * 3 + [(b, a), (c, a), (d, a)]
+    result = tc.group_observations(payload, range(6), pairs, use_edge=True)
+    assert result["primary"] == 1
+    assert result["groups"] == [[0, 1, 2, 3, 4]]
+    assert tc.group_observations(payload, range(6), pairs, use_edge=False)["groups"] == [[0, 1, 2]]
+
+
 def test_both_encoders_must_support_an_isolated_pair(monkeypatch):
     import numpy as np
 

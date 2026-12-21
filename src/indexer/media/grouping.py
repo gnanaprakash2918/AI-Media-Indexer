@@ -109,7 +109,16 @@ def face_report(data, keys):
 
 
 class ComparisonUnavailable(Exception):
-    pass
+    def __init__(self, reason="unavailable", *, exit_code=None):
+        super().__init__(reason)
+        self.reason = reason
+        self.exit_code = exit_code
+
+
+def face_method():
+    if settings.face_grouping == "hybrid" and installed("edgeface"):
+        return "face_dbscan_edge"
+    return "face_dbscan"
 
 
 @tracked
@@ -117,6 +126,8 @@ async def compare(kind, path, rows, check, *, report=None):
     keys, inputs = samples(kind, rows)
     if len(inputs) < 2:
         return []
+    if len(inputs) > 50000:
+        raise ComparisonUnavailable("capacity")
     if not available(kind):
         raise ComparisonUnavailable
     await check()
@@ -130,12 +141,7 @@ async def compare(kind, path, rows, check, *, report=None):
             str(path),
             "automatic",
             *(["--report"] if report is not None else []),
-            *(
-                ["--main-only"]
-                if kind == "face"
-                and (settings.face_grouping == "main" or not installed("edgeface"))
-                else []
-            ),
+            *(["--main-only"] if kind == "face" and face_method() == "face_dbscan" else []),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -149,15 +155,17 @@ async def compare(kind, path, rows, check, *, report=None):
                 if not (await asyncio.wait([task], timeout=2))[0]:
                     await check()
             output, _ = task.result()
-    except (TimeoutError, OSError) as exc:
-        raise ComparisonUnavailable from exc
+    except TimeoutError as exc:
+        raise ComparisonUnavailable("timeout") from exc
+    except OSError as exc:
+        raise ComparisonUnavailable("process") from exc
     finally:
         if proc.returncode is None:
             proc.kill()
             await task
     await check()
     if proc.returncode:
-        raise ComparisonUnavailable
+        raise ComparisonUnavailable("process", exit_code=abs(proc.returncode))
     try:
         data = json.loads(output)
         if report is not None:
@@ -173,7 +181,7 @@ async def compare(kind, path, rows, check, *, report=None):
         if report is not None and any(key not in usable for group in groups for key in group):
             raise ValueError("Unmeasured group member")
     except ValueError as exc:
-        raise ComparisonUnavailable from exc
+        raise ComparisonUnavailable("invalid") from exc
     emit(
         "grouping.complete",
         stage=kind,
@@ -212,5 +220,11 @@ async def persist(db, user, tracks, groups):
         await db.execute(t.corrections.insert(), list(chunk))
 
 
-def unavailable(kind):
-    emit("grouping.unavailable", logging.WARNING, stage=kind)
+def unavailable(kind, failure=None):
+    emit(
+        "grouping.unavailable",
+        logging.WARNING,
+        stage=kind,
+        reason=failure.reason if failure else "unavailable",
+        exit_code=failure.exit_code if failure else None,
+    )
