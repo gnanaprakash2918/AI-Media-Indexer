@@ -14,10 +14,11 @@ from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.domain.errors import Conflict
+from indexer.media.boundaries import LEVELS, hierarchy
 from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
-from indexer.providers.local import SPEECH_PYTHON, enabled, speech_enabled
+from indexer.providers.local import SPEECH_PYTHON, enabled, image_space, speech_enabled
 from indexer.search.coverage import active_cues
 from indexer.storage import store
 from indexer.storage.local import Local
@@ -293,13 +294,32 @@ async def index(job):
 
             stop()
     vectors = []
+    cuts: set[int] = set()
     if enabled() and isinstance(backend, Local) and rendition["mime"] == "video/mp4":
         await progress("job.frames")
         vectors = await vision.encode(
-            backend.path(rendition["object_ref"]), rev.duration_ms, progress
+            backend.path(rendition["object_ref"]), rev.duration_ms, progress, cuts
         )
     if job.stage == "frames" and not vectors:
         raise ValueError("No visual encoder")
+    outline = []
+    if vectors or not rebuilding or job.stage == "reindex":
+        times = [(start, end) for start, end, _ in cues]
+        if job.stage in ("frames", "embeddings"):
+            async with engine.begin() as db:
+                if not await decide(db, job, rev.id, "process", None, job.epoch):
+                    raise Conflict
+                o = t.observations.c
+                current = active_cues(job, rev.id).with_only_columns(o.start_ms, o.end_ms)
+                times = [(a, b) for a, b in await db.execute(current)]
+        # Compute outside the write transaction. Fence publication together
+        # with the same version of frames and cues, including rebuilds.
+        outline = await asyncio.to_thread(
+            list,
+            hierarchy(
+                rev.id, rev.duration_ms, vectors, times, image_space() if vectors else "clock", cuts
+            ),
+        )
     emit(
         "job.indexed",
         cues=len(cues) + len(projected),
@@ -311,6 +331,15 @@ async def index(job):
 
     async def publish(db, job, rows):
         source = dict(**scope(job), revision_id=rev.id)
+        if outline:
+            seg = t.segments.c
+            await db.execute(
+                t.segments.delete().where(
+                    within(t.segments, job), seg.revision_id == rev.id, seg.level.in_(LEVELS)
+                )
+            )
+            for batch in batched(outline, 512):
+                await db.execute(t.segments.insert(), [scope(job) | item for item in batch])
         if vectors:
             await vision.save(db, job, vectors)
         if job.stage == "embeddings":

@@ -36,6 +36,25 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
   const api =
     "/api/v1/libraries/" +
     (await page.getByLabel("Library", { exact: true }).inputValue());
+  const outline = await page.request.get(
+    api + "/videos/" + videoId + "/hierarchy?at_ms=4000",
+  );
+  expect(outline.ok()).toBeTruthy();
+  const chapter = await outline.json();
+  expect(chapter.chapters).toHaveLength(1);
+  expect(chapter.events).toContainEqual(
+    expect.objectContaining({
+      start_ms: 4000,
+      excerpt: expect.stringContaining("Blue Lantern"),
+    }),
+  );
+  expect(
+    (
+      await page.request.get(
+        api + "/videos/" + videoId + "/hierarchy?at_ms=14000",
+      )
+    ).status(),
+  ).toBe(422);
   const { csrf } = await (await page.request.get("/api/v1/session")).json();
   await expect
     .poll(

@@ -56,6 +56,12 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       embedded_cues: 0,
       frame_count: 8,
     });
+    const outline = await (
+      await page.request.get(api + "/videos/" + id + "/hierarchy")
+    ).json();
+    expect(
+      outline.events.flatMap((item: { keyframes: number[] }) => item.keyframes),
+    ).toContain(4000);
     const { csrf } = await (await page.request.get("/api/v1/session")).json();
     // A silent source has zero matching subtitle intervals in any language.
     for (const query of ["a solid blue screen", '"a solid blue screen"']) {

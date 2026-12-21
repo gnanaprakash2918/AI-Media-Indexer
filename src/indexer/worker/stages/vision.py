@@ -50,14 +50,16 @@ def samples(path, duration):
         if turns:
             image = np.rot90(image, turns)
         # Retain at most five downscaled images, independent of input FPS.
-        chosen.append((ms, image.tobytes(), not chosen or bool(cut)))
+        chosen.append((ms, image.tobytes(), bool(cut)))
     yield from chosen
 
 
-def batches(path, duration):
+def batches(path, duration, cuts=None):
     times = []
     pixels = []
-    for ms, image, _ in samples(path, duration):
+    for ms, image, cut in samples(path, duration):
+        if cut and cuts is not None:
+            cuts.add(ms)
         times.append(ms)
         pixels.append(base64.b64encode(image).decode())
         if len(times) == 12:
@@ -68,13 +70,13 @@ def batches(path, duration):
 
 
 @tracked
-async def encode(path, duration, check):
+async def encode(path, duration, check, cuts=None):
     from indexer.worker.progress import measure
 
     results = []
     encoded = 0
     previous: dict[str, np.ndarray] = {}
-    iterator = batches(path, duration)
+    iterator = batches(path, duration, cuts)
     try:
         while batch := await asyncio.to_thread(next, iterator, None):
             times, pixels = batch

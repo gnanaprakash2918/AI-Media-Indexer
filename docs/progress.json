@@ -402,7 +402,7 @@
     },
     "P14": {
       "state": "working",
-      "last_step": 2,
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -413,13 +413,13 @@
             "tests/test_p14_segments.py"
           ],
           "exit": 0,
-          "seconds": 3.343
+          "seconds": 4.5
         }
       ],
       "blocked_by": [
-        "Fade detection, cut calibration, full long-duration tests and publication rollback remain open."
+        "Real world cut calibration, source PTS hierarchy, semantic chapter summaries, late audio and OCR boundaries and long worker restarts remain open."
       ],
-      "revision_or_diff_id": "578a2368276984850f5ada6f337974df5f4512a0984b1fb8a7f49ffe563aa104",
+      "revision_or_diff_id": "f2457fc5c8f9000dfe5a8e728678ba75bf99a2ecb6c5d187b46cd3007b04e0a8",
       "receipt": "docs/receipts/P14.md"
     },
     "P15": {
