@@ -141,6 +141,16 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await page
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
+    await expect(button("Voices")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel("Filter clips by caption")).toHaveValue(
+      "railway",
+    );
+    await expect(clips).toHaveCount(1);
+    await button("Clear").click();
+    await expect(clips).toHaveCount(3);
+    await button("All clips").click();
+    await expect(clips).toHaveCount(5);
+    await button("Faces").click();
     await expect(clips).toHaveCount(2);
     await reviewAutomaticFaces(page);
     const groupName = page.getByLabel("Group name", { exact: true });

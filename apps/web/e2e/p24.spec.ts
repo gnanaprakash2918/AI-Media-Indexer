@@ -111,6 +111,20 @@ test("recover and delete an owner recording, including evidence and media", asyn
     await (await page.request.get(root + "/jobs/" + parent)).json()
   ).analyses;
   expect(children.length).toBeGreaterThan(0);
+  // A one-recording page must include every selected stage, even if the
+  // most recent entry is a child that ran independently of the core.
+  const grouped = await page.request.get(root + "/jobs?by_video=true&limit=1");
+  expect(grouped.ok()).toBeTruthy();
+  const { items } = await grouped.json();
+  expect(items.map((row: { id: string }) => row.id).sort()).toEqual(
+    [parent, ...children.map((child: { id: string }) => child.id)].sort(),
+  );
+  const detail = await (
+    await page.request.get(root + "/jobs/" + children[0].id)
+  ).json();
+  expect(detail.other_stages.map((row: { id: string }) => row.id)).toContain(
+    parent,
+  );
   const url = "/videos/" + video;
   const playback = root + url + "/playback";
   const asset =

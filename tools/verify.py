@@ -20,6 +20,7 @@ SUITES = {
     **{f"P{i}": [] for i in range(24, 34)},
     "P33": ["tests/test_p33_exports.py"],
     "P27": ["tests/test_p27_saved.py"],
+    "P25": ["tests/test_p25_jobs.py"],
     "P16": ["tests/test_p16_turns.py"],
     "P17": ["tests/test_p17_tracks.py", "tests/test_p17_auto_groups.py"],
     "P18": ["tests/test_p18_masks.py"],

@@ -99,3 +99,144 @@ test("committed core job reports pending and failed analysis separately", async 
     page.getByText(/2 of 2 analyses complete.*All selected streams processed/),
   ).toBeVisible();
 });
+
+test("one entry per video keeps the selected tab and expanded stages on return", async ({
+  page,
+}) => {
+  await enter(page);
+  const row = (
+    id: string,
+    video_id: string | undefined,
+    stage: string,
+    state: string,
+  ) => ({
+    id,
+    video_id,
+    title: video_id ? "Same filename.mp4" : undefined,
+    stage,
+    state,
+    attempts: 1,
+    revision: 4,
+    created_at: "2026-12-19T10:00:00Z",
+  });
+  const rows = [
+    row("face", "a", "face", "running"),
+    row("voice", "a", "voice", "ready"),
+    row("core", "a", "transcribe", "committed"),
+    row("other", "b", "transcribe", "committed"),
+    row("error", "c", "ocr", "failed"),
+    row("solo", undefined, "fixture", "committed"),
+    row("solo2", undefined, "fixture", "committed"),
+  ];
+  await page.route(/\/jobs(\?.*)?$/, (route) =>
+    route.fulfill({ json: { items: rows } }),
+  );
+  await page.route("**/jobs/face", (route) => route.fulfill({ json: rows[0] }));
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  const tab = (name: string) =>
+    page.getByRole("button", { name: new RegExp("^" + name + " ") });
+  const videos = page.locator(".job-list article");
+  await expect(videos).toHaveCount(5);
+  await expect(tab("All")).toHaveText(/All\s*5/);
+  await expect(tab("Active")).toHaveText(/Active\s*1/);
+  await expect(tab("Finished")).toHaveText(/Finished\s*3/);
+  await tab("Active").click();
+  await expect(videos).toHaveCount(1);
+  await expect(videos).toContainText("1 of 3");
+  await videos.getByRole("button", { name: /Same filename/ }).click();
+  await expect(
+    videos.getByRole("link", { name: /Speaker diarization/ }),
+  ).toBeVisible();
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({
+    path: "../../.local/screens/recording-jobs.png",
+    fullPage: true,
+  });
+  await videos.getByRole("link", { name: /Face tracking/ }).click();
+  await expect(page.getByText("Indexing progress")).toBeVisible();
+  // A completed index publishes a new generation while the reviewer reads a stage.
+  const published = crypto.randomUUID();
+  let changedPolicy = false;
+  await page.route("**/api/v1/session", async (route) => {
+    const response = await route.fetch();
+    const session = await response.json();
+    for (const membership of session.memberships) {
+      membership.generation = published;
+      if (changedPolicy) membership.epoch = String(Number(membership.epoch) + 1);
+    }
+    await route.fulfill({ response, json: session });
+  });
+  await page.goBack();
+  await expect(tab("Active")).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    videos.getByRole("link", { name: /Face tracking/ }),
+  ).toBeVisible();
+  let request: { url: string; body: unknown } | undefined;
+  await page.route("**/jobs/face/actions", (route) => {
+    request = {
+      url: route.request().url(),
+      body: route.request().postDataJSON(),
+    };
+    rows[0].state = "paused";
+    return route.fulfill({ json: {} });
+  });
+  await videos.getByRole("button", { name: "Pause Face tracking" }).click();
+  await expect
+    .poll(() => request?.body)
+    .toEqual({ action: "pause", expected_revision: 4 });
+  await tab("Paused").click();
+  await expect(
+    videos.getByRole("button", { name: "Resume Face tracking" }),
+  ).toBeVisible();
+  await tab("Needs attention").click();
+  await expect(videos).toHaveCount(1);
+  await expect(videos).toContainText("On-screen text recognition");
+  changedPolicy = true;
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Recordings" })).toBeVisible();
+  const updated = page.waitForResponse("**/api/v1/session", { timeout: 8000 });
+  await page.goBack();
+  expect((await updated).ok()).toBe(true);
+  await expect(tab("All")).toHaveAttribute("aria-pressed", "true");
+  await expect(videos).toHaveCount(5);
+  await expect(page.locator(".queue-stages")).toHaveCount(0);
+});
+
+test("older API windows recover sibling stages and keep superseded runs out of current progress", async ({
+  page,
+}) => {
+  await enter(page);
+  const rows = Array.from({ length: 21 }, (_, i) => ({
+    video_id: i === 20 || i === 19 ? "0" : String(i),
+    id: String(i),
+    stage: i === 20 ? "face" : "voice",
+    title: "Clip " + i,
+    state: i === 19 ? "failed" : "committed",
+    created_at: "2026-12-19T10:00:00Z",
+    attempts: 1,
+    revision: 1,
+  }));
+  await page.route(/\/jobs(\?.*)?$/, (route) => {
+    const n = Number(new URL(route.request().url()).searchParams.get("limit"));
+    return route.fulfill({
+      json: { items: rows.slice(0, n), next_cursor: null },
+    });
+  });
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  const group = page.locator(".recording-work").filter({ hasText: "Clip 0" });
+  await expect(group).toContainText("2 of 2 stages complete");
+  await expect(
+    page.getByRole("button", { name: /Needs attention 0/ }),
+  ).toBeVisible();
+  await group.getByRole("button", { name: /Clip 0/ }).click();
+  await group.getByText("Previous runs (1)").click();
+  await expect(group.getByText("failed", { exact: true })).toBeVisible();
+  await expect(
+    group.getByRole("link", { name: /Face tracking/ }),
+  ).toBeVisible();
+});

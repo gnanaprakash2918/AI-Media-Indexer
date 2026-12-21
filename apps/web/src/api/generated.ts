@@ -1896,6 +1896,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                by_video?: boolean;
+                offset?: number;
             };
             header?: never;
             path: {

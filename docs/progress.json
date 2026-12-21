@@ -666,6 +666,17 @@
       "checks": [
         {
           "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p25_jobs.py"
+          ],
+          "exit": 0,
+          "seconds": 3.594
+        },
+        {
+          "command": [
             "npm",
             "--prefix",
             "apps/web",
@@ -675,13 +686,13 @@
             "p25"
           ],
           "exit": 0,
-          "seconds": 15.938
+          "seconds": 20.343
         }
       ],
       "blocked_by": [
-        "Live connectors, cross-device progress, reconnect replay and stage ranges remain open."
+        "Live connectors, cross-device progress, replay after long disconnections and stage coverage ranges remain open."
       ],
-      "revision_or_diff_id": "c4adb3b17b2281a0fe556dc33100358b4bc0fb1549a44da6c0937c29c7e88a67",
+      "revision_or_diff_id": "5f2367571f65ac4c4618f34237766fa8c805e4cbec927e8b80570819684a7359",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {

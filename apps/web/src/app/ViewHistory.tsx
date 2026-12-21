@@ -16,8 +16,16 @@ type Entry = {
 const HistoryEntries = createContext<Map<string, Entry> | null>(null);
 const View = createContext<Entry | null>(null);
 
-// The enclosing workspace owns this bounded history. Store control values only,
-// never API responses, media, approval flags or outstanding requests.
+// Keep controls across index publications while the workspace reloads its data.
+// Changes in access replace this provider and discard the whole history.
+export function HistoryScope({ children }: { children: ReactNode }) {
+  const [entries] = useState(() => new Map<string, Entry>());
+  return (
+    <HistoryEntries.Provider value={entries}>{children}</HistoryEntries.Provider>
+  );
+}
+
+// Never store API responses, media, approval flags or outstanding requests.
 export function useForgetPage() {
   const entries = useContext(HistoryEntries);
   const view = useContext(View);
@@ -56,7 +64,7 @@ export function ViewHistory({
   checking: boolean;
   children: ReactNode;
 }) {
-  const [entries] = useState(() => new Map<string, Entry>());
+  const entries = useContext(HistoryEntries)!;
   const location = useLocation();
   const id = location.state?.viewKey ?? location.key;
   const path = location.pathname;
@@ -140,9 +148,5 @@ function Page({
       for (const event of events) window.removeEventListener(event, stop, true);
     };
   }, [entries, id, entry]);
-  return (
-    <HistoryEntries.Provider value={entries}>
-      <View.Provider value={entry}>{children}</View.Provider>
-    </HistoryEntries.Provider>
-  );
+  return <View.Provider value={entry}>{children}</View.Provider>;
 }

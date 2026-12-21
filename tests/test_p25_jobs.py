@@ -1,0 +1,75 @@
+"""Recording-sized pages preserve scope and stage identities."""
+
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+
+from indexer.api.routes.jobs import job_info, jobs
+from indexer.db import tables as t
+from indexer.db.session import engine, settings
+from indexer.worker.scheduler import enqueue
+from tools.seed import identity, seed
+
+
+async def test_recording_pages_and_stage_details(monkeypatch):
+    await seed()
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    actor = {"tenant_id": identity("tenantStudio"), "library_id": identity("Studio")}
+    epoch = 100_000 + uuid4().int % 1_000_000
+    owner = dict(actor, epoch=epoch, role="reviewer")
+    expected = {}
+    async with engine.connect() as db:
+        for _ in range(2):
+            video, revision = uuid4(), uuid4()
+            await db.execute(
+                t.sources.insert().values(
+                    **actor, id=video, title="Same.mp4", kind="video", state="published"
+                )
+            )
+            await db.execute(
+                t.revisions.insert().values(
+                    **actor,
+                    id=revision,
+                    video_id=video,
+                    version=1,
+                    object_ref=str(revision),
+                    object_version="1",
+                    size=1,
+                    content_digest="0" * 64,
+                    duration_ms=4000,
+                )
+            )
+            core = await enqueue(db, actor, epoch, "subtitle", "test", revision)
+            await db.execute(t.jobs.update().where(t.jobs.c.id == core).values(state="committed"))
+            children = {
+                await enqueue(db, actor, epoch, kind, "analysis/" + str(core), revision)
+                for kind in ("face", "voice", "object")
+            }
+            await enqueue(db, actor, epoch - 1, "scene", "expired", revision)
+            expected[video] = {core, *children}
+            parent = await job_info(core, owner, db)
+            assert {row["id"] for row in parent["analyses"]} == children
+            assert parent["other_stages"] == []
+            stage = await job_info(next(iter(children)), owner, db)
+            assert {row["id"] for row in stage["other_stages"]} == expected[video] - {stage["id"]}
+
+        for offset in range(2):
+            page = await jobs(owner, db, by_video=True, limit=1, offset=offset)
+            assert page["next_cursor"] == (1 if offset == 0 else None)
+            video = page["items"][0]["video_id"]
+            assert {item["id"] for item in page["items"]} == expected.pop(video)
+        assert not expected
+
+        # A caller without recording visibility must not learn which jobs share a source.
+        operator = dict(owner, role="operator")
+        hidden = await jobs(operator, db, by_video=True, limit=1)
+        assert len(hidden["items"]) == 1
+        assert hidden["items"][0]["video_id"] is None
+        assert "other_stages" not in await job_info(core, operator, db)
+        other = dict(owner, library_id=identity("Workshop"), tenant_id=identity("tenantWorkshop"))
+        assert not (await jobs(other, db, by_video=True))["items"]
+        with pytest.raises(HTTPException) as exc:
+            await job_info(core, other, db)
+        assert exc.value.status_code == 404
+        await db.rollback()

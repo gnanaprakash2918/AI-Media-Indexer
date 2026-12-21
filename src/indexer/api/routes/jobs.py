@@ -22,11 +22,14 @@ class Action(BaseModel):
     expected_revision: int
 
 
+def recording_access(user):
+    # Only the local reviewer sees filenames and recording associations.
+    return settings.auth_mode == "local" and user["role"] == "reviewer"
+
+
 def listing(user):
-    # Only an owner's own local uploads expose filenames and recording links.
-    details = settings.auth_mode == "local" and user["role"] == "reviewer"
     query = select(t.jobs).where(within(t.jobs, user), j.epoch == user["epoch"])
-    if details:
+    if recording_access(user):
         latest = (
             select(t.outbox.c.topic)
             .where(
@@ -112,14 +115,41 @@ def summary(row):
 
 
 @library.get("/jobs")
-async def jobs(user=Depends(require("import")), db=Depends(transaction), limit: int = 20):
-    rows = (
-        await db.execute(listing(user).order_by(j.created_at.desc()).limit(min(100, max(limit, 1))))
-    ).all()
+async def jobs(
+    user=Depends(require("import")),
+    db=Depends(transaction),
+    limit: int = 20,
+    by_video: bool = False,
+    offset: int = 0,
+):
+    count, start = min(100, max(limit, 1)), max(0, offset)
+    query = listing(user)
+    grouped = by_video and recording_access(user)
+    if grouped:
+        # Page recording IDs first. Limiting individual jobs can cut the core
+        # off its analyses or make a partially loaded recording look finished.
+        key = func.coalesce(t.revisions.c.video_id, j.id)
+        page = (
+            select(key.label("recording"), func.count().over().label("total"))
+            .select_from(t.jobs)
+            .outerjoin(t.revisions, t.revisions.c.id == j.revision_id)
+            .where(within(t.jobs, user), j.epoch == user["epoch"])
+            .group_by(key)
+            .order_by(func.max(j.created_at).desc(), key)
+            .offset(start)
+            .limit(count)
+            .subquery()
+        )
+        query = query.join(page, page.c.recording == key).add_columns(page.c.total)
+    else:
+        query = query.offset(start).limit(count + 1)
+    rows = (await db.execute(query.order_by(j.created_at.desc(), j.id))).all()
+    more = bool(rows and rows[0].total > start + count) if grouped else len(rows) > count
     return {
-        "items": [summary(row) for row in rows],
+        "items": [summary(row) for row in (rows if grouped else rows[:count])],
         "epoch": str(user["epoch"]),
-        "next_cursor": None,
+        "next_cursor": start + count if more else None,
+        "by_video": grouped,
     }
 
 
@@ -151,22 +181,24 @@ async def job_info(job_id: UUID, user=Depends(require("import")), db=Depends(tra
                 .order_by(r.purpose)
             )
         )
-    if (
-        row.state == "committed"
-        and row.stage in ("subtitle", "transcribe", "playback")
-        and result["video_id"]
-    ):
-        children = await db.execute(
-            listing(user)
-            .where(
-                within(t.jobs, user),
-                j.epoch == user["epoch"],
-                j.revision_id == row.revision_id,
-                j.input_version == "analysis/" + str(row.id),
+    if result["video_id"]:
+        related = (
+            await db.execute(
+                listing(user)
+                .where(t.revisions.c.video_id == result["video_id"], j.id != job_id)
+                .order_by(j.created_at.desc(), j.id)
             )
-            .order_by(j.stage)
-        )
-        result["analyses"] = [summary(child) for child in children]
+        ).all()
+        result["other_stages"] = []
+        if row.state == "committed" and row.stage in ("subtitle", "transcribe", "playback"):
+            result["analyses"] = []
+        for stage in related:
+            child = (
+                "analyses" in result
+                and stage.revision_id == row.revision_id
+                and stage.input_version == "analysis/" + str(row.id)
+            )
+            result["analyses" if child else "other_stages"].append(summary(stage))
     return result
 
 

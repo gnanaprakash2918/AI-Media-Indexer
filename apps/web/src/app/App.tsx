@@ -16,6 +16,7 @@ import {
 import { Frame } from "./Frame";
 import { client, post, RequestError, type Session } from "../api/client";
 import { Workspace } from "./Workspace";
+import { HistoryScope } from "./ViewHistory";
 
 type Mode = "local" | "fixture" | "oidc";
 export function App() {
@@ -143,20 +144,23 @@ export function App() {
       ) : !defaultLibrary ? (
         <p>No library memberships</p>
       ) : library ? (
-        <Workspace
+        <HistoryScope
           key={[
             session.principal_id,
             library.id,
             library.epoch,
-            library.generation,
             library.role,
             ...library.actions,
           ].join(":")}
-          checking={checking || (returning && !preview)}
-          session={session}
-          library={library}
-          invalidate={refresh}
-        />
+        >
+          <Workspace
+            key={library.generation}
+            checking={checking || (returning && !preview)}
+            session={session}
+            library={library}
+            invalidate={refresh}
+          />
+        </HistoryScope>
       ) : (
         <div className="row">
           <p>This library is unavailable.</p>

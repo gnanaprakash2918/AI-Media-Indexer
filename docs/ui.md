@@ -2,6 +2,8 @@
 
 Open [the studio](http://localhost:5173/). Local mode opens as a single owner. Choose the current library in the top bar. On narrow screens use the menu button to open navigation.
 
+Back and Forward restore filters, tabs, the scroll position, paused playhead and in-progress selections within this workspace. You can also return to a section from the sidebar. When indexing finishes, the app keeps your controls and fetches current results. The last 32 views are kept in memory and cleared on reload, library change, access change or sign-out. Approval checkboxes always require a new review.
+
 ## Choose what to index
 
 After **Start upload**, review the recording and the **Multimodal indexing** choices. **All available** selects installed analyses by default for single files and batches. Clear any checkboxes you want to exclude or select **Core only** for playback, available video frame embeddings and caption indexing. The core uses supplied SRT text when present, otherwise it transcribes speech when the audio stream and speech model are available. Sound classification and speaker separation still use the audio when you supply subtitles.
@@ -14,7 +16,9 @@ For earlier recordings, **Tracking & masks** offers **Index objects**, **Index s
 
 ### Watch a recording finish
 
-Open **Jobs** and choose the recording. The core job shows playback preparation, transcription, caption embedding and frame indexing as applicable. A measured bar shows the most recent sample time or encoded cue count. A moving bar means the provider is working but has no current position to report. Counts for long detector jobs refer to the current five-minute batch.
+Open **Jobs** and expand a recording. Each video has a single row, including when its stages run at the same time. Counts refer to recordings on the current page. A recording can have active work and a stage that needs attention at the same time. Jobs without an authorized recording ID stay separate. Select a stage for its timeline or use the controls beside it. Superseded stages appear in **Previous runs**. Back takes you to the expanded recording.
+
+The overview counts completed stages. Stages can take different amounts of time, so this count cannot predict time remaining. The core job shows playback preparation, transcription, caption embedding and frame indexing as applicable. A measured bar shows the most recent sample time or encoded cue count. A moving bar means the provider is working but has no current position to report. Counts for long detector jobs refer to the current five-minute batch.
 
 After the core index commits, selected analyses run in parallel. Each card shows the operation, elapsed time and output count once it commits. Select the card to pause, retry or cancel that individual job. A committed core job can still have pending or failed analyses. Two CPU slots are enabled by default. Set `INDEXER_CPU_WORKERS` to 1, 2 or 3 before starting the worker to adjust for memory and CPU capacity. GPU-heavy worker jobs share a separate serial queue per worker process.
 

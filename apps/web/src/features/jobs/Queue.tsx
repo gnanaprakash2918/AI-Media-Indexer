@@ -1,15 +1,14 @@
+import { useViewState } from "../../app/ViewHistory";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
-  AudioLines,
   Check,
   ChevronRight,
   CircleAlert,
   Clock3,
-  FileText,
   Film,
   LoaderCircle,
   Pause,
@@ -25,6 +24,7 @@ import "./jobs.css";
 
 interface Job {
   analyses?: Job[];
+  other_stages?: Job[];
   planned?: string[];
   measurement?: {
     unit: string;
@@ -226,7 +226,9 @@ function AnalysisCard({ job, root }: { job: Job; root: string }) {
             ? "text intervals"
             : job.stage === "sound"
               ? "sound events"
-              : "object tracks";
+              : job.stage === "object"
+                ? "object tracks"
+                : null;
   return (
     <Link className={"work-stage " + job.state} to={root + "/jobs/" + job.id}>
       <div className="row">
@@ -241,9 +243,9 @@ function AnalysisCard({ job, root }: { job: Job; root: string }) {
       ) : (
         <small>
           {job.state === "committed"
-            ? (job.cue_count ?? 0).toLocaleString() +
-              " " +
-              unit +
+            ? (unit
+                ? (job.cue_count ?? 0).toLocaleString() + " " + unit
+                : "Queued " + when(job.created_at)) +
               " · " +
               elapsed(job)
             : activity(job)}
@@ -495,15 +497,194 @@ function Details({
               </div>
             ))}
           </dl>
+          {!!j.other_stages?.length && (
+            <div className="analysis-jobs">
+              <h3>Also on this recording</h3>
+              {j.other_stages.map((row) => (
+                <AnalysisCard key={row.id} job={row} root={root} />
+              ))}
+            </div>
+          )}
         </aside>
       </div>
     </>
   );
 }
+type RecordingWork = {
+  key: string;
+  title: string;
+  current: Job[];
+  previous: Job[];
+};
+
+function groupRecordings(rows: Job[]) {
+  const groups = new Map<string, RecordingWork>();
+  // A filename can be reused. Restricted or unattached jobs have no safe join key.
+  for (const row of rows) {
+    const key = row.video_id ? "video:" + row.video_id : "job:" + row.id;
+    const group: RecordingWork = groups.get(key) ?? {
+      key,
+      title: row.title ?? labels[row.stage] ?? row.stage,
+      current: [],
+      previous: [],
+    };
+    // The list is newest first. Older runs remain inspectable, but a replaced
+    // failure must not keep a successful re-index in the attention tab forever.
+    const superseded =
+      row.stage !== "mask" &&
+      ["committed", "failed", "cancelled"].includes(row.state) &&
+      group.current.some((other) => other.stage === row.stage);
+    (superseded ? group.previous : group.current).push(row);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+function inTab(group: RecordingWork, name: string) {
+  if (name === "All") return true;
+  const matches = (row: Job) => filters[name].includes(row.state);
+  return name === "Finished"
+    ? group.current.every(matches)
+    : group.current.some(matches);
+}
+
+const priorities = [
+  "failed",
+  "running",
+  "paused",
+  "retry_wait",
+  "ready",
+  "cancelled",
+  "committed",
+];
+
+function RecordingRow({
+  group,
+  root,
+  expanded,
+  toggle,
+  buttons,
+}: {
+  group: RecordingWork;
+  root: string;
+  expanded: boolean;
+  toggle: () => void;
+  buttons: (row: Job) => React.ReactNode;
+}) {
+  const { current, previous } = group;
+  const [showPrevious, togglePrevious] = useViewState(
+    "jobs.previous." + group.key,
+    false,
+  );
+  const lead =
+    priorities
+      .map((state) => current.find((row) => row.state === state))
+      .find(Boolean) ?? current[0];
+  const finished = current.filter((row) => row.state === "committed").length;
+  const working = current.filter((row) => row.state === "running");
+  const stageName = labels[lead.stage] ?? lead.stage;
+  const summary =
+    working.length > 1
+      ? working.map((row) => labels[row.stage] ?? row.stage).join(" · ")
+      : lead.state === "running"
+        ? activity(lead)
+        : lead.state === "committed"
+          ? current.length === 1
+            ? jobLabel(lead)
+            : "All stages complete"
+          : stageName + " · " + activity(lead);
+  const renderStage = (row: Job) => (
+    <div key={row.id} className="queue-stage">
+      <Link to={root + "/jobs/" + row.id}>
+        <span className={"stage-mark " + row.state} />
+        <div>
+          <strong>{labels[row.stage] ?? row.stage}</strong>
+          {row.state === "running" ? (
+            <LiveProgress job={row} />
+          ) : (
+            <small>
+              {row.state === "committed" &&
+              row.frame_count &&
+              ![
+                "face",
+                "voice",
+                "sound",
+                "scene",
+                "mask",
+                "object",
+                "ocr",
+              ].includes(row.stage)
+                ? jobLabel(row) + " · "
+                : null}
+              {when(row.created_at)}
+              {row.attempts > 1 ? " · " + row.attempts + " attempts" : ""}
+            </small>
+          )}
+        </div>
+        <Badge state={row.state} />
+        <ChevronRight size={15} />
+      </Link>
+      <div className="row stage-actions">{buttons(row)}</div>
+    </div>
+  );
+  return (
+    <article className="recording-work">
+      <button
+        className="recording-summary"
+        aria-expanded={expanded}
+        onClick={toggle}
+      >
+        <span className="kind">
+          <Film size={20} />
+        </span>
+        <span className="work-title">
+          <strong dir="auto">{group.title}</strong>
+          <small>{summary}</small>
+        </span>
+        <span className="work-meter">
+          <span>
+            {finished} of {current.length}{" "}
+            {current.length === 1 ? "stage" : "stages"} complete
+          </span>
+          <progress
+            aria-label="Completed stages"
+            value={finished}
+            max={current.length}
+          />
+        </span>
+        <Badge state={lead.state} />
+        <ChevronRight className="work-chevron" size={17} />
+      </button>
+      {expanded && (
+        <section
+          className="queue-stages"
+          aria-label={"Stages for " + group.title}
+        >
+          {current.map(renderStage)}
+          {previous.length > 0 && (
+            <details
+              open={showPrevious}
+              onToggle={(event) => togglePrevious(event.currentTarget.open)}
+            >
+              <summary>Previous runs ({previous.length})</summary>
+              {previous.map(renderStage)}
+            </details>
+          )}
+        </section>
+      )}
+    </article>
+  );
+}
+
+const pageSize = 20;
 export function Queue({ api, root }: { api: Client; root: string }) {
   const { job } = useParams();
   const [items, setItems] = useState<Job[]>();
-  const [tab, setTab] = useState("All");
+  const [tab, setTab] = useViewState("jobs.tab", "All");
+  const [expanded, expand] = useViewState<string[]>("jobs.expanded", []);
+  const [offset, move] = useViewState("jobs.offset", 0);
+  const [partial, markPartial] = useState(false);
+  const [next, setNext] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reload, refresh] = useState(0);
@@ -512,13 +693,38 @@ export function Queue({ api, root }: { api: Client; root: string }) {
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number;
+    let legacy = false;
+    type JobPage = {
+      items: Job[];
+      next_cursor?: number | null;
+      by_video?: boolean;
+    };
+    async function read(): Promise<JobPage> {
+      if (job) return { items: [await api<Job>("/jobs/" + job, { signal })] };
+      // Older local servers limit rows before they reach the browser. Ask
+      // for their full recent window when the first response may be cut off.
+      const page = await api<JobPage>(
+        `/jobs?by_video=true&limit=${legacy ? 100 : pageSize}&offset=${offset}`,
+        { signal },
+      );
+      if (
+        !legacy &&
+        page.by_video === undefined &&
+        page.next_cursor == null &&
+        page.items.length === pageSize
+      ) {
+        legacy = true;
+        return read();
+      }
+      return page;
+    }
     async function load() {
       try {
-        const rows = job
-          ? [await api<Job>("/jobs/" + job, { signal })]
-          : (await api<{ items: Job[] }>("/jobs", { signal })).items;
+        const page = await read();
         if (!signal.aborted) {
-          setItems(rows);
+          markPartial(page.by_video === undefined && page.items.length >= 100);
+          setItems(page.items);
+          setNext(page.next_cursor ?? null);
           setError("");
         }
       } catch (e) {
@@ -539,9 +745,14 @@ export function Queue({ api, root }: { api: Client; root: string }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [api, job, reload]);
+  }, [api, job, reload, offset]);
   async function action(row: Job, name: string) {
-    if (name === "cancel" && !confirm("Cancel indexing for this recording?"))
+    if (
+      name === "cancel" &&
+      !confirm(
+        "Cancel " + (labels[row.stage] ?? row.stage) + " for this recording?",
+      )
+    )
       return;
     setBusy(true);
     warn("");
@@ -557,20 +768,36 @@ export function Queue({ api, root }: { api: Client; root: string }) {
       refresh((n) => n + 1);
     }
   }
-  const buttons = (row: Job) =>
+  const buttons = (row: Job, scoped = false) =>
     controls[row.state]?.map((name) => {
       const Icon = icons[name as keyof typeof icons];
       return (
-        <button key={name} disabled={busy} onClick={() => action(row, name)}>
+        <button
+          key={name}
+          aria-label={
+            scoped
+              ? name[0].toUpperCase() +
+                name.slice(1) +
+                " " +
+                (labels[row.stage] ?? row.stage)
+              : undefined
+          }
+          disabled={busy}
+          onClick={() => action(row, name)}
+        >
           <Icon size={15} />
           {name[0].toUpperCase() + name.slice(1)}
         </button>
       );
     });
+  function turnPage(position: number) {
+    setItems(undefined);
+    setNext(null);
+    move(position);
+  }
+  const groups = groupRecordings(items ?? []);
   const filtered = (name: string) =>
-    items?.filter(
-      (row) => name === "All" || filters[name].includes(row.state),
-    ) ?? [];
+    groups.filter((group) => inTab(group, name));
   const selected = job && items?.find((j) => j.id === job);
   return (
     <section className="queue">
@@ -580,7 +807,7 @@ export function Queue({ api, root }: { api: Client; root: string }) {
             <ArrowLeft size={21} />
           </Link>
         )}
-        <h1>{job ? "Job details" : "Jobs"}</h1>
+        <h1>{job ? "Recording progress" : "Jobs"}</h1>
         <button className="end" onClick={() => refresh((n) => n + 1)}>
           <RefreshCw size={16} />
           Refresh
@@ -595,6 +822,16 @@ export function Queue({ api, root }: { api: Client; root: string }) {
       )}
       {!job && items && (
         <>
+          <p className="queue-hint">
+            Indexing by recording · Expand a recording to inspect or manage its
+            stages.
+          </p>
+          {partial && (
+            <p role="status">
+              Showing the 100 most recent stages. Earlier stages may be missing
+              until the local API restarts.
+            </p>
+          )}
           <div className="row job-filters">
             {Object.keys(filters).map((t) => (
               <button
@@ -606,45 +843,44 @@ export function Queue({ api, root }: { api: Client; root: string }) {
               </button>
             ))}
           </div>
-          <section className="panel job-list">
+          <section className="panel job-list" aria-label="Work by recording">
             {filtered(tab).length === 0 && (
-              <p className="card">No jobs in this view</p>
+              <p className="card">No recordings in this view</p>
             )}
-            {filtered(tab).map((row) => {
-              const Icon =
-                row.frame_count || row.step === "job.frames"
-                  ? Film
-                  : row.stage === "transcribe"
-                    ? AudioLines
-                    : row.stage === "subtitle"
-                      ? FileText
-                      : Film;
-              return (
-                <article key={row.id}>
-                  <Link to={root + "/jobs/" + row.id}>
-                    <span className="kind">
-                      <Icon size={19} />
-                    </span>
-                    <div>
-                      <b>{row.title ?? row.stage}</b>
-                      <small>
-                        {row.state === "running"
-                          ? activity(row)
-                          : jobLabel(row)}{" "}
-                        ·{" "}
-                        {row.state === "running"
-                          ? elapsed(row)
-                          : when(row.created_at)}
-                      </small>
-                    </div>
-                    <Badge state={row.state} />
-                    <ChevronRight size={17} />
-                  </Link>
-                  {buttons(row)}
-                </article>
-              );
-            })}
+            {filtered(tab).map((group) => (
+              <RecordingRow
+                key={group.key}
+                group={group}
+                root={root}
+                expanded={expanded.includes(group.key)}
+                toggle={() =>
+                  expand((keys) =>
+                    keys.includes(group.key)
+                      ? keys.filter((k) => k !== group.key)
+                      : [...keys, group.key],
+                  )
+                }
+                buttons={(row) => buttons(row, true)}
+              />
+            ))}
           </section>
+          {(offset > 0 || next !== null) && (
+            <nav aria-label="Recording pages" className="row queue-pages">
+              <button
+                disabled={!offset}
+                onClick={() => turnPage(Math.max(0, offset - pageSize))}
+              >
+                Newer recordings
+              </button>
+              <small>Page {1 + offset / pageSize}</small>
+              <button
+                disabled={next === null}
+                onClick={() => next !== null && turnPage(next)}
+              >
+                Older recordings
+              </button>
+            </nav>
+          )}
         </>
       )}
     </section>
