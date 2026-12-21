@@ -70,6 +70,15 @@ function Navigation({
   close?: () => void;
 }) {
   const root = "/l/" + library.id;
+  const location = useLocation();
+  const relative = location.pathname.slice(root.length);
+  const selected =
+    relative.match(/^\/video\/([^/]+)\//)?.[1] ||
+    new URLSearchParams(location.search).get("source");
+  const scope =
+    location.pathname.startsWith(root + "/") && selected
+      ? "?source=" + encodeURIComponent(selected)
+      : "";
   const readable = library.actions.includes("read");
   const ingest = library.actions.includes("import");
   return (
@@ -94,13 +103,17 @@ function Navigation({
         </NavLink>
         {readable && (
           <>
-            <NavLink to={root + "/search"} title="Search" aria-label="Search">
+            <NavLink
+              to={root + "/search" + scope}
+              title="Search"
+              aria-label="Search"
+            >
               <Search />
               <span>Search</span>
             </NavLink>
             {library.actions.includes("review") && (
               <NavLink
-                to={root + "/people"}
+                to={root + "/people" + scope}
                 title="Faces & voices"
                 aria-label="Faces & voices"
               >
@@ -110,7 +123,7 @@ function Navigation({
             )}
             {library.actions.includes("review") && (
               <NavLink
-                to={root + "/tracking"}
+                to={root + "/tracking" + scope}
                 title="Tracking & masks"
                 aria-label="Tracking & masks"
               >
@@ -118,16 +131,24 @@ function Navigation({
                 <span>Tracking &amp; masks</span>
               </NavLink>
             )}
-            <NavLink to={root + "/graph"} title="Graph" aria-label="Graph">
+            <NavLink
+              to={root + "/graph" + scope}
+              title="Graph"
+              aria-label="Graph"
+            >
               <Workflow />
               <span>Graph</span>
             </NavLink>
-            <NavLink to={root + "/agent"} title="Ask AI" aria-label="Ask AI">
+            <NavLink
+              to={root + "/agent" + scope}
+              title="Ask AI"
+              aria-label="Ask AI"
+            >
               <MessagesSquare />
               <span>Ask AI</span>
             </NavLink>
             <NavLink
-              to={root + "/player"}
+              to={root + "/player" + scope}
               title="Player & transcript"
               aria-label="Player & transcript"
             >
@@ -147,7 +168,7 @@ function Navigation({
               <UploadCloud />
               <span>Ingest media</span>
             </NavLink>
-            <NavLink to={root + "/jobs"} title="Jobs" aria-label="Jobs">
+            <NavLink to={root + "/jobs" + scope} title="Jobs" aria-label="Jobs">
               <ListChecks />
               <span>Jobs</span>
             </NavLink>

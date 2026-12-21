@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import Text, func, select
+from sqlalchemy import Text, func, select, true
 
 from indexer.api.deps import current, library, membership_rows, require, transaction, within
 from indexer.db import tables as t
@@ -121,9 +121,14 @@ async def jobs(
     limit: int = 20,
     by_video: bool = False,
     offset: int = 0,
+    video_id: UUID | None = None,
 ):
     count, start = min(100, max(limit, 1)), max(0, offset)
     query = listing(user)
+    if video_id is not None:
+        if not recording_access(user):
+            raise HTTPException(403)
+        query = query.where(t.revisions.c.video_id == video_id)
     grouped = by_video and recording_access(user)
     if grouped:
         # Page recording IDs first. Limiting individual jobs can cut the core
@@ -133,7 +138,11 @@ async def jobs(
             select(key.label("recording"), func.count().over().label("total"))
             .select_from(t.jobs)
             .outerjoin(t.revisions, t.revisions.c.id == j.revision_id)
-            .where(within(t.jobs, user), j.epoch == user["epoch"])
+            .where(
+                within(t.jobs, user),
+                j.epoch == user["epoch"],
+                t.revisions.c.video_id == video_id if video_id is not None else true(),
+            )
             .group_by(key)
             .order_by(func.max(j.created_at).desc(), key)
             .offset(start)

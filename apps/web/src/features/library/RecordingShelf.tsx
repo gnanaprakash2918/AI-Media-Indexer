@@ -1,0 +1,292 @@
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clapperboard,
+  Library,
+  ScanFace,
+  AudioLines,
+  Scan,
+  Captions,
+  Images,
+  Shapes,
+  ScanText,
+  Music2,
+  Network,
+  Search,
+  MessageCircle,
+  ListChecks,
+} from "lucide-react";
+import { Preview } from "./Preview";
+import { useLoad, type ToolProps } from "../tools/RecordingTool";
+import { formatElapsed } from "../review/clock";
+import "./recordings.css";
+
+type Item = {
+  id: string;
+  title: string;
+  duration_ms?: number;
+  frame_count?: number;
+  cue_count?: number;
+};
+export const RecordingAccess = createContext({
+  read: false,
+  review: false,
+  jobs: false,
+});
+export const artifactNames = {
+  scene: "Scenes",
+  object: "Objects",
+  ocr: "Screen text",
+  sound: "Sounds",
+};
+export type Artifact = keyof typeof artifactNames;
+const icons = {
+  scene: Clapperboard,
+  object: Shapes,
+  ocr: ScanText,
+  sound: Music2,
+};
+type Props = ToolProps & {
+  source?: string;
+  items: Item[];
+  all?: boolean;
+  kind?: Artifact;
+  reviewPage?: boolean;
+};
+
+// Keep one selected recording in the URL. Deliberately drop playheads, tracks
+// and other recording-local IDs when changing source.
+export function RecordingShelf({
+  api,
+  root,
+  items,
+  source,
+  all,
+  kind,
+  reviewPage,
+}: Props) {
+  const { pathname, search } = useLocation();
+  const permissions = useContext(RecordingAccess);
+  const rail = useRef<HTMLDivElement>(null);
+  const selected = items.find((v) => v.id === source);
+  const people = pathname === root + "/people";
+  const current = new URLSearchParams(search);
+  function href(id: string) {
+    const base = root + "/video/" + id;
+    if (kind) return base + "/artifacts/" + kind;
+    if (reviewPage || pathname.startsWith(root + "/jobs/"))
+      return reviewPage ? base + "/review" : root + "/jobs?source=" + id;
+    const params = new URLSearchParams({ source: id });
+    if (people) {
+      if (current.get("kind") === "voice") params.set("kind", "voice");
+      if (current.get("view") === "clips") params.set("view", "clips");
+    }
+    return pathname + "?" + params;
+  }
+  useLayoutEffect(() => {
+    const list = rail.current;
+    const tile = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (list && tile)
+      list.scrollLeft =
+        tile.offsetLeft - (list.clientWidth - tile.offsetWidth) / 2;
+  }, [source, items.length]);
+  if (!permissions.read || (!items.length && !source)) return null;
+  return (
+    <section className="recording-shelf" aria-label="Browse recordings">
+      {items.length > 0 && (
+        <div className="shelf-track">
+          {items.length > 2 && (
+            <button
+              aria-label="Earlier recordings"
+              onClick={() =>
+                rail.current?.scrollBy({
+                  left: -rail.current.clientWidth * 0.8,
+                })
+              }
+            >
+              <ChevronLeft size={16} />
+            </button>
+          )}
+          <div className="shelf-cards" ref={rail}>
+            {all && (
+              <Link
+                aria-label="Browse all recordings"
+                aria-current={!source}
+                to={pathname + "?source="}
+              >
+                <Library size={18} />
+                All recordings
+              </Link>
+            )}
+            {items.map((v) => (
+              <Link
+                key={v.id}
+                aria-label={
+                  "Open recording " + v.title + " · " + v.id.slice(0, 6)
+                }
+                title={v.title}
+                aria-current={v.id === source}
+                to={href(v.id)}
+              >
+                <Preview
+                  api={api}
+                  video={v.id}
+                  at={Math.floor((v.duration_ms ?? 0) / 2)}
+                />
+                <span>
+                  <strong dir="auto">{v.title}</strong>
+                  <small>
+                    {v.duration_ms != null &&
+                      formatElapsed(v.duration_ms).slice(0, -4)}
+                    {v.duration_ms != null && " · "}
+                    {v.id.slice(0, 6)}
+                  </small>
+                </span>
+              </Link>
+            ))}
+          </div>
+          {items.length > 2 && (
+            <button
+              aria-label="Later recordings"
+              onClick={() =>
+                rail.current?.scrollBy({ left: rail.current.clientWidth * 0.8 })
+              }
+            >
+              <ChevronRight size={16} />
+            </button>
+          )}
+        </div>
+      )}
+      {source && (
+        <Artifacts
+          key={source}
+          api={api}
+          root={root}
+          source={source}
+          item={selected}
+        />
+      )}
+    </section>
+  );
+}
+
+function Counts({
+  api,
+  source,
+  children,
+}: {
+  api: ToolProps["api"];
+  source: string;
+  children: (stats?: Record<string, number>) => React.ReactNode;
+}) {
+  const { value } = useLoad<Record<string, number>>(
+    api,
+    "/stats?video_id=" + encodeURIComponent(source),
+  );
+  return children(value?.recordings ? value : undefined);
+}
+
+function Artifacts({
+  api,
+  root,
+  source,
+  item,
+}: ToolProps & { source: string; item?: Item }) {
+  const { review, jobs } = useContext(RecordingAccess);
+  const { pathname, search } = useLocation();
+  const video = "/video/" + encodeURIComponent(source);
+  const scoped = "?source=" + encodeURIComponent(source);
+  const active = pathname.slice(root.length);
+  function links(stats?: Record<string, number>) {
+    function link(
+      to: string,
+      label: string,
+      Icon: typeof Images,
+      count?: number,
+      selected = active === to.split("?")[0],
+    ) {
+      return (
+        <Link
+          key={to}
+          aria-current={selected ? "page" : undefined}
+          to={root + to}
+        >
+          <Icon size={15} aria-hidden />
+          {label}
+          {count != null && <b>{count.toLocaleString()}</b>}
+        </Link>
+      );
+    }
+    const voices = new URLSearchParams(search).get("kind") === "voice";
+    return (
+      <div
+        className="artifact-links"
+        role="group"
+        aria-label="Recording artifacts"
+      >
+        {link(
+          video + "/review",
+          "Frames",
+          Images,
+          stats?.frames ?? item?.frame_count,
+        )}
+        {link(
+          "/player" + scoped,
+          "Transcript",
+          Captions,
+          stats?.cues ?? item?.cue_count,
+        )}
+        {review && (
+          <>
+            {link(
+              "/people" + scoped + "&kind=face",
+              "Face clips",
+              ScanFace,
+              stats?.face,
+              active === "/people" && !voices,
+            )}
+            {link(
+              "/people" + scoped + "&kind=voice",
+              "Voice clips",
+              AudioLines,
+              stats?.voice,
+              active === "/people" && voices,
+            )}
+            {link("/tracking" + scoped, "Masks", Scan, stats?.mask)}
+          </>
+        )}
+        {(Object.keys(artifactNames) as Artifact[]).map((kind) =>
+          link(
+            video + "/artifacts/" + kind,
+            artifactNames[kind],
+            icons[kind],
+            stats?.[kind],
+          ),
+        )}
+        {link("/search" + scoped, "Find moments", Search)}
+        {link("/agent" + scoped, "Ask about video", MessageCircle)}
+        {link("/graph" + scoped, "Connections", Network)}
+        {jobs && link("/jobs" + scoped, "Indexing", ListChecks)}
+      </div>
+    );
+  }
+  return review ? (
+    <Counts api={api} source={source}>
+      {links}
+    </Counts>
+  ) : (
+    links()
+  );
+}
+
+// Pages without an existing recording picker use the same permitted catalog.
+export function CatalogShelf(props: Omit<Props, "items">) {
+  const access = useContext(RecordingAccess);
+  return access.read ? <LoadedShelf {...props} /> : null;
+}
+function LoadedShelf(props: Omit<Props, "items">) {
+  const { value } = useLoad<{ items: Item[] }>(props.api, "/videos");
+  return <RecordingShelf {...props} items={value?.items ?? []} />;
+}

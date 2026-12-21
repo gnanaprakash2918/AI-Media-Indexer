@@ -1,3 +1,5 @@
+import { RecordingShelf } from "../library/RecordingShelf";
+import { useSearchParams } from "react-router-dom";
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { useViewState } from "../../app/ViewHistory";
 import { MeasuredResults, type Measurement } from "./MeasuredResults";
@@ -89,8 +91,15 @@ export function SearchPage({
   memory: { current: SearchState | null };
   prepareAsk: (question: string, video: string, transcript: boolean) => void;
 }) {
+  const [params, changeSource] = useSearchParams();
+  const requested = params.get("source");
   const [submittedSearch, setSubmittedSearch] =
-    useViewState<SearchState | null>("submitted", memory.current);
+    useViewState<SearchState | null>(
+      "submitted",
+      requested === null || (memory.current?.video_id ?? "") === requested
+        ? memory.current
+        : null,
+    );
   const [index, setIndex] = useState<{
     items: Recording[];
     frames: number;
@@ -98,7 +107,7 @@ export function SearchPage({
   }>();
   const [video, setVideo] = useViewState(
     "SearchPage.video",
-    submittedSearch?.video_id ?? "",
+    requested ?? submittedSearch?.video_id ?? "",
   );
   const pair = parsePair(submittedSearch?.query ?? "");
   const tabs = [
@@ -219,6 +228,7 @@ export function SearchPage({
     );
     setScene(savedPair?.[1] ?? "");
 
+    if (requested !== null) saved = { ...saved, video_id: requested || null };
     setVideo(saved.video_id ?? "");
     setQuery(savedPair?.[2] ?? saved.query);
     setLanguage(saved.language);
@@ -326,6 +336,7 @@ export function SearchPage({
     }
   }
   const [context] = useState(readContext);
+  const scoped = video ? "?source=" + encodeURIComponent(video) : "";
   const selected = video
     ? index?.items.find((item) => item.id === video)
     : undefined;
@@ -355,6 +366,15 @@ export function SearchPage({
         Describe a scene, enter a saved track name or try “face named Atlas” or
         “voice named River”.
       </p>
+      {index && (
+        <RecordingShelf
+          api={api}
+          root={root}
+          source={video}
+          items={index.items}
+          all
+        />
+      )}
       <div className="row search-modes">
         {tabs.map((t) => (
           <button
@@ -368,7 +388,7 @@ export function SearchPage({
             {t}
           </button>
         ))}
-        <Link className="track-link" to={root + "/people"}>
+        <Link className="track-link" to={root + "/people" + scoped}>
           Faces &amp; voices <ArrowUpRight size={15} />
         </Link>
       </div>
@@ -380,6 +400,11 @@ export function SearchPage({
             onChange={(e) => {
               reset();
               setVideo(e.target.value);
+              if (requested !== null)
+                changeSource(
+                  { source: e.target.value },
+                  { state: { fresh: true } },
+                );
             }}
           >
             <option value="">All recordings</option>
@@ -633,7 +658,7 @@ export function SearchPage({
             lookup.mode === "fast" && (
               <Link
                 className="row accent"
-                to={root + "/agent"}
+                to={root + "/agent" + scoped}
                 state={{ fresh: true }}
                 onClick={() => {
                   prepareAsk(
@@ -708,8 +733,12 @@ export function SearchPage({
                 <h2>Tracks at matching moments</h2>
                 {response.overlap_clips.more && (
                   <div className="row end">
-                    <Link to={root + "/people"}>Faces &amp; voices</Link>
-                    <Link to={root + "/tracking"}>Tracking &amp; masks</Link>
+                    <Link to={root + "/people" + scoped}>
+                      Faces &amp; voices
+                    </Link>
+                    <Link to={root + "/tracking" + scoped}>
+                      Tracking &amp; masks
+                    </Link>
                   </div>
                 )}
               </div>
@@ -755,7 +784,12 @@ export function SearchPage({
                       ? root +
                         "/tracking" +
                         (lookup?.video_id ? "?source=" + lookup.video_id : "")
-                      : root + "/people?kind=" + response.track_kind
+                      : root +
+                        "/people?kind=" +
+                        response.track_kind +
+                        (lookup?.video_id
+                          ? "&source=" + encodeURIComponent(lookup.video_id)
+                          : "")
                   }
                 >
                   Browse and index tracks <ArrowUpRight size={16} />

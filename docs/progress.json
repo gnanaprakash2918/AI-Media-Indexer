@@ -655,13 +655,13 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 34.375
+          "seconds": 44.875
         }
       ],
       "blocked_by": [
-        "Long queues, assistive-technology review, cold networking and large-library performance remain open."
+        "Full intake wizard, interval consent, large libraries, long queues, cold networking, assistive technology, 120-hour and live qualification remain open."
       ],
-      "revision_or_diff_id": "c8b47f624bd49bc7c59a111830d483ac4e6cc2fca2c059f2dab095217f14f9b6",
+      "revision_or_diff_id": "00a5659487d8029433b0b8040990682961a78b8b6e195508da6810c5954bb744",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {

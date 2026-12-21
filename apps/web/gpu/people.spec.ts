@@ -448,6 +448,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
     for (const key of ["mask", "face", "detections", "voice"])
       expect(counts[key]).toBeGreaterThan(0);
     await page.goto(root + "/people?source=" + video);
+    await button("Clip details").click();
     await clips
       .filter({ hasText: "Atlas" })
       .first()

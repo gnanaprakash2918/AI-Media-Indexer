@@ -39,6 +39,10 @@ npm.cmd --prefix apps/web run dev -- --host localhost --port 5173 --strictPort
 Look for `status` equal to `ready`, then open **[http://localhost:5173](http://localhost:5173/)**.
 With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 
+## Open a video's artifacts
+
+Open **Dashboard** and click a recording. Use the row below its thumbnail to switch between frames, transcript, faces, voices, masks, scenes, detected objects, screen text, sounds, graph and jobs. Choose **All recordings** in Search to return to library-wide results. See [the recording controls](docs/ui.md#browse-a-single-recording).
+
 ## Restart after a clustering update
 
 1. Check **Jobs** and wait for active indexing to finish.

@@ -2012,6 +2012,7 @@ export interface operations {
                 limit?: number;
                 by_video?: boolean;
                 offset?: number;
+                video_id?: string | null;
             };
             header?: never;
             path: {

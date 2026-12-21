@@ -54,6 +54,12 @@ async def test_recording_pages_and_stage_details(monkeypatch):
             stage = await job_info(next(iter(children)), owner, db)
             assert {row["id"] for row in stage["other_stages"]} == expected[video] - {stage["id"]}
 
+        for chosen, members in expected.items():
+            scoped = await jobs(owner, db, by_video=True, limit=1, video_id=chosen)
+            assert {item["id"] for item in scoped["items"]} == members
+            assert scoped["next_cursor"] is None
+            assert not (await jobs(owner, db, video_id=chosen, by_video=True, offset=1))["items"]
+
         for offset in range(2):
             page = await jobs(owner, db, by_video=True, limit=1, offset=offset)
             assert page["next_cursor"] == (1 if offset == 0 else None)
@@ -63,12 +69,16 @@ async def test_recording_pages_and_stage_details(monkeypatch):
 
         # A caller without recording visibility must not learn which jobs share a source.
         operator = dict(owner, role="operator")
+        with pytest.raises(HTTPException) as denied:
+            await jobs(operator, db, video_id=video, by_video=True)
+        assert denied.value.status_code == 403
         hidden = await jobs(operator, db, by_video=True, limit=1)
         assert len(hidden["items"]) == 1
         assert hidden["items"][0]["video_id"] is None
         assert "other_stages" not in await job_info(core, operator, db)
         other = dict(owner, library_id=identity("Workshop"), tenant_id=identity("tenantWorkshop"))
         assert not (await jobs(other, db, by_video=True))["items"]
+        assert not (await jobs(other, db, by_video=True, video_id=video))["items"]
         with pytest.raises(HTTPException) as exc:
             await job_info(core, other, db)
         assert exc.value.status_code == 404

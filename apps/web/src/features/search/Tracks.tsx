@@ -1,3 +1,4 @@
+import { RecordingShelf } from "../library/RecordingShelf";
 import { useViewState } from "../../app/ViewHistory";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracks.css";
@@ -151,6 +152,12 @@ function Collection({
     : catalog.items[0];
   return (
     <>
+      <RecordingShelf
+        api={api}
+        root={root}
+        source={selected?.video_id}
+        items={catalog.items.map((v) => ({ ...v, id: v.video_id }))}
+      />
       <section className="panel source-picker">
         <label>
           Recording

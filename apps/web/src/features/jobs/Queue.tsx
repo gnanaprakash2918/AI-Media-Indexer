@@ -1,3 +1,5 @@
+import { CatalogShelf } from "../library/RecordingShelf";
+import { useSearchParams } from "react-router-dom";
 import { useViewState } from "../../app/ViewHistory";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -679,6 +681,8 @@ function RecordingRow({
 const pageSize = 20;
 export function Queue({ api, root }: { api: Client; root: string }) {
   const { job } = useParams();
+  const [params] = useSearchParams();
+  const source = job ? null : params.get("source");
   const [items, setItems] = useState<Job[]>();
   const [tab, setTab] = useViewState("jobs.tab", "All");
   const [expanded, expand] = useViewState<string[]>("jobs.expanded", []);
@@ -704,7 +708,8 @@ export function Queue({ api, root }: { api: Client; root: string }) {
       // Older local servers limit rows before they reach the browser. Ask
       // for their full recent window when the first response may be cut off.
       const page = await api<JobPage>(
-        `/jobs?by_video=true&limit=${legacy ? 100 : pageSize}&offset=${offset}`,
+        `/jobs?by_video=true&limit=${legacy ? 100 : pageSize}&offset=${offset}` +
+          (source ? "&video_id=" + encodeURIComponent(source) : ""),
         { signal },
       );
       if (
@@ -723,7 +728,11 @@ export function Queue({ api, root }: { api: Client; root: string }) {
         const page = await read();
         if (!signal.aborted) {
           markPartial(page.by_video === undefined && page.items.length >= 100);
-          setItems(page.items);
+          setItems(
+            source
+              ? page.items.filter((j) => j.video_id === source)
+              : page.items,
+          );
           setNext(page.next_cursor ?? null);
           setError("");
         }
@@ -745,7 +754,7 @@ export function Queue({ api, root }: { api: Client; root: string }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [api, job, reload, offset]);
+  }, [api, job, reload, offset, source]);
   async function action(row: Job, name: string) {
     if (
       name === "cancel" &&
@@ -813,6 +822,14 @@ export function Queue({ api, root }: { api: Client; root: string }) {
           Refresh
         </button>
       </div>
+      {(!job || (selected && selected.video_id)) && (
+        <CatalogShelf
+          api={api}
+          root={root}
+          source={(selected && selected.video_id) || source || undefined}
+          all={!job}
+        />
+      )}
       {(error || warning) && <p role="alert">{error || warning}</p>}
       {!items && !error && <p role="status">Loading jobs…</p>}
       {selected && (

@@ -1,3 +1,4 @@
+import { RecordingAccess } from "../features/library/RecordingShelf";
 import { ViewHistory } from "./ViewHistory";
 import { log } from "../telemetry";
 import { lazy, Suspense, useEffect, useRef, useMemo, useState } from "react";
@@ -36,6 +37,11 @@ const TrackingPage = lazy(() =>
 const Tracks = lazy(() =>
   import("../features/search/Tracks").then((module) => ({
     default: module.Tracks,
+  })),
+);
+const ArtifactPage = lazy(() =>
+  import("../features/library/ArtifactPage").then((m) => ({
+    default: m.ArtifactPage,
   })),
 );
 const Explorer = lazy(() =>
@@ -215,6 +221,10 @@ export function Workspace({
                 }
               />
               <Route
+                path="/l/:id/video/:video/artifacts/:kind"
+                element={<ArtifactPage api={api} root={root} />}
+              />
+              <Route
                 path="/l/:id/video/:video/review"
                 element={
                   <ReviewPage
@@ -262,7 +272,15 @@ export function Workspace({
         navigate(root + "/search", { state: { fresh: true } });
       }}
     >
-      <ViewHistory checking={checking}>{routes}</ViewHistory>
+      <RecordingAccess.Provider
+        value={{
+          read: library.actions.includes("read"),
+          review: library.actions.includes("review"),
+          jobs: library.actions.includes("import"),
+        }}
+      >
+        <ViewHistory checking={checking}>{routes}</ViewHistory>
+      </RecordingAccess.Provider>
     </OpenTrackSearch.Provider>
   );
 }

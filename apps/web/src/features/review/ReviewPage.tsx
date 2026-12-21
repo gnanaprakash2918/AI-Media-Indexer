@@ -1,3 +1,4 @@
+import { CatalogShelf } from "../library/RecordingShelf";
 import { useViewState } from "../../app/ViewHistory";
 import {
   ArrowLeft,
@@ -249,6 +250,9 @@ export function ReviewPage({
           <ArrowLeft size={16} /> {graph ? "Back to graph" : "Back to search"}
         </Link>
       </div>
+      {!recording && video && (
+        <CatalogShelf api={api} root={root} source={video} reviewPage />
+      )}
       {error && <p role="alert">{error}</p>}
       {data && (
         <>

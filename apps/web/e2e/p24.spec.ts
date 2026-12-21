@@ -201,3 +201,177 @@ test("dashboard defers heavy tools until opened", async ({ page }) => {
   expect(loaded).toContain("/src/features/search/SearchPage.tsx");
   expect(loaded).not.toContain("/src/features/graph/Explorer.tsx");
 });
+
+test("a selected recording follows its clips across tools and Back", async ({
+  page,
+}) => {
+  await enter(page);
+  const videos = [
+    {
+      id: crypto.randomUUID(),
+      title: "Lake morning.mp4",
+      duration_ms: 23000,
+      frame_count: 23,
+      cue_count: 6,
+    },
+    {
+      id: crypto.randomUUID(),
+      title: "Alpine walk.mp4",
+      duration_ms: 61000,
+      frame_count: 61,
+      cue_count: 12,
+    },
+  ];
+  const [a, b] = videos;
+  await page.route("**/videos", (r) => r.fulfill({ json: { items: videos } }));
+  await page.route("**/stats?video_id=*", (r) =>
+    r.fulfill({
+      json: { recordings: 1, scene: r.request().url().endsWith(a.id) ? 4 : 9 },
+    }),
+  );
+  await page.route("**/search", (r) => {
+    const { query, filters, offset } = r.request().postDataJSON();
+    const [kind] = filters.channels;
+    const [id] = filters.video_ids;
+    const video = videos.find((v) => v.id === id)!;
+    const terms: Record<string, string> = {
+      scene: "scenes",
+      object: "detected objects",
+      ocr: "screen text",
+      sound: "sounds",
+    };
+    if (filters.video_ids.length !== 1 || terms[kind] !== query)
+      return r.fulfill({ status: 422 });
+    return r.fulfill({
+      json: {
+        tracks: {
+          more: offset === 0,
+          items: [
+            {
+              id: crypto.randomUUID(),
+              fragment_id: crypto.randomUUID(),
+              video_id: id,
+              title: video.title,
+              kind,
+              label: kind + " · " + video.title + " · " + offset,
+              start_ms: 1100,
+              end_ms: 2000,
+              state: "estimated",
+              overlap: false,
+            },
+          ],
+        },
+      },
+    });
+  });
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Search", exact: true })
+    .click();
+  const shelf = page.getByRole("region", { name: "Browse recordings" });
+  const link = (name: RegExp) => shelf.getByRole("link", { name });
+  await link(/Open recording Lake/).click();
+  await expect(
+    page.getByRole("combobox", { name: "Recording", exact: true }),
+  ).toHaveValue(a.id);
+  await link(/Scenes.*4/).click();
+  const clips = page.locator(".track-result");
+  await expect(clips).toContainText("scene · Lake morning.mp4 · 0");
+  await page.getByRole("button", { name: "Next clips" }).click();
+  await expect(clips).toContainText("Lake morning.mp4 · 12");
+  await link(/Open recording Alpine/).click();
+  await expect(clips).toContainText("Alpine walk.mp4 · 0");
+  await expect(clips).not.toContainText("Lake");
+  await expect(link(/Scenes.*9/)).toBeVisible();
+  await page.goBack();
+  await expect(clips).toContainText("Lake morning.mp4 · 12");
+  for (const [title, channel] of [
+    ["Objects", "object"],
+    ["Sounds", "sound"],
+    ["Screen text", "ocr"],
+  ]) {
+    await link(new RegExp(title)).click();
+    await expect(clips).toContainText(channel + " · Lake morning.mp4");
+  }
+  await page.screenshot({
+    path: "../../.local/screens/recording-artifacts.png",
+  });
+  for (const w of [320, 800, 1440]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  }
+  await link(/Ask about video/).click();
+  await expect(page.getByLabel("Ask about a recording")).toHaveValue(a.id);
+  await link(/Open recording Alpine/).click();
+  await expect(page.getByLabel("Ask about a recording")).toHaveValue(b.id);
+  const graph = page.waitForRequest((r) =>
+    r.url().includes("/graph/evidence?video_id=" + b.id),
+  );
+  await link(/Connections/).click();
+  await graph;
+  await expect(page.getByLabel("Graph recording")).toHaveValue(b.id);
+  await expect(link(/Voice clips/)).toHaveAttribute(
+    "href",
+    new RegExp("people\\?source=" + b.id + "&kind=voice"),
+  );
+  await expect(link(/Masks/)).toHaveAttribute(
+    "href",
+    new RegExp("tracking\\?source=" + b.id),
+  );
+  const jobs = page.waitForRequest(
+    (r) => r.url().includes("/jobs?") && r.url().includes("video_id=" + b.id),
+  );
+  await link(/Indexing/).click();
+  await jobs;
+  await link(/Find moments/).click();
+  await expect(
+    page.getByRole("combobox", { name: "Recording", exact: true }),
+  ).toHaveValue(b.id);
+  await link(/Browse all recordings/).click();
+  await expect(
+    page.getByRole("combobox", { name: "Recording", exact: true }),
+  ).toHaveValue("");
+  await expect(
+    page.getByRole("group", { name: "Recording artifacts" }),
+  ).toHaveCount(0);
+});
+
+test("dashboard opens a recording with working, scoped artifact links", async ({
+  page,
+}) => {
+  await enter(page);
+  await page
+    .getByRole("link", { name: /lantern.mp4/ })
+    .first()
+    .click();
+  const id = page.url().split("/video/")[1].split("/")[0];
+  const artifacts = page.getByRole("group", { name: "Recording artifacts" });
+  await expect(artifacts).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Graph", exact: true }),
+  ).toHaveAttribute("href", new RegExp("graph\\?source=" + id));
+  await expect(page.locator(".shelf-cards a[aria-current=true]")).toContainText(
+    "lantern.mp4",
+  );
+  await expect(page.locator("video")).toBeVisible();
+  await expect(
+    page.locator(".shelf-cards a[aria-current=true] canvas"),
+  ).toHaveAttribute("data-ready", "true");
+  await page.screenshot({ path: "../../.local/screens/recording-review.png" });
+  for (const name of ["Scenes", "Objects", "Screen text", "Sounds"]) {
+    const result = page.waitForResponse(
+      (r) => r.url().endsWith("/search") && r.request().method() === "POST",
+    );
+    await artifacts.getByRole("link", { name: new RegExp(name) }).click();
+    const response = await result;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON().filters.video_ids).toEqual([id]);
+    expect((await response.json()).tracks.items).toBeInstanceOf(Array);
+  }
+});

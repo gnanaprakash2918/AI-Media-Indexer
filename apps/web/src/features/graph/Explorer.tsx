@@ -1,3 +1,5 @@
+import { RecordingShelf } from "../library/RecordingShelf";
+import { useSearchParams } from "react-router-dom";
 import { useViewState } from "../../app/ViewHistory";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -34,10 +36,21 @@ export function Explorer({
   root: string;
   memory: { current: GraphContext | null };
 }) {
+  const [params, changeSource] = useSearchParams();
+  const requested = params.get("source");
   const [rows, setRows] = useState<Evidence[]>();
   const [state, setState] = useViewState<GraphContext>(
     "Explorer.state",
-    memory.current ?? { focus: "", query: "", depth: 0, table: false },
+    memory.current &&
+      (requested === null || (memory.current.recording ?? "") === requested)
+      ? memory.current
+      : {
+          recording: requested ?? "",
+          focus: "",
+          query: "",
+          depth: 0,
+          table: false,
+        },
   );
   const [limited, limit] = useState(false);
   const [recordings, options] = useState<{ id: string; title: string }[]>([]);
@@ -147,6 +160,13 @@ export function Explorer({
           </button>
         </div>
       </div>
+      <RecordingShelf
+        api={api}
+        root={root}
+        items={recordings}
+        source={state.recording}
+        all
+      />
       <div className="row graph-tools">
         <label className="filter">
           <Search size={17} />
@@ -164,6 +184,11 @@ export function Explorer({
           value={state.recording ?? ""}
           onChange={(event) => {
             setRows(undefined);
+            if (requested !== null)
+              changeSource(
+                { source: event.target.value },
+                { state: { fresh: true } },
+              );
             update({
               recording: event.target.value,
               focus: "",

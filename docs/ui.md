@@ -4,6 +4,17 @@ Open [the studio](http://localhost:5173/). Local mode opens as a single owner. C
 
 Back and Forward restore filters, tabs, the scroll position, paused playhead and in-progress selections within this workspace. You can also return to a section from the sidebar. When indexing finishes, the app keeps your controls and fetches current results. The last 32 views are kept in memory and cleared on reload, library change, access change or sign-out. Approval checkboxes always require a new review.
 
+## Browse a single recording
+
+Open a video on **Dashboard** or choose a thumbnail in a tool. The outlined card identifies the current recording. Use the arrows or scroll horizontally to change recordings. Identically named files have different short IDs. In tools that can span the library, **All recordings** clears the selection.
+
+- **Frames** opens the player, timeline and sampled frame strip when available. **Transcript** opens the player with the transcript alongside it.
+- **Face clips** and **Voice clips** open the gallery or speaker table. The counts represent indexed clips. Several clips may belong to the same group.
+- **Masks** opens tracking. **Scenes**, **Objects**, **Screen text** and **Sounds** open pages of matching clips. Objects here are model detections. Open a clip to play its interval and return to the list.
+- **Find moments**, **Ask about video**, **Connections** and **Indexing** open the recording's search, question, graph and job views.
+
+The selected recording travels in the URL. Back restores the earlier recording and page. A missing count means the count is unavailable. A zero means no indexed evidence of that type is visible to this session. Neither proves an event was absent. Choosing a recording does not start analysis or change the video. Ingest, privacy and application settings keep their library-wide scope.
+
 ## Choose what to index
 
 After **Start upload**, review the recording and the **Multimodal indexing** choices. **All available** selects installed analyses by default for single files and batches. Clear any checkboxes you want to exclude or select **Core only** for playback, available video frame embeddings and caption indexing. The core uses supplied SRT text when present, otherwise it transcribes speech when the audio stream and speech model are available. Sound classification and speaker separation still use the audio when you supply subtitles.

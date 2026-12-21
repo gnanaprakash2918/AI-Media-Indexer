@@ -1,3 +1,4 @@
+import { RecordingShelf } from "../library/RecordingShelf";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Client } from "../../api/client";
@@ -58,6 +59,14 @@ export function RecordingTool({
           </select>
         )}
       </div>
+      {videos && (
+        <RecordingShelf
+          api={api}
+          root={root}
+          items={videos}
+          source={video?.id}
+        />
+      )}
       {error ? (
         <p role="alert">
           Could not load recordings{" "}

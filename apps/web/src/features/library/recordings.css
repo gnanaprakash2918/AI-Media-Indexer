@@ -1,0 +1,111 @@
+.recording-shelf {
+  min-width: 0;
+  margin-block: 16px 21px;
+  text-align: left;
+}
+.shelf-track,
+.shelf-cards,
+.shelf-cards a,
+.artifact-links,
+.artifact-links a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shelf-track > button {
+  padding: 6px;
+  flex: none;
+}
+.shelf-cards {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+  padding: 3px;
+}
+.shelf-cards a {
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  height: 62px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  scroll-snap-align: start;
+}
+.shelf-cards a:has(.preview) {
+  width: clamp(186px, 24vw, 245px);
+  padding-left: 6px;
+}
+.shelf-cards a span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.shelf-cards strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.shelf-cards small {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.shelf-cards .preview {
+  width: 80px;
+  flex: none;
+}
+.shelf-cards .preview svg {
+  padding: 3px;
+}
+.shelf-cards a[aria-current="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--soft);
+}
+.artifact-links {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.artifact-links a {
+  padding: 6px 8px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--muted);
+  gap: 6px;
+  border-radius: 8px;
+}
+.artifact-links b {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  opacity: 0.86;
+}
+.artifact-links a[aria-current],
+.artifact-links a:hover,
+.shelf-cards a:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+@media (max-width: 640px) {
+  .artifact-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 3px;
+    scrollbar-width: thin;
+  }
+  .artifact-links a {
+    flex: none;
+    min-height: 40px;
+  }
+  .shelf-track > button {
+    display: none;
+  }
+}

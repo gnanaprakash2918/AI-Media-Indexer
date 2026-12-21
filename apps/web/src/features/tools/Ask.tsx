@@ -1,3 +1,5 @@
+import { RecordingShelf } from "../library/RecordingShelf";
+import { useSearchParams } from "react-router-dom";
 import { useForgetPage, useViewState } from "../../app/ViewHistory";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -93,14 +95,20 @@ export function Ask({
   root,
   memory,
 }: ToolProps & { memory: { current: Turn[] } }) {
-  const [history, setHistory] = useState(memory.current);
+  const [params, changeSource] = useSearchParams();
+  const requested = params.get("source");
+  const [history, setHistory] = useState(() =>
+    requested === null
+      ? memory.current
+      : memory.current.filter((t) => (t.video_id ?? "") === requested),
+  );
   const [scope, mode] = useViewState<Mode>(
     "Ask.scope",
     history[0]?.scope ?? "all",
   );
   const [source, select] = useViewState(
     "Ask.source",
-    history[0]?.video_id ?? "",
+    requested ?? history[0]?.video_id ?? "",
   );
   const [question, write] = useViewState(
     "Ask.question",
@@ -172,14 +180,18 @@ export function Ask({
       if (!sent.anchor && !returning) {
         memory.current = [
           sent,
-          ...history.filter(
+          ...memory.current.filter(
             (t) =>
               t.question !== text ||
               (t.video_id ?? "") !== source ||
               t.scope !== scope,
           ),
         ].slice(0, 6);
-        setHistory(memory.current);
+        setHistory(
+          requested === null
+            ? memory.current
+            : memory.current.filter((t) => (t.video_id ?? "") === requested),
+        );
       }
       display(data);
     } catch (e) {
@@ -226,6 +238,11 @@ export function Ask({
           onChange={(e) => {
             reset();
             select(e.target.value);
+            if (requested !== null)
+              changeSource(
+                { source: e.target.value },
+                { state: { fresh: true } },
+              );
           }}
         >
           <option value="">All recordings</option>
@@ -239,6 +256,15 @@ export function Ask({
           ))}
         </select>
       </header>
+      {value && (
+        <RecordingShelf
+          api={api}
+          root={root}
+          items={value.items}
+          source={source}
+          all
+        />
+      )}
       <div className="panel card agent-compose">
         <div className="row agent-modes">
           {(
