@@ -449,7 +449,8 @@ export function ReviewPage({
           )}
           {video && (
             <OutlineBrowser
-              key={video}
+              editable={editable}
+              key={"outline-" + video}
               api={api}
               video={video}
               clock={Math.max(

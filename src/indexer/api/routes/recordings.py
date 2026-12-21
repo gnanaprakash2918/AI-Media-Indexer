@@ -186,6 +186,10 @@ async def delete_recording(
     await erase(t.publications, t.publications.c.partition_id.in_(related(t.partitions)))
     await erase(t.cue_vectors, t.cue_vectors.c.observation_id.in_(related(t.observations)))
     await erase(t.links, t.links.c.observation_id.in_(related(t.observations)))
+    await erase(
+        t.corrections,
+        (t.corrections.c.target_ref == rev) & (t.corrections.c.action == "event_boundaries"),
+    )
     await erase(t.corrections, t.corrections.c.target_ref.in_(related(t.observations)))
     for table in (
         t.frame_batches,

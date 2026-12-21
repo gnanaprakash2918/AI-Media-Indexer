@@ -362,6 +362,67 @@
         "title": "Arrange",
         "type": "object"
       },
+      "BoundaryChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "split",
+              "merge",
+              "reset"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "at_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Ms"
+          },
+          "chapter_id": {
+            "format": "uuid",
+            "title": "Chapter Id",
+            "type": "string"
+          },
+          "chapter_start_ms": {
+            "minimum": 0.0,
+            "title": "Chapter Start Ms",
+            "type": "integer"
+          },
+          "epoch": {
+            "minimum": 0.0,
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "generation": {
+            "format": "uuid",
+            "title": "Generation",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generation",
+          "chapter_id",
+          "chapter_start_ms",
+          "epoch",
+          "version",
+          "action"
+        ],
+        "title": "BoundaryChange",
+        "type": "object"
+      },
       "Complete": {
         "properties": {
           "digests": {
@@ -678,6 +739,38 @@
           "revision"
         ],
         "title": "Member",
+        "type": "object"
+      },
+      "PreviewChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "fragment_id": {
+            "format": "uuid",
+            "title": "Fragment Id",
+            "type": "string"
+          },
+          "group_id": {
+            "format": "uuid",
+            "title": "Group Id",
+            "type": "string"
+          },
+          "reset": {
+            "default": false,
+            "title": "Reset",
+            "type": "boolean"
+          },
+          "track_id": {
+            "format": "uuid",
+            "title": "Track Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "track_id",
+          "group_id",
+          "fragment_id"
+        ],
+        "title": "PreviewChoice",
         "type": "object"
       },
       "Prompt": {
@@ -3457,6 +3550,67 @@
           }
         },
         "summary": "Hierarchy"
+      },
+      "post": {
+        "operationId": "correct_outline_api_v1_libraries__library_id__videos__video_id__hierarchy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoundaryChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Outline"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/indexed-frames": {
@@ -4373,6 +4527,82 @@
           }
         },
         "summary": "Edit Tracks"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/preview": {
+      "post": {
+        "operationId": "choose_preview_api_v1_libraries__library_id__videos__video_id__tracks__kind__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Preview"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/remove": {

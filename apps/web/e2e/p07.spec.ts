@@ -111,6 +111,44 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
       (element) => element.scrollWidth - element.clientWidth,
     ),
   ).toBeLessThanOrEqual(1);
+  const edit = navigation.getByText("Edit event boundaries");
+  const save = navigation.getByRole("button", { name: "Save boundaries" });
+  await page.locator("video").evaluate((el: HTMLVideoElement) => {
+    el.currentTime = 1.5;
+  });
+  await edit.click();
+  await navigation.getByRole("button", { name: "Split at playhead" }).click();
+  await expect(navigation).toContainText("at 00:00:01.500?");
+  const request = page.waitForRequest(
+    (r) => r.url().endsWith("/hierarchy") && r.method() === "POST",
+  );
+  await save.click();
+  const split = navigation.getByRole("button", {
+    name: "Seek to event 00:00:01.500",
+  });
+  await expect(split).toBeVisible();
+  const original = await request;
+  const repeat = async (key: string) =>
+    page.request.post(original.url(), {
+      headers: { "X-CSRF": csrf, "Idempotency-Key": key },
+      data: original.postDataJSON(),
+    });
+  expect((await repeat(original.headers()["idempotency-key"])).status()).toBe(
+    204,
+  );
+  expect((await repeat(crypto.randomUUID())).status()).toBe(409);
+  await split.click();
+  await edit.click();
+  await navigation.getByRole("button", { name: "Merge with previous" }).click();
+  await save.click();
+  await expect(split).toHaveCount(0);
+  await expect(event).toBeVisible();
+  await edit.click();
+  await navigation
+    .getByRole("button", { name: "Restore automatic boundaries" })
+    .click();
+  await save.click();
+  await expect(navigation).toContainText("based on visual changes");
   await toggle.click();
   await expect(event).not.toBeVisible();
 });

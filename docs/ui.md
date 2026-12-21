@@ -300,3 +300,9 @@ Chapter boundaries use visual changes, caption pauses and time limits. The first
 In **Faces & voices**, find the clip you want and select **Use as group photo** or **Use as voice preview**. The gallery and cluster editor use the strongest measured face in that clip or the selected isolated turn. Choose **Reset group preview** on the selected clip to resume automatic selection. Overlapping speech and uncertain tracks are excluded.
 
 The choice refers to the existing clip within this recording. It does not copy a crop, create a voiceprint, change similarity scores, rename a group or confirm an identity. A move to a different group can invalidate the choice. Removing the underlying track erases its preview references.
+
+### Correct event boundaries
+
+Open **Edit event boundaries** in a chapter. Position the player inside an interval to split it, or select an interval to merge it with the preceding one in that chapter. Check the proposed times and save. **Restore automatic boundaries** removes the manual override for that chapter. Keyframes retain their measured timestamps. The transcript, speech turns, original media and search evidence are unchanged.
+
+Edits refer to the current recording revision and chapter. If another update wins the race, reload the chapter before applying a change. Rebuilding into a different chapter layout can leave prior adjustments outside the new outline.

@@ -67,3 +67,27 @@
   font-size: 0.79rem;
   font-variant-numeric: tabular-nums;
 }
+
+.boundary-editor {
+  border-block: 1px solid var(--outline);
+  margin: 0.75rem 0;
+  padding: 0.6rem 0;
+}
+.boundary-editor summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.87rem;
+}
+.boundary-editor[open] summary {
+  margin-bottom: 0.6rem;
+}
+.boundary-editor .row {
+  margin-top: 0.5rem;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.boundary-editor button {
+  font-size: 0.8rem;
+  white-space: normal;
+  min-height: 34px;
+}

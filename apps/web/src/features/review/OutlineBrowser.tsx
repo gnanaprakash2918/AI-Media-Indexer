@@ -1,12 +1,16 @@
 import { useState, useEffect } from "react";
 import { ListVideo, LocateFixed } from "lucide-react";
-import type { Client } from "../../api/client";
+import { post, RequestError, type Client } from "../../api/client";
 import { formatElapsed } from "./clock";
 import { useViewState } from "../../app/ViewHistory";
 import "./outline.css";
 
 type Range = { id: string; start_ms: number; end_ms: number };
 type Outline = {
+  version: number;
+  generation: string;
+  epoch: number;
+  edited: boolean;
   chapters: Range[];
   chapter_id: string | null;
   events: (Range & { excerpt: string | null; keyframes: number[] })[];
@@ -16,11 +20,13 @@ export function OutlineBrowser({
   api,
   video,
   clock,
+  editable,
   seek,
 }: {
   api: Client;
   video: string;
   clock: number;
+  editable: boolean;
   seek: (ms: number) => void;
 }) {
   const [target, choose] = useViewState<number | null>(
@@ -29,6 +35,7 @@ export function OutlineBrowser({
   );
   const [data, set] = useState<Outline>();
   const [failed, fail] = useState(false);
+  const [serial, refresh] = useState(0);
   useEffect(() => {
     set(undefined);
     fail(false);
@@ -44,7 +51,7 @@ export function OutlineBrowser({
         if (!abort.signal.aborted) fail(true);
       });
     return () => abort.abort();
-  }, [api, video, target]);
+  }, [api, video, target, serial]);
   const active = (span: Range) => span.start_ms <= clock && clock < span.end_ms;
   const chapter = data?.chapters.find((item) => item.id === data.chapter_id);
   return (
@@ -93,11 +100,25 @@ export function OutlineBrowser({
                 </button>
               )}
             </div>
+            {editable && Number.isInteger(data.version) && (
+              <BoundaryEditor
+                key={chapter.id + "/" + data.version}
+                api={api}
+                video={video}
+                data={data}
+                chapter={chapter}
+                clock={clock}
+                seek={seek}
+                reload={() => refresh((n) => n + 1)}
+              />
+            )}
             <small>
               {data.events.length}{" "}
-              {data.events.length === 1 ? "interval" : "intervals"} based on
-              visual changes, caption timing and time limits. Select a time to
-              seek.
+              {data.events.length === 1 ? "interval" : "intervals"}{" "}
+              {data.edited
+                ? "with reviewed boundaries."
+                : "based on visual changes, caption timing and time limits."}{" "}
+              Select a time to seek.
             </small>
             <ol>
               {data.events.map((item) => (
@@ -137,5 +158,154 @@ export function OutlineBrowser({
           </>
         ))}
     </section>
+  );
+}
+
+type Change = {
+  action: "split" | "merge" | "reset";
+  at_ms: number | null;
+  message: string;
+};
+
+function BoundaryEditor({
+  api,
+  video,
+  data,
+  chapter,
+  clock,
+  seek,
+  reload,
+}: {
+  api: Client;
+  video: string;
+  data: Outline;
+  chapter: Range;
+  clock: number;
+  seek: (at: number) => void;
+  reload: () => void;
+}) {
+  const [pending, confirm] = useState<Change>();
+  const [problem, fail] = useState("");
+  const [saving, wait] = useState(false);
+  const current = data.events.findIndex(
+    (e) => e.start_ms <= clock && clock < e.end_ms,
+  );
+  const span = data.events[current];
+  const previous = data.events[current - 1];
+  function prepare(update: Change) {
+    if (update.at_ms !== null) seek(update.at_ms);
+    confirm(update);
+  }
+  async function save() {
+    if (!pending || saving) return;
+    wait(true);
+    try {
+      await api(
+        "/videos/" + video + "/hierarchy",
+        post({
+          version: data.version,
+          epoch: data.epoch,
+          generation: data.generation,
+          chapter_id: chapter.id,
+          chapter_start_ms: chapter.start_ms,
+          action: pending.action,
+          at_ms: pending.at_ms,
+        }),
+      );
+      reload();
+    } catch (e) {
+      fail(
+        e instanceof RequestError && e.status === 409
+          ? "The recording or its boundaries changed. Reload before editing."
+          : "Couldn’t save the boundary. Reload and check the current interval.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <details className="boundary-editor">
+      <summary>Edit event boundaries</summary>
+      {problem ? (
+        <div role="alert">
+          {problem} <button onClick={reload}>Reload chapter</button>
+        </div>
+      ) : pending ? (
+        <>
+          <p>{pending.message} Only the chapter’s navigation will change.</p>
+          <div className="row">
+            <button onClick={save} disabled={saving}>
+              {saving ? "Saving…" : "Save boundaries"}
+            </button>
+            <button disabled={saving} onClick={() => confirm(undefined)}>
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <small>
+            {span
+              ? "Position the playhead inside an interval to split it. Merge removes its start boundary."
+              : "Seek to an interval in this chapter to edit it."}
+          </small>
+          <div className="row">
+            {span && (
+              <button
+                disabled={clock === span.start_ms}
+                onClick={() =>
+                  prepare({
+                    action: "split",
+                    at_ms: clock,
+                    message:
+                      "Split " +
+                      formatElapsed(span.start_ms) +
+                      " – " +
+                      formatElapsed(span.end_ms) +
+                      " at " +
+                      formatElapsed(clock) +
+                      "?",
+                  })
+                }
+              >
+                Split at playhead
+              </button>
+            )}
+            {span && previous && (
+              <button
+                onClick={() =>
+                  prepare({
+                    action: "merge",
+                    at_ms: span.start_ms,
+                    message:
+                      "Merge the two intervals into " +
+                      formatElapsed(previous.start_ms) +
+                      " – " +
+                      formatElapsed(span.end_ms) +
+                      "?",
+                  })
+                }
+              >
+                Merge with previous
+              </button>
+            )}
+            {data.edited && (
+              <button
+                onClick={() =>
+                  prepare({
+                    action: "reset",
+                    at_ms: null,
+                    message:
+                      "Restore all automatic event boundaries for this chapter?",
+                  })
+                }
+              >
+                Restore automatic boundaries
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </details>
   );
 }

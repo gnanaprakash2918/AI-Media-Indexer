@@ -594,7 +594,8 @@ export interface paths {
         /** Hierarchy */
         get: operations["hierarchy_api_v1_libraries__library_id__videos__video_id__hierarchy_get"];
         put?: never;
-        post?: never;
+        /** Correct Outline */
+        post: operations["correct_outline_api_v1_libraries__library_id__videos__video_id__hierarchy_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -801,6 +802,23 @@ export interface paths {
         put?: never;
         /** Edit Tracks */
         post: operations["edit_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__labels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose Preview */
+        post: operations["choose_preview_api_v1_libraries__library_id__videos__video_id__tracks__kind__preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1138,6 +1156,32 @@ export interface components {
              */
             target: components["schemas"]["Member"][];
         };
+        /** BoundaryChange */
+        BoundaryChange: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "split" | "merge" | "reset";
+            /** At Ms */
+            at_ms?: number | null;
+            /**
+             * Chapter Id
+             * Format: uuid
+             */
+            chapter_id: string;
+            /** Chapter Start Ms */
+            chapter_start_ms: number;
+            /** Epoch */
+            epoch: number;
+            /**
+             * Generation
+             * Format: uuid
+             */
+            generation: string;
+            /** Version */
+            version: number;
+        };
         /** Complete */
         Complete: {
             /** Digests */
@@ -1253,6 +1297,29 @@ export interface components {
             id: string;
             /** Revision */
             revision: number;
+        };
+        /** PreviewChoice */
+        PreviewChoice: {
+            /**
+             * Fragment Id
+             * Format: uuid
+             */
+            fragment_id: string;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /**
+             * Reset
+             * @default false
+             */
+            reset: boolean;
+            /**
+             * Track Id
+             * Format: uuid
+             */
+            track_id: string;
         };
         /** Prompt */
         Prompt: {
@@ -2856,6 +2923,42 @@ export interface operations {
             };
         };
     };
+    correct_outline_api_v1_libraries__library_id__videos__video_id__hierarchy_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoundaryChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     indexed_frames_api_v1_libraries__library_id__videos__video_id__indexed_frames_get: {
         parameters: {
             query?: {
@@ -3346,6 +3449,43 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_preview_api_v1_libraries__library_id__videos__video_id__tracks__kind__preview_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                video_id: string;
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
