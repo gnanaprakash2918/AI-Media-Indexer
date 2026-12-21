@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
 import { TrackResults, type TrackPage } from "./Tracks";
@@ -48,7 +49,6 @@ function parsePair(query: string) {
 }
 const trackPageSize = 20;
 export interface SearchState extends Scope {
-  scroll: number;
   offset?: number;
 }
 interface Saved extends Scope {
@@ -79,14 +79,19 @@ export function SearchPage({
   memory: { current: SearchState | null };
   prepareAsk: (question: string, video: string, transcript: boolean) => void;
 }) {
+  const [submittedSearch, setSubmittedSearch] =
+    useViewState<SearchState | null>("submitted", memory.current);
   const [index, setIndex] = useState<{
     items: Recording[];
     frames: number;
     cues: number;
     limited: boolean;
   }>();
-  const [video, setVideo] = useState(memory.current?.video_id ?? "");
-  const pair = parsePair(memory.current?.query ?? "");
+  const [video, setVideo] = useViewState(
+    "SearchPage.video",
+    submittedSearch?.video_id ?? "",
+  );
+  const pair = parsePair(submittedSearch?.query ?? "");
   const tabs = [
     "All media",
     "Transcript",
@@ -94,22 +99,26 @@ export function SearchPage({
     "Scene + speech",
     "Sequence",
   ] as const;
-  const [tab, selectTab] = useState<(typeof tabs)[number]>(
+  const [tab, selectTab] = useViewState<(typeof tabs)[number]>(
+    "SearchPage.tab",
     pair
       ? "Scene + speech"
-      : memory.current?.transcript_only
+      : submittedSearch?.transcript_only
         ? "Transcript"
         : "All media",
   );
   const combined = tab === "Scene + speech",
     onlyText = tab === "Transcript",
     visual = tab === "Video frames";
-  const [scene, setScene] = useState(pair?.[1] ?? "");
+  const [scene, setScene] = useViewState("SearchPage.scene", pair?.[1] ?? "");
 
   const [saved, setSaved] = useState<Saved[]>([]);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
-  const [query, setQuery] = useState(pair?.[2] ?? memory.current?.query ?? "");
+  const [query, setQuery] = useViewState(
+    "SearchPage.query",
+    pair?.[2] ?? submittedSearch?.query ?? "",
+  );
   const searchBox = useRef<HTMLTextAreaElement>(null);
   const trackLookup =
     !onlyText &&
@@ -119,8 +128,14 @@ export function SearchPage({
     );
   const incomplete =
     !query.trim() || (combined && (!scene.trim() || /"/.test(scene + query)));
-  const [language, setLanguage] = useState(memory.current?.language ?? "");
-  const [mode, setMode] = useState(memory.current?.mode ?? "fast");
+  const [language, setLanguage] = useViewState(
+    "SearchPage.language",
+    submittedSearch?.language ?? "",
+  );
+  const [mode, setMode] = useViewState(
+    "SearchPage.mode",
+    submittedSearch?.mode ?? "fast",
+  );
   const currentScope: Scope = {
     query: combined ? `show "${scene.trim()}" during "${query.trim()}"` : query,
     video_id: video || null,
@@ -157,12 +172,8 @@ export function SearchPage({
       .catch(() => {
         if (!controller.signal.aborted) setNotice("Saved searches unavailable");
       });
-    if (memory.current)
-      void submit(
-        memory.current.scroll,
-        memory.current,
-        memory.current.offset ?? 0,
-      );
+    if (submittedSearch)
+      void submit(submittedSearch, submittedSearch.offset ?? 0);
     return () => {
       controller.abort();
       request.current.abort();
@@ -202,11 +213,12 @@ export function SearchPage({
     setQuery(savedPair?.[2] ?? saved.query);
     setLanguage(saved.language);
     setMode(saved.mode);
-    void submit(0, saved);
+    void submit(saved);
   }
   function reset() {
     request.current.abort();
     memory.current = null;
+    setSubmittedSearch(null);
     setLookup(undefined);
     setResponse(undefined);
     setPending(false);
@@ -223,10 +235,7 @@ export function SearchPage({
     );
   const link = (hit: Hit) =>
     root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms;
-  function remember() {
-    if (memory.current) memory.current.scroll = window.scrollY;
-  }
-  async function submit(scroll = 0, definition = currentScope, offset = 0) {
+  async function submit(definition = currentScope, offset = 0) {
     if (definition === currentScope && incomplete) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
     if (!submitted.trim()) return;
@@ -260,12 +269,8 @@ export function SearchPage({
           query: submitted,
           language: lang,
           mode: searchMode,
-          scroll,
         };
-        if (scroll || offset)
-          requestAnimationFrame(() => {
-            if (!controller.signal.aborted) window.scrollTo(0, scroll);
-          });
+        setSubmittedSearch(memory.current);
       }
     } catch (e) {
       if (!controller.signal.aborted)
@@ -547,8 +552,8 @@ export function SearchPage({
             <Link
               className="row accent"
               to={root + "/agent"}
+              state={{ fresh: true }}
               onClick={() => {
-                remember();
                 prepareAsk(
                   lookup.query,
                   lookup.video_id ?? "",
@@ -689,11 +694,7 @@ export function SearchPage({
                   <button
                     disabled={!trackOffset}
                     onClick={() =>
-                      submit(
-                        0,
-                        lookup,
-                        Math.max(0, trackOffset - trackPageSize),
-                      )
+                      submit(lookup, Math.max(0, trackOffset - trackPageSize))
                     }
                   >
                     Previous clips
@@ -701,9 +702,7 @@ export function SearchPage({
                   <span>Page {1 + trackOffset / trackPageSize}</span>
                   <button
                     disabled={!response.tracks.more}
-                    onClick={() =>
-                      submit(0, lookup, trackOffset + trackPageSize)
-                    }
+                    onClick={() => submit(lookup, trackOffset + trackPageSize)}
                   >
                     Next clips
                   </button>
@@ -731,7 +730,6 @@ export function SearchPage({
                     api={api}
                     channel="transcript"
                     className="citation"
-                    onClick={remember}
                     to={link(evidence)}
                   >
                     <Play size={15} /> {evidence.title}{" "}
@@ -768,7 +766,6 @@ export function SearchPage({
                         " at " +
                         formatElapsed(hit.start_ms)
                       }
-                      onClick={remember}
                       to={link(hit)}
                     >
                       <Preview

@@ -1,3 +1,4 @@
+import { useForgetPage, useViewState } from "../../app/ViewHistory";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -93,9 +94,28 @@ export function Ask({
   memory,
 }: ToolProps & { memory: { current: Turn[] } }) {
   const [history, setHistory] = useState(memory.current);
-  const [scope, mode] = useState<Mode>(history[0]?.scope ?? "all");
-  const [source, select] = useState(history[0]?.video_id ?? "");
-  const [question, write] = useState(history[0]?.question ?? "");
+  const [scope, mode] = useViewState<Mode>(
+    "Ask.scope",
+    history[0]?.scope ?? "all",
+  );
+  const [source, select] = useViewState(
+    "Ask.source",
+    history[0]?.video_id ?? "",
+  );
+  const [question, write] = useViewState(
+    "Ask.question",
+    history[0]?.question ?? "",
+  );
+  const forget = useForgetPage();
+  type Request = Turn & {
+    anchor?: Pick<Hit, "video_id" | "cue_id" | "version"> & {
+      direction?: "previous" | "next";
+    };
+  };
+  const [submitted, remember] = useViewState<Request | undefined>(
+    "Ask.submitted",
+    undefined,
+  );
   const [result, display] = useState<Result>();
   const [last, title] = useState("");
   const [error, fail] = useState("");
@@ -103,7 +123,10 @@ export function Ask({
   const controller = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
   const { value } = useLoad<{ items: Video[] }>(api, "/videos");
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    if (submitted) void run(submitted, true);
+    return () => controller.current?.abort();
+  }, []);
   const answer = result?.answer;
   const citation = result?.items.find((h) => h.reference === answer?.citation);
   async function ask(hit?: Hit, direction?: "previous" | "next") {
@@ -118,29 +141,35 @@ export function Ask({
       scope: direction ? "transcript" : scope,
       video_id: hit?.video_id || source || undefined,
     };
+    await run({
+      ...sent,
+      anchor: hit
+        ? {
+            video_id: hit.video_id,
+            cue_id: hit.cue_id,
+            version: hit.version,
+            direction,
+          }
+        : undefined,
+    });
+  }
+  async function run(sent: Request, returning = false) {
+    const text = sent.question;
     const ac = new AbortController();
     controller.current = ac;
+    remember(undefined);
     wait(true);
     fail("");
     display(undefined);
     title(text);
     try {
       const data = await api<Result>("/agent/query", {
-        ...post({
-          ...sent,
-          anchor: hit
-            ? {
-                video_id: hit.video_id,
-                cue_id: hit.cue_id,
-                version: hit.version,
-                direction,
-              }
-            : undefined,
-        }),
+        ...post(sent),
         signal: ac.signal,
       });
       if (ac.signal.aborted) return;
-      if (!hit) {
+      remember(sent);
+      if (!sent.anchor && !returning) {
         memory.current = [
           sent,
           ...history.filter(
@@ -169,6 +198,7 @@ export function Ask({
     }
   }
   function reset() {
+    remember(undefined);
     controller.current?.abort();
     wait(false);
     display(undefined);
@@ -412,8 +442,8 @@ export function Ask({
             <History size={16} /> Recent questions
           </summary>
           <small>
-            Only questions and scope are kept in this workspace session. Run a
-            question again to check current evidence.
+            Questions stay in this workspace session. Returning to an answer
+            rechecks the current evidence.
           </small>
           {history.map((turn, i) => (
             <button
@@ -428,6 +458,7 @@ export function Ask({
           <button
             disabled={busy}
             onClick={() => {
+              forget();
               memory.current = [];
               setHistory([]);
               reset();

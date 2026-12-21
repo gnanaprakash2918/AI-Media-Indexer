@@ -1,3 +1,4 @@
+import { useRestoredView, useViewState } from "../../app/ViewHistory";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracking.css";
 import { useState, useRef, useEffect, type PointerEvent } from "react";
@@ -290,7 +291,9 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const src = "/api/v1/libraries/" + root.split("/").pop() + "/media/" + asset;
   const base = "/videos/" + video.id + "/masks";
   const movie = useRef<HTMLVideoElement>(null);
-  const [at, time] = useState(start);
+  const [at, time] = useViewState("TrackingPage.at" + video.id, start);
+  const returning = useRestoredView("TrackingPage.at" + video.id);
+  const [resumeAt] = useState(at);
   const [size, resize] = useState([0, 0]);
   const [playing, playingNow] = useState(false);
   const [scrubbing, scrub] = useState(false);
@@ -298,23 +301,51 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [retry, refresh] = useState(0);
   const [catalogError, catalogFail] = useState("");
   const [problem, warn] = useState("");
-  const fragment = params.get("face");
+  const fragment = returning ? null : params.get("face");
   const sampleId = params.get("sample");
   const faceUrl = "/videos/" + video.id + "/face-anchors";
   const [picking, pick] = useState(false);
   const [anchors, found] = useState<Anchors>();
-  const [detection, bind] = useState<string>();
+  const [detection, bind] = useViewState<string | undefined>(
+    "TrackingPage.detection" + video.id,
+    undefined,
+  );
   const [faceError, faceFail] = useState("");
   const [loadingFace, loading] = useState(!!fragment);
   const [busy, lock] = useState(false);
-  const [label, name] = useState("Object 1");
-  const [box, draw] = useState<Box>();
-  const [points, mark] = useState<Point[]>([]);
-  const [tool, change] = useState<"box" | "include" | "exclude">("box");
-  const [duration, setDuration] = useState(0);
-  const [reverse, backwards] = useState(false);
-  const [mode, style] = useState<Style>("Highlight");
-  const [selection, select] = useState(params.get("track") ?? "");
+  const [label, name] = useViewState(
+    "TrackingPage.label" + video.id,
+    "Object 1",
+  );
+  const [box, draw] = useViewState<Box | undefined>(
+    "TrackingPage.box" + video.id,
+    undefined,
+  );
+  const [points, mark] = useViewState<Point[]>(
+    "TrackingPage.points" + video.id,
+    [],
+  );
+  const [tool, change] = useViewState<"box" | "include" | "exclude">(
+    "TrackingPage.tool" + video.id,
+    "box",
+  );
+  const [duration, setDuration] = useViewState(
+    "TrackingPage.duration" + video.id,
+    0,
+  );
+  const [reverse, backwards] = useViewState(
+    "TrackingPage.reverse" + video.id,
+    false,
+  );
+  const [mode, style] = useViewState<Style>(
+    "TrackingPage.mode" + video.id,
+    "Highlight",
+  );
+  const [selection, select] = useViewState(
+    "TrackingPage.selection" + video.id,
+    params.get("track") ?? "",
+  );
+  const restoredSelection = useRef(returning ? selection : "");
   const [result, display] = useState<Result>();
   const stopAt = useRef<Overlay | undefined>(undefined);
 
@@ -329,7 +360,10 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [previewAttempt, retryPreview] = useState(0);
   const [remove, confirm] = useState("");
   const drag = useRef<number[]>([]);
-  const [anchor, anchorAt] = useState(start);
+  const [anchor, anchorAt] = useViewState(
+    "TrackingPage.anchor" + video.id,
+    start,
+  );
   const [reviewed, approve] = useState(false);
   const ticket = useRef(0);
   const selected = catalog?.items.find((item) => item.id === selection);
@@ -385,8 +419,13 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
         .then((r) => {
           if (ac.signal.aborted) return;
           display(r);
-          if (position === ticket.current && movie.current?.paused)
+          if (
+            position === ticket.current &&
+            movie.current?.paused &&
+            restoredSelection.current !== selected.id
+          )
             seek(r.frames[0].at);
+          restoredSelection.current = "";
         })
         .catch(() => {
           if (!ac.signal.aborted) warn("The preview is no longer available.");
@@ -530,6 +569,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     name(face.label);
   }
   function reset() {
+    restoredSelection.current = "";
     stopAt.current = undefined;
     pick(false);
     bind(undefined);
@@ -714,7 +754,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 onLoadedMetadata={(e) => {
                   const v = e.currentTarget;
                   resize([v.videoWidth, v.videoHeight]);
-                  seek(result?.frames[0].at ?? start);
+                  seek(returning ? resumeAt : (result?.frames[0].at ?? start));
                 }}
                 onPlay={() => playingNow(true)}
                 onPause={() => playingNow(false)}

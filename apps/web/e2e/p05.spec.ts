@@ -133,3 +133,154 @@ test("theme, desktop rail, mobile drawer and viewer access", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("Search subtitles")).toBeVisible();
 });
+
+test("Back and Forward restore each view after session validation, never across libraries", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const recordings = page.getByLabel("Filter recordings");
+  await recordings.fill("lantern");
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill('"Blue Lantern"');
+  await query.press("Enter");
+  await expect(page.locator(".match-card").first()).toBeVisible();
+  await page.getByRole("link", { name: "Graph", exact: true }).click();
+  await expect(page.locator(".match-card")).toHaveCount(0);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/v1/session",
+    async (route) => {
+      await pending;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const verifying = page.waitForRequest("**/api/v1/session", { timeout: 8000 });
+  await page.goBack();
+  await verifying;
+  await expect(query).toHaveCount(0);
+  release();
+  await expect(query).toHaveValue('"Blue Lantern"');
+  await expect(page.locator(".match-card").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Transcript", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(recordings).toHaveValue("lantern");
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.goForward();
+  await expect(query).toHaveValue('"Blue Lantern"');
+  await query.fill("private draft");
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await page.goBack();
+  await expect(query).toHaveValue("private draft");
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify([
+        history.state,
+        localStorage,
+        sessionStorage,
+        location.href,
+      ]),
+    ),
+  ).not.toContain("private draft");
+  await page
+    .getByLabel("Library", { exact: true })
+    .selectOption({ label: "Workshop" });
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.goBack();
+  await expect(query).toHaveValue("");
+});
+test("return to the same paused playhead and transcript filter", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: /lantern.mp4/ })
+    .first()
+    .click();
+  const filter = page.getByLabel("Filter transcript");
+  await filter.fill("blue");
+  await page
+    .getByRole("button", { name: /Blue Lantern/ })
+    .first()
+    .click();
+  await expect(page.locator("video").first()).toHaveJSProperty(
+    "currentTime",
+    4,
+  );
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page.goBack();
+  await expect(filter).toHaveValue("blue");
+  await expect(page.locator("video").first()).toHaveJSProperty(
+    "currentTime",
+    4,
+  );
+  await expect(page.locator("video").first()).toHaveJSProperty("paused", true);
+});
+
+test("restore scrolling after the list arrives, and a tracking draft without its approval", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Tracking & masks", exact: true })
+    .click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Center box").click();
+  await page.getByLabel("Track name").fill("Draft mask");
+  await page.getByLabel("Direction").selectOption("back");
+  const approval = page.getByRole("checkbox", {
+    name: /approve local masking/,
+  });
+  await approval.check();
+  const fixture = await page.getByLabel("Source recording").inputValue();
+  await page.route("**/videos/list-*/playback", (route) =>
+    route.continue({
+      url: route
+        .request()
+        .url()
+        .replace(/list-\d+/, fixture),
+    }),
+  );
+  await page.route("**/videos", async (route) => {
+    const response = await route.fetch();
+    const { items } = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        items: Array.from({ length: 32 }, (_, i) => ({
+          ...items[0],
+          id: "list-" + i,
+          title: "Recording " + i,
+        })),
+      },
+    });
+  });
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recording 31", exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 620));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(500);
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  await page.unroute("**/videos");
+  await page.goBack();
+  await expect(page.getByLabel("Track name")).toHaveValue("Draft mask");
+  await expect(page.getByLabel("Direction")).toHaveValue("back");
+  await expect(page.locator(".selection-rect")).toBeVisible();
+  await expect(approval).not.toBeChecked();
+});

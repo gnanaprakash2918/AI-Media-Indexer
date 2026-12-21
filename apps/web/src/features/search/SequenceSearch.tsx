@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -88,15 +89,29 @@ export function SequenceSearch({
   root: string;
   video: string;
 }) {
-  const [first, start] = useState<Step>({ channel: "frame", query: "" });
-  const [then, finish] = useState<Step>({ channel: "frame", query: "" });
-  const [gap, delay] = useState(15000);
+  const [first, start] = useViewState<Step>("SequenceSearch.first" + video, {
+    channel: "frame",
+    query: "",
+  });
+  const [then, finish] = useViewState<Step>("SequenceSearch.then" + video, {
+    channel: "frame",
+    query: "",
+  });
+  const [gap, delay] = useViewState("SequenceSearch.gap" + video, 15000);
   const [result, show] = useState<Result>();
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);
   const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  const [submitted, remember] = useViewState(
+    "sequence.submitted" + video,
+    false,
+  );
+  useEffect(() => {
+    if (submitted) void submit();
+    return () => controller.current?.abort();
+  }, []);
   function reset() {
+    remember(false);
     controller.current?.abort();
     wait(false);
     show(undefined);
@@ -104,6 +119,7 @@ export function SequenceSearch({
   }
   async function submit() {
     reset();
+    remember(true);
     const request = (controller.current = new AbortController());
     wait(true);
     try {
@@ -113,7 +129,10 @@ export function SequenceSearch({
       });
       if (!request.signal.aborted) show(data);
     } catch {
-      if (!request.signal.aborted) warn(true);
+      if (!request.signal.aborted) {
+        remember(false);
+        warn(true);
+      }
     } finally {
       if (!request.signal.aborted) wait(false);
     }

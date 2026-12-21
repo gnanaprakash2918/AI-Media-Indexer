@@ -1,6 +1,7 @@
+import { useViewState } from "../../app/ViewHistory";
 import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Search } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
@@ -31,25 +32,39 @@ export function FrameSearch({
   initial?: string;
   video?: string;
 }) {
-  const [query, setQuery] = useState(() =>
+  const [query, setQuery] = useViewState("FrameSearch.query" + video, () =>
     initial.replace(/["“”]/g, "").slice(0, 160),
   );
+  const [submitted, remember] = useViewState(
+    "frameSearch.submitted" + video,
+    false,
+  );
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (submitted) void search();
+    return () => active.current?.abort();
+  }, []);
   const [result, setResult] = useState<VisualResult>();
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);
   async function search() {
+    const ac = (active.current = new AbortController());
+    remember(true);
     wait(true);
     warn(false);
     setResult(undefined);
     try {
       setResult(
-        await api<VisualResult>(
-          "/search/frames",
-          post({ query, video_id: video || null }),
-        ),
+        await api<VisualResult>("/search/frames", {
+          ...post({ query, video_id: video || null }),
+          signal: ac.signal,
+        }),
       );
     } catch {
-      warn(true);
+      if (!ac.signal.aborted) {
+        remember(false);
+        warn(true);
+      }
     } finally {
       wait(false);
     }
@@ -70,6 +85,7 @@ export function FrameSearch({
             maxLength={160}
             value={query}
             onChange={(e) => {
+              remember(false);
               setQuery(e.target.value);
               setResult(undefined);
             }}

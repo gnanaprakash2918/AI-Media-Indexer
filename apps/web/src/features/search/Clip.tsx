@@ -43,7 +43,10 @@ function usePreview(props: Props, destination?: LinkProps["to"]) {
         search: location.search,
         hash: location.hash,
       },
-      { state: { ...location.state, preview: key }, preventScrollReset: true },
+      {
+        state: { ...location.state, viewKey: location.key, preview: key },
+        preventScrollReset: true,
+      },
     );
   const player =
     location.state?.preview === key &&

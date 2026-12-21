@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { useEffect, useState, type RefObject } from "react";
 import { type Result, useMaskFrame } from "./useMaskFrame";
 import { Link } from "react-router-dom";
@@ -112,10 +113,12 @@ export function useTimeline(
     return item.kind === "face" && point ? [{ item, point }] : [];
   });
   const [width, height] = size;
-  const [selection, chooseMask] = useState("");
+  const [selection, chooseMask] = useViewState("player.mask" + video, "");
   const [preview, showMask] = useState<{ id: string; data: Result }>();
   const [maskFailed, maskError] = useState(false);
-  useEffect(() => chooseMask(""), [video, enabled]);
+  useEffect(() => {
+    if (!enabled) chooseMask("");
+  }, [video, enabled]);
   const maskId = visible?.items.find(
     (t) => t.kind === "mask" && t.id === selection,
   )?.id;

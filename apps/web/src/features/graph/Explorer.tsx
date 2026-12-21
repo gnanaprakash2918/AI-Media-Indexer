@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -34,7 +35,8 @@ export function Explorer({
   memory: { current: GraphContext | null };
 }) {
   const [rows, setRows] = useState<Evidence[]>();
-  const [state, setState] = useState<GraphContext>(
+  const [state, setState] = useViewState<GraphContext>(
+    "Explorer.state",
     memory.current ?? { focus: "", query: "", depth: 0, table: false },
   );
   const [limited, limit] = useState(false);

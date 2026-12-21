@@ -1,3 +1,4 @@
+import { ViewHistory } from "./ViewHistory";
 import { log } from "../telemetry";
 import { useEffect, useRef, useMemo, useState } from "react";
 import { OpenTrackSearch } from "../features/search/TrackIdentity";
@@ -24,7 +25,9 @@ export function Workspace({
   library,
   session,
   invalidate,
+  checking,
 }: {
+  checking: boolean;
   library: LibraryInfo;
   session: Session;
   invalidate: () => void;
@@ -37,7 +40,6 @@ export function Workspace({
   const graph = useRef<GraphContext | null>(null);
   const conversation = useRef<Turn[]>([]);
   const search = useRef<SearchState | null>(null);
-  const [searchVersion, nextSearch] = useState(0);
   const navigate = useNavigate();
   const [controller] = useState(() => new AbortController());
   const prefix = "/libraries/" + library.id;
@@ -168,7 +170,6 @@ export function Workspace({
               path="/l/:id/search"
               element={
                 <SearchPage
-                  key={searchVersion}
                   api={api}
                   root={root}
                   memory={search}
@@ -228,13 +229,11 @@ export function Workspace({
           video_id: video,
           mode: "fast",
           language: "",
-          scroll: 0,
         };
-        nextSearch((n) => n + 1);
-        navigate(root + "/search");
+        navigate(root + "/search", { state: { fresh: true } });
       }}
     >
-      {routes}
+      <ViewHistory checking={checking}>{routes}</ViewHistory>
     </OpenTrackSearch.Provider>
   );
 }

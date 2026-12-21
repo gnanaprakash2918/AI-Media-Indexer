@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracks.css";
 import { TrackIdentity } from "./TrackIdentity";
@@ -338,7 +339,10 @@ function Diary({
   const windows = Array.from(
     new Set(source.tracks.map((t) => Math.floor(t.first_ms / 300000) * 300000)),
   );
-  const [windowMs, chooseWindow] = useState<number | null>(null);
+  const [windowMs, chooseWindow] = useViewState<number | null>(
+    "Tracks.windowMs" + kind + source.video_id,
+    null,
+  );
   const groups = useGroups(
     api,
     source.video_id,
@@ -347,14 +351,26 @@ function Diary({
     reload,
     groupingAvailable,
   );
-  const [track, set] = useState("");
+  const [track, set] = useViewState(
+    "Tracks.track" + kind + source.video_id,
+    "",
+  );
   useEffect(() => {
     if (groups.organizing) compare(undefined);
   }, [groups.organizing]);
   const [page, show] = useState<TrackPage>();
-  const [text, write] = useState("");
-  const [words, filter] = useState("");
-  const [offset, move] = useState(0);
+  const [text, write] = useViewState(
+    "Tracks.text" + kind + source.video_id,
+    "",
+  );
+  const [words, filter] = useViewState(
+    "Tracks.words" + kind + source.video_id,
+    "",
+  );
+  const [offset, move] = useViewState(
+    "Tracks.offset" + kind + source.video_id,
+    0,
+  );
   const [error, fail] = useState(false);
   useEffect(() => {
     const abort = new AbortController();

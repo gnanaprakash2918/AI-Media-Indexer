@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { Preview } from "../library/Preview";
 import { Clip } from "./Clip";
 import { useMemo, useRef, useState } from "react";
@@ -62,9 +63,12 @@ export function useGroups(
   groupingAvailable: boolean,
 ) {
   const groups = useMemo(() => cluster(tracks), [tracks]);
-  const [selected, pick] = useState<string[]>([]);
-  const [name, write] = useState("");
-  const [query, search] = useState("");
+  const [selected, pick] = useViewState<string[]>(
+    "TrackGroups.selected" + kind + video,
+    [],
+  );
+  const [name, write] = useViewState("TrackGroups.name" + kind + video, "");
+  const [query, search] = useViewState("TrackGroups.query" + kind + video, "");
   const [confirmRemove, askRemoval] = useState(false);
   const [grouping, comparing] = useState(false);
   const [groupMessage, inform] = useState("");

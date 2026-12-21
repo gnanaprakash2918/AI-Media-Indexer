@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
@@ -34,11 +35,12 @@ export function Home({
   canImport: boolean;
   onDelete?: () => void;
 }) {
-  const [list, setList] = useState(
+  const [list, setList] = useViewState(
+    "Home.list",
     () => localStorage.getItem("layout") !== "grid",
   );
   const [rows, setRows] = useState<Video[]>();
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useViewState("Home.filter", "");
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

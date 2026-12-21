@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import {
   ArrowLeft,
   Captions,
@@ -58,23 +59,25 @@ export function ReviewPage({
   const graph = params.get("from") === "graph";
   const at = Number(params.get("at") ?? 0);
   const media = useRef<HTMLVideoElement>(null);
-  const [clock, setClock] = useState(at);
-  const [entry, setEntry] = useState("");
+  const [clock, setClock] = useViewState("ReviewPage.clock" + video, at);
+  const [entry, setEntry] = useViewState("ReviewPage.entry" + video, "");
   const [data, setData] = useState<{ manifest: Playback; cues: Cue[] }>();
   const [error, setError] = useState("");
   const [captions, showCaptions] = useState(
     () => localStorage.getItem("captions") !== "off",
   );
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useViewState("ReviewPage.filter" + video, "");
   const [bracket, setBracket] = useState("");
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useViewState<string | undefined>(
+    "ReviewPage.selected" + video,
+    undefined,
+  );
   const [pending, setPending] = useState(false);
   const frameToken = useRef(0);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
     setData(undefined);
-    setSelected(undefined);
     setError("");
     Promise.all([
       api<Playback>("/videos/" + video + "/playback", options),
@@ -165,7 +168,7 @@ export function ReviewPage({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const [tracks, showTracks] = useState(false);
+  const [tracks, showTracks] = useViewState("ReviewPage.tracks" + video, false);
   const timeline = useTimeline(
     api,
     video,
@@ -256,7 +259,9 @@ export function ReviewPage({
                   playsInline
                   ref={media}
                   src={"/api/v1" + prefix + "/media/" + data.manifest.asset_id}
-                  onLoadedMetadata={() => seek(at)}
+                  onLoadedMetadata={() =>
+                    seek(clock < data.manifest.duration_ms ? clock : at)
+                  }
                   onTimeUpdate={(e) =>
                     setClock(Math.floor(e.currentTarget.currentTime * 1000))
                   }

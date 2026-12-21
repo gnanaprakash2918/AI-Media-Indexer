@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { Preview } from "../library/Preview";
 import { Clip } from "./Clip";
 import { useEffect, useRef, useState } from "react";
@@ -47,17 +48,32 @@ export function useClusterEditor(
   reload: () => void,
   filtered: Group[],
 ) {
-  const [open, show] = useState(false);
-  const [selected, set] = useState<Map<string, Choice>>(new Map());
-  const [action, mode] = useState<Action>("create");
-  const [destination, target] = useState("");
-  const [label, name] = useState("");
+  const [open, show] = useViewState("ClusterEditor.open" + kind + video, false);
+  const [selected, set] = useViewState<Map<string, Choice>>(
+    "ClusterEditor.selected" + kind + video,
+    new Map(),
+  );
+  const [action, mode] = useViewState<Action>(
+    "ClusterEditor.action" + kind + video,
+    "create",
+  );
+  const [destination, target] = useViewState(
+    "ClusterEditor.destination" + kind + video,
+    "",
+  );
+  const [label, name] = useViewState("ClusterEditor.label" + kind + video, "");
   const [saving, busy] = useState(false);
   const [problem, fail] = useState("");
   const [message, report] = useState("");
-  const [drafts, write] = useState<Map<string, string>>(new Map());
-  const [unnamed, onlyNew] = useState(false);
-  const [page, go] = useState(0);
+  const [drafts, write] = useViewState<Map<string, string>>(
+    "ClusterEditor.drafts" + kind + video,
+    new Map(),
+  );
+  const [unnamed, onlyNew] = useViewState(
+    "ClusterEditor.unnamed" + kind + video,
+    false,
+  );
+  const [page, go] = useViewState("ClusterEditor.page" + kind + video, 0);
   if (unnamed)
     filtered = filtered.filter(
       ([, items]) => items[0].label === items[0].original && selectable(items),

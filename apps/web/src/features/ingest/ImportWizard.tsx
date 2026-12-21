@@ -1,3 +1,4 @@
+import { useViewState } from "../../app/ViewHistory";
 import { useState, useRef, useEffect } from "react";
 import { DeleteRecording } from "../library/DeleteRecording";
 import { Link, useNavigate } from "react-router-dom";
@@ -157,18 +158,21 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   const [media, pick] = useState<File>();
   const [batch, queue] = useState<Entry[]>([]);
   const [approved, review] = useState(false);
-  const [customBatch, analyses] = useState<string[]>();
+  const [customBatch, analyses] = useViewState<string[] | undefined>(
+    "ImportWizard.customBatch",
+    undefined,
+  );
   const folder = useRef<HTMLInputElement>(null);
   const [subtitle, attach] = useState<File>();
-  const [language, setLanguage] = useState("und");
+  const [language, setLanguage] = useViewState("ImportWizard.language", "und");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [active, setActive] = useState(false);
   const [video, setVideo] = useState("");
-  const [selection, chooseAnalysis] = useState<{
+  const [selection, chooseAnalysis] = useViewState<{
     video: string;
     items: string[];
-  }>({ video: "", items: [] });
+  }>("ImportWizard.selection", { video: "", items: [] });
   const installed = Object.keys(enrichments).filter((kind) =>
     access?.channels?.includes(kind),
   );

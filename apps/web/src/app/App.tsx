@@ -1,6 +1,18 @@
 import { log } from "../telemetry";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, matchPath, useLocation } from "react-router-dom";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Link,
+  Navigate,
+  matchPath,
+  useLocation,
+  useNavigationType,
+} from "react-router-dom";
 import { Frame } from "./Frame";
 import { client, post, RequestError, type Session } from "../api/client";
 import { Workspace } from "./Workspace";
@@ -10,6 +22,7 @@ export function App() {
   const [session, setSession] = useState<Session | null>();
   const [mode, setMode] = useState<Mode>();
   const [error, setError] = useState(false);
+  const [checking, check] = useState(false);
   const request = useRef<AbortController | null>(null);
   const location = useLocation();
   const id = matchPath("/l/:id/*", location.pathname)?.params.id;
@@ -21,12 +34,13 @@ export function App() {
   const defaultLibrary =
     session?.memberships.find((r) => r.title === "Studio") ??
     session?.memberships[0];
-  const refreshSession = useCallback(async (retain: boolean) => {
+  const refreshSession = useCallback(async (retain: boolean, hide = false) => {
     request.current?.abort();
     const controller = (request.current = new AbortController());
     // Revalidate on Back, keeping a mounted result list when dismissing
     // a same-page preview. A changed principal, epoch or generation still
     // replaces the workspace, and errors revoke access to the whole view.
+    check(hide);
     if (!retain) setSession(undefined);
     setError(false);
     const api = client("", controller.signal);
@@ -45,19 +59,27 @@ export function App() {
       if (!controller.signal.aborted) setSession(result);
     } catch {
       if (!controller.signal.aborted) setError(true);
+    } finally {
+      if (!controller.signal.aborted) check(false);
     }
   }, []);
   const refresh = useCallback(() => refreshSession(false), [refreshSession]);
-  useEffect(() => {
-    const onBack = (event: PopStateEvent) => {
-      const preview = location.state?.preview || event.state?.usr?.preview;
-      void refreshSession(
-        Boolean(preview && location.pathname === window.location.pathname),
-      );
-    };
-    window.addEventListener("popstate", onBack, true);
-    return () => window.removeEventListener("popstate", onBack, true);
-  }, [location, refreshSession]);
+  const navigation = useNavigationType();
+  const prior = useRef(location);
+  const from = prior.current;
+  const returning = navigation === "POP" && from.key !== location.key;
+  const preview =
+    !!(location.state?.preview || from.state?.preview) &&
+    from.pathname === location.pathname &&
+    from.search === location.search;
+  useLayoutEffect(() => {
+    prior.current = location;
+    if (returning) {
+      const local =
+        !!id && matchPath("/l/:id/*", from.pathname)?.params.id === id;
+      void refreshSession(local, local && !preview);
+    }
+  }, [location, from, returning, preview, id, refreshSession]);
   useEffect(() => {
     const restore = (e: PageTransitionEvent) => {
       if (e.persisted) void refresh();
@@ -127,7 +149,10 @@ export function App() {
             library.id,
             library.epoch,
             library.generation,
+            library.role,
+            ...library.actions,
           ].join(":")}
+          checking={checking || (returning && !preview)}
           session={session}
           library={library}
           invalidate={refresh}
