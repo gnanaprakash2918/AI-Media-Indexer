@@ -49,3 +49,63 @@ test("open the tracking editor at the player position, refine and clear a prompt
     "00:00:04.000",
   );
 });
+
+for (const reverse of [false, true]) {
+  test(`redraw at the first missing ${reverse ? "backward" : "forward"} frame`, async ({
+    page,
+  }) => {
+    await enter(page);
+    await review(page);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const run = {
+      id: "partial",
+      state: "committed",
+      label: "Moving disk",
+      prompt: { reverse, duration_ms: 500 },
+      start_ms: 400,
+      end_ms: 480,
+    };
+    await page.route("**/videos/*/masks", (route) =>
+      route.fulfill({ json: { items: [run], available: true } }),
+    );
+    await page.route("**/videos/*/masks/partial", (route) =>
+      route.fulfill({
+        json: {
+          reason: "lost",
+          frames: [400, 440].map((at) => ({
+            at,
+            end: at + 40,
+            pts: String(at),
+            box: [0.1, 0.2, 0.5, 0.6],
+            png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==",
+          })),
+        },
+      }),
+    );
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Tracking & masks", exact: true })
+      .click();
+    await button(run.label).click();
+    await expect(page.getByText(/Last reliable mask/)).toContainText(
+      reverse ? "00:00:00.400" : "00:00:00.440",
+    );
+    await button("Redraw at first miss").click();
+    await expect(page.locator(".track-transport time")).toHaveText(
+      reverse ? "00:00:00.360" : "00:00:00.480",
+    );
+    await expect(page.getByTestId("tracked-pixels")).toHaveCount(0);
+    await expect(page.locator(".selection-rect")).toHaveCount(0);
+    await expect(page.getByLabel("Track name")).toHaveValue(run.label);
+    await expect(page.getByLabel("Direction")).toHaveValue(
+      reverse ? "back" : "forward",
+    );
+    await expect(page.getByLabel("Length")).toHaveValue("500");
+    await button("Center box").click();
+    await expect(
+      page.getByRole("checkbox", { name: /approve local masking/ }),
+    ).not.toBeChecked();
+    await expect(button("Track & mask")).toBeDisabled();
+  });
+}

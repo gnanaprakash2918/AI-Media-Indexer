@@ -85,6 +85,19 @@
 .track-transport {
   padding: 16px;
 }
+.track-loss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.track-loss small {
+  flex: 1 1 220px;
+}
 .track-transport input {
   width: 100%;
   accent-color: var(--accent);

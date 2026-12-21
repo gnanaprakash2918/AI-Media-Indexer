@@ -9,7 +9,7 @@ from collections import deque
 
 import av
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from indexer.media.scenes import cut
 from indexer.providers.mask import ROOT, verify
@@ -156,7 +156,7 @@ def load_model():
 
 
 def relocated(previous, current, mask):
-    """Find a distinctive local translation. Never publish a copied silhouette."""
+    """Find a distinctive local translation and scale. Never publish a copied silhouette."""
     h, w = mask.shape
     yy, xx = np.nonzero(mask)
     if len(xx) < 36 or previous.size != current.size or previous.size != (w, h):
@@ -171,41 +171,95 @@ def relocated(previous, current, mask):
     ys = np.unique(np.append(ys, [top, bottom - 1]))
     y, x = np.meshgrid(ys, xs, indexing="ij")
     y, x = y.flatten(), x.flatten()
+    # On small objects a single compressed edge pixel can dominate the error
+    # after resampling. Smooth only the comparison, never the model input.
+    if size < 48:
+        smoothing = ImageFilter.GaussianBlur(0.85)
+        previous, current = previous.filter(smoothing), current.filter(smoothing)
     before = np.asarray(previous, dtype=np.int16)[y, x]
     after = np.asarray(current, dtype=np.int16)
     inside = mask[y, x]
     if inside.sum() < 16 or before.std(axis=0).mean() < 10:
         return None
-    radius = min(72, max(12, int(size * 0.9)))
-    stride = max(1, radius // 16)
+    # The search area must include jumps greater than one object diameter.
+    # Keep its cost bounded even on full-size frames. Refine several peaks so
+    # grid alignment cannot hide an equally good competing match.
+    radius = min(112, max(48, int(size * 3.5)))
+    stride = radius // 22
+    separation = max(4, int(size * 0.28))
 
-    def candidates(dx, dy, span, step):
-        offsets = np.arange(-span, span + 1, step)
-        v, u = np.meshgrid(offsets + dy, offsets + dx)
-        ok = (x.min() + u >= 0) & (x.max() + u < w) & (y.min() + v >= 0) & (y.max() + v < h)
+    width, height = right - left, bottom - top
+
+    def geometry(scale):
+        nw, nh = max(1, round(width * scale)), max(1, round(height * scale))
+        return left + (width - nw) // 2, top + (height - nh) // 2, nw, nh
+
+    def candidates(u, v, scale=1.0):
+        x0, y0, nw, nh = geometry(scale)
+        ok = (x0 + u >= 0) & (x0 + nw + u <= w) & (y0 + v >= 0) & (y0 + nh + v <= h)
         u, v = u[ok], v[ok]
-        sampled = after[y + v[:, None], x + u[:, None]]
-        errors = np.abs(sampled - before)
+        # Only the background halo may extend past the image boundary.
+        scaled_x = x0 + np.floor((x - left + 0.5) * nw / width).astype(int)
+        scaled_y = y0 + np.floor((y - top + 0.5) * nh / height).astype(int)
+        sy = (scaled_y + v[:, None]).clip(0, h - 1)
+        sx = (scaled_x + u[:, None]).clip(0, w - 1)
+        errors = np.abs(after[sy, sx] - before)
         score = 0.65 * errors[:, inside].mean(axis=(1, 2)) + 0.35 * errors.mean(axis=(1, 2))
         return score, u, v
 
-    score, dx, dy = candidates(0, 0, (radius // stride) * stride, stride)
+    offsets = np.arange(-(radius // stride), radius // stride + 1) * stride
+    score, dx, dy = candidates(*np.meshgrid(offsets, offsets))
+    peaks = []
+    for _ in range(4):
+        i = int(score.argmin())
+        if not np.isfinite(score[i]):
+            break
+        peaks.append((dx[i], dy[i]))
+        score[np.hypot(dx - dx[i], dy - dy[i]) <= separation] = np.inf
+    fine = np.arange(-stride, stride + 1)
+    u, v = np.meshgrid(fine, fine)
+    centers = np.asarray(peaks)
+    # Check modest zoom only near the shortlisted locations. Compare competing
+    # subjects across scales before letting a match guide a new SAM prediction.
+    refined = []
+    for scale in (1.0, 0.875, 1.125, 0.75, 1.25):
+        errors, du, dv = candidates(
+            centers[:, 0, None] + u.ravel(), centers[:, 1, None] + v.ravel(), scale
+        )
+        refined.append((errors, du, dv, np.full_like(errors, scale)))
+    score, dx, dy, scales = (np.concatenate(group) for group in zip(*refined, strict=True))
     best = int(score.argmin())
-    far = np.hypot(dx - dx[best], dy - dy[best]) > max(4, size * 0.28)
-    if score[best] > 32 or (far.any() and score[far].min() - score[best] < 4):
+    far = np.hypot(dx - dx[best], dy - dy[best]) > separation
+    # A clipped background halo changes edge scores slightly. Keep a margin
+    # between the winner and any separate, similarly convincing subject.
+    if score[best] > 24 or (far.any() and score[far].min() - score[best] < 8):
         return None
-    if stride > 1:
-        score, dx, dy = candidates(dx[best], dy[best], stride, 1)
-        best = int(score.argmin())
-    if score[best] > 24:
-        return None
+    x0, y0, nw, nh = geometry(scales[best])
+    x0, y0 = x0 + dx[best], y0 + dy[best]
+    patch = Image.fromarray(mask[top:bottom, left:right])
     moved = np.zeros_like(mask)
-    moved[yy + dy[best], xx + dx[best]] = True
+    moved[y0 : y0 + nh, x0 : x0 + nw] = np.asarray(patch.resize((nw, nh), Image.Resampling.NEAREST))
     return moved
 
 
+def agrees(mask, reference):
+    """A search hit only guides SAM. Its measured foreground must agree in both directions."""
+    return int((reference & mask).sum()) >= 0.45 * max(int(reference.sum()), int(mask.sum()))
+
+
+def appearance(image, mask):
+    """Sample only the current foreground. Keep this descriptor in memory for one step."""
+    pixels = np.asarray(image)[mask]
+    return pixels[:: max(1, len(pixels) // 512)].mean(axis=0)
+
+
+def bounds(mask):
+    y, x = np.nonzero(mask)
+    return [float(x.min()), float(y.min()), float(x.max() + 1), float(y.max() + 1)]
+
+
 def predict(runtime, frames, request, seed=None):
-    """Restart once from the last good silhouette if SAM loses temporal context."""
+    """Recover failed associations per frame. Only publish measured SAM predictions."""
     import torch
 
     processor, model, device = runtime
@@ -222,9 +276,9 @@ def predict(runtime, frames, request, seed=None):
         args = {"input_masks": seed}
     last = seed
     offset = 0
-    recovered = False
+    last_color = appearance(frames[0][3], seed) if seed is not None else None
+    retried = False
     reference = None
-    retries = 0
     with torch.inference_mode():
         stream = propagate(processor, model, frames, args, device, torch.float32)
         index = 0
@@ -236,7 +290,7 @@ def predict(runtime, frames, request, seed=None):
                 # This frame is an already validated overlap, never emit it twice.
                 index += 1
                 continue
-            ms, stop, pts, _ = frames[index]
+            ms, stop, pts, image = frames[index]
             logits = processor.post_process_masks(
                 [output.pred_masks], original_sizes=[[height, width]], binarize=False
             )[0]
@@ -244,54 +298,40 @@ def predict(runtime, frames, request, seed=None):
             if not np.isfinite(scores).all():
                 raise ValueError("Invalid mask output")
             mask = scores > 0
-            accepted = output.object_score_logits.item() > 0 and plausible(
-                mask, last, request["box"]
-            )
+            visible = output.object_score_logits.item() > 0 and int(mask.sum()) >= 4
+            color = appearance(image, mask) if visible else None
+            # A similarly sized object can replace the subject without moving the box.
+            consistent = visible and (last_color is None or np.abs(color - last_color).mean() <= 55)
             if reference is not None:
-                intersection = int((reference & mask).sum())
-                accepted = accepted and intersection >= 0.45 * max(
-                    int(reference.sum()), int(mask.sum())
-                )
-            if not accepted:
-                if last is None or reference is not None:
+                if not consistent or not agrees(mask, reference):
                     return
-                stream.close()
-                if not recovered:
-                    recovered = True
-                    offset = index - 1
-                    index = offset
-                    args = {"input_masks": last}
-                else:
-                    if retries >= 6:
-                        return
-                    reference = relocated(frames[index - 1][3], frames[index][3], last)
-                    if reference is None:
-                        return
-                    retries += 1
-                    y, xs = np.nonzero(reference)
-                    offset = index
-                    args = {
-                        "input_boxes": [
-                            [
-                                [
-                                    float(xs.min()),
-                                    float(y.min()),
-                                    float(xs.max() + 1),
-                                    float(y.max() + 1),
-                                ]
-                            ]
-                        ]
-                    }
-                stream = propagate(processor, model, frames[offset:], args, device, torch.float32)
-                continue
+            elif not (consistent and plausible(mask, last, request["box"])):
+                if last is None or retried:
+                    return
+                reference = relocated(frames[index - 1][3], image, last)
+                if reference is None or not (consistent and agrees(mask, reference)):
+                    stream.close()
+                    if reference is not None:
+                        # Ask SAM to segment the current image again at the measured match.
+                        offset = index
+                        args = {"input_boxes": [[bounds(reference)]]}
+                    else:
+                        # One temporal retry for this frame, unless already starting from it.
+                        if offset == index - 1 and "input_masks" in args:
+                            return
+                        offset = index - 1
+                        index = offset
+                        args = {"input_masks": last}
+                    retried = True
+                    stream = propagate(
+                        processor, model, frames[offset:], args, device, torch.float32
+                    )
+                    continue
             reference = None
-            yy, xx = np.where(mask)
-            box = [
-                float(xx.min() / width),
-                float(yy.min() / height),
-                float((xx.max() + 1) / width),
-                float((yy.max() + 1) / height),
-            ]
+            retried = False
+            last_color = color
+            left, top, right, bottom = bounds(mask)
+            box = [left / width, top / height, right / width, bottom / height]
             yield {"at": ms, "end": stop, "pts": str(pts), "png": encode(mask), "box": box}, mask
             last = mask
             index += 1

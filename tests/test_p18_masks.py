@@ -238,3 +238,102 @@ def test_reanchor_requires_a_unique_measured_match():
     small[32:72, 55:65] = [240, 60, 20]
     pair = np.roll(small, -15, axis=1) + np.roll(small, 15, axis=1)
     assert relocated(Image.fromarray(small), Image.fromarray(pair), small[:, :, 0] > 0) is None
+
+
+@pytest.mark.parametrize("dx", [-49, 48])
+def test_fast_relocation_at_image_edge_and_off_grid_lookalike(dx):
+    from PIL import Image
+
+    from tools.local_mask import relocated
+
+    image = np.zeros((56, 117, 3), dtype=np.uint8)
+    image[20:40, 49:69] = (200, 80, 20)
+    image[25:30, 52:59] = (40, 190, 230)
+    target = image[:, :, 0] > 0
+    moved = np.roll(image, dx, axis=1)
+    first = Image.fromarray(image)
+    recovered = relocated(first, Image.fromarray(moved), target)
+    np.testing.assert_array_equal(recovered, np.roll(target, dx, axis=1))
+    # One matching patch is on the coarse grid, the other between samples.
+    twin = np.roll(image, -37 if dx > 0 else 39, axis=1)
+    assert relocated(first, Image.fromarray(moved + twin), target) is None
+
+
+@pytest.mark.parametrize("failure", ["low_score", "wrong_mask", "replacement"])
+def test_repeated_recovery_requires_fresh_measurements(monkeypatch, failure):
+    import sys
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from tools import local_mask
+
+    monkeypatch.setitem(
+        sys.modules, "torch", SimpleNamespace(inference_mode=nullcontext, float32=None)
+    )
+    frames, masks = [], []
+    for i in range(11):
+        x = 10 + (i % 2) * 48 if i < 10 else 58
+        image = np.zeros((48, 100, 3), dtype=np.uint8)
+        image[10:30, x : x + 20] = (210, 60, 10)
+        if i == 10 and failure == "replacement":
+            image[10:30, x : x + 20] = (10, 130, 230)
+        frames.append([i * 40, i * 40 + 40, i, Image.fromarray(image)])
+        mask = image[:, :, 0] > 0
+        # A different model-only pixel on each frame distinguishes copied masks.
+        mask[14, x + i + 1] = False
+        masks.append(mask)
+
+    calls = []
+
+    def propagate(processor, model, clip, args, device, dtype):
+        calls.append(clip[0][2])
+        for index, (_, _, i, _) in enumerate(clip):
+            # Fail every propagated prediction. A box on the new frame succeeds.
+            score = int(index == 0)
+            mask = masks[i]
+            if i == 10:
+                score = int(failure != "low_score")
+                if failure == "wrong_mask":
+                    mask = np.roll(mask, -42, axis=1)
+            yield SimpleNamespace(
+                frame_idx=index,
+                pred_masks=mask,
+                object_score_logits=np.array(score),
+            )
+
+    def post_process(predictions, **kwargs):
+        result = SimpleNamespace()
+        result.float = result.cpu = lambda: result
+        result.numpy = lambda: predictions[0]
+        return [result]
+
+    monkeypatch.setattr(local_mask, "propagate", propagate)
+    runtime = (SimpleNamespace(post_process_masks=post_process), None, "cpu")
+    request = {"points": [], "box": [0.1, 0.2, 0.3, 0.65]}
+    result = list(local_mask.predict(runtime, frames, request))
+    assert [item["at"] for item, _ in result] == list(range(0, 400, 40))
+    assert len(calls) == 11
+    for (_, actual), expected in zip(result, masks[:10], strict=True):
+        np.testing.assert_array_equal(actual, expected)
+
+
+@pytest.mark.parametrize("radius", [12, 14, 18, 20])
+def test_motion_match_resizes_with_the_subject(radius):
+    from PIL import Image, ImageDraw
+
+    from tools.local_mask import relocated
+
+    def disk(x, r):
+        img = Image.new("RGB", (220, 96), "#223040")
+        draw = ImageDraw.Draw(img)
+        draw.ellipse((x - r, 48 - r, x + r, 48 + r), fill="#d76a1c", outline="#f4e1b4", width=2)
+        draw.line((x - r // 2, 48, x + r // 2, 48), "black", width=2)
+        return img, np.asarray(img)[:, :, 0] != 34
+
+    first, mask = disk(50, 16)
+    current, target = disk(124, radius)
+    proposal = relocated(first, current, mask)
+    assert proposal is not None
+    assert (proposal & target).sum() / (proposal | target).sum() > 0.90

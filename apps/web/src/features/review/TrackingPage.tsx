@@ -335,6 +335,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const selected = catalog?.items.find((item) => item.id === selection);
   const measured = useMaskFrame(result, at, api, base + "/" + selection);
   const last = result?.last ?? result?.frames.at(-1);
+  const boundary = selected?.prompt.reverse ? result?.frames[0] : last;
   const frame = !scrubbing && measured;
   const visibleBox =
     frame && mode === "Outline"
@@ -437,7 +438,11 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     backwards(reverse);
     setDuration(selected.prompt.follow ? 0 : selected.prompt.duration_ms);
   }
-  async function step(direction: "previous" | "next") {
+  async function step(
+    direction: "previous" | "next",
+    from = at,
+    restart?: MaskRun,
+  ) {
     movie.current?.pause();
     const token = ++ticket.current;
     try {
@@ -447,9 +452,16 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
           "/frame?direction=" +
           direction +
           "&at_ms=" +
-          at,
+          from,
       );
-      if (ticket.current === token) seek(f.elapsed_ms);
+      if (ticket.current !== token) return;
+      if (restart) {
+        reset();
+        name(restart.label);
+        backwards(restart.prompt.reverse);
+        setDuration(restart.prompt.follow ? 0 : restart.prompt.duration_ms);
+      }
+      seek(f.elapsed_ms);
     } catch {
       if (ticket.current === token)
         warn("No frame available in this direction.");
@@ -830,12 +842,26 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                           ? "· Clip limit reached"
                           : ""}
                 </small>
-                {!result.ranges && result.frames.length === 1 && (
-                  <small role="status">
-                    Only the selected frame was reliable. Choose Refine here,
-                    tighten the box around the subject and add an Include point.
-                    Start away from a cut.
-                  </small>
+                {result.reason === "lost" && boundary && selected && (
+                  <div className="track-loss">
+                    <small role="status">
+                      Last reliable mask at {formatElapsed(boundary.at)}. If the
+                      subject is visible in the next unmasked frame, draw a new
+                      box and add an Include point.
+                    </small>
+                    <button
+                      disabled={playing || busy || scrubbing}
+                      onClick={() =>
+                        step(
+                          selected.prompt.reverse ? "previous" : "next",
+                          boundary.at,
+                          selected,
+                        )
+                      }
+                    >
+                      Redraw at first miss
+                    </button>
+                  </div>
                 )}
                 <button
                   className="end"

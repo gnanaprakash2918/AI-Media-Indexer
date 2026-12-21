@@ -106,9 +106,9 @@ Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428
 
 1. Choose **Detect scenes** to measure hard cuts locally. Each scene is playable. Select a scene number to position the playhead. Long shots split into clips of up to 30 seconds.
 2. For a face, use **Track this face** on its clip. Or pause the video, choose **Select a face**, then click an outline or a face name. The editor seeks to the measured frame and fills in the box and label. If there are no detections, check the Faces index. For any other object, pause on it. Drag a box or use **Center box** and **Adjust box in pixels**. Select **Include** or **Exclude** to refine the prompt with up to 16 points. Click the picture or use **Enter a point in pixels**.
-3. Name the object, choose a direction, review the selection and choose **Track & mask**. **Until cut or loss** follows the subject through the shot. SAM carries the last accepted silhouette into overlapping windows of up to 120 native frames or five seconds. After a failure, SAM retries from the last accepted frame. If needed the tracker checks nearby pixels for a unique match, then asks SAM to segment the new frame using that box. Only a fresh, overlapping model mask can continue the track. Up to six of these recoveries are allowed per window. A cut, timestamp gap, lost target or video boundary ends the run. Use a fixed length to preview one window. CPU inference can take several seconds per frame.
+3. Name the object, choose a direction, review the selection and choose **Track & mask**. **Until cut or loss** follows the subject through the shot. SAM carries the last accepted silhouette into overlapping windows of up to 120 native frames or five seconds. When a subject moves quickly or the mask changes abruptly, the tracker checks nearby pixels at several sizes for a distinctive match. It can retry once per missed frame using that location or the previous measured mask. Only fresh SAM predictions are shown. A cut, timestamp gap, lost target or video boundary ends the run. Use a fixed length to preview one window. CPU inference can take several seconds per frame.
 4. Use **Highlight**, **Outline**, **Blur**, **Cover** or **Off**. The outline shows the mask bounds. The other effects follow the segmented pixels. Frames without a result have no overlay. Watch for errors at occlusions, fast motion and cuts.
-5. Use **Play track** for playback that stops on the last masked frame. **Refine here** opens the measured frame and its box as a new prompt. **Extend forward** and **Extend backward** start at the tracked boundary. Inspect the selection and approve the next clip. Each approved clip keeps its own overlay.
+5. Use **Play track** for playback that stops on the last masked frame. **Refine here** opens the measured frame and its box as a new prompt. **Extend forward** and **Extend backward** start at the tracked boundary. Inspect the selection and approve the next clip. If tracking stops, **Redraw at first miss** opens the first unmasked frame in the tracking direction. The name, direction and length carry over. Draw a new box only if the target is visible and approve it separately. Each approved clip keeps its own overlay.
 6. Use **Rename** to change a saved mask name without rerunning SAM. This changes the mask label independently of the face or voice groups. **Edit as new** restores the prompt with the current name for another run. The previous result stays available until removed. Delete individual previews using the trash button. **Search** accepts `objects`, `masks`, `object named backpack` and `scenes`. Open a tracked object's title to see its overlay.
 
 These are local previews. The original video and audio stay intact. Preview blur and cover are unsuitable for sharing or redaction. There is no protective export.
@@ -134,6 +134,21 @@ uv pip install --python $python transformers==5.27.1 pillow==13.0.0 numpy==2.5.5
 uv pip install --python $python --no-deps --editable .
 & $python -m tools.check_motion
 if ($LASTEXITCODE -eq 0) { Set-Content -LiteralPath .local/masks-gpu/verified -Value "motion fixture passed" }
+```
+
+### Check tracking with generated video
+
+Use the same Python environment that loads SAM. Each command creates a temporary H.264 clip with a known target. The fast checks require all ten frames in order with at least 0.80 mask overlap on each frame. The replacement check must stop after the two original frames, even though a similar shape continues moving. These are regression checks on generated video. They do not establish accuracy on recordings.
+
+```powershell
+& $python -m tools.check_motion --reverse
+& $python -m tools.check_motion --fast
+& $python -m tools.check_motion --fast --reverse
+& $python -m tools.check_motion --zoom
+& $python -m tools.check_motion --zoom --reverse
+& $python -m tools.check_motion --replacement
+& $python -m tools.check_motion --occlusion
+& $python -m tools.check_motion --disappear
 ```
 
 ## What works and what remains

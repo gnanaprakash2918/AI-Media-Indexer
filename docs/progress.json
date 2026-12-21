@@ -514,13 +514,13 @@
             "tests/test_p18_masks.py"
           ],
           "exit": 0,
-          "seconds": 6.75
+          "seconds": 7.062
         }
       ],
       "blocked_by": [
-        "Unverified on private recordings. Occlusion, prolonged loss, low texture and cross-shot re-identification remain open."
+        "Private recordings, lookalike subjects, low texture, full occlusion, prolonged loss and cross-shot recovery remain unverified. Use previews only. Protective release is not qualified."
       ],
-      "revision_or_diff_id": "ad951f96ebee6c3493c3ab13b6136490c4ae1eea0f2c3267f7e6aa5129ff0c26",
+      "revision_or_diff_id": "6dc541f31419e33a844a6bec5acb93bd969beded969ee94725f117585c538b25",
       "receipt": "docs/receipts/P18.md"
     },
     "P19": {
