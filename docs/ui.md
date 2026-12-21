@@ -4,6 +4,12 @@ Open [the studio](http://localhost:5173/). Local mode opens as a single owner. C
 
 Back and Forward restore filters, tabs, the scroll position, paused playhead and in-progress selections within this workspace. You can also return to a section from the sidebar. When indexing finishes, the app keeps your controls and fetches current results. The last 32 views are kept in memory and cleared on reload, library change, access change or sign-out. Approval checkboxes always require a new review.
 
+## Show captions across tabs
+
+Choose **CC Captions** in the top bar from any workspace tab. On a phone, look for **CC**. The main player, **Tracking & masks** and every **Clip preview** also have a captions button. Switching captions on or off keeps the playback position, face boxes and masks unchanged.
+
+The preference syncs with **Settings → Show captions by default** and other open tabs in this browser. Captions use the recording’s indexed subtitles or transcript, including saved corrections. They appear only during timed cues. Turning captions off leaves the transcript and search excerpts visible.
+
 ## Browse a single recording
 
 Open a video on **Dashboard** or choose a thumbnail in a tool. The outlined card identifies the current recording. Use the arrows or scroll horizontally to change recordings. Identically named files have different short IDs. In tools that can span the library, **All recordings** clears the selection.

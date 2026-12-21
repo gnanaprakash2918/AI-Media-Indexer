@@ -179,11 +179,6 @@
   .jump {
     grid-template-columns: minmax(0, 1fr);
   }
-  .stage .caption {
-    max-width: 95%;
-    overflow-wrap: anywhere;
-    bottom: max(66px, 30%);
-  }
   .transport {
     padding: 12px;
     gap: 6px;

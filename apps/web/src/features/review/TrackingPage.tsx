@@ -1,3 +1,4 @@
+import { CaptionButton, TimedCaptions, useCaptions } from "./Captions";
 import { useRestoredView, useViewState } from "../../app/ViewHistory";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracking.css";
@@ -291,6 +292,7 @@ function RecordingAnalysis({
 
 function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const [params] = useSearchParams();
+  const captions = useCaptions();
   const first = Number(params.get("at") ?? 0);
   const start =
     Number.isSafeInteger(first) && first >= 0 && first < video.duration_ms
@@ -790,6 +792,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 }}
               />
             </div>
+            <CaptionButton />
             <select
               aria-label="Mask style"
               value={mode}
@@ -928,6 +931,14 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                     {include ? "+" : "−"}
                   </i>
                 ))}
+              {captions && (
+                <TimedCaptions
+                  api={api}
+                  video={video.id}
+                  at={at}
+                  end={video.duration_ms}
+                />
+              )}
             </div>
           </div>
           <div className="track-transport">

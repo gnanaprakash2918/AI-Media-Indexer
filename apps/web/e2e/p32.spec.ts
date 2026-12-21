@@ -18,6 +18,10 @@ test("explore approved context, move nodes and return from a timed link", async 
 }) => {
   await enter(page);
   await page.getByRole("link", { name: "Graph" }).click();
+  // Batch fixtures have the same words at exactly the same time.
+  await page
+    .getByLabel("Graph recording")
+    .selectOption({ label: "lantern.mp4" });
   const svg = page.getByRole("group", { name: "Context network" });
   const quote = svg
     .getByRole("button", { name: /Subtitle Blue Lantern/ })
@@ -64,11 +68,16 @@ test("explore approved context, move nodes and return from a timed link", async 
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(width);
   }
+  const captions = page.getByRole("switch", { name: "Captions across tabs" });
+  await captions.click();
   await page
-    .getByRole("link", { name: /Open citation/ })
+    .getByRole("link", { name: /Open citation in lantern\.mp4/ })
     .first()
     .click();
   await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+  await expect(page.locator(".caption")).toHaveCount(0);
+  await captions.click();
+  await expect(page.locator(".caption")).toContainText("Blue Lantern");
   await page.getByRole("link", { name: "Back to graph" }).click();
   await expect(field).toHaveValue("Lantern");
   await expect(page.getByRole("button", { name: "2 hops" })).toHaveAttribute(

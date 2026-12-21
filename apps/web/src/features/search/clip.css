@@ -30,7 +30,8 @@
   margin: 0;
 }
 .clip-player header strong {
-  max-width: 75%;
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -41,10 +42,23 @@
   max-height: clamp(150px, 94dvh - 338px, 56dvh);
   vertical-align: middle;
 }
-.clip-player > svg {
-  display: block;
-  margin: 32px auto;
+.clip-stage {
+  position: relative;
+  background: #05060a;
+}
+.clip-stage video[hidden],
+.clip-stage[hidden] {
+  display: none;
+}
+.clip-stage.audio-only {
+  text-align: center;
+  padding: 24px 12px;
   color: var(--accent);
+}
+.clip-stage.audio-only .caption {
+  position: static;
+  transform: none;
+  margin: 12px auto 0;
 }
 .clip-player footer {
   border-top: 1px solid var(--line);

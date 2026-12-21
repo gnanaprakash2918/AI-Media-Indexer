@@ -1,3 +1,4 @@
+import { CaptionButton } from "../features/review/Captions";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -280,6 +281,7 @@ export function Frame({ children, library, libraries, signOut }: Props) {
           )}
           <div className="row end tools">
             <Health />
+            {library && <CaptionButton global />}
             <Appearance />
             {signOut && (
               <button

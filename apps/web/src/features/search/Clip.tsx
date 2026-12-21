@@ -1,3 +1,4 @@
+import { CaptionButton, TimedCaptions, useCaptions } from "../review/Captions";
 import { log } from "../../telemetry";
 import "./clip.css";
 import {
@@ -183,6 +184,7 @@ function Player({
   const [looping, setLooping] = useState(false);
   const repeat = useRef(false);
   const [audio, isAudio] = useState(false);
+  const captions = useCaptions();
   const [error, fail] = useState(false);
   const { start, end } = bounds ?? { start: from, end: to };
 
@@ -315,25 +317,40 @@ function Player({
     >
       <header className="row">
         <strong dir="auto">{hit.title}</strong>
+        <CaptionButton />
         <button className="end" onClick={close} aria-label="Close clip">
           <X size={18} />
         </button>
       </header>
-      <video
-        ref={media}
-        playsInline
-        hidden={audio || error}
-        onError={() => fail(true)}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-      />
+      <div
+        className={"clip-stage" + (audio ? " audio-only" : "")}
+        hidden={error}
+      >
+        <video
+          ref={media}
+          playsInline
+          hidden={audio || error}
+          onError={() => fail(true)}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+        />
+        {audio && <AudioLines size={58} />}
+        {captions && bounds && !error && (
+          <TimedCaptions
+            api={api}
+            video={hit.video_id}
+            at={at}
+            from={start}
+            end={end}
+          />
+        )}
+      </div>
       {error ? (
         <p role="alert">
           This clip is unavailable. Refresh search and try again.
         </p>
       ) : (
         <>
-          {audio && <AudioLines size={62} />}
           {bounds && start !== end && (
             <div className="row clip-controls">
               <button

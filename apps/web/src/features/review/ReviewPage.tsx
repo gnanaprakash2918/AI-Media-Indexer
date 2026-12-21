@@ -1,8 +1,8 @@
+import { CaptionButton, CaptionLines, useCaptions } from "./Captions";
 import { CatalogShelf } from "../library/RecordingShelf";
 import { useViewState } from "../../app/ViewHistory";
 import {
   ArrowLeft,
-  Captions,
   StepBack,
   StepForward,
   ScanLine,
@@ -66,9 +66,7 @@ export function ReviewPage({
   const [entry, setEntry] = useViewState("ReviewPage.entry" + video, "");
   const [data, setData] = useState<{ manifest: Playback; cues: Cue[] }>();
   const [error, setError] = useState("");
-  const [captions, showCaptions] = useState(
-    () => localStorage.getItem("captions") !== "off",
-  );
+  const captions = useCaptions();
   const [filter, setFilter] = useViewState("ReviewPage.filter" + video, "");
   const [bracket, setBracket] = useState("");
   const [selected, setSelected] = useViewState<string | undefined>(
@@ -308,12 +306,7 @@ export function ReviewPage({
                   }}
                 />
                 {timeline.overlay}
-                {captions &&
-                  data.cues.filter(active).map((c) => (
-                    <span key={c.id} dir="auto" className="caption">
-                      {c.text}
-                    </span>
-                  ))}
+                {captions && <CaptionLines at={clock} cues={data.cues} />}
               </div>
               <div className="transport row">
                 <div className="times timecode">
@@ -348,12 +341,7 @@ export function ReviewPage({
                 >
                   +5 s
                 </button>
-                <button
-                  aria-pressed={captions}
-                  onClick={() => showCaptions(!captions)}
-                >
-                  <Captions size={18} /> Captions
-                </button>
+                <CaptionButton />
                 {editable && (
                   <button
                     aria-pressed={tracks}

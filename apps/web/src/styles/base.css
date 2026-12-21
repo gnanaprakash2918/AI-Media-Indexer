@@ -217,15 +217,6 @@ video {
   display: block;
   object-fit: contain;
 }
-.caption {
-  position: absolute;
-  bottom: 21%;
-  padding: 4px 12px;
-  background: #080c11eb;
-  color: white;
-  font-size: 16px;
-  pointer-events: none;
-}
 .review {
   margin-block: 20px;
 }

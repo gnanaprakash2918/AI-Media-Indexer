@@ -1,3 +1,4 @@
+import { setCaptions, useCaptions } from "../review/Captions";
 import { getLevel, levels, setLevel } from "../../telemetry";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -83,6 +84,7 @@ function ClipSettings() {
 }
 
 export function Settings({ api, root }: ToolProps) {
+  const captions = useCaptions();
   const { value, error } = useLoad<{
     actions: string[];
     speech: boolean;
@@ -117,13 +119,8 @@ export function Settings({ api, root }: ToolProps) {
             Show captions by default
             <input
               type="checkbox"
-              defaultChecked={localStorage.getItem("captions") !== "off"}
-              onChange={(e) =>
-                localStorage.setItem(
-                  "captions",
-                  e.target.checked ? "on" : "off",
-                )
-              }
+              checked={captions}
+              onChange={(e) => setCaptions(e.target.checked)}
             />
           </label>
           <label className="setting">
