@@ -714,13 +714,13 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 18.563
+          "seconds": 26.063
         }
       ],
       "blocked_by": [
-        "IME, out-of-order responses, broader multilingual filters, clause editor and reference-image search remain open. Production accuracy has not been evaluated."
+        "IME, broader multilingual filters, full clause editor, reference-image retrieval and a labeled relevance comparison remain open."
       ],
-      "revision_or_diff_id": "7297a1a28be3dcb36d882ddf00630990a6180ac0815bf0473255e3c507fe6589",
+      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {

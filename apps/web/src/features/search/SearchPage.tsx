@@ -19,7 +19,12 @@ import {
   Bookmark,
   Trash2,
 } from "lucide-react";
-import { RequestError, post, type Client } from "../../api/client";
+import {
+  RequestError,
+  post,
+  type CaptionPreview,
+  type Client,
+} from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 interface Hit {
@@ -149,6 +154,7 @@ export function SearchPage({
   };
 
   const [response, setResponse] = useState<Result>();
+  const [early, preview] = useState<CaptionPreview[]>([]);
   const [lookup, setLookup] = useState<Scope>();
   const [trackOffset, setTrackOffset] = useState(0);
   const [pending, setPending] = useState(false);
@@ -225,6 +231,7 @@ export function SearchPage({
     setSubmittedSearch(null);
     setLookup(undefined);
     setResponse(undefined);
+    preview([]);
     setPending(false);
     setError("");
   }
@@ -249,6 +256,7 @@ export function SearchPage({
     setPending(true);
     setError("");
     setResponse(undefined);
+    preview([]);
     try {
       const data = await api<Result>("/search", {
         ...post({
@@ -262,6 +270,9 @@ export function SearchPage({
             video_ids: definition.video_id ? [definition.video_id] : [],
           },
         }),
+        onCaptions: (items) => {
+          if (!controller.signal.aborted) preview(items);
+        },
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
@@ -286,7 +297,10 @@ export function SearchPage({
             : (e as Error).message,
         );
     } finally {
-      if (!controller.signal.aborted) setPending(false);
+      if (!controller.signal.aborted) {
+        preview([]);
+        setPending(false);
+      }
     }
   }
   const [context] = useState(readContext);
@@ -617,6 +631,28 @@ export function SearchPage({
                 </button>
               </p>
             )}
+          {pending && early.length > 0 && (
+            <section
+              aria-label="Early transcript matches"
+              className="early-matches"
+            >
+              <h2>
+                <Captions size={17} />
+                Transcript matches so far
+              </h2>
+              <small>
+                Ranking is still in progress. Playable clips will appear when it
+                finishes.
+              </small>
+              {early.map((hit) => (
+                <div key={hit.id}>
+                  <time>{formatElapsed(hit.start_ms)}</time>
+                  <b dir="auto">{hit.title}</b>
+                  <span dir="auto">{hit.excerpt}</span>
+                </div>
+              ))}
+            </section>
+          )}
           {pending && (
             <p role="status">
               {trackLookup

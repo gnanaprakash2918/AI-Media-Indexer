@@ -2,7 +2,16 @@ import { log } from "../telemetry";
 import type { components } from "./generated";
 export type Session = components["schemas"]["Session"];
 export type Library = components["schemas"]["Library"];
-export type Client = <T>(path: string, options?: RequestInit) => Promise<T>;
+export interface CaptionPreview {
+  id: string;
+  title: string;
+  video_id: string;
+  start_ms: number;
+  end_ms: number;
+  excerpt: string;
+}
+type Options = RequestInit & { onCaptions?: (items: CaptionPreview[]) => void };
+export type Client = <T>(path: string, options?: Options) => Promise<T>;
 export class RequestError extends Error {
   constructor(public status: number) {
     super(
@@ -17,14 +26,56 @@ export class RequestError extends Error {
     );
   }
 }
+// The search API emits one JSON data line per event. An older server
+// can still return a complete JSON document to the same POST.
+async function searchEvents(
+  response: Response,
+  signal: AbortSignal,
+  onCaptions: NonNullable<Options["onCaptions"]>,
+) {
+  if (!response.body) throw new RequestError(502);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let final: unknown;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      signal.throwIfAborted();
+      pending += decoder.decode(value, { stream: !done });
+      let separator;
+      while ((separator = /\r?\n\r?\n/.exec(pending)) !== null) {
+        const packet = pending.slice(0, separator.index);
+        pending = pending.slice(separator.index + separator[0].length);
+        const event = /^event: *(\w+)/m.exec(packet)?.[1];
+        const line = /^data: *(.*)$/m.exec(packet)?.[1];
+        if (!event || !line) continue;
+        const data = JSON.parse(line);
+        if (event === "error") throw new RequestError(data.status);
+        if (final !== undefined) throw new RequestError(502);
+        if (event === "result") final = data;
+        if (event === "captions" && Array.isArray(data.items))
+          onCaptions(data.items.slice(0, 3));
+      }
+      if (done) {
+        if (final === undefined || pending.trim()) throw new RequestError(502);
+        return final;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
 export function client(
   prefix: string,
   signal: AbortSignal,
   csrf?: string,
 ): Client {
-  return async <T>(path: string, options: RequestInit = {}) => {
+  return async <T>(path: string, { onCaptions, ...options }: Options = {}) => {
     const headers = new Headers(options.headers);
     headers.set("X-Indexer", "1");
+    if (onCaptions) headers.set("Accept", "text/event-stream");
     if (csrf) headers.set("X-CSRF", csrf);
     if (typeof options.body === "string")
       headers.set("Content-Type", "application/json");
@@ -44,7 +95,15 @@ export function client(
       });
       cancellation.throwIfAborted();
       if (!response.ok) throw new RequestError(response.status);
-      const value = response.status === 204 ? undefined : await response.json();
+      const value =
+        response.status === 204
+          ? undefined
+          : onCaptions &&
+              response.headers
+                .get("Content-Type")
+                ?.startsWith("text/event-stream")
+            ? await searchEvents(response, cancellation, onCaptions)
+            : await response.json();
       cancellation.throwIfAborted();
       log(method === "GET" ? "DEBUG" : "INFO", "request.end", {
         path,
@@ -56,23 +115,25 @@ export function client(
       return value as T;
     } catch (error) {
       const aborted = cancellation.aborted;
+      const status =
+        error instanceof RequestError ? error.status : response?.status;
       const signedOut =
         path === "/session" && method === "GET" && response?.status === 401;
       log(
         aborted || signedOut
           ? "DEBUG"
-          : response && !response.ok && response.status < 500
+          : status && status >= 400 && status < 500
             ? "WARNING"
             : "ERROR",
         aborted
           ? "request.cancelled"
-          : response?.ok
+          : response?.ok && !(error instanceof RequestError)
             ? "request.invalid"
             : "request.failed",
         {
           path,
           method,
-          status: response?.status,
+          status,
           elapsed: performance.now() - start,
           requestId: response?.headers.get("X-Request-ID"),
         },

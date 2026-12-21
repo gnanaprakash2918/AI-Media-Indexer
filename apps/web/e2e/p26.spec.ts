@@ -127,3 +127,35 @@ test("track pages retain the submitted track ID and recording", async ({
   await expect(clips).toContainText("Track page one");
   expect(requested).toEqual([0, 20, 20, 0, 0]);
 });
+
+test("one progressive search returns a final result on the same request", async ({
+  page,
+}) => {
+  await enter(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Search", exact: true })
+    .click();
+  let count = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/search") && request.method() === "POST")
+      count++;
+  });
+  const response = page.waitForResponse(
+    (r) => r.url().endsWith("/search") && r.request().method() === "POST",
+  );
+  await page
+    .getByRole("searchbox", { name: "Search subtitles" })
+    .fill('"Blue Lantern"');
+  await page.getByRole("button", { name: "Find moments" }).click();
+  const result = await response;
+  expect(result.headers()["content-type"]).toContain("text/event-stream");
+  expect(result.request().headers()["accept"]).toBe("text/event-stream");
+  await expect(
+    page.getByRole("link", { name: /Play moment in/ }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Early transcript matches" }),
+  ).toHaveCount(0);
+  expect(count).toBe(1);
+});

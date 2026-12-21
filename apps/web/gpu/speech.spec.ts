@@ -1,3 +1,4 @@
+import { searchResponse } from "../e2e/searchResponse";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -72,7 +73,7 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     await page.getByRole("button", { name: "Find moments" }).click();
     const related = await semantic;
     expect(related.status()).toBe(200);
-    const scenes = (await related.json()).retrieval;
+    const scenes = (await searchResponse(related)).retrieval;
     expect(scenes.missing).toEqual([]);
     const scene = scenes.items.find(
       (item: { video_id: string }) => item.video_id === video,
@@ -96,7 +97,7 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     await page.getByLabel("Spoken words").fill("train");
     const combined = page.waitForResponse((r) => r.url().endsWith("/search"));
     await page.getByRole("button", { name: "Find moments" }).click();
-    const joined = await (await combined).json();
+    const joined = await searchResponse(await combined);
     expect(joined.retrieval.constrained).toBe(true);
     expect(joined.items.length).toBeGreaterThan(0);
     for (const row of joined.retrieval.items) {

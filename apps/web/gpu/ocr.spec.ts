@@ -1,3 +1,4 @@
+import { searchResponse } from "../e2e/searchResponse";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -75,7 +76,7 @@ test("read lettering in silent footage and delete the search evidence", async ({
       await page.getByRole("searchbox").fill("orbit");
       const found = page.waitForResponse((r) => r.url().endsWith("/search"));
       await button("Find moments").click();
-      const result = await (await found).json();
+      const result = await searchResponse(await found);
       expect(result.items).toHaveLength(0);
       expect(result.citations).toHaveLength(0);
       expect(result.retrieval.items[0].matches.ocr.text).toBe("ORBIT 73");

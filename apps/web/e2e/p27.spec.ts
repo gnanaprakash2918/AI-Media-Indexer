@@ -1,3 +1,4 @@
+import { searchResponse } from "./searchResponse";
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
 test("Present results, explanations and grounded answers", async ({ page }) => {
@@ -401,7 +402,7 @@ test("Measure all indexed intervals before paging and play the evidence", async 
     await box.press("Enter");
     const response = await result;
     expect(response.status()).toBe(200);
-    return (await response.json()).measure;
+    return (await searchResponse(response)).measure;
   }
   const expected = await run('How many times was "Blue Lantern" said?');
   expect(expected).toMatchObject({

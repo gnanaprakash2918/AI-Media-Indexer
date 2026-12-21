@@ -1,3 +1,4 @@
+import { searchResponse } from "../e2e/searchResponse";
 import { test, expect } from "@playwright/test";
 import { peopleFixture, reviewAutomaticFaces } from "./peopleFixture";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -104,7 +105,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
       { timeout: 90000 },
     );
     await button("Find moments").click();
-    const matches = await (await compared).json();
+    const matches = await searchResponse(await compared);
     expect(matches.retrieval.visual.frame_count).toBeGreaterThan(0);
     expect(
       matches.items.some((h: { video_id: string }) => h.video_id === video),

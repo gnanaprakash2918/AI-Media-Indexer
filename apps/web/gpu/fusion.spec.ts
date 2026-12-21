@@ -1,3 +1,4 @@
+import { searchResponse } from "../e2e/searchResponse";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -142,7 +143,7 @@ test("full ingest finds a clock and a tone together without a transcript match",
       timeout: 90000,
     });
     await search.press("Enter");
-    const result = await (await results).json();
+    const result = await searchResponse(await results);
     expect(result.items).toHaveLength(0);
     const best = result.retrieval.items[0];
     expect(best.matches).toMatchObject({

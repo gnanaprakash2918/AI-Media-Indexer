@@ -385,3 +385,38 @@
     grid-column: 1/-1;
   }
 }
+
+.early-matches {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--outline);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+.early-matches h2 {
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.3rem;
+}
+.early-matches > div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin-top: 0.75rem;
+}
+.early-matches time {
+  color: var(--accent);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.early-matches b,
+.early-matches span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.early-matches span {
+  grid-column: 1/-1;
+}

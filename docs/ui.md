@@ -306,3 +306,9 @@ The choice refers to the existing clip within this recording. It does not copy a
 Open **Edit event boundaries** in a chapter. Position the player inside an interval to split it, or select an interval to merge it with the preceding one in that chapter. Check the proposed times and save. **Restore automatic boundaries** removes the manual override for that chapter. Keyframes retain their measured timestamps. The transcript, speech turns, original media and search evidence are unchanged.
 
 Edits refer to the current recording revision and chapter. If another update wins the race, reload the chapter before applying a change. Rebuilding into a different chapter layout can leave prior adjustments outside the new outline.
+
+## Search while ranking runs
+
+Search can show up to three early subtitle matches for ordinary text queries. These are previews while the system checks the other sources. The final ranked list replaces them. Compound visual requirements and aggregate answers bypass the preview. Changing the query or leaving search cancels the pending request.
+
+The authenticated library POST to `/search` uses the same body and request protections in both modes. With `Accept: text/event-stream`, an optional `captions` event contains an `items` list. A final `result` event contains the complete response. A stream error includes a numeric `status` when available. A client must discard any preview on failure or interruption. The default response remains JSON.

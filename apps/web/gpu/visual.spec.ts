@@ -1,3 +1,4 @@
+import { searchResponse } from "../e2e/searchResponse";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -99,7 +100,7 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       timeout: 90000,
     });
     await page.getByRole("button", { name: "Find moments" }).click();
-    const result = await (await combined).json();
+    const result = await searchResponse(await combined);
     expect(
       result.items.some((hit: { video_id: string }) => hit.video_id === id),
     ).toBe(false);
