@@ -390,6 +390,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
       .getByRole("link", { name: "Track this face" })
       .click();
     await expect(page.getByLabel("Track name")).toHaveValue("Atlas");
+    await expect(page.getByTestId("track-name")).toHaveText("Atlas");
     await expect(page.locator(".selection-rect")).toBeVisible();
     await expect(button("Track & mask")).toBeDisabled();
     await button("Clear").click();
@@ -430,6 +431,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await expect(page.locator(".cue-voices").first()).toContainText("Stale");
     await visible.getByRole("button", { name: /Highlight Atlas/ }).click();
     await expect(page.getByTestId("player-mask")).toBeVisible();
+    await expect(page.getByTestId("track-name")).toHaveText("Atlas");
     await expect(page.getByTestId("player-mask")).toHaveAttribute(
       "href",
       /^data:image\/png;base64,/,
@@ -442,6 +444,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
     ).toBeVisible();
     await page.locator(".face-overlay rect").click();
     await expect(page.getByLabel("Track name")).toHaveValue("Atlas");
+    await expect(page.getByTestId("track-name")).toHaveText("Atlas");
     await expect(page.locator(".selection-rect")).toBeVisible();
     const stats = api + "/stats?video_id=" + video;
     const counts = await (await page.request.get(stats)).json();

@@ -1,0 +1,67 @@
+.track-annotation {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  container-type: size;
+  color: #68ffd2;
+}
+.track-picture {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  overflow: hidden;
+}
+.track-box {
+  position: absolute;
+  border: 2px solid currentColor;
+  box-shadow:
+    0 0 0 1px #071712a6,
+    inset 0 0 0 1px #07171266;
+}
+.track-name {
+  --tag-height: 22px;
+  position: absolute;
+  display: block;
+  max-width: min(100%, 280px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: var(--tag-height);
+  border-radius: 4px;
+  background: #68ffd2;
+  color: #10241f;
+  box-shadow: 0 1px 4px #07171280;
+}
+
+.track-box-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.track-box-toggle span {
+  display: flex;
+  align-items: center;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--muted);
+}
+.track-box-toggle span::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--panel);
+}
+.track-box-toggle[aria-checked="true"] span {
+  background: var(--accent);
+  justify-content: flex-end;
+}
+.track-box-toggle[aria-checked="true"] span::before {
+  background: var(--on-accent);
+}

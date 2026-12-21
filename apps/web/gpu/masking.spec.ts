@@ -109,6 +109,10 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
       masks.frames[0].box[0] + 0.015,
     );
     await expect(pixels).toHaveAttribute("data-pts", masks.frames[0].pts);
+    const target = page.getByTestId("track-box");
+    const tag = page.getByTestId("track-name");
+    await expect(tag).toHaveText("Moving avatar");
+    const firstBox = (await target.boundingBox())!;
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: "../../.local/screens/sam-tracking.png",
@@ -116,6 +120,8 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     });
     await button("Play track").click();
     await expect(pixels).toHaveAttribute("data-pts", masks.frames[2].pts);
+    await expect(tag).toHaveText("Moving avatar");
+    expect((await target.boundingBox())!.x).toBeGreaterThan(firstBox.x);
     await expect(
       page.getByRole("button", { name: "Play video" }),
     ).toBeVisible();
@@ -127,6 +133,8 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await expect(pixels).toHaveClass(/blur/);
     await button("Scene 2").click();
     await expect(pixels).toHaveCount(0);
+    await expect(tag).toHaveCount(0);
+    await expect(target).toHaveCount(0);
     await button("Go to mask").click();
     await expect(pixels).toBeVisible();
     await button("Extend forward").click();
@@ -139,6 +147,7 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await page.getByLabel("Mask name").fill("Blue avatar");
     await button("Save mask name").click();
     await expect(button("Blue avatar")).toBeVisible();
+    await expect(tag).toHaveText("Blue avatar");
     await expect(pixels).toBeVisible();
     await button("Edit as new").click();
     await expect(page.getByLabel("Track name")).toHaveValue("Blue avatar");
@@ -180,6 +189,8 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
       "00:00:01.000",
     );
     await expect(pixels).toHaveCount(0);
+    await expect(tag).toHaveCount(0);
+    await expect(target).toHaveCount(0);
     await button("Go to mask").click();
     await expect(pixels).toBeVisible();
     // A cancelled run must never publish even if the model is already busy.

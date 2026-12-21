@@ -821,13 +821,13 @@
             "p30"
           ],
           "exit": 0,
-          "seconds": 12.953
+          "seconds": 29.25
         }
       ],
       "blocked_by": [
-        "Tested synthetic media and simulated service failures. Private media and the original server error were not inspected. Preview masks do not qualify as redacted exports."
+        "P30 remains open for native fullscreen, rotation, non-square pixel and inverse-coordinate qualification, live permission removal, verified speaker highlights and the complete correction workflow. The overlays are previews only. P03 identity and release dependencies remain open."
       ],
-      "revision_or_diff_id": "f3fbad98b177ed3e21b0996fb2773954d3e3b6151428e0976cd27bdb1ff2de45",
+      "revision_or_diff_id": "d5dc81866fb55df13bdbe340d309d92add8512605e5a353bcfec04a5b8980912",
       "receipt": "docs/receipts/P30.md"
     },
     "P31": {

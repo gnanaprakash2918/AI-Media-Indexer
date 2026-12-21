@@ -24,6 +24,7 @@ import { RenameMask, maskFailure } from "./MaskControls";
 import { type Selected, type Manifest, useLoad } from "../tools/RecordingTool";
 import { formatElapsed } from "./clock";
 import { Clip } from "../search/Clip";
+import { TrackBox, TrackBoxToggle } from "./TrackBox";
 
 import {
   type Box,
@@ -341,6 +342,10 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     "TrackingPage.mode" + video.id,
     "Highlight",
   );
+  const [boxes, showBoxes] = useViewState(
+    "TrackingPage.boxes" + video.id,
+    true,
+  );
   const [selection, select] = useViewState(
     "TrackingPage.selection" + video.id,
     params.get("track") ?? "",
@@ -370,13 +375,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const measured = useMaskFrame(result, at, api, base + "/" + selection);
   const last = result?.last ?? result?.frames.at(-1);
   const boundary = selected?.prompt.reverse ? result?.frames[0] : last;
-  const frame = !scrubbing && measured;
-  const visibleBox =
-    frame && mode === "Outline"
-      ? frame.box
-      : !result && !playing && anchor === at
-        ? box
-        : undefined;
+  const frame =
+    !scrubbing && !!size[0] && selected?.state === "committed" && measured;
   const activeJob = catalog?.items.find((item) => pending.includes(item.state));
   useEffect(() => {
     const ac = new AbortController();
@@ -705,7 +705,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const mask = frame
     ? "url(data:image/png;base64," + frame.png + ")"
     : undefined;
-  const drawn = !!box && anchor === at && !playing && !result;
+  const drawn =
+    !!box && !!size[0] && anchor === at && !playing && !scrubbing && !result;
   return (
     <section className="tracking">
       <div className="tracking-desk">
@@ -718,7 +719,11 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
               aria-label="Mask style"
               className="end"
               value={mode}
-              onChange={(e) => style(e.target.value as Style)}
+              onChange={(e) => {
+                const next = e.target.value as Style;
+                if (next === "Outline") showBoxes(true);
+                style(next);
+              }}
             >
               {modes.map((m) => (
                 <option key={m}>{m}</option>
@@ -803,17 +808,10 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                     <span>{face.label}</span>
                   </button>
                 ))}
-              {visibleBox && (
-                <div
-                  className="selection-rect"
-                  style={{
-                    left: visibleBox[0] * 100 + "%",
-                    top: visibleBox[1] * 100 + "%",
-                    width: (visibleBox[2] - visibleBox[0]) * 100 + "%",
-                    height: (visibleBox[3] - visibleBox[1]) * 100 + "%",
-                  }}
-                />
+              {frame && boxes && mode !== "Off" && (
+                <TrackBox box={frame.box} label={selected.label} />
               )}
+              {drawn && <TrackBox box={box} label={label} draft />}
               {drawn &&
                 points.map(([x, y, include], i) => (
                   <i
@@ -857,6 +855,15 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
               </button>
               <time>{formatElapsed(at)}</time>
               <small>/ {formatElapsed(video.duration_ms)}</small>
+              {result && (
+                <TrackBoxToggle
+                  checked={mode !== "Off" && boxes}
+                  onChange={(visible) => {
+                    if (visible && mode === "Off") style("Outline");
+                    showBoxes(visible);
+                  }}
+                />
+              )}
             </div>
             {result ? (
               <div className="row track-inspect">

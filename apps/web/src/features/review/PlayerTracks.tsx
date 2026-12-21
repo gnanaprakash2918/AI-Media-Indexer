@@ -4,6 +4,7 @@ import { type Result, useMaskFrame } from "./useMaskFrame";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { formatElapsed } from "./clock";
+import { TrackBox } from "./TrackBox";
 
 type Span = {
   id: string;
@@ -52,6 +53,7 @@ export function useTimeline(
   const [page, update] = useState<Slice & { video: string }>();
   const [failed, fail] = useState(false);
   const [now, tick] = useState(clock);
+  const [seeking, setSeeking] = useState(false);
   const [size, resize] = useState([0, 0]);
   const ms = media.current?.paused === false ? now : clock;
   const start = Math.floor(ms / 15000) * 15000;
@@ -60,12 +62,14 @@ export function useTimeline(
     if (!enabled || !v) return;
     function refresh() {
       if (v) {
+        setSeeking(v.seeking);
         tick(Math.round(v.currentTime * 1000));
         resize([v.videoWidth, v.videoHeight]);
       }
     }
     refresh();
     v.addEventListener("loadedmetadata", refresh);
+    v.addEventListener("seeking", refresh);
     v.addEventListener("seeked", refresh);
     let token = 0;
     const shown: VideoFrameRequestCallback = (_, meta) => {
@@ -76,6 +80,7 @@ export function useTimeline(
     else v.addEventListener("timeupdate", refresh);
     return () => {
       v.removeEventListener("loadedmetadata", refresh);
+      v.removeEventListener("seeking", refresh);
       v.removeEventListener("seeked", refresh);
       v.removeEventListener("timeupdate", refresh);
       if (token) v.cancelVideoFrameCallback(token);
@@ -113,15 +118,17 @@ export function useTimeline(
     return item.kind === "face" && point ? [{ item, point }] : [];
   });
   const [width, height] = size;
+  const [boxes, showBoxes] = useViewState("player.boxes" + video, true);
   const [selection, chooseMask] = useViewState("player.mask" + video, "");
   const [preview, showMask] = useState<{ id: string; data: Result }>();
   const [maskFailed, maskError] = useState(false);
   useEffect(() => {
     if (!enabled) chooseMask("");
   }, [video, enabled]);
-  const maskId = visible?.items.find(
+  const selectedMask = visible?.items.find(
     (t) => t.kind === "mask" && t.id === selection,
-  )?.id;
+  );
+  const maskId = selectedMask?.id;
   useEffect(() => {
     maskError(false);
     showMask(undefined);
@@ -136,62 +143,87 @@ export function useTimeline(
       });
     return () => ac.abort();
   }, [maskId, api, video, enabled]);
-  const currentMask = useMaskFrame(
+  const measured = useMaskFrame(
     preview?.id === maskId ? preview?.data : undefined,
     ms,
     api,
     "/videos/" + video + "/masks/" + maskId,
   );
-  const overlay = !!width && video && (faces.length > 0 || !!currentMask) && (
-    <svg
-      className="face-overlay"
-      viewBox={"0 0 " + width + " " + height}
-      preserveAspectRatio="xMidYMid meet"
-      aria-label="Tracked regions"
-    >
-      {currentMask && (
-        <image
-          data-testid="player-mask"
-          width={width}
-          height={height}
-          opacity={0.48}
-          href={"data:image/png;base64," + currentMask.png}
-        />
-      )}
-      {faces.map(({ item, point }) => {
-        const [x, y, r, b] = point.box;
-        return (
-          <a
-            key={item.fragment_id}
-            href={faceURL(root, video, item, point)}
-            aria-label={"Select face " + item.label}
-          >
-            <rect
-              x={width * x}
-              y={height * y}
-              width={(r - x) * width}
-              height={(b - y) * height}
-              stroke="#67ffca"
-              strokeWidth="2"
-              vectorEffect="non-scaling-stroke"
-              fill="none"
+  const currentMask = selectedMask && active.includes(selectedMask) && measured;
+  const overlay = !seeking &&
+    !!width &&
+    video &&
+    ((boxes && faces.length > 0) || !!currentMask) && (
+      <>
+        <svg
+          className="face-overlay"
+          viewBox={"0 0 " + width + " " + height}
+          preserveAspectRatio="xMidYMid meet"
+          aria-label="Tracked regions"
+        >
+          {currentMask && (
+            <image
+              data-testid="player-mask"
+              width={width}
+              height={height}
+              opacity={0.48}
+              href={"data:image/png;base64," + currentMask.png}
             />
-            <text
-              x={width * x}
-              y={Math.max(height * 0.055, height * y - height * 0.012)}
-              fontSize={Math.max(height, width * 0.6) * 0.042}
-              fill="#67ffca"
-              stroke="#0b1417"
-              strokeWidth={height * 0.01}
-              paintOrder="stroke"
-            >
-              {item.label}
-            </text>
-          </a>
-        );
-      })}
-    </svg>
-  );
+          )}
+          {boxes &&
+            faces.map(({ item, point }) => {
+              const [x, y, r, b] = point.box;
+              // Keep the face link interactive but avoid painting the same name
+              // twice when its highlighted mask covers the face.
+              const covered =
+                currentMask &&
+                selectedMask?.label === item.label &&
+                currentMask.box[0] <= (x + r) / 2 &&
+                (x + r) / 2 <= currentMask.box[2] &&
+                currentMask.box[1] <= (y + b) / 2 &&
+                (y + b) / 2 <= currentMask.box[3];
+              return (
+                <a
+                  key={item.fragment_id}
+                  href={faceURL(root, video, item, point)}
+                  aria-label={"Select face " + item.label}
+                >
+                  <rect
+                    x={width * x}
+                    y={height * y}
+                    width={(r - x) * width}
+                    height={(b - y) * height}
+                    stroke={covered ? "transparent" : "#67ffca"}
+                    strokeWidth="2"
+                    vectorEffect="non-scaling-stroke"
+                    fill="none"
+                  />
+                  {!covered && (
+                    <text
+                      x={width * x}
+                      y={Math.max(height * 0.055, height * y - height * 0.012)}
+                      fontSize={Math.max(height, width * 0.6) * 0.042}
+                      fill="#67ffca"
+                      stroke="#0b1417"
+                      strokeWidth={height * 0.01}
+                      paintOrder="stroke"
+                    >
+                      {item.label}
+                    </text>
+                  )}
+                </a>
+              );
+            })}
+        </svg>
+        {boxes && currentMask && selectedMask && (
+          <TrackBox
+            box={currentMask.box}
+            label={selectedMask.label}
+            aspect={width / height}
+          />
+        )}
+      </>
+    );
   const voices = visible?.items.filter((t) => t.kind === "voice") ?? [];
   function overlap(cue: { start_ms: number; end_ms: number }) {
     return [
@@ -209,6 +241,8 @@ export function useTimeline(
     faces,
     overlay,
     overlap,
+    boxes,
+    showBoxes,
     chooseMask,
     maskId,
     maskFailed,

@@ -13,6 +13,7 @@ import { Reindex } from "./Reindex";
 import { TranscriptExport } from "./TranscriptExport";
 import { OutlineBrowser } from "./OutlineBrowser";
 import { IndexedFrames } from "./IndexedFrames";
+import { TrackBoxToggle } from "./TrackBox";
 import { PlayerTracks, useTimeline } from "./PlayerTracks";
 import { CueTrack } from "./CueTrack";
 import "./review.css";
@@ -360,6 +361,12 @@ export function ReviewPage({
                   >
                     Show tracks
                   </button>
+                )}
+                {editable && tracks && (
+                  <TrackBoxToggle
+                    checked={timeline.boxes}
+                    onChange={timeline.showBoxes}
+                  />
                 )}
               </div>
               <CueTrack
