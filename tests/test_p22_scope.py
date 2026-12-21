@@ -90,6 +90,42 @@ async def test_bulk_search_scope_is_bounded_and_denials_win():
         print(f"100 synthetic recordings: {len(queries)} statements in {elapsed:.2f} ms")
         assert set(ids) & {row["id"] for row in results["items"]} == set(ids[2:97])
         assert len(queries) <= 6
+        # More recent unavailable rows cannot hide older permitted recordings.
+        # Every item here shares a creation timestamp, so IDs must break ties.
+        extra = [uuid4() for _ in range(155)]
+        new_revs = [uuid4() for _ in extra]
+        await db.execute(
+            t.sources.insert(),
+            [
+                dict(**scope, id=video, title="Synthetic overflow", kind="video", state="published")
+                for video in extra
+            ],
+        )
+        await db.execute(
+            t.revisions.insert(),
+            [
+                dict(
+                    **scope,
+                    id=rev,
+                    video_id=video,
+                    version=1,
+                    object_ref=str(rev),
+                    object_version="1",
+                    size=1,
+                    content_digest="1" * 64,
+                    duration_ms=4000,
+                )
+                for rev, video in zip(new_revs, extra, strict=True)
+            ],
+        )
+        await db.execute(t.reviews.insert(), [review(0, revision_id=rev) for rev in new_revs[:131]])
+        queries.clear()
+        complete = await videos(user, db)
+        expected = set(ids[2:97]) | set(extra[:131])
+        visible = [row["id"] for row in complete["items"] if row["id"] in ids or row["id"] in extra]
+        assert visible == sorted(expected, reverse=True)
+        assert len(queries) <= 14
+
         from indexer.policy.decide import decide_many
 
         assert await decide_many(

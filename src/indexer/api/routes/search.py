@@ -54,15 +54,29 @@ async def snapshot(db, user):
 @library.get("/videos")
 async def videos(user=Depends(require("read")), db=Depends(transaction)):
     generation = await snapshot(db, user)
-    rows = (
-        await db.execute(
-            select(v.id, v.title, r.id.label("revision"), r.duration_ms)
-            .join(t.revisions, r.video_id == v.id)
-            .where(latest_revision(user), within(t.sources, user), v.state == "published")
-            .order_by(t.sources.c.created_at.desc())
-            .limit(100)
-        )
-    ).all()
+    statement = (
+        select(v.id, v.title, r.id.label("revision"), r.duration_ms)
+        .join(t.revisions, r.video_id == v.id)
+        .where(latest_revision(user), within(t.sources, user), v.state == "published")
+        .order_by(v.created_at.desc(), v.id.desc())
+        .execution_options(yield_per=128)
+    )
+    # Dashboard counts, graph context, review tools and search selectors all
+    # consume this snapshot. Denials must never mask older, permitted rows.
+    items = []
+    if generation:
+        async with db.stream(statement) as stream:
+            async for page in stream.partitions(128):
+                items.extend(await video_page(db, user, page, generation))
+    return {
+        "items": items,
+        "next_cursor": None,
+        "snapshot": generation,
+        "epoch": str(user["epoch"]),
+    }
+
+
+async def video_page(db, user, rows, generation):
     items = []
     allowed = (
         await decide_many(
@@ -114,12 +128,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
         )
         for video, count in counts:
             ids[video]["cue_count"] = count
-    return {
-        "items": items,
-        "next_cursor": None,
-        "snapshot": generation,
-        "epoch": str(user["epoch"]),
-    }
+    return items
 
 
 @library.post("/search")
