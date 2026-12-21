@@ -773,13 +773,13 @@
             "p28"
           ],
           "exit": 0,
-          "seconds": 13.547
+          "seconds": 17.375
         }
       ],
       "blocked_by": [
-        "Verify long dense recordings, rapid cuts, occlusion and calibrated speaker identity."
+        "Long recordings, real rapid cuts and occlusion, and calibrated speaker identity still need validation."
       ],
-      "revision_or_diff_id": "cca534639b2e2429351bc5c642eedaeb120347aa4f8cc6351f983110146061e2",
+      "revision_or_diff_id": "d4538c0ad9a26110347a3c23de0101e388b00feedced5c7ee15373acf67efb8c",
       "receipt": "docs/receipts/P28.md"
     },
     "P29": {

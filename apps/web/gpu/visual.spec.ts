@@ -177,6 +177,16 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       .getByRole("button", { name: "Seek to indexed frame 00:00:01.000" })
       .click();
     await expect(page.locator("video")).toHaveJSProperty("currentTime", 1);
+    const toggle = page.getByRole("button", { name: "Chapters and events" });
+    await toggle.click();
+    await page
+      .getByRole("button", {
+        name: "Seek to representative frame 00:00:04.000",
+      })
+      .click();
+    await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+    await toggle.click();
+
     const reindex = page.waitForRequest(
       (r) => r.url().endsWith("/reindex") && r.method() === "POST",
     );

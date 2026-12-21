@@ -85,6 +85,34 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
   await expect(page.locator("video")).toHaveJSProperty("paused", true);
   await page.reload();
   await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+  const navigation = page.getByRole("region", { name: "Chapters and events" });
+  const toggle = navigation.getByRole("button", {
+    name: "Chapters and events",
+  });
+  await toggle.click();
+  await expect(navigation.getByLabel("Browse chapters")).toHaveValue("0");
+  const event = navigation.getByRole("button", {
+    name: "Seek to event 00:00:04.000",
+  });
+  await expect(event).toContainText("Blue Lantern");
+  await page.setViewportSize({ width: 375, height: 820 });
+  await navigation
+    .getByRole("button", { name: "Seek to event 00:00:00.000" })
+    .click();
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 0);
+  await event.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 4);
+  await expect(navigation.locator('[aria-current="time"]')).toContainText(
+    "Blue Lantern",
+  );
+  expect(
+    await navigation.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await toggle.click();
+  await expect(event).not.toBeVisible();
 });
 
 test("batch pairs subtitles, uploads each approved recording and links independent jobs", async ({

@@ -288,3 +288,9 @@ Open **Faces & voices**, choose the recording and expand **Face ID** or **Voice 
 Short numbers repeat across recordings. Select a recording to narrow the results. A full ID targets one indexed track and stays the same through renaming and grouping. Removal or replacement of the index can retire an ID. Sequence search accepts the matching track ID, number or name in either face or voice step. To search for the literal text of an ID, quote it. Searches respect current library access and analysis permissions.
 
 For longer lists use **Next clips** and **Previous clips** in Search. Each page requests up to 20 clips with the same ID, recording and language constraints. The server checks current access on every request. Ask AI shows a shorter list. Expand the ID on one of its results and choose **Find clips** to open that track in Search.
+
+### Browse a recording by chapter
+
+In Review, expand **Chapters and events** to see the chapter containing the playhead. Browse other chapters with the selector. **Current chapter** returns to the playhead. Select an interval or a representative frame to pause and seek to its exact presentation time. The highlighted interval follows playback. The panel requests the selected chapter on demand and remembers the selection in the current tab’s navigation history.
+
+Chapter boundaries use visual changes, caption pauses and time limits. The first overlapping caption supplies the excerpt. Recordings indexed before this feature get chapters on a new import or a video frame rebuild. A recording without visual embeddings can still show timed intervals without representative frames.

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Reindex } from "./Reindex";
 import { TranscriptExport } from "./TranscriptExport";
+import { OutlineBrowser } from "./OutlineBrowser";
 import { IndexedFrames } from "./IndexedFrames";
 import { PlayerTracks, useTimeline } from "./PlayerTracks";
 import { CueTrack } from "./CueTrack";
@@ -444,6 +445,21 @@ export function ReviewPage({
               }
               api={api}
               video={video}
+            />
+          )}
+          {video && (
+            <OutlineBrowser
+              key={video}
+              api={api}
+              video={video}
+              clock={Math.max(
+                0,
+                Math.min(data.manifest.duration_ms - 1, clock),
+              )}
+              seek={(ms) => {
+                media.current?.pause();
+                seek(ms);
+              }}
             />
           )}
           {video && data.manifest.frame_count > 0 && (
