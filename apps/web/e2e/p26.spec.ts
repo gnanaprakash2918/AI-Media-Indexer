@@ -291,3 +291,26 @@ test("frame and sequence searches can be stopped without losing the input", asyn
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("reselecting the current recording preserves the search draft and history entry", async ({
+  page,
+}) => {
+  await enter(page);
+  const link = page.getByRole("link", { name: /lantern.mp4/ }).first();
+  const [base, rest] = (await link.getAttribute("href"))!.split("/video/");
+  const video = rest.split("/")[0];
+  await page.goto(base + "/search?source=" + video);
+  const selector = page.getByLabel("Recording", { exact: true });
+  await expect(selector).toHaveValue(video);
+  await expect(selector.locator("option:checked")).toContainText(/lantern.mp4/);
+  const field = page.getByRole("searchbox", { name: "Search subtitles" });
+  await field.fill("orbit");
+  const before = await page.evaluate(() => history.length);
+  await selector.selectOption(video);
+  await expect(selector.locator("option:checked")).toContainText(/lantern.mp4/);
+  await expect(field).toHaveValue("orbit");
+  await expect(
+    page.getByRole("button", { name: "Find moments", exact: true }),
+  ).toBeEnabled();
+  expect(await page.evaluate(() => history.length)).toBe(before);
+});

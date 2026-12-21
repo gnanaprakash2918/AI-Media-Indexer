@@ -163,7 +163,11 @@ test("silent upload retrieves blue at four seconds without text or audio", async
       .getByRole("button", { name: "Video frames", exact: true })
       .click();
     await page.getByRole("button", { name: "Search frames" }).click();
-    const target = page.locator('a[href*="' + id + '/review"]').first();
+    const target = page
+      .locator(
+        `article a[aria-haspopup="dialog"][href*="/video/${id}/review?at="]`,
+      )
+      .first();
     await expect(target).toContainText("00:00:04.000", { timeout: 60000 });
     await target.click();
     await expect(slider).toHaveAttribute("min", "2000");

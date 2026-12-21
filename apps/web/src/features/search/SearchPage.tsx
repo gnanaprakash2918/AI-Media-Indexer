@@ -398,6 +398,7 @@ export function SearchPage({
             aria-label="Recording"
             value={video}
             onChange={(e) => {
+              if (e.target.value === video) return;
               reset();
               setVideo(e.target.value);
               if (requested !== null)

@@ -714,13 +714,13 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 30.532
+          "seconds": 30.297
         }
       ],
       "blocked_by": [
-        "Frame-only and sequence requests expose a single operation. Older servers omit the detailed event log. IME qualification, broader multilingual filters, the full clause editor, reference-image search and a labeled relevance comparison remain open."
+        "Single operation reporting for frame-only and sequence queries, event coverage on older servers, IME qualification, multilingual filters, clause editing, reference-image search, independent labeled relevance and release qualification remain open."
       ],
-      "revision_or_diff_id": "308c6974ff14665cb4b4eae6884eed230b31aab15a6f15ef1bd4e8fffa5c966b",
+      "revision_or_diff_id": "0dc513775bac35fd1eeb049eb4a521decce75aab0d1ea0afc2b4b1917be766fd",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {

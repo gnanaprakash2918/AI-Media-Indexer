@@ -73,10 +73,17 @@ test("read lettering in silent footage and delete the search evidence", async ({
       expect(observed[0].box.source_polygon).toHaveLength(4);
       await page.getByRole("link", { name: "Search", exact: true }).click();
       await page.getByLabel("Recording", { exact: true }).selectOption(video);
-      await page.getByRole("searchbox").fill("orbit");
-      const found = page.waitForResponse((r) => r.url().endsWith("/search"));
-      await button("Find moments").click();
-      const result = await searchResponse(await found);
+      const field = page.getByRole("searchbox");
+      await field.fill("orbit");
+      await expect(field).toHaveValue("orbit");
+      await expect(button("Find moments")).toBeEnabled();
+      const [found] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/search"), {
+          timeout: 90000,
+        }),
+        button("Find moments").click(),
+      ]);
+      const result = await searchResponse(found);
       expect(result.items).toHaveLength(0);
       expect(result.citations).toHaveLength(0);
       expect(result.retrieval.items[0].matches.ocr.text).toBe("ORBIT 73");

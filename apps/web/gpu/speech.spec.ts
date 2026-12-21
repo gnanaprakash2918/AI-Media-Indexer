@@ -109,10 +109,11 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     await expect(page.getByText("Frame inside caption").first()).toBeVisible();
     await page.getByText("Why this ranked").first().click();
     await expect(page.getByText(/SigLIP 2 · .*#/).first()).toBeVisible();
-    await page
-      .locator('a[href*="/video/' + video + '/review"]')
-      .first()
-      .click();
+    // The recording shelf also links to the untimed review page.
+    const timedResult = page.locator(
+      `a[aria-haspopup="dialog"][href*="/video/${video}/review?at="]`,
+    );
+    await timedResult.first().click();
     await page
       .getByRole("dialog", { name: "Clip preview" })
       .getByRole("link", { name: "Open recording" })
@@ -144,9 +145,7 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
     await page.getByRole("button", { name: "Video frames" }).click();
     await page.getByLabel("Describe a scene").fill("a plain green screen");
     await page.getByRole("button", { name: "Search frames" }).click();
-    await expect(
-      page.locator('a[href*="/video/' + video + '/review"]').first(),
-    ).toBeVisible({ timeout: 60000 });
+    await expect(timedResult.first()).toBeVisible({ timeout: 60000 });
     const api =
       "/api/v1/libraries/" +
       (await page.getByLabel("Library", { exact: true }).inputValue());
