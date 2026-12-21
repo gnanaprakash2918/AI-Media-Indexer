@@ -138,15 +138,17 @@ The first pass follows [FaceManager on main at e92a78c](https://github.com/gnana
 
 ### EdgeFace Base
 
-The [73,084,333-byte ONNX export](https://github.com/yakhyo/edgeface-onnx/releases/tag/weights) is pinned in `tools/track_models.py`. The local process checks the digest before inference. It compares up to 16 aligned 112 × 112 RGB crops and their reflections in one batch. Both views contribute a single normalized 512-dimensional observation. CUDA can fall back to CPU with the same model. The process returns group indices, the model name and which inputs were measurable. It discards embeddings after each comparison.
+The [73,084,333-byte ONNX export](https://github.com/yakhyo/edgeface-onnx/releases/tag/weights) is pinned in `tools/track_models.py`. The local process checks the digest before inference. It compares up to 16 aligned 112 × 112 RGB crops and their reflections in one batch. The original grouping runs first. For dim or strongly side-lit crops the worker adjusts the exposure and color of a second reflection, reusing the original crop descriptor. Near-black and evenly illuminated bright samples get no extra inference. A second comparison can join groups or add appearances only if it retains every member of each original group it touches. A lighting adjustment never creates an extra observation or a DBSCAN vote. The two comparisons share the original SFace measurements. CUDA can fall back to CPU with the same model. The process returns group indices, the model name and which inputs were measurable. It discards embeddings after each comparison.
 
 The second pass starts with an EdgeFace cosine threshold of 0.54. The speaker thresholds are 0.70 for WeSpeaker and 0.65 for ERes2Net. Two strong matches between different views can rescue a borderline face pair. EdgeFace can reconcile separate groups with support from multiple members and a leave-one-out check for every member. If several groups are close, all competing groups must agree and have disjoint times before they can support a merge. These scores are local heuristics. They do not establish identity.
 
 An isolated track has one additional chance to join a group of at least three. Both encoders must prefer the same destination by a margin of 0.10. The EdgeFace centroid similarity must reach 0.40 and SFace 0.45. At least two original members must support that assignment in both spaces. A conflicting view, a simultaneous appearance or an ambiguous best group stops the assignment. Representatives remain fixed during this check to prevent newly added clips from recruiting more clips.
 
-If redetection misses an indexed face, the hybrid comparison retries the recorded region at the same time. It requires a single centered detection with confidence of at least 0.85 and a box intersection over union of at least 0.60. For a track with only two views, an EdgeFace score between 0.28 and 0.40 can be rescued when SFace similarity reaches 0.46.
+If redetection misses an indexed face, the hybrid comparison retries the recorded region at the same time. It requires a single centered detection with confidence of at least 0.85 and a box intersection over union of at least 0.60. When the usual agreement check fails for a track with two or three measured views, each pair must score at least 0.28 in EdgeFace and 0.46 in SFace. The two endpoints of a head turn must pass independently.
 
-A final pass looks for split groups. At least one side must have two tracks. It compares the original track vectors across the two groups, requiring median EdgeFace similarity of at least 0.45 and mean SFace similarity of at least 0.32. Each side needs two supporting tracks, or one for a singleton. Conflicting times, weak matches and incompatible close competitors can block a merge. Both sides of a proposed group merge are checked for competing matches, including later shots. The pass runs for at most 12 rounds, skips comparisons above 4,096 active groups and limits merged groups to 1,000 tracks. There is no target number of people.
+The next pass looks for split groups. At least one side must have two tracks. It compares the original track vectors across the two groups, requiring median EdgeFace similarity of at least 0.45 and mean SFace similarity of at least 0.32. Each side needs two supporting tracks, or one for a singleton. Conflicting times, weak matches and incompatible close competitors can block a merge. Both sides of a proposed group merge are checked for competing matches, including later shots. The pass runs for at most 12 rounds, skips comparisons above 4,096 active groups and limits merged groups to 1,000 tracks. There is no target number of people.
+
+A final comparison looks for matching side views in groups dominated by frontal views. Group averages nominate a destination only when both encoders favor it by clear margins. Established groups must choose each other. At least two tracks on each side, or the only track for a singleton, must have direct matches scoring at least 0.53 in EdgeFace and 0.40 in SFace on the same pairs. Overlapping times or weak group evidence block a merge. New members cannot act as witnesses in this pass.
 
 ### Synthetic comparison
 
@@ -159,9 +161,10 @@ The source was [Synthetic Identity Faces by willalexm](https://huggingface.co/da
 | First pass with SFace and DBSCAN | 3 | 98 | 0 | 10 |
 | Combined grouping at a864f64 | 27 | 5,040 | 0 | 15 |
 | Combined grouping with two-encoder support for isolated views | 27 | 5,131 | 0 | 15 |
-| With direct comparisons across split groups | 27 | 5,152 | 0 | 15 |
+| With direct comparisons across split groups at 30db9ac | 27 | 5,152 | 0 | 15 |
+| With selective light balancing and matching side views | 27 | 5,152 | 0 | 15 |
 
-All 400 portraits produced one usable detection. The most recent two-model extraction took 32.12 seconds on Windows with an RTX 4060 Laptop GPU. This excludes video creation, initial detection and clustering. The previous EdgeFace-only pipeline at `d7d8b41` recovered 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The combined method missed 28 pairs on this sample. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
+All 400 portraits produced one usable detection. The latest two-model extraction took 42.42 seconds on Windows with an RTX 4060 Laptop GPU while other checks were running. This excludes video creation, initial detection and clustering. It does not measure isolated throughput. Dim or side-lit faces can require one additional reflected input per crop and an extra grouping pass. The previous EdgeFace-only pipeline at `d7d8b41` recovered 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The combined method missed 28 pairs on this sample. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
 
 The benchmark reuses images across pairs and has now been used to check multiple implementations. The source filters generated identities with a recognition model. These numbers cannot establish performance on private footage, crowded scenes, severe occlusion or any other product.
 
@@ -169,7 +172,23 @@ To reproduce, save the `image` bytes served by the Hugging Face dataset viewer f
 
 ```powershell
 .local/people/Scripts/python.exe -m tools.check_face_benchmark .local/fixtures/synthetic-test
+.local/people/Scripts/python.exe -m tools.check_face_benchmark .local/fixtures/synthetic-test --lighting
 ```
+
+### Lighting and head position
+
+The second command aligns the same generated portraits before reducing them to 20–44 pixels, applying side shadows and varying the color balance. This isolates the comparison stage. Detection found one face in 399 of 400 originals in this separate path. The check estimates head position using the horizontal nose displacement from the midpoint of the eyes. It counts pairs on opposite sides of a threshold of 0.18 eye spacings. This is an approximation, and the generated set has no measured camera angles.
+
+The single-view run treats each measured face as its own track. The three-view run uses the supplied synthetic labels to build 128 short tracks of similar poses, then shuffles those tracks. Only descriptors and simulated intervals reach the grouping algorithm. The table shows true matches on this reused sample. No cross-person pairs were observed in these baseline or final runs.
+
+| Correctly grouped pairs | Baseline at 30db9ac | Selective balancing and pose checks |
+| --- | ---: | ---: |
+| Single views | 3,534 / 5,153 | 3,975 / 5,153 |
+| Single views across head positions | 1,456 / 2,129 | 1,626 / 2,129 |
+| Three-view tracks | 291 / 488 | 353 / 488 |
+| Three-view tracks across head positions | 104 / 178 | 134 / 178 |
+
+The final three-view check could use 109 of the 128 tracks. These runs reuse generated labels and vary the images after detection. They do not test finding faces in dark video, real occlusions, or identity accuracy on an independent labeled recording.
 
 ### Speaker models on Windows
 

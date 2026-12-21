@@ -851,3 +851,135 @@ def test_multiple_compatible_views_are_support_not_competing_identities():
     assert reconcile_views(rows, [[0, 1], [2, 3], [4, 5]], vectors, vectors) == [list(range(30))]
     # With no independent anchor in this pass, don't invent a group.
     assert reconcile_views(rows, [], vectors, vectors) == []
+
+
+def test_matching_views_can_recover_a_pose_hidden_by_the_group_average():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    front, side, detail, stranger = np.eye(4)
+    turned = 0.55 * front + np.sqrt(1 - 0.55**2) * side
+    profile = 0.19 * front + 0.64 * side + np.sqrt(1 - 0.19**2 - 0.64**2) * detail
+    gallery = [front, front, turned, turned, profile, profile, stranger, stranger]
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(len(gallery))]
+    groups = [[0, 1, 2, 3], [4, 5], [6, 7]]
+    # Two separate side views match despite a weak average across frontal views.
+    assert reconcile_views(rows, groups, gallery, gallery) == [list(range(6)), [6, 7]]
+    assert reconcile_views(rows[:5], groups[:1], gallery[:5], gallery[:5]) == [list(range(5))]
+    # A single similar view or agreement in only one encoder cannot carry the merge.
+    lone = [front, front, front, turned, profile, profile, stranger, stranger]
+    assert reconcile_views(rows, groups, lone, lone) == groups
+    assert reconcile_views(rows, groups, gallery, lone) == groups
+    rows[5]["spans"].append((0, 50))
+    assert reconcile_views(rows, groups, gallery, gallery) == groups
+
+
+def test_pose_support_cannot_choose_between_two_incompatible_lookalikes():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    a, b, x, y, p = np.eye(5)
+    first = 0.55 * a + np.sqrt(1 - 0.55**2) * x
+    second = 0.55 * b + np.sqrt(1 - 0.55**2) * y
+    view = 0.19 * (a + b) + 0.61 * (x + y) + np.sqrt(1 - 2 * (0.19**2 + 0.61**2)) * p
+    gallery = [a, a, first, first, b, b, second, second, view]
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(len(gallery))]
+    groups = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    assert reconcile_views(rows, groups, gallery, gallery) == groups
+
+
+def test_only_the_reflected_view_balances_color_and_side_lighting():
+    import numpy as np
+
+    from tools.edgeface import prepare
+
+    crop = np.full((112, 112, 3), (90, 130, 160), dtype=np.uint8)
+    crop[:, :56] //= 4
+    original = crop.copy()
+    inputs = prepare([crop])
+    left, right = (inputs[0] + 1) * 127.5, (inputs[1, :, :, ::-1] + 1) * 127.5
+    np.testing.assert_array_equal(crop, original)
+    np.testing.assert_allclose(left, original[:, :, ::-1].transpose(2, 0, 1), atol=1e-4)
+    assert right[:, :, :20].mean() > left[:, :, :20].mean() * 1.5
+    assert np.ptp(right[:, 56, 90]) < np.ptp(left[:, 56, 90]) / 2
+    assert right[:, :, :20].mean() < right[:, :, -20:].mean()
+    assert np.isfinite(inputs).all() and abs(inputs).max() <= 1
+
+    # The same batch can have unlit, evenly lit and side-lit observations.
+    clear = np.full_like(crop, (100, 130, 165))
+    mixed = prepare([clear, crop, np.zeros_like(crop)])
+    np.testing.assert_array_equal(mixed[0], mixed[1, :, :, ::-1])
+    np.testing.assert_array_equal(inputs, mixed[2:4])
+    assert np.all(mixed[4:] == -1)
+
+
+def test_weak_resemblance_between_pose_groups_cannot_merge_lookalikes():
+    import numpy as np
+
+    from tools.track_compare import match_pose_groups
+
+    x, y, z = np.eye(3)
+    weak = 0.51 * x + np.sqrt(1 - 0.51**2) * y
+    a = [x, x, x, weak, weak, weak]
+    b = [x, x, x, 0.52 * x + np.sqrt(1 - 0.52**2) * z, 0.52 * x + np.sqrt(1 - 0.52**2) * z, weak]
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(6)]
+    groups = [[0, 1, 2], [3, 4, 5]]
+    assert match_pose_groups(rows, groups, a, b) == groups
+
+
+def test_three_poses_need_unanimous_secondary_support_for_a_bridge(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda data: [-1] * len(data))
+    x, y = np.eye(2)
+    left, right = 0.81 * x + 0.58643 * y, 0.81 * x - 0.58643 * y
+    rows = [{"spans": [(0, 800)]}, {"spans": [(1000, 2000)]}]
+
+    def attempt(last):
+        pairs = [(x, left), (x, x), (last, right), (x, x)]
+        return tc.group_observations(rows, [0, 0, 0, 1], pairs, use_edge=True)
+
+    assert attempt(x)["groups"] == [[0, 1]]
+    assert attempt(0.42 * x + np.sqrt(1 - 0.42**2) * y)["groups"] == []
+    assert attempt(y)["usable"] == [1]
+
+
+def test_balanced_light_can_join_complete_groups_but_cannot_split_an_original():
+    from tools.track_compare import extend_face_groups
+
+    prior = [[0, 1, 2], [3, 4], [5, 6]]
+    # Corrected views split one old group and support two independent additions.
+    extra = [[0, 1, 7], [2, 8], [3, 4, 9], [10, 11]]
+    assert extend_face_groups(prior, extra) == [[0, 1, 2], [5, 6], [3, 4, 9], [10, 11]]
+    assert extend_face_groups(prior, [[0, 1, 2, 3, 4, 7]]) == [[5, 6], [0, 1, 2, 3, 4, 7]]
+    assert prior == [[0, 1, 2], [3, 4], [5, 6]]
+
+
+def test_lighting_retry_reuses_the_original_and_only_encodes_changed_reflections():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from tools.edgeface import EdgeFace
+
+    model = EdgeFace.__new__(EdgeFace)
+    batches = []
+
+    def infer(outputs, data):
+        batch = data["image"]
+        batches.append(len(batch))
+        return [np.eye(len(batch), 512, dtype=np.float32)]
+
+    model.session = SimpleNamespace(get_inputs=lambda: [SimpleNamespace(name="image")], run=infer)
+    normal = np.full((112, 112, 3), 125, dtype=np.uint8)
+    dim = normal // 3
+    pairs = model.embed_views([normal, dim])
+    assert batches == [4, 1]
+    assert pairs[0].original is pairs[0].balanced
+    assert not np.array_equal(pairs[1].original, pairs[1].balanced)
+    assert np.isclose(np.linalg.norm(pairs[1].balanced), 1)

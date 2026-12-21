@@ -481,7 +481,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 5.984
+          "seconds": 9.437
         },
         {
           "command": [
@@ -494,13 +494,13 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 36.203
+          "seconds": 48.516
         }
       ],
       "blocked_by": [
-        "Missed 12 secondary faces and 28 same-identity pairs on reused synthetic data. Real profiles, lookalikes, crowds, independent labels, per-person consent, withdrawal qualification, gated pyannote 3.1 and long-program throughput remain open. Generated portraits do not establish field accuracy."
+        "The lighting check missed 1178 single-view and 135 three-view pairs. The small-face check missed 12 of 50. Independent real pose and lighting labels, lookalikes, crowds, per-person consent and withdrawal qualification, pyannote 3.1 and long-program throughput remain open. Reused synthetic samples do not establish field accuracy."
       ],
-      "revision_or_diff_id": "385e017cf697b36762819fb7645e58cf1d65fa916f634fb37e1dea304359acf4",
+      "revision_or_diff_id": "d63928c3811e4772883fc71c7a44e8473a00131fa5ff4baeee0e6919da598629",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

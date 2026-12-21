@@ -64,8 +64,11 @@ establishes the number of people in a recording.
 
 Grouping preserves manual edits and uses existing detections. **Run again**
 replaces that analysis, including its names and edits. To fix split groups, use
-**Cluster Faces** first. If a face never appeared in the index, only a fresh
-face detection pass can find it. Test on a new recording before replacing an
+**Cluster Faces** first. This rechecks lighting and side views on existing tracks.
+For a named or manually edited group, open **Suggest face groups** to review
+possible additions. Use **Add clips** to attach missed appearances yourself.
+If a face never appeared in the index, only a fresh face detection pass can
+find it. Test on a new recording before replacing an
 edited analysis. See [detection and grouping checks](docs/models.md#face-and-speaker-grouping-checks).
 
 If **Faces** reports an older API, click **Recheck API** after restarting.

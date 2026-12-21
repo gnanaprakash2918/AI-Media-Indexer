@@ -40,7 +40,7 @@ def build(path, files):
         writer.release()
 
 
-def run(directory):
+def run(directory, *, lighting=False):
     files = sorted(
         f
         for f in directory.glob("*.jpg")
@@ -56,6 +56,10 @@ def run(directory):
         raise ValueError("Unexpected test split or sample bytes")
     repeated = set(files[:27])
     random.Random(42).shuffle(files)
+    if lighting:
+        from tools.check_face_lighting import run as lighting_check
+
+        return lighting_check(files)
     labels = [file.stem.rsplit("_", 1)[0] for file in files]
     possible = sum(labels[a] == labels[b] for a, b in combinations(range(len(labels)), 2))
     print(len(set(labels)), "synthetic identities,", possible, "same-identity pairs", flush=True)
@@ -135,4 +139,6 @@ def run(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
-    run(parser.parse_args().directory)
+    parser.add_argument("--lighting", action="store_true")
+    args = parser.parse_args()
+    run(args.directory, lighting=args.lighting)

@@ -397,7 +397,8 @@ def faces(path, rows, *, legacy=False, density=False):
     def flush():
         if pending:
             ids, crops = zip(*pending, strict=True)
-            for i, vector in zip(ids, model.embed(crops), strict=True):
+            encoded = model.embed_views(crops) if density else model.embed(crops)
+            for i, vector in zip(ids, encoded, strict=True):
                 vectors[i] = vector
             pending.clear()
 
@@ -766,6 +767,67 @@ def attach_supported_faces(rows, groups, edge, sface):
     return sorted(result, key=lambda g: (-len(g), main_faces.spans(rows[g[0]])[0][0], g[0]))
 
 
+def match_pose_groups(rows, active, edge, sface):
+    """Check similar individual views when frontal views dilute a group average."""
+    active = sorted(active, key=lambda g: -len(g))
+    count = sum(len(g) > 1 for g in active)
+    if not count or len(active) < 2:
+        return active
+
+    def templates(vectors):
+        means = np.stack([np.mean([vectors[i] for i in g], axis=0) for g in active])
+        return means / np.maximum(np.linalg.norm(means, axis=1, keepdims=True), 1e-6)
+
+    # A center only proposes a candidate. Even overlapping rivals compete,
+    # and the two encoders must independently prefer the same destination.
+    centers, second = templates(edge), templates(sface)
+    choices = {}
+    for base in range(0, len(active), 64):
+        ec = centers[base : base + 64] @ centers[:count].T
+        sc = second[base : base + 64] @ second[:count].T
+        for i, (e, s) in enumerate(zip(ec, sc, strict=True), base):
+            if i < count:
+                e[i] = s[i] = -2
+            j = int(e.argmax())
+            if e[j] < 0.46 or s[j] < 0.41:
+                continue
+            first, other = float(e[j]), float(s[j])
+            e[j] = s[j] = -2
+            if first - e.max() >= 0.09 and other - s.max() >= 0.08:
+                choices[i] = (j, first + other)
+
+    def supported(a, b):
+        def across(vectors):
+            return np.stack([vectors[i] for i in a]) @ np.stack([vectors[i] for i in b]).T
+
+        e, s = across(edge), across(sface)
+        if e.min() < 0.10 or e.mean() < 0.30 or s.mean() < 0.26:
+            return False
+        both = (e >= 0.53) & (s >= 0.40)
+        return all(
+            np.count_nonzero(side.any(axis=1)) >= min(2, len(side)) for side in (both, both.T)
+        )
+
+    result = [list(g) for g in active]
+    # Resolve mutual group matches before assigning isolated tracks. Merging
+    # a group later must never drop a singleton already assigned to it.
+    ordered = sorted(choices.items(), key=lambda item: (item[0] >= count, -item[1][1]))
+    for i, (j, _) in ordered:
+        if i < count and (i < j or choices.get(j, (-1,))[0] != i):
+            continue
+        if not result[j] or len(result[j]) + len(active[i]) > 1000:
+            continue
+        members = result[j] + active[i]
+        # Freeze original witnesses. New arrivals cannot recruit more tracks.
+        if not main_faces.disjoint(rows, members) or not supported(active[i], active[j]):
+            continue
+        if len(result[j]) > len(active[j]) and not supported(active[i], result[j]):
+            continue
+        result[j] = sorted(members, key=lambda k: (main_faces.spans(rows[k])[0][0], k))
+        result[i] = []
+    return [g for g in result if g]
+
+
 def reconcile_views(rows, groups, edge, sface):
     """Merge split appearances with direct support in both encoders, never a chain."""
     assigned = {i for g in groups for i in g}
@@ -850,16 +912,41 @@ def reconcile_views(rows, groups, edge, sface):
         if not removed:
             break
         active = [g for i, g in enumerate(active) if i not in removed]
+    active = match_pose_groups(rows, active, edge, sface)
     return sorted(held + [g for g in active if len(g) > 1], key=lambda g: (-len(g), time(g[0])))
+
+
+def extend_face_groups(original, adjusted):
+    """Only accept whole additions. A change in lighting must never split an existing match."""
+    previous = {}
+    for group in original:
+        members = set(group)
+        previous.update(dict.fromkeys(group, members))
+    additions = []
+    replaced = set()
+    for group in adjusted:
+        members = set(group)
+        if all(previous.get(i, set()) <= members for i in group):
+            additions.append(group)
+            replaced.update(group)
+    return [group for group in original if group[0] not in replaced] + additions
 
 
 def group_observations(rows, owners, pairs, *, use_edge):
     observations = []
     tracks = [[] for _ in rows]
+    alternate = [[] for _ in rows]
+    retry = False
     for owner, (sface, edge) in zip(owners, pairs, strict=True):
         if sface is not None:
             observations.append((owner, sface))
-            tracks[owner].append((sface, edge))
+            if isinstance(edge, edgeface.LightingPair):
+                tracks[owner].append((sface, edge.original))
+                alternate[owner].append((sface, edge.balanced))
+                retry |= edge.original is not edge.balanced
+            else:
+                tracks[owner].append((sface, edge))
+                alternate[owner].append((sface, edge))
     labels = main_faces.cluster_faces([v for _, v in observations])
     primary, trusted = main_faces.from_labels(rows, [i for i, _ in observations], labels)
     report = {
@@ -872,21 +959,38 @@ def group_observations(rows, owners, pairs, *, use_edge):
     if not use_edge:
         return report
 
+    groups, usable = group_tracks(rows, tracks, primary, rescue_three=not retry)
+    if retry:
+        adjusted, measured = group_tracks(rows, alternate, primary, rescue_three=True)
+        groups = extend_face_groups(groups, adjusted)
+        usable.update(i for group in groups for i in group if i in measured)
+    report["groups"] = sorted(
+        groups, key=lambda g: (-len(g), main_faces.spans(rows[g[0]])[0][0], g[0])
+    )
+    report["model"] += " + EdgeFace Base"
+    report["usable"] = sorted(usable)
+    return report
+
+
+def group_tracks(rows, tracks, primary, *, rescue_three):
     vectors, views, sface_means = [], [], []
     for track in tracks:
         selected = []
         evidence = [v for _, v in track if v is not None]
         representative = consensus(evidence, 0.40, eligible=selected)
-        # A change of angle can make two views disagree in one encoder.
-        # Only rescue a pair when the second encoder independently supports it.
+        # When a turn weakens one comparison, require independent support
+        # for every pair, including the two endpoints of a three-view track.
         if (
             representative is None
-            and len(track) == 2
-            and len(evidence) == 2
-            and (evidence[0] @ evidence[1] >= 0.28 and track[0][0] @ track[1][0] >= 0.46)
+            and 2 <= len(track) <= (3 if rescue_three else 2)
+            and len(evidence) == len(track)
+            and all(
+                evidence[i] @ evidence[j] >= 0.28 and track[i][0] @ track[j][0] >= 0.46
+                for i, j in combinations(range(len(track)), 2)
+            )
         ):
             selected.extend(evidence)
-            representative = normalized(evidence[0] + evidence[1])
+            representative = normalized(np.sum(evidence, axis=0))
         vectors.append(representative)
         views.append(np.stack(selected) if len(selected) > 1 else None)
         sface_means.append(normalized(np.sum([v for v, _ in track], axis=0)) if track else None)
@@ -919,12 +1023,11 @@ def group_observations(rows, owners, pairs, *, use_edge):
                 continue
         groups.append(group)
     supported = attach_supported_faces(rows, groups, vectors, sface_means)
-    report["groups"] = reconcile_views(rows, supported, vectors, sface_means)
-    report["model"] += " + EdgeFace Base"
-    report["usable"] = sorted(
-        {i for i, v in enumerate(vectors) if v is not None} | {i for group in held for i in group}
-    )
-    return report
+    confirmed = reconcile_views(rows, supported, vectors, sface_means)
+    usable = {i for i, v in enumerate(vectors) if v is not None} | {
+        i for group in held for i in group
+    }
+    return confirmed, usable
 
 
 def corroborate_speakers(rows, primary, vectors, secondary):
