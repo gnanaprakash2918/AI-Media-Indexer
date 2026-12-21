@@ -157,3 +157,10 @@ def test_grouping_keeps_manual_edits_possible_at_the_cluster_size_limit():
     rows = [{"start_ms": i, "end_ms": i + 1} for i in range(1002)]
     vectors = [np.array([1.0, 0])] * len(rows)
     assert [len(g) for g in clusters(rows, vectors, 0.65)] == [1000, 2]
+
+
+def test_api_preloads_comparison_handlers_before_first_request():
+    from indexer.api.routes import tracks
+
+    assert callable(tracks.track_compare.compare)
+    assert callable(tracks.auto_groups.run)

@@ -11,7 +11,7 @@ import {
   ArrowUpRight,
   Search,
 } from "lucide-react";
-import { post, type Client } from "../../api/client";
+import { post, RequestError, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 import { Preview } from "../library/Preview";
 import { Clip, ClipLink } from "./Clip";
@@ -383,11 +383,18 @@ function Diary({
   }, [api, source.video_id, source.tracks, kind, offset, track, words]);
   return (
     <section>
-      {!groupingAvailable && (
+      {groupingAvailable === undefined ? (
         <p role="status">
-          Automatic comparison is unavailable. You can still organize these
-          tracks manually.
+          This API predates automatic grouping. Restart the API and worker, then
+          refresh this page.
         </p>
+      ) : (
+        !groupingAvailable && (
+          <p role="status">
+            Automatic comparison is unavailable. You can still organize these
+            tracks manually.
+          </p>
+        )
       )}
       {groups.panel(track, (id) => {
         move(0);
@@ -664,6 +671,48 @@ export function TrackResults({
   );
 }
 
+function comparisonProblem(error: unknown, kind: Kind) {
+  const model = kind === "face" ? "SFace" : "3D-Speaker";
+  if (!(error instanceof RequestError))
+    return "Connection interrupted. Check that the local API is running.";
+  switch (error.status) {
+    case 401:
+    case 403:
+    case 404:
+      return "This recording or track is no longer available for comparison. Refresh and check access.";
+    case 409:
+      return "The playback copy changed or is unavailable. Check playback and refresh the recording.";
+    case 422:
+      return "Select a comparison window within the recording.";
+    case 429:
+      return "Another comparison is still running. Retry when it finishes.";
+    case 502:
+      return "The local API is unreachable. Check the server and retry.";
+    case 503:
+      return (
+        model +
+        " could not run. Check the local tracking models and Python environment in Settings."
+      );
+    case 504:
+      return "The comparison timed out. Try a shorter window or start from a single clip.";
+    default:
+      return "The comparison failed in the API. If the app was updated, restart the API and refresh this page.";
+  }
+}
+
+function waitForComparison(signal: AbortSignal, delay: number) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, delay);
+    signal.addEventListener("abort", done, { once: true });
+    if (signal.aborted) done();
+  });
+}
+
 function Suggestions({
   api,
   kind,
@@ -701,31 +750,52 @@ function Suggestions({
         .filter((batch) => batch.length >= 2);
   const current = Math.max(0, Math.min(index, batches.length - 1));
   const choices = batches[current] ?? [];
-  const [error, fail] = useState(false);
+  const [error, fail] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [attempt, retry] = useState(0);
   const [picks, select] = useState<string[]>([]);
   useEffect(() => {
     const abort = new AbortController();
     show(undefined);
-    fail(false);
+    fail("");
+    setWaiting(false);
+    step(0);
     select([]);
     progress(0);
     async function scan() {
       const hits = new Map<string, Hit>();
       let offset = 0;
+      let busyRetries = 0;
       while (!abort.signal.aborted) {
-        const data = await api<Comparison>(
-          "/videos/" + video + "/tracks/" + kind + "/similar",
-          {
-            ...post({
-              decision: "reviewed_local_nonpersonal",
-              fragment_id: anchor?.fragment_id,
-              window_ms: windowMs,
-              offset,
-            }),
-            signal: abort.signal,
-          },
-        );
+        let data: Comparison;
+        try {
+          data = await api<Comparison>(
+            "/videos/" + video + "/tracks/" + kind + "/similar",
+            {
+              ...post({
+                decision: "reviewed_local_nonpersonal",
+                fragment_id: anchor?.fragment_id,
+                window_ms: windowMs,
+                offset,
+              }),
+              signal: abort.signal,
+            },
+          );
+        } catch (error) {
+          if (abort.signal.aborted) return;
+          if (
+            !(error instanceof RequestError) ||
+            error.status !== 429 ||
+            busyRetries === 3
+          )
+            throw error;
+          setWaiting(true);
+          await waitForComparison(abort.signal, 1000 * 2 ** busyRetries++);
+          continue;
+        }
         if (abort.signal.aborted) return;
+        busyRetries = 0;
+        setWaiting(false);
         for (const h of data.items) hits.set(h.group_id, h);
         progress(offset + (data.compared ?? 0));
         if (!anchor || !data.next_offset || data.unusable) {
@@ -740,11 +810,11 @@ function Suggestions({
         offset = data.next_offset;
       }
     }
-    scan().catch(() => {
-      if (!abort.signal.aborted) fail(true);
+    scan().catch((error) => {
+      if (!abort.signal.aborted) fail(comparisonProblem(error, kind));
     });
     return () => abort.abort();
-  }, [api, anchor, kind, video, windowMs]);
+  }, [api, anchor, kind, video, windowMs, attempt]);
   return (
     <section
       className="panel group-suggestions"
@@ -778,13 +848,17 @@ function Suggestions({
         . Review each match before grouping. No reference vectors are saved.
       </small>
       {error ? (
-        <p role="alert">
-          Comparison unavailable. Check the local model or retry after other
-          comparisons finish.
-        </p>
+        <div className="row" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={() => retry((n) => n + 1)}>
+            Retry comparison
+          </button>
+        </div>
       ) : !page ? (
         <p role="status">
-          Comparing tracks on this device…{" "}
+          {waiting
+            ? "Another comparison is running. Retrying automatically…"
+            : "Comparing tracks on this device…"}{" "}
           {checked > 0 && checked + " groups checked"}
         </p>
       ) : page.unusable ? (

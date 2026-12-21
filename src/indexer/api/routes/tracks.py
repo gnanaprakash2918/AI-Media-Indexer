@@ -25,7 +25,7 @@ from indexer.search import explain
 from indexer.search.track_ids import TrackRef, reference
 from indexer.worker.scheduler import enqueue, event
 
-from . import track_clusters
+from . import auto_groups, track_clusters, track_compare
 from . import track_labels as labels
 from .review import projected_text
 from .search import snapshot
@@ -127,15 +127,14 @@ async def similar_tracks(
     video_id: UUID,
     kind: Literal["face", "voice"],
     body: Comparison,
+    request: Request,
     user=Depends(require("review")),
     db=Depends(transaction),
 ):
-    from .track_compare import compare
-
     source = (await db.execute(recordings(user, kind).where(v.id == video_id))).first()
     if not source or not await permitted(db, user, source.id, kind):
         raise HTTPException(404)
-    return await compare(
+    return await track_compare.compare(
         db,
         user,
         source,
@@ -144,6 +143,7 @@ async def similar_tracks(
         body.window_ms,
         published(user, source.id, kind).add_columns(labels.group_id(user)),
         offset=body.offset,
+        disconnected=request.is_disconnected,
     )
 
 
@@ -156,9 +156,7 @@ async def auto_group_tracks(
     user=Depends(require("edit")),
     db=Depends(transaction),
 ):
-    from .auto_groups import run
-
-    return await run(db, user, video_id, kind, request)
+    return await auto_groups.run(db, user, video_id, kind, request)
 
 
 @library.post("/videos/{video_id}/tracks/{kind}/labels")

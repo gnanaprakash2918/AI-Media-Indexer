@@ -39,6 +39,26 @@ $log = Get-ChildItem .local/logs -Filter "worker-*.jsonl" |
 Get-Content -LiteralPath $log.FullName -Tail 20 -Wait
 ```
 
+## Troubleshoot face and voice suggestions
+
+If the UI reports an older API after an update, restart the API with the [local startup command](../../README.md#setup) and refresh the page. Restart the worker between indexing jobs for new automatic grouping code. The browser hot reloads independently of Python. You can check the API version without opening a recording.
+
+```powershell
+$schema = Invoke-RestMethod http://127.0.0.1:18001/openapi.json
+$schema.paths.PSObject.Properties.Name | Where-Object { $_ -match '/tracks/\{kind\}/(similar|auto-group)$' }
+```
+
+Both routes should appear. For the installed comparison weights run `.local/people/Scripts/python.exe -m tools.track_models` from the repository root. Check **Settings → Local models** for SFace, YuNet and the speaker model.
+
+| Suggestion response | What to do |
+| --- | --- |
+| 409 | Check whether playback is available and reload the recording. |
+| 429 | The browser retries after one, two and four seconds. Closing suggestions cancels pending retries. |
+| 503 | Verify the [tracking processor installation](../ui.md#optional-model-setup-on-windows). Check the API log for `grouping.unavailable` and `provider.failed`. |
+| 504 | Try a five-minute comparison window or a single clip. |
+
+Use **Retry comparison** to repeat the same comparison after recovery. Running the entire analysis again would replace existing groups and names.
+
 ## Interpret severity
 
 | Level | Typical events |

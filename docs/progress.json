@@ -479,13 +479,26 @@
             "tests/test_p17_auto_groups.py"
           ],
           "exit": 0,
-          "seconds": 3.938
+          "seconds": 4.36
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p17"
+          ],
+          "exit": 0,
+          "seconds": 13.328
         }
       ],
       "blocked_by": [
         "Local reviewed nonpersonal source scope only. Independent grouping accuracy, production consent, cross-source identity linkage, tracker replay and full-duration qualification remain open. Automatic groups have at most 1000 tracks. A fresh full analysis replaces prior edits."
       ],
-      "revision_or_diff_id": "ad06b88797ac7b8ff98d328ad027d8db131ae750ad57a7eb71155be3d8f05d48",
+      "revision_or_diff_id": "59a41da1b86b271f92f57a6098c1603bb75efe2f6a81e7276647e6a3e685c3ea",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

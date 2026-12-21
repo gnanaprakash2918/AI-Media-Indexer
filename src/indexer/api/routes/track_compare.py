@@ -2,22 +2,26 @@
 
 import asyncio
 import json
+import logging
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
 from indexer.api.deps import within
 from indexer.db import tables as t
+from indexer.media import grouping
 from indexer.policy.tracks import PYTHON, permitted
 from indexer.storage import store
 from indexer.storage.local import Local
-from indexer.telemetry import tracked
+from indexer.telemetry import emit, tracked
 
 _busy = asyncio.Semaphore(1)
 
 
 @tracked
-async def compare(db, user, source, kind, fragment, window_ms, query, *, offset=0):
+async def compare(
+    db, user, source, kind, fragment, window_ms, query, *, offset=0, disconnected=None
+):
     k, f, d = t.tracks.c, t.fragments.c, t.detections.c
     query = (
         query.join(t.fragments, f.track_id == k.id)
@@ -80,14 +84,24 @@ async def compare(db, user, source, kind, fragment, window_ms, query, *, offset=
         )
     ).one()
     backend = store()
-    if not isinstance(backend, Local) or backend.stat(row.object_ref) != (row.size, row.version):
-        raise HTTPException(409)
+    try:
+        if not isinstance(backend, Local) or backend.stat(row.object_ref) != (
+            row.size,
+            row.version,
+        ):
+            raise HTTPException(409)
+    except OSError:
+        raise HTTPException(409) from None
+    if not grouping.available(kind):
+        grouping.unavailable(kind)
+        raise HTTPException(503)
     values = [
         {"start_ms": item.start_ms, "end_ms": item.end_ms, "box": item.box} for item in inputs
     ]
     if _busy.locked():
-        raise HTTPException(429)
+        raise HTTPException(429, headers={"Retry-After": "1"})
     async with _busy:
+        emit("grouping.started", stage=kind, candidates=len(inputs))
         try:
             proc = await asyncio.create_subprocess_exec(
                 str(PYTHON.resolve()),
@@ -101,27 +115,37 @@ async def compare(db, user, source, kind, fragment, window_ms, query, *, offset=
                 stderr=asyncio.subprocess.DEVNULL,
             )
         except OSError:
+            grouping.unavailable(kind)
             raise HTTPException(503) from None
         task = asyncio.create_task(proc.communicate(json.dumps(values).encode()))
         try:
             async with asyncio.timeout(120):
                 while not task.done():
-                    if not (await asyncio.wait([task], timeout=2))[0] and not await permitted(
-                        db, user, source.id, kind
-                    ):
+                    if (await asyncio.wait([task], timeout=1))[0]:
+                        break
+                    if disconnected and await disconnected():
+                        raise HTTPException(499)
+                    if not await permitted(db, user, source.id, kind):
                         raise HTTPException(404)
                 output, _ = task.result()
         except TimeoutError:
+            emit("grouping.unavailable", logging.WARNING, stage=kind, reason="timeout")
             raise HTTPException(504) from None
         finally:
             if proc.returncode is None:
                 proc.kill()
                 await task
     if proc.returncode:
+        emit("provider.failed", logging.ERROR, provider=kind, exit_code=abs(proc.returncode))
         raise HTTPException(503)
-    indices = json.loads(output)
+    try:
+        indices = json.loads(output)
+    except ValueError:
+        emit("grouping.unavailable", logging.ERROR, stage=kind, reason="invalid")
+        raise HTTPException(503) from None
     if not await permitted(db, user, source.id, kind):
         raise HTTPException(404)
+    emit("grouping.complete", stage=kind, candidates=len(inputs), results=len(indices or []))
     if indices is None:
         return {"items": [], "limited": False, "unusable": True}
     # Re-read authorized rows after inference, including names and group edits.

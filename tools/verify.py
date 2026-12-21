@@ -46,6 +46,7 @@ SUITES = {
     "P01": ["tests/test_p01_clock.py"],
 }
 EXTRA = {
+    "P17": [NPM + ["e2e", "--", "p17"]],
     "P37": [NPM + ["test", "--", "telemetry"], NPM + ["e2e", "--", "p37"]],
     **{f"P{i}": [NPM + ["e2e", "--", f"p{i}"]] for i in range(24, 34)},
     "P32": [NPM + ["test", "--", "context"], NPM + ["e2e", "--", "p32"]],
