@@ -584,13 +584,13 @@
             "tests/test_p21_aggregate.py"
           ],
           "exit": 0,
-          "seconds": 4.594
+          "seconds": 5.172
         }
       ],
       "blocked_by": [
-        "Totals describe published indexed observations only. Word alignment, uncertain boundaries, multilingual paraphrases, cross-recording order, queued overflow evaluation and human holdout accuracy remain open."
+        "The first GPU run used the old server process. Live race verification, calibration and multilingual real-media evidence remain open."
       ],
-      "revision_or_diff_id": "5d5307ec058b712a213e2e6005e9314038a49b4dbaf6ea16469e14008fcce9a5",
+      "revision_or_diff_id": "1b4a9ff240eb6ff5d5b7ea9f212f0756b58ce2ce45e7c5a4f95a98fc24523e50",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

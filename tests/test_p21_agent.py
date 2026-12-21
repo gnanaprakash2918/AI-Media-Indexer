@@ -99,3 +99,59 @@ async def test_raw_uuid_finds_only_scoped_track_kinds(monkeypatch):
     calls.clear()
     assert not (await tracks.query_matches(None, {}, "face", **scope))["items"]
     assert calls == [("face", scope)]
+
+
+async def test_agent_restarts_from_a_fresh_generation_once_and_never_crosses_policy(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    import pytest
+    from fastapi import HTTPException
+
+    from indexer.api.routes import agent
+
+    user = {"library_id": "l", "epoch": 4}
+    fresh = object()
+    original = object()
+    actor = AsyncMock(return_value=user)
+    model = SimpleNamespace(close=AsyncMock())
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+
+    @asynccontextmanager
+    async def transaction():
+        yield fresh
+
+    monkeypatch.setattr(agent, "engine", SimpleNamespace(begin=transaction))
+    monkeypatch.setattr(agent, "current", AsyncMock())
+    monkeypatch.setattr(agent, "require", lambda _: actor)
+    monkeypatch.setattr(agent, "snapshot", AsyncMock(return_value=2))
+    calls = []
+
+    async def run(body, request, context, db, model):
+        calls.append(db)
+        await agent.renew(db, request, context, 1 if db is original or body == "again" else 2)
+        return {"result": "fresh"}
+
+    monkeypatch.setattr(agent, "run_agent", run)
+    assert await agent.run_current("query", request, user, original, model) == {"result": "fresh"}
+    assert calls == [original, fresh]
+    calls.clear()
+    with pytest.raises(HTTPException) as exc:
+        await agent.run_current("again", request, user, original, model)
+    assert exc.value.status_code == 409
+    assert calls == [original, fresh]
+
+    calls.clear()
+    actor.return_value = dict(user, epoch=5)
+    with pytest.raises(HTTPException) as exc:
+        await agent.run_current("query", request, user, original, model)
+    assert exc.value.status_code == 409
+    assert calls == [original]
+
+    calls.clear()
+    actor.side_effect = [user, dict(user, epoch=5)]
+    with pytest.raises(HTTPException) as exc:
+        await agent.run_current("query", request, user, original, model)
+    assert exc.value.status_code == 409
+    assert calls == [original]

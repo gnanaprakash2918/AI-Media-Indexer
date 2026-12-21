@@ -484,11 +484,24 @@ async def inputs(hits, sources, inspected):
     return entries
 
 
-async def renew(db, request, user, generation):
+class NewGeneration(HTTPException):
+    """The index advanced during inference while the actor retained the same policy."""
+
+
+async def check_actor(db, request, user):
     session = await current(request, db)
     actor = await require("read")(library_id=user["library_id"], session=session, db=db)
-    if actor != user or generation != await snapshot(db, actor):
+    if actor != user:
         raise HTTPException(409)
+
+
+async def renew(db, request, user, generation):
+    await check_actor(db, request, user)
+    active = await snapshot(db, user)
+    if active is None:
+        raise HTTPException(409)
+    if active != generation:
+        raise NewGeneration(409)
 
 
 def response(action, steps, missing, hits, *, answer=None, kind=None, citation=None):
@@ -677,6 +690,21 @@ async def run_agent(body, request, user, db, model):
         return response(action, steps, missing, hits)
 
 
+async def run_current(body, request, user, db, model):
+    try:
+        return await run_agent(body, request, user, db, model)
+    except NewGeneration:
+        # The original connection was committed before inference. Discard the
+        # stale evidence and model process before acquiring a new snapshot.
+        await model.close()
+    if await request.is_disconnected():
+        raise HTTPException(499)
+    emit("agent.step", logging.DEBUG, tool="retrieve", outcome="restart")
+    async with engine.begin() as fresh:
+        await check_actor(fresh, request, user)
+        return await run_agent(body, request, user, fresh, model)
+
+
 @library.post("/agent/query", response_model=AgentResult)
 async def ask(
     body: Question, request: Request, user=Depends(require("read")), db=Depends(transaction)
@@ -684,7 +712,7 @@ async def ask(
     model = grounding.Grounder(request.is_disconnected)
     try:
         async with asyncio.timeout(165):
-            result = await run_agent(body, request, user, db, model)
+            result = await run_current(body, request, user, db, model)
             for step in result["steps"]:
                 emit(
                     "agent.step",
