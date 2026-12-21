@@ -1,5 +1,6 @@
 import { ObjectLookup } from "../search/ObjectLookup";
-import { Clip, ClipLink } from "./Clip";
+import { Clip, ClipLink, timeSpan } from "./Clip";
+import { matchEnd, type Timing } from "./clipBounds";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Link } from "react-router-dom";
 import type { VisualResult } from "./FrameSearch";
@@ -34,12 +35,10 @@ const eventNames = {
   voice: "Voice label",
 };
 const eventTypes = Object.keys(eventNames) as (keyof typeof eventNames)[];
-interface Scene {
+interface Scene extends Timing {
   explanation?: Explanation;
   video_id: string;
   title: string;
-  start_ms: number;
-  end_ms: number;
   matches: Partial<
     Record<keyof typeof eventNames, Match & { text: string }>
   > & {
@@ -221,20 +220,29 @@ export function Related({
               const events = eventTypes.filter((kind) => item.matches[kind]);
               const at =
                 ocr?.at ?? frame?.at ?? transcript?.at ?? item.start_ms;
+              // Older combined results used the preview start for frame slots.
+              const hit =
+                frame &&
+                item.match_end_ms == null &&
+                item.id?.startsWith(item.video_id + "/frame/")
+                  ? {
+                      ...item,
+                      clip_start_ms: item.start_ms,
+                      start_ms: frame.at,
+                      match_end_ms: frame.at,
+                    }
+                  : item;
               const link = root + "/video/" + item.video_id + "/review?at=";
               return (
                 <section
                   key={item.id ?? item.video_id + item.start_ms}
                   className="panel card"
                 >
-                  <ClipLink hit={item} api={api} to={link + at}>
+                  <ClipLink hit={hit} api={api} to={link + at}>
                     <Preview api={api} video={item.video_id} at={at} />
                     <h2 style={{ marginTop: 12 }}>{item.title}</h2>
                   </ClipLink>
-                  <small>
-                    {formatElapsed(item.start_ms)} –{" "}
-                    {formatElapsed(item.end_ms)}
-                  </small>
+                  <small>{timeSpan(hit.start_ms, matchEnd(hit))}</small>
                   {events.length > 0 && (
                     <div className="row signal-labels">
                       {events.map((kind) => (
@@ -261,7 +269,7 @@ export function Related({
                     </p>
                   )}
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
-                  <Clip api={api} hit={item} />
+                  <Clip api={api} hit={hit} />
                   {(ocr ||
                     item.matches.object ||
                     (frame && !transcript && !keyword)) && (

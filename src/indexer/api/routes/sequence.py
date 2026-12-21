@@ -137,6 +137,7 @@ async def sequence(body: Sequence, user=Depends(require("read")), db=Depends(tra
                     "title": row.title,
                     "start_ms": a.start,
                     "clip_start_ms": max(0, a.start - 1000),
+                    "match_end_ms": b.end,
                     "end_ms": min(row.duration_ms, b.end + 1500),
                     "first": {
                         "at": a.start,

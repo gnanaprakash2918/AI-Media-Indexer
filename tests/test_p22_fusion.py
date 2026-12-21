@@ -124,6 +124,11 @@ def test_caption_boundary_and_source_isolation():
     assert results[0]["matches"]["frame"]["at"] == 31599
     assert results[0]["excerpt"] == "காலை"
     assert all(hit["excerpt"] is None for hit in results[1:])
+    for hit in results[1:]:
+        sample = hit["matches"]["frame"]["at"]
+        assert hit["start_ms"] == hit["match_end_ms"] == sample
+        assert hit["clip_start_ms"] == sample - 2000
+        assert hit["end_ms"] == sample + 4000
 
 
 def test_three_rankings_preserve_channel_times_and_keyword_scope():

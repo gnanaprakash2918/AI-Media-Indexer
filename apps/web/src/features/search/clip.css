@@ -38,7 +38,7 @@
 .clip-player video {
   background: #000;
   width: 100%;
-  max-height: 56dvh;
+  max-height: clamp(150px, 94dvh - 338px, 56dvh);
   vertical-align: middle;
 }
 .clip-player > svg {
@@ -55,11 +55,67 @@
   align-items: center;
   color: var(--accent);
 }
-.clip-controls input {
+.clip-track {
+  position: relative;
+  display: grid;
+  align-items: center;
   flex: 1;
   min-width: 80px;
-  accent-color: var(--accent);
+}
+.clip-rail {
+  position: absolute;
+  inset-inline: 8px;
+  height: 6px;
+  background: var(--outline);
+  border-radius: 6px;
+}
+.clip-rail span {
+  position: absolute;
+  background: var(--accent);
+  min-width: 3px;
+  border-radius: 2px;
+  inset-block: -2px;
+}
+.clip-controls input {
+  position: relative;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  height: 36px;
+  border: 0;
   padding: 0;
+}
+.clip-controls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--panel);
+  background: var(--ink);
+  border-radius: 50%;
+}
+.clip-controls input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--panel);
+  background: var(--ink);
+  border-radius: 50%;
+}
+.clip-player .clip-bounds {
+  padding-top: 0;
+  gap: 10px 22px;
+}
+.clip-bounds small {
+  display: block;
+  margin-bottom: 4px;
+}
+.clip-bounds > div:first-child small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.clip-bounds button {
+  min-height: 34px;
+  font-size: 0.84rem;
 }
 .clip-player time {
   font-variant-numeric: tabular-nums;
@@ -72,7 +128,11 @@
 .clip-player .clip-vote {
   flex-wrap: wrap;
   gap: 8px;
-  margin-block: 10px;
+  padding-block: 6px 12px;
+}
+.clip-player header .end,
+.clip-player footer .end {
+  margin-inline-start: auto;
 }
 .clip-player .clip-vote button {
   padding: 6px 10px;
@@ -93,4 +153,5 @@ a[aria-haspopup="dialog"]:hover h2 {
 }
 .clip-player p {
   overflow-wrap: anywhere;
+  padding-block: 4px 10px;
 }

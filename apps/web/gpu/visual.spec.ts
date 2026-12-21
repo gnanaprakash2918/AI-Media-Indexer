@@ -74,7 +74,11 @@ test("silent upload retrieves blue at four seconds without text or audio", async
             video_count: 1,
             unindexed_video_count: 0,
             items: expect.arrayContaining([
-              expect.objectContaining({ video_id: id, start_ms: 4000 }),
+              expect.objectContaining({
+                video_id: id,
+                start_ms: 4000,
+                match_end_ms: 4000,
+              }),
             ]),
           },
         },
@@ -135,9 +139,15 @@ test("silent upload retrieves blue at four seconds without text or audio", async
     await find.click();
     const pairs = page.getByRole("region", { name: "Sequence matches" });
     await expect(pairs).toContainText("00:00:04.000", { timeout: 60000 });
-    await expect(
-      pairs.getByRole("button", { name: /Play clip/ }).first(),
-    ).toBeVisible();
+    await pairs
+      .getByRole("button", { name: /Play clip/ })
+      .first()
+      .click();
+    const preview = page.getByRole("dialog", { name: "Clip preview" });
+    const slider = preview.getByRole("slider", { name: "Clip position" });
+    // A frame used in a sequence occupies a single millisecond of the index.
+    await expect(slider).toHaveAttribute("max", "6001");
+    await preview.getByRole("button", { name: "Close clip" }).click();
     await first.fill("a solid blue screen");
     await then.fill("a solid red screen");
     await find.click();
@@ -149,6 +159,9 @@ test("silent upload retrieves blue at four seconds without text or audio", async
     const target = page.locator('a[href*="' + id + '/review"]').first();
     await expect(target).toContainText("00:00:04.000", { timeout: 60000 });
     await target.click();
+    await expect(slider).toHaveAttribute("min", "2000");
+    await expect(slider).toHaveAttribute("max", "6000");
+    await expect(preview.getByText("Matched frame")).toBeVisible();
     await page
       .getByRole("dialog", { name: "Clip preview" })
       .getByRole("link", { name: "Open recording" })

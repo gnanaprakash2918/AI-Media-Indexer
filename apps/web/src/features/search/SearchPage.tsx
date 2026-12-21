@@ -2,7 +2,8 @@ import { useViewState } from "../../app/ViewHistory";
 import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
 import { TrackResults, type TrackPage } from "./Tracks";
-import { Clip, ClipLink } from "./Clip";
+import { Clip, ClipLink, ClipCatalog } from "./Clip";
+import { readContext } from "./clipBounds";
 import { AnswerBasis, EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Related, type Results } from "./Related";
 import { FrameSearch } from "./FrameSearch";
@@ -41,6 +42,7 @@ interface Scope {
 interface Recording {
   id: string;
   title: string;
+  duration_ms: number;
   frame_count: number;
   cue_count: number;
 }
@@ -285,7 +287,8 @@ export function SearchPage({
       if (!controller.signal.aborted) setPending(false);
     }
   }
-  return (
+  const [context] = useState(readContext);
+  const results = (
     <div
       className={response || pending ? "search-page showing" : "search-page"}
     >
@@ -812,5 +815,10 @@ export function SearchPage({
         </>
       )}
     </div>
+  );
+  return (
+    <ClipCatalog.Provider value={{ recordings: index?.items, context }}>
+      {results}
+    </ClipCatalog.Provider>
   );
 }

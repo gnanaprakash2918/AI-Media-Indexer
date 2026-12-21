@@ -67,7 +67,11 @@ The English query parser recognizes a speech clause followed by a simultaneous v
 
 ## Play clips and find faces or voices
 
-Select the thumbnail or title of a result, its **Play clip** button or an answer citation to watch it without leaving search. Use **Close clip**, Escape or browser Back to dismiss the preview and keep your results. Caption and scene results use their displayed interval. A visual match plays up to two seconds before and four seconds after the sample. Choose **Open recording** for the full context.
+Select the thumbnail or title of a result, its **Play clip** button or an answer citation to watch it without leaving search. Use **Close clip**, Escape or browser Back to dismiss the preview and keep your results.
+
+**Match** marks the evidence on the timeline. **Playback** includes two extra seconds on each side by default, trimmed at the start and end of the recording. For example, a match from 4.000 to 5.300 seconds plays from 2.000 to 7.300 seconds. Search shows the playback range on **Play clip** when the recording duration is already available. The player checks access and duration again when opened. **Jump to match** skips the lead-in. **Open recording** keeps the original evidence time.
+
+Choose **Settings → Clip previews** or **Clip settings** in the player. Set **Seconds before match** and **Seconds after match** independently from 0 to 60, with up to three decimal places. Changes save automatically in this browser. A single frame has one timestamp. Setting both values to 0 holds that frame still. **Reset to 2 seconds** restores both defaults. Changing playback leaves the index, search scores, citations and ratings unchanged.
 
 ### Automatic face and voice groups
 

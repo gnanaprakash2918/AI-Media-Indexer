@@ -119,6 +119,7 @@ def frame_candidates(video, title, duration, hits):
                 "video_id": video,
                 "start_ms": ms,
                 "clip_start_ms": max(0, ms - 2000),
+                "match_end_ms": ms,
                 "end_ms": min(duration, ms + 4000),
                 "title": title,
                 "score": round(score, 4),

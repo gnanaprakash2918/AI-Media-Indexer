@@ -2,7 +2,86 @@ import { getLevel, levels, setLevel } from "../../telemetry";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useLoad, type ToolProps } from "./RecordingTool";
-import { Settings2, Microchip } from "lucide-react";
+import { Settings2, Microchip, Clapperboard, RotateCcw } from "lucide-react";
+import {
+  defaultSeconds,
+  maxSeconds,
+  readContext,
+  saveContext,
+  validSeconds,
+} from "../search/clipBounds";
+
+function ClipSettings() {
+  const [draft, setDraft] = useState(() => {
+    const { before, after } = readContext();
+    return { before: String(before), after: String(after) };
+  });
+  const [failed, setFailed] = useState(false);
+  const valid = (s: string) => s !== "" && validSeconds(Number(s));
+  const invalid = !valid(draft.before) || !valid(draft.after);
+  function update(next: typeof draft) {
+    setDraft(next);
+    if (!valid(next.before) || !valid(next.after)) return;
+    try {
+      saveContext({ before: Number(next.before), after: Number(next.after) });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <section className="panel card clip-settings" aria-label="Clip previews">
+      <h2 className="row">
+        <Clapperboard size={19} /> Clip previews
+      </h2>
+      <p>
+        Choose how much to play around each search match. Use 0 to skip either
+        side.
+      </p>
+      <div className="row">
+        {(["before", "after"] as const).map((side) => (
+          <label key={side}>
+            Seconds {side} match
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={maxSeconds}
+              step="any"
+              value={draft[side]}
+              aria-invalid={!valid(draft[side])}
+              aria-describedby="clip-pref-note"
+              onChange={(e) => update({ ...draft, [side]: e.target.value })}
+            />
+          </label>
+        ))}
+        <button
+          type="button"
+          onClick={() =>
+            update({
+              before: String(defaultSeconds),
+              after: String(defaultSeconds),
+            })
+          }
+        >
+          <RotateCcw size={15} /> Reset to {defaultSeconds} seconds
+        </button>
+      </div>
+      <small id="clip-pref-note" role={invalid || failed ? "alert" : undefined}>
+        {invalid
+          ? "Enter 0 to " +
+            maxSeconds +
+            " seconds with up to three decimal places. Changes haven’t been saved."
+          : failed
+            ? "Couldn’t save these settings. Check browser storage."
+            : "0–" +
+              maxSeconds +
+              " seconds per side. Changes save automatically in this browser."}
+      </small>
+    </section>
+  );
+}
+
 export function Settings({ api, root }: ToolProps) {
   const { value, error } = useLoad<{
     actions: string[];
@@ -14,6 +93,7 @@ export function Settings({ api, root }: ToolProps) {
   return (
     <section className="tool">
       <h1>Settings</h1>
+      <ClipSettings />
       {value?.local_import && value.actions.includes("review") && (
         <IndexCounts api={api} root={root} />
       )}

@@ -1,6 +1,12 @@
 import { log } from "../../telemetry";
 import "./clip.css";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   Link,
@@ -16,16 +22,35 @@ import {
   RotateCcw,
   ExternalLink,
   AudioLines,
+  SkipForward,
 } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 
-type Hit = {
+import {
+  clipBounds,
+  matchEnd,
+  readContext,
+  type Timing,
+  type Context,
+} from "./clipBounds";
+
+// Use durations already listed by Search. Opening a preview always checks
+// playback access and the current media duration again.
+export const ClipCatalog = createContext<{
+  recordings?: { id: string; duration_ms: number }[];
+  context: Context;
+} | null>(null);
+
+export function timeSpan(start: number, end: number) {
+  return (
+    formatElapsed(start) + (start === end ? "" : " – " + formatElapsed(end))
+  );
+}
+
+type Hit = Timing & {
   video_id: string;
   title: string;
-  start_ms: number;
-  clip_start_ms?: number;
-  end_ms: number;
   excerpt?: string;
 };
 type Channel = "visual" | "transcript" | "combined" | "tracks";
@@ -101,8 +126,14 @@ export function ClipLink({
 export function Clip(props: Props) {
   const { hit } = props;
   const { open, player } = usePreview(props);
-  const length = hit.end_ms - (hit.clip_start_ms ?? hit.start_ms);
-  if (!(length > 0)) return null;
+  const catalog = useContext(ClipCatalog);
+  if (!(hit.end_ms > (hit.clip_start_ms ?? hit.start_ms))) return null;
+  const duration = catalog?.recordings?.find(
+    (r) => r.id === hit.video_id,
+  )?.duration_ms;
+  const bounds =
+    catalog && duration ? clipBounds(hit, catalog.context, duration) : null;
+  const length = matchEnd(hit) - hit.start_ms;
   return (
     <>
       <button
@@ -112,7 +143,14 @@ export function Clip(props: Props) {
         onClick={open}
       >
         <Play size={15} fill="currentColor" />
-        Play clip <small>{+(length / 1000).toFixed(2)} s</small>
+        Play clip{" "}
+        <small>
+          {bounds
+            ? timeSpan(bounds.start, bounds.end)
+            : length
+              ? length / 1000 + " s match"
+              : "Frame"}
+        </small>
       </button>
       {player}
     </>
@@ -129,18 +167,27 @@ function Player({
   const { id } = useParams();
   const dialog = useRef<HTMLDialogElement>(null);
   const media = useRef<HTMLVideoElement>(null);
-  const start = hit.clip_start_ms ?? hit.start_ms,
-    end = hit.end_ms;
-  const [at, seek] = useState(start);
+  const [context] = useState(readContext);
+  const from = hit.start_ms,
+    to = matchEnd(hit);
+  const [bounds, setBounds] = useState<{ start: number; end: number } | null>(
+    null,
+  );
+  const [at, seek] = useState(from);
   const [playing, setPlaying] = useState(false);
   const [audio, isAudio] = useState(false);
-  const [ready, setReady] = useState(false);
   const [error, fail] = useState(false);
+  const { start, end } = bounds ?? { start: from, end: to };
+
+  function goTo(ms: number) {
+    media.current!.currentTime = ms / 1000;
+    seek(ms);
+  }
   function play() {
     const node = media.current;
-    if (!node) return;
-    if (node.currentTime * 1000 >= end - 1 || node.currentTime * 1000 < start)
-      node.currentTime = start / 1000;
+    if (!node || start === end) return;
+    if (node.currentTime * 1000 >= end || node.currentTime * 1000 < start)
+      goTo(start);
     node.play().catch(() => setPlaying(false));
   }
   useLayoutEffect(() => {
@@ -149,6 +196,49 @@ function Player({
     modal.showModal();
     log("DEBUG", "preview.open");
     const abort = new AbortController();
+    setBounds(null);
+    fail(false);
+    api<{ asset_id: string; duration_ms: number; mime: string }>(
+      "/videos/" + hit.video_id + "/playback",
+      { signal: abort.signal },
+    )
+      .then((data) => {
+        if (abort.signal.aborted) return;
+        const timing = { start_ms: from, end_ms: to };
+        if (!id || !clipBounds(timing, context, data.duration_ms))
+          throw Error();
+        isAudio(data.mime.startsWith("audio/"));
+        node.onloadedmetadata = () => {
+          // A browser may report a slightly shorter duration than the container.
+          const duration = Math.min(
+            data.duration_ms,
+            Math.round(node.duration * 1000),
+          );
+          const window = clipBounds(timing, context, duration);
+          if (!window) return fail(true);
+          node.currentTime = window.start / 1000;
+          seek(window.start);
+          setBounds(window);
+        };
+        node.src = "/api/v1/libraries/" + id + "/media/" + data.asset_id;
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) fail(true);
+      });
+    return () => {
+      abort.abort();
+      node.onloadedmetadata = null;
+      node.pause();
+      node.removeAttribute("src");
+      node.load();
+      modal.close();
+      log("DEBUG", "preview.close");
+    };
+  }, [api, id, hit.video_id, from, to, context]);
+
+  useLayoutEffect(() => {
+    if (!bounds || start === end) return;
+    const node = media.current!;
     let tick = 0;
     function update() {
       const now = node.currentTime * 1000;
@@ -167,30 +257,12 @@ function Player({
       loop();
     };
     node.ontimeupdate = update;
-    api<{ asset_id: string; duration_ms: number; mime: string }>(
-      "/videos/" + hit.video_id + "/playback",
-      { signal: abort.signal },
-    )
-      .then((data) => {
-        if (abort.signal.aborted) return;
-        if (!id || start < 0 || end > data.duration_ms) throw Error();
-        isAudio(data.mime.startsWith("audio/"));
-        node.src = "/api/v1/libraries/" + id + "/media/" + data.asset_id;
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) fail(true);
-      });
+    node.play().catch(() => setPlaying(false));
     return () => {
-      abort.abort();
       node.onplaying = node.ontimeupdate = null;
       cancelAnimationFrame(tick);
-      node.pause();
-      node.removeAttribute("src");
-      node.load();
-      modal.close();
-      log("DEBUG", "preview.close");
     };
-  }, [api, id, hit.video_id, start, end]);
+  }, [bounds, start, end]);
   return (
     <dialog
       className="clip-player"
@@ -212,11 +284,6 @@ function Player({
         playsInline
         hidden={audio || error}
         onError={() => fail(true)}
-        onLoadedMetadata={(e) => {
-          e.currentTarget.currentTime = start / 1000;
-          setReady(true);
-          play();
-        }}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
       />
@@ -227,49 +294,79 @@ function Player({
       ) : (
         <>
           {audio && <AudioLines size={62} />}
-          <div className="row clip-controls">
-            <button
-              className="primary"
-              disabled={!ready}
-              aria-label={
-                playing
-                  ? "Pause clip"
-                  : at >= end
-                    ? "Replay clip"
-                    : "Resume clip"
-              }
-              onClick={() => (playing ? media.current?.pause() : play())}
-            >
-              {playing ? (
-                <Pause size={18} />
-              ) : at >= end ? (
-                <RotateCcw size={18} />
-              ) : (
-                <Play size={18} />
+          {bounds && start !== end && (
+            <div className="row clip-controls">
+              <button
+                className="primary"
+                aria-label={
+                  playing
+                    ? "Pause clip"
+                    : at >= end
+                      ? "Replay clip"
+                      : "Resume clip"
+                }
+                onClick={() => (playing ? media.current?.pause() : play())}
+              >
+                {playing ? (
+                  <Pause size={18} />
+                ) : at >= end ? (
+                  <RotateCcw size={18} />
+                ) : (
+                  <Play size={18} />
+                )}
+              </button>
+              <div className="clip-track">
+                <div className="clip-rail" aria-hidden="true">
+                  <span
+                    style={{
+                      left: ((from - start) / (end - start)) * 100 + "%",
+                      right: ((end - to) / (end - start)) * 100 + "%",
+                    }}
+                  />
+                </div>
+                <input
+                  aria-label="Clip position"
+                  aria-valuetext={formatElapsed(at)}
+                  type="range"
+                  min={start}
+                  max={end}
+                  step={1}
+                  value={at}
+                  onChange={(e) => goTo(+e.currentTarget.value)}
+                />
+              </div>
+              <time>{formatElapsed(at)}</time>
+            </div>
+          )}
+          {bounds && (
+            <div className="row clip-bounds">
+              <div>
+                <small>
+                  {from === to
+                    ? "Matched frame"
+                    : hit.then && hit.match_end_ms == null
+                      ? "Event starts"
+                      : "Match"}
+                </small>
+                <time>{timeSpan(from, to)}</time>
+              </div>
+              <div>
+                <small>Playback</small>
+                <time>{timeSpan(start, end)}</time>
+              </div>
+              {start !== end && (
+                <button className="end" onClick={() => goTo(from)}>
+                  <SkipForward size={15} /> Jump to match
+                </button>
               )}
-            </button>
-            <input
-              aria-label="Clip position"
-              type="range"
-              min={start}
-              max={end}
-              step={1}
-              value={at}
-              disabled={!ready}
-              onChange={(e) => {
-                const ms = +e.currentTarget.value;
-                media.current!.currentTime = ms / 1000;
-                seek(ms);
-              }}
-            />
-            <time>{formatElapsed(at)}</time>
-          </div>
+            </div>
+          )}
           {hit.excerpt && <p dir="auto">{hit.excerpt}</p>}
-          {ready && <Rating api={api} hit={hit} channel={channel} />}
+          {bounds && <Rating api={api} hit={hit} channel={channel} />}
           <footer className="row">
-            <small>
-              {formatElapsed(start)} – {formatElapsed(end)}
-            </small>
+            <Link to={"/l/" + id + "/settings"} replace>
+              Clip settings
+            </Link>
             <Link
               className="end"
               replace

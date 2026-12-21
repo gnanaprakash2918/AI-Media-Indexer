@@ -82,20 +82,33 @@ test("Play and replay a bounded cue without losing the search", async ({
   await box.fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   const result = page.getByRole("link", { name: /Play moment in/ }).first();
+  await expect(page.locator(".match-card .clip-trigger").first()).toContainText(
+    "00:00:02.000 – 00:00:07.300",
+  );
   await result.click();
   const dialog = page.getByRole("dialog", { name: "Clip preview" });
   await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Replay clip" }),
-  ).toBeVisible();
+  const range = dialog.getByRole("slider", { name: "Clip position" });
+  await expect(range).toBeEnabled();
+  await expect(range).toHaveAttribute("min", "2000");
+  await expect(range).toHaveAttribute("max", "7300");
+  await expect(dialog.getByText("00:00:04.000 – 00:00:05.300")).toBeVisible();
+  await expect(dialog.getByText("00:00:02.000 – 00:00:07.300")).toBeVisible();
+  await page.screenshot({ path: "../../.local/screens/clip-window.png" });
+  await expect(dialog.getByRole("button", { name: "Replay clip" })).toBeVisible(
+    { timeout: 9000 },
+  );
   const movie = dialog.locator("video");
   await expect(movie).toHaveJSProperty("paused", true);
-  await expect(movie).toHaveJSProperty("currentTime", 5.3);
+  await expect(movie).toHaveJSProperty("currentTime", 7.3);
   await dialog.getByRole("button", { name: "Replay clip" }).click();
   await expect(movie).toHaveJSProperty("paused", false);
-  expect(
-    await movie.evaluate((v: HTMLVideoElement) => v.currentTime),
-  ).toBeGreaterThanOrEqual(4);
+  const replay = await movie.evaluate((v: HTMLVideoElement) => v.currentTime);
+  expect(replay).toBeGreaterThanOrEqual(2);
+  expect(replay).toBeLessThan(4);
+  await dialog.getByRole("button", { name: "Pause clip" }).click();
+  await dialog.getByRole("button", { name: "Jump to match" }).click();
+  await expect(movie).toHaveJSProperty("currentTime", 4);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(result).toBeFocused();
@@ -105,6 +118,63 @@ test("Play and replay a bounded cue without losing the search", async ({
   await expect(dialog).toHaveCount(0);
   await expect(result).toBeVisible();
   await expect(box).toHaveValue('"Blue Lantern"');
+});
+
+test("Clip settings persist independent context, clamp to the recording and reset", async ({
+  page,
+}) => {
+  await enter(page);
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await settings.click();
+  const before = page.getByLabel("Seconds before match");
+  const after = page.getByLabel("Seconds after match");
+  await expect(before).toHaveValue("2");
+  await expect(after).toHaveValue("2");
+  await before.fill("-1");
+  await expect(before).toHaveAttribute("aria-invalid", "true");
+  await before.fill("0.75");
+  await after.fill("0");
+  await page.reload();
+  await expect(before).toHaveValue("0.75");
+  await expect(after).toHaveValue("0");
+  async function preview() {
+    await page.getByRole("link", { name: "Search", exact: true }).click();
+    const box = page.getByRole("searchbox", { name: "Search subtitles" });
+    await box.fill('"Blue Lantern"');
+    await box.press("Enter");
+    await page
+      .locator(".match-card")
+      .first()
+      .getByRole("button", { name: /Play clip/ })
+      .click();
+    const range = page.getByRole("slider", { name: "Clip position" });
+    await expect(range).toBeEnabled();
+    return range;
+  }
+  const range = await preview();
+  await expect(range).toHaveAttribute("min", "3250");
+  await expect(range).toHaveAttribute("max", "5300");
+  await page.getByRole("link", { name: "Clip settings" }).click();
+  await before.fill("60");
+  await after.fill("60");
+  await preview();
+  await expect(range).toHaveAttribute("min", "0");
+  await expect(range).toHaveAttribute("max", "14000");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dialog = page.getByRole("dialog", { name: "Clip preview" });
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.screenshot({ path: "../../.local/screens/clip-narrow.png" });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settings.click();
+  await page.getByRole("button", { name: "Reset to 2 seconds" }).click();
+  await page.reload();
+  await expect(before).toHaveValue("2");
+  await expect(after).toHaveValue("2");
+  await before.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "../../.local/screens/clip-settings.png" });
 });
 
 test("rate a clip once without storing a search string in the feedback request", async ({
@@ -133,6 +203,7 @@ test("rate a clip once without storing a search string in the feedback request",
   await dialog.getByRole("button", { name: "Useful match" }).click();
   const request = await vote;
   const data = request.postDataJSON();
+  expect(data.at_ms).toBe(4000);
   expect(Object.keys(data).sort()).toEqual([
     "at_ms",
     "channel",

@@ -105,6 +105,10 @@
             ],
             "title": "Language"
           },
+          "match_end_ms": {
+            "title": "Match End Ms",
+            "type": "integer"
+          },
           "original": {
             "title": "Original",
             "type": "string"

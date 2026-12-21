@@ -61,6 +61,7 @@ class AgentHit(TypedDict):
     end_ms: int
     channel: str
     clip_start_ms: NotRequired[int]
+    match_end_ms: NotRequired[int]
     frame_ms: NotRequired[int]
     score: NotRequired[float]
     excerpt: NotRequired[str]
@@ -245,6 +246,7 @@ async def retrieve(db, user, body, action, query, generation):
                 first=hit["first"],
                 then=hit["then"],
                 clip_start_ms=hit["clip_start_ms"],
+                match_end_ms=hit["match_end_ms"],
             )
             for hit in result["items"]
         ], missing
@@ -337,6 +339,7 @@ async def retrieve(db, user, body, action, query, generation):
             hit,
             "frame",
             clip_start_ms=hit["clip_start_ms"],
+            match_end_ms=hit["match_end_ms"],
             frame_ms=hit["start_ms"],
             score=hit["score"],
         )

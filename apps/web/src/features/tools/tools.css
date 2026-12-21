@@ -37,6 +37,26 @@
 .tool .ready {
   color: var(--accent);
 }
+.clip-settings > div {
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.clip-settings label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.clip-settings input {
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.clip-settings input[aria-invalid="true"] {
+  border-color: currentColor;
+}
 .tool-query input {
   flex: 1;
   min-width: 0;

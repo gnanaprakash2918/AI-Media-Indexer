@@ -1017,6 +1017,8 @@ export interface components {
             label?: string;
             /** Language */
             language?: string | null;
+            /** Match End Ms */
+            match_end_ms?: number;
             /** Original */
             original?: string;
             /** Reference */

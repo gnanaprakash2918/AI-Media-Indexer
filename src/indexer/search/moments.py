@@ -164,6 +164,11 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
                 "id": key,
                 "alignment": "overlap" if aligned else "single",
             }
+            if uid.startswith("frame/"):
+                # Preserve the default preview for older players. The observation
+                # itself is a single sample, even when a track supports it.
+                at = matches["frame"]["at"]
+                groups[key].update(start_ms=at, match_end_ms=at, clip_start_ms=start)
             if language := languages.get(groups[key]["cue_id"]):
                 groups[key]["language"] = language
             for channel, match in matches.items():
