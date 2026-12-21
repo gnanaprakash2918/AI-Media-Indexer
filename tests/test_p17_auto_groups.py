@@ -262,3 +262,81 @@ def test_speaker_reconciliation_requires_full_groups_consensus_and_disjoint_turn
     assert corroborate_speakers(rows, primary, vectors, [[0, 1, 2, 3, 4]]) == primary
     rows[1]["spans"].append([30, 31])
     assert corroborate_speakers(rows, primary, vectors, [[0, 1, 2, 3]]) == primary
+
+
+def test_voice_pairs_below_individual_cutoffs_need_reciprocal_clear_votes_from_both_models():
+    from itertools import permutations
+
+    from tools.track_compare import reconcile_speakers
+
+    a, b, c, d = np.eye(4)
+
+    def tilt(x, y, score):
+        return score * x + np.sqrt(1 - score**2) * y
+
+    primary = [a, tilt(a, b, 0.59), c, tilt(c, d, 0.62)]
+    # One-turn ERes2Net outputs do not necessarily have unit norm.
+    support = [17 * a, 23 * tilt(a, b, 0.54), 4 * c, 13 * tilt(c, d, 0.58)]
+    rows = [{"spans": [(i * 4000, i * 4000 + 2100)]} for i in range(4)]
+    for order in permutations(range(4)):
+        result = reconcile_speakers(
+            [rows[i] for i in order], [], [primary[i] for i in order], [support[i] for i in order]
+        )
+        assert {tuple(sorted(order[i] for i in g)) for g in result} == {(0, 1), (2, 3)}
+    # A high raw dot product alone is not cosine similarity.
+    assert reconcile_speakers(rows, [], primary, [17 * a, 23 * tilt(a, b, 0.3), *support[2:]]) == [
+        [2, 3]
+    ]
+    assert reconcile_speakers(rows, [], primary, [None, *support[1:]]) == [[2, 3]]
+    rows[1]["spans"].append((30, 150))
+    assert reconcile_speakers(rows, [], primary, support) == [[2, 3]]
+
+
+def test_voice_rivals_are_not_silently_joined_or_ignored():
+    from tools.track_compare import reconcile_speakers
+
+    a, b, c, d = np.eye(4)
+    rows = [{"spans": [(i * 4000, i * 4000 + 2100)]} for i in range(4)]
+    vectors = [a, 0.6 * a + 0.8 * b, 0.6 * a + 0.8 * c, d]
+    assert reconcile_speakers(rows, [], vectors, vectors) == []
+    # A rival in only one encoder also blocks the match.
+    assert reconcile_speakers(rows, [], [a, vectors[1], c, d], vectors) == []
+    assert reconcile_speakers(rows, [[0, 1]], [a, a, c, d], [a, None, c, d]) == [[0, 1]]
+    # A bridge between groups cannot split existing evidence.
+    assert reconcile_speakers(rows, [[0, 1]], [a, a, 0.6 * a + 0.8 * c, d], [a, a, c, d]) == [
+        [0, 1]
+    ]
+    assert reconcile_speakers(
+        rows, [[0, 1]], [a, a, 0.6 * a + 0.8 * c, d], [a, a, 0.6 * a + 0.8 * c, d]
+    ) == [[0, 1, 2]]
+
+
+def test_confirmed_voice_group_can_resolve_two_fragments_only_with_direct_mutual_support():
+    from tools.track_compare import reconcile_speakers
+
+    a, b, c, d = np.eye(4)
+    rows = [{"spans": [(i * 4000, i * 4000 + 2100)]} for i in range(6)]
+    # The two fragments compete for the established group but also
+    # corroborate one another. No transitive link is needed.
+    left = 0.72 * a + np.sqrt(1 - 0.72**2) * b
+    right = 0.69 * a + 0.20 * b + np.sqrt(1 - 0.69**2 - 0.2**2) * c
+    vectors = [a, a, a, left, right, d]
+    assert reconcile_speakers(rows, [[0, 1, 2]], vectors, vectors) == [[0, 1, 2, 3, 4]]
+    broken = [a, a, a, left, 0.69 * a - 0.50 * b + np.sqrt(1 - 0.69**2 - 0.5**2) * c, d]
+    assert reconcile_speakers(rows, [[0, 1, 2]], vectors, broken) == [[0, 1, 2]]
+    rows[4]["spans"].append((12200, 12999))
+    assert reconcile_speakers(rows, [[0, 1, 2]], vectors, vectors) == [[0, 1, 2]]
+
+
+def test_automatic_voice_pipeline_uses_both_encoders_and_preserves_explicit_modes(monkeypatch):
+    from indexer.policy import tracks
+
+    monkeypatch.setattr(tracks, "installed", lambda k: k in ("wespeaker", "eres2net"))
+    monkeypatch.setattr(tracks, "MAIN_VOICE", tracks.Path("missing-fixture-python"))
+    for mode in ("auto", "eres2net", "wespeaker", "main"):
+        monkeypatch.setattr(tracks.settings, "voice_grouping", mode)
+        assert tracks.voice_method() == ("hybrid" if mode == "auto" else mode)
+    monkeypatch.setattr(tracks.settings, "voice_grouping", "auto")
+    for method in ("wespeaker", "eres2net"):
+        monkeypatch.setattr(tracks, "installed", lambda k, m=method: k == m)
+        assert tracks.voice_method() == method

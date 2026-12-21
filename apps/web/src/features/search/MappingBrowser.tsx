@@ -244,6 +244,12 @@ function Voices({
   edit: CollectionProps["edit"];
 }) {
   const byId = new Map(tracks.map((t) => [t.id, t]));
+  // Use the same representative as the cluster header, even on later pages.
+  const groupLabels = new Map<string, string>();
+  for (const t of tracks) {
+    if (!groupLabels.has(t.group_id) || t.preview_fragment)
+      groupLabels.set(t.group_id, t.original);
+  }
   return (
     <div className="map-table">
       <table aria-label="Voice segments">
@@ -252,7 +258,7 @@ function Voices({
             {[
               "Media",
               "Time Range",
-              "Speaker ID",
+              "Voice group",
               "Name",
               "Audio",
               "Actions",
@@ -274,13 +280,17 @@ function Voices({
                   </time>
                 </td>
                 <td>
-                  <button
-                    className="map-id"
-                    title={row.id}
-                    onClick={() => open(row.group_id)}
-                  >
-                    {row.original}
-                  </button>
+                  {row.state === "estimated" ? (
+                    <button
+                      className="map-id"
+                      title={row.original + " · " + row.id}
+                      onClick={() => open(row.group_id)}
+                    >
+                      {groupLabels.get(row.group_id)}
+                    </button>
+                  ) : (
+                    <small>Unassigned</small>
+                  )}
                 </td>
                 <td>
                   {named(row) ? (
@@ -759,6 +769,12 @@ export function MappingBrowser(props: Props) {
   const base = "/videos/" + video + "/tracks/" + kind;
   const key = "Mapping." + kind + video;
   const [view, set] = useViewState(key + ".tab", face ? "clusters" : "all");
+  const estimated = face
+    ? 0
+    : tracks.filter((t) => t.state === "estimated").length;
+  const unassigned = face
+    ? 0
+    : count(tracks.filter((t) => t.state !== "estimated"));
   const singles = [...groups.values()].filter(
     (group) => group.length === 1,
   ).length;
@@ -810,13 +826,15 @@ export function MappingBrowser(props: Props) {
       : method === "face_dbscan"
         ? "SFace + DBSCAN"
         : null
-    : method === "main"
-      ? "Pyannote 3.1 + WeSpeaker"
-      : method === "wespeaker"
-        ? "Pyannote 3.0 + WeSpeaker (ONNX)"
-        : method === "eres2net"
-          ? "Pyannote 3.0 + 3D-Speaker"
-          : null;
+    : method === "hybrid"
+      ? "Pyannote 3.0 + ERes2Net + WeSpeaker"
+      : method === "main"
+        ? "Pyannote 3.1 + WeSpeaker"
+        : method === "wespeaker"
+          ? "Pyannote 3.0 + WeSpeaker (ONNX)"
+          : method === "eres2net"
+            ? "Pyannote 3.0 + 3D-Speaker"
+            : null;
   return (
     <section
       className="mapping"
@@ -830,11 +848,9 @@ export function MappingBrowser(props: Props) {
             disabled={busy}
             onClick={() => {
               report("");
-              if (face) {
-                set("clusters");
-                search("");
-                go(0);
-              }
+              set("clusters");
+              search("");
+              go(0);
               void run();
             }}
           >
@@ -871,8 +887,8 @@ export function MappingBrowser(props: Props) {
             " · " +
             singles +
             " single. A person may appear in several tracks."
-          : "Review speaker segments and group matching voices."}{" "}
-        {model && <span>{model}</span>}
+          : `${estimated} ${estimated === 1 ? "track" : "tracks"} in ${groups.size} voice ${groups.size === 1 ? "group" : "groups"}. ${unassigned} unassigned ${unassigned === 1 ? "segment" : "segments"}. One speaker may have several groups.`}{" "}
+        {model && <span>Current models · {model}</span>}
       </p>
       {problem && (
         <p className="cluster-feedback" role="alert">

@@ -143,14 +143,7 @@ async def compare(kind, path, rows, check, *, report=None):
             "automatic",
             *(["--report"] if report is not None else []),
             *(["--wespeaker"] if kind == "voice" and voice_method() != "eres2net" else []),
-            *(
-                ["--corroborate"]
-                if kind == "voice"
-                and settings.voice_grouping == "auto"
-                and voice_method() == "wespeaker"
-                and installed("eres2net")
-                else []
-            ),
+            *(["--corroborate"] if kind == "voice" and voice_method() == "hybrid" else []),
             *(["--main-only"] if kind == "face" and face_method() == "face_dbscan" else []),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,

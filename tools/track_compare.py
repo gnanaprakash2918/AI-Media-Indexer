@@ -777,7 +777,108 @@ def sufficient_coverage(edge, sface):
     return True
 
 
-def match_pose_groups(rows, active, edge, sface):
+def clear_choices(first, second, floors, margins, targets=None):
+    """Find the same clear nearest neighbor in two normalized spaces, in blocks."""
+    count = len(first) if targets is None else targets
+    if not count:
+        return
+    for start in range(0, len(first), 64):
+        left = first[start : start + 64] @ first[:count].T
+        right = second[start : start + 64] @ second[:count].T
+        for i, (a, b) in enumerate(zip(left, right, strict=True), start):
+            if i < count:
+                a[i] = b[i] = -2
+            j = int(a.argmax())
+            x, y = float(a[j]), float(b[j])
+            if x < floors[0] or y < floors[1]:
+                continue
+            a[j] = b[j] = -2
+            if x - a.max() >= margins[0] and y - b.max() >= margins[1]:
+                yield i, j, x + y
+
+
+def reconcile_speakers(rows, groups, primary, secondary):
+    """Join reciprocal speaker matches without assuming a speaker count."""
+    assigned = {i for group in groups for i in group}
+    live = groups + [[i] for i in range(len(rows)) if i not in assigned]
+    if not 2 <= len(live) <= 4096:
+        return groups
+    # ERes2Net returns a raw embedding for single turns. Cosine comparisons
+    # require normalization before pooling, even for a single observation.
+    signals = [[normalized(v) for v in bank] for bank in (primary, secondary)]
+    centers = []
+    complete = set(range(len(live)))
+    for bank in signals:
+        dimension = next((len(x) for x in bank if x is not None), None)
+        if not dimension:
+            return groups
+        matrix = np.zeros((len(live), dimension), dtype=np.float32)
+        for i, group in enumerate(live):
+            valid = [bank[k] for k in group if bank[k] is not None]
+            center = normalized(np.sum(valid, axis=0)) if valid else None
+            if center is None or len(valid) != len(group):
+                complete.discard(i)
+            # Incomplete groups still compete in every available model.
+            if center is not None:
+                matrix[i] = center
+        centers.append(matrix)
+    # Several strongly matching turns can compete for the same established
+    # speaker. A tie is safe to resolve only when every member independently
+    # selects the same set, with a clear gap to every outside alternative.
+    choices = {}
+    for start in range(0, len(live), 64):
+        blocks = [c[start : start + 64] @ c.T for c in centers]
+        for i, (a, b) in enumerate(zip(*blocks, strict=True), start):
+            if i not in complete:
+                continue
+            a[i] = b[i] = -2
+            near = np.flatnonzero((a >= 0.50) & (b >= 0.40))
+            if not 1 <= len(near) <= 16 or not ((a[near] >= 0.55) & (b[near] >= 0.50)).any():
+                continue
+            # Compare the weakest link against the strongest outside rival,
+            # even if that rival overlaps or lacks evidence in one encoder.
+            weak_a, weak_b = a[near].min(), b[near].min()
+            a[near] = b[near] = -2
+            if weak_a - a.max() >= 0.12 and weak_b - b.max() >= 0.12:
+                choices[i] = tuple(sorted((i, *map(int, near))))
+    result = list(live)
+    for i, peers in choices.items():
+        if i != peers[0] or not all(choices.get(k) == peers for k in peers):
+            continue
+        if len(peers) > 2 and not any(len(live[k]) > 1 for k in peers):
+            continue
+        members = [t for k in peers for t in live[k]]
+        if len(members) > 1000 or not main_faces.disjoint(rows, members):
+            continue
+        if any(
+            float(bank[k] @ center[other]) < floor
+            for bank, center, floor in zip(signals, centers, (0.35, 0.30), strict=True)
+            for current in peers
+            for other in peers
+            if other != current
+            for k in live[current]
+        ):
+            continue
+        result[i] = sorted(members)
+        for other in peers[1:]:
+            result[other] = []
+    return sorted((g for g in result if len(g) >= 2), key=lambda g: (-len(g), g[0]))
+
+
+def supported_profiles(rows, groups, edge, sface, *, multiple=()):
+    """Match views using multiple local neighbors and independent group margins."""
+    if not groups or len(rows) > 4096:
+        return groups
+    assigned = {i for group in groups for i in group}
+    valid = {i for i in range(len(rows)) if edge[i] is not None and sface[i] is not None}
+    active = [group for group in groups if valid.issuperset(group)]
+    held = [group for group in groups if not valid.issuperset(group)]
+    active.extend([i] for i in sorted(valid - assigned))
+    matches = match_pose_groups(rows, active, edge, sface, isolated=True, multiple=multiple)
+    return held + [g for g in matches if len(g) > 1]
+
+
+def match_pose_groups(rows, active, edge, sface, *, isolated=False, multiple=()):
     """Check similar individual views when frontal views dilute a group average."""
     active = sorted(active, key=lambda g: -len(g))
     count = sum(len(g) > 1 for g in active)
@@ -790,27 +891,52 @@ def match_pose_groups(rows, active, edge, sface):
 
     # A center only proposes a candidate. Even overlapping rivals compete,
     # and the two encoders must independently prefer the same destination.
-    centers, second = templates(edge), templates(sface)
-    choices = {}
-    for base in range(0, len(active), 64):
-        ec = centers[base : base + 64] @ centers[:count].T
-        sc = second[base : base + 64] @ second[:count].T
-        for i, (e, s) in enumerate(zip(ec, sc, strict=True), base):
-            if i < count:
-                e[i] = s[i] = -2
-            j = int(e.argmax())
-            if e[j] < 0.46 or s[j] < 0.41:
-                continue
-            first, other = float(e[j]), float(s[j])
-            e[j] = s[j] = -2
-            if first - e.max() >= 0.09 and other - s.max() >= 0.08:
-                choices[i] = (j, first + other)
+    first, second = templates(edge), templates(sface)
+    if isolated:
+        choices = {
+            i: (j, score)
+            for i, j, score in clear_choices(first, second, (0.39, 0.34), (0.045, 0.045), count)
+            if i >= count and active[i][0] not in multiple
+        }
+        if multiple:
+            choices.update(
+                {
+                    i: (j, score)
+                    for i, j, score in clear_choices(
+                        first, second, (0.40, 0.36), (0.08, 0.08), count
+                    )
+                    if i >= count and active[i][0] in multiple and len(active[j]) >= 3
+                }
+            )
+    else:
+        choices = {
+            i: (j, score)
+            for i, j, score in clear_choices(first, second, (0.46, 0.41), (0.09, 0.08), count)
+        }
 
     def supported(a, b):
         def across(vectors):
             return np.stack([vectors[i] for i in a]) @ np.stack([vectors[i] for i in b]).T
 
         e, s = across(edge), across(sface)
+        if isolated:
+            # Off-angle singletons need the same two independent neighbors in
+            # both models. This weaker rule must never combine whole groups.
+            if len(a) != 1:
+                return False
+            if a[0] not in multiple:
+                # An isolated measurement cannot form its own template.
+                # Require a third neighbor before tolerating an outlier.
+                votes = np.count_nonzero((e >= 0.38) & (s >= 0.32))
+                if votes < 2 or e.mean() < 0.25 or s.mean() < 0.21:
+                    return False
+                return e.min() >= 0.17 or (len(b) >= 6 and e.min() >= 0.05 and votes >= 3)
+            return (
+                e.min() >= 0.17
+                and e.mean() >= 0.27
+                and s.mean() >= 0.24
+                and np.count_nonzero((e >= 0.40) & (s >= 0.33)) >= 2
+            )
         if e.min() < 0.10 or e.mean() < 0.30 or s.mean() < 0.26:
             return False
         # A later pose check must not bypass a failed outlier check.
@@ -1085,7 +1211,14 @@ def group_observations(rows, owners, pairs, *, use_edge):
             continue
         for descriptors in alternatives:
             groups = reconcile_views(rows, groups, descriptors, sface, groups_only=groups_only)
+    established = groups
+    multiple = {i for i, t in enumerate(tracks) if len(t) > 1}
+    groups = supported_profiles(rows, established, vectors, sface, multiple=multiple)
     if retry:
+        # Use the same original witnesses for both lighting conditions.
+        groups = extend_face_groups(
+            groups, supported_profiles(rows, established, lights, sface, multiple=multiple)
+        )
         usable.update(i for group in groups for i in group if i in measured)
     # Missing measurements still freeze their groups. A measured contradiction
     # can stand alone without holding the rest of a prior automatic group back.
@@ -1207,6 +1340,7 @@ if __name__ == "__main__":
     ):
         other, cutoff = representatives("voice", path, rows)
         result = corroborate_speakers(rows, result, vectors, clusters(rows, other, cutoff))
+        result = reconcile_speakers(rows, result, vectors, other)
     if kind == "face" and sys.argv[4:] == ["--report"]:
         result = {
             "groups": result,

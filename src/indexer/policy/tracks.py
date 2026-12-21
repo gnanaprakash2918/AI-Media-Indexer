@@ -61,11 +61,17 @@ def voice_method():
         and installed("wespeaker")
     ):
         return "main"
-    return "wespeaker" if installed("wespeaker") else "eres2net"
+    if installed("wespeaker"):
+        # ERes2Net forms the initial turns. WeSpeaker independently checks
+        # them at grouping time instead of reinforcing its own partition.
+        return "hybrid" if installed("eres2net") else "wespeaker"
+    return "eres2net"
 
 
 def voice_available():
     method = voice_method()
+    if method == "hybrid":
+        return installed("wespeaker") and installed("eres2net")
     if method == "main":
         return (
             MAIN_VOICE.is_file()

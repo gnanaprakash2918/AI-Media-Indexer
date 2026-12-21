@@ -1158,3 +1158,69 @@ def test_dense_group_requires_some_support_for_every_view_and_repeats_for_nine_i
     observations[11] = 0.23 * x + np.sqrt(1 - 0.23**2) * z
     observations[16] = np.sqrt(1 - 0.11**2) * x - 0.11 * z
     assert join(observations) == groups
+
+
+def test_consistent_side_view_can_use_independent_neighbours_in_a_large_group(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda data: [-1] * len(data))
+    x, side, other, noise = np.eye(4)
+    turned = 0.65 * x + np.sqrt(1 - 0.65**2) * side
+
+    # The group is mostly frontal. Repeated turned views independently
+    # support a profile that falls below the group's average cutoff.
+    def profile(front, detail):
+        return front * x + detail * side + np.sqrt(1 - front**2 - detail**2) * noise
+
+    rows = [{"spans": [(i * 1000, i * 1000 + 500)]} for i in range(8)]
+    known = [x, x, x, turned, turned, other, other]
+
+    def run(e, s):
+        pairs = [(v, v) for v in known] + [(s, e)]
+        return tc.group_observations(rows, range(8), pairs, use_edge=True)["groups"]
+
+    angle = profile(0.30, 0.38)
+    corroboration = profile(0.32, 0.36)
+    assert run(angle, corroboration) == [[0, 1, 2, 3, 4, 7], [5, 6]]
+    assert run(angle, other) == [[0, 1, 2, 3, 4], [5, 6]]
+    rows[7]["spans"].append((0, 10))
+    assert run(angle, corroboration) == [[0, 1, 2, 3, 4], [5, 6]]
+
+
+def test_profile_rescue_cannot_join_established_lookalike_groups_or_choose_a_tie():
+    import numpy as np
+
+    from tools.track_compare import supported_profiles
+
+    x, y, z = np.eye(3)
+    rival = 0.43 * x + np.sqrt(1 - 0.43**2) * y
+    possible = 0.43 * x + np.sqrt(1 - 0.43**2) * z
+    vectors = [x] * 4 + [rival] * 4
+    rows = [{"spans": [(100 * i, 100 * i + 50)]} for i in range(9)]
+    groups = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    assert supported_profiles(rows[:8], groups, vectors, vectors) == groups
+    tied = [x] * 4 + [x] * 4 + [possible]
+    assert supported_profiles(rows, groups, tied, tied) == groups
+    # Check an overlapping competitor before eliminating it from consideration.
+    rows[-1]["spans"].append((400, 420))
+    assert supported_profiles(rows, groups, tied, tied) == groups
+
+
+def test_outlying_single_view_needs_three_confirmations_and_an_established_anchor():
+    import numpy as np
+
+    from tools.track_compare import supported_profiles
+
+    x, y, z = np.eye(3)
+    odd = 0.10 * x + np.sqrt(0.99) * y
+    good = 0.54 * x + np.sqrt(1 - 0.54**2) * y
+    weak = 0.29 * x + np.sqrt(1 - 0.29**2) * y
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(9)]
+    groups = [list(range(6)), [6, 7]]
+    views = [good] * 4 + [weak, odd, z, z, x]
+    assert supported_profiles(rows, groups, views, views) == [[0, 1, 2, 3, 4, 5, 8], [6, 7]]
+    views[2] = views[3] = weak
+    assert supported_profiles(rows, groups, views, views) == groups

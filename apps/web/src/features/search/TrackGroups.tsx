@@ -48,9 +48,11 @@ export function labelTracks(
   );
 }
 
-function cluster(tracks: Track[]) {
+function cluster(tracks: Track[], kind: Kind) {
   const groups = new Map<string, Track[]>();
   for (const row of tracks) {
+    // Unassigned turns remain playable in All Segments. They are not speakers.
+    if (kind === "voice" && row.state !== "estimated") continue;
     const group = groups.get(row.group_id);
     if (group && row.preview_fragment) group.unshift(row);
     else if (group) group.push(row);
@@ -69,7 +71,7 @@ export function useGroups(
   reviewMatches: () => void,
   clearMatches: () => void,
 ) {
-  const groups = useMemo(() => cluster(tracks), [tracks]);
+  const groups = useMemo(() => cluster(tracks, kind), [tracks, kind]);
   const [selected, pick] = useViewState<string[]>(
     "TrackGroups.selected" + kind + video,
     [],

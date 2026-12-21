@@ -97,7 +97,12 @@ def verify(folder, wespeaker=False):
     if json.loads(result) != [[0, 1, 2, 3, 4]]:
         raise ValueError("The five synthetic groups did not merge cleanly")
     print("All five synthetic groups matched. The other voice stayed separate.")
-    from tools.track_compare import clusters, corroborate_speakers, representatives
+    from tools.track_compare import (
+        clusters,
+        corroborate_speakers,
+        reconcile_speakers,
+        representatives,
+    )
 
     # Treat all 12 turns as independently fragmented tracks. Vary which
     # speaker and noise condition is encountered first, without re-encoding.
@@ -112,9 +117,11 @@ def verify(folder, wespeaker=False):
         current = [vectors[i] for i in order]
         grouped = clusters(shuffled, current, threshold)
         if wespeaker:
+            other = [fallback[i] for i in order]
             grouped = corroborate_speakers(
-                shuffled, grouped, current, clusters(shuffled, [fallback[i] for i in order], cutoff)
+                shuffled, grouped, current, clusters(shuffled, other, cutoff)
             )
+            grouped = reconcile_speakers(shuffled, grouped, current, other)
         members = {frozenset(int(order[i]) for i in group) for group in grouped}
         if members != {frozenset(range(10)), frozenset((10, 11))}:
             raise ValueError("Fragmented turns split or crossed speakers")
@@ -183,6 +190,7 @@ for($i=0;$i -lt 8;$i++){
     if wespeaker:
         fallback, cutoff = tc.representatives("voice", path, rows)
         result = tc.corroborate_speakers(rows, result, vecs, tc.clusters(rows, fallback, cutoff))
+        result = tc.reconcile_speakers(rows, result, vecs, fallback)
     pairs = [(a, b) for group in result for a, b in combinations(group, 2)]
     correct = sum(a % 2 == b % 2 for a, b in pairs)
     print(
@@ -194,6 +202,58 @@ for($i=0;$i -lt 8;$i++){
     )
     if correct != 56 or correct != len(pairs):
         raise ValueError("Unexpected speaker grouping across paired phrases")
+
+    if wespeaker:
+        verify_diarization(path, rows)
+
+
+def verify_diarization(path, phrases):
+    """Score fresh ONNX diarization and grouping, independently of known turn boundaries."""
+    from tools.local_tracks import voices
+
+    with wave.open(str(path)) as audio:
+        duration = int(1000 * audio.getnframes() / audio.getframerate())
+    for method in ("wespeaker", "hybrid"):
+        turns = voices(str(path), 0, duration, wespeaker=method == "wespeaker")
+        clean = {}
+        for key, start, end, overlap in turns:
+            if not overlap and not key.startswith("uncertain-"):
+                clean.setdefault(key, []).append((start, end))
+        rows = [
+            {"spans": spans, "start_ms": spans[0][0], "end_ms": spans[0][1]}
+            for spans in clean.values()
+        ]
+        result = subprocess.check_output(
+            [
+                sys.executable,
+                "-m",
+                "tools.track_compare",
+                "voice",
+                str(path),
+                "automatic",
+                "--wespeaker",
+                "--corroborate",
+            ],
+            input=json.dumps(rows).encode(),
+        )
+        membership = {i: min(group) for group in json.loads(result) for i in group}
+        # Match at the known center of each phrase only. Do not reward missing turns.
+        observed = []
+        for phrase in phrases:
+            middle = (phrase["start_ms"] + phrase["end_ms"]) // 2
+            hits = [
+                membership.get(i, i)
+                for i, row in enumerate(rows)
+                if any(a <= middle < b for a, b in row["spans"])
+            ]
+            if len(hits) != 1:
+                raise ValueError("Missing or overlapping synthetic speaker")
+            observed.append(hits[0])
+        if len(set(observed)) != 2 or any(
+            group != observed[i % 2] for i, group in enumerate(observed)
+        ):
+            raise ValueError("Split or mixed synthetic voices")
+        print(method, len(rows), "initial tracks, 2 groups, all 16 phrase centers correct")
 
 
 if __name__ == "__main__":

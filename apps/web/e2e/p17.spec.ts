@@ -541,6 +541,80 @@ test("Face Gallery labels one track, zooms, merges and rechecks the affected clu
   await button("Cancel").click();
   await expect(page.locator(".map-faces article")).toHaveCount(4);
 });
+test("voice segments use the same group label and exclude unassigned audio from the group count", async ({
+  page,
+}) => {
+  await enter(page);
+  const video = crypto.randomUUID();
+  const group = crypto.randomUUID();
+  const tracks = ["Voice 1", "Voice 7", "Unassigned"].map((label, i) => ({
+    id: crypto.randomUUID(),
+    group_id: i < 2 ? group : crypto.randomUUID(),
+    label,
+    original: label,
+    count: 1,
+    revision: i < 2 ? 1 : 0,
+    automatic: i < 2,
+    state: i < 2 ? "estimated" : "uncertain",
+    first_ms: i * 3000,
+  }));
+  await page.route("**/tracks/voice", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        grouping_available: true,
+        grouping_method: "wespeaker",
+        items: [
+          {
+            video_id: video,
+            title: "Synthetic call",
+            duration_ms: 9000,
+            tracks,
+            job: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/tracks/voice/samples", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.route("**/search", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          json: {
+            tracks: {
+              items: tracks.map((track) => ({
+                ...track,
+                kind: "voice",
+                fragment_id: crypto.randomUUID(),
+                video_id: video,
+                title: "Synthetic call",
+                start_ms: track.first_ms,
+                end_ms: track.first_ms + 2000,
+              })),
+              more: false,
+            },
+          },
+        })
+      : route.continue(),
+  );
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  await page.getByRole("button", { name: "Voices", exact: true }).click();
+  const table = page.getByRole("table", { name: "Voice segments" });
+  await expect(table.locator(".map-id")).toHaveText(["Voice 1", "Voice 1"]);
+  await expect(table.getByText("Unassigned", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(/2 tracks in 1 voice group.*1 unassigned segment/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Clusters (1)", exact: true }).click();
+  await expect(page.locator(".map-expand")).toHaveCount(1);
+  await page.getByRole("button", { name: "Clip details", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "1 voice group" }),
+  ).toBeVisible();
+});
+
 test("Voice Intelligence edits one turn and presents the same audio under its speaker", async ({
   page,
 }) => {
