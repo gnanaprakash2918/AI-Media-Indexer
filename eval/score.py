@@ -7,6 +7,8 @@ from math import log2
 from pathlib import Path
 from statistics import mean
 
+from .temporal import measure
+
 
 def read(path):
     with Path(path).open(encoding="utf-8") as data:
@@ -34,7 +36,7 @@ def matches(hit, target, tolerance):
     )
 
 
-def per_question(truth, prediction):
+def per_question(truth, prediction, errors=None):
     gold = truth["accepted_occurrences"]
     tolerance = truth["tolerance_ms"]
     hits = prediction["ordered_hits"]
@@ -49,6 +51,9 @@ def per_question(truth, prediction):
         raise ValueError("Invalid prediction")
     if prediction["status"] not in ("complete", "partial") and hits:
         raise ValueError("Unsupported hits")
+    temporal, matched = measure(truth, prediction)
+    if errors is not None:
+        errors[truth["query_id"]] = matched
     if truth["expected_action"] == "abstain":
         return {
             "correct_abstention": float(
@@ -56,6 +61,7 @@ def per_question(truth, prediction):
                 and prediction["status"] in ("abstain", "insufficient_evidence", "no_match")
             ),
             "false_positive": float(bool(hits)),
+            "failed": float(prediction["status"] == "failed"),
         }
     if not gold:
         raise ValueError("Missing positive labels")
@@ -83,15 +89,15 @@ def per_question(truth, prediction):
     metrics["ndcg@10"] = sum(1 / log2(r + 1) for r in ranks) / sum(
         1 / log2(i + 2) for i in range(min(10, len(gold)))
     )
-    return metrics
+    return metrics | temporal
 
 
-def paired(truth, predictions):
+def paired(truth, predictions, *, errors=None):
     target = indexed(truth)
     predicted = indexed(predictions)
     if target.keys() != predicted.keys():
         raise ValueError("Prediction IDs do not match truth")
-    return {k: per_question(t, predicted[k]) for k, t in target.items()}
+    return {k: per_question(t, predicted[k], errors) for k, t in target.items()}
 
 
 def evaluate(truth, predictions):

@@ -106,3 +106,71 @@ def test_event_coverage_counts_overlaps_once_and_penalizes_spill():
     assert timing([], (0, 500))["recall"] == 0
     with pytest.raises(ValueError):
         timing([(20, 10)], (0, 500))
+
+
+def test_temporal_retrieval_with_duplicate_missing_and_negative_foreign_hits():
+    from eval.compare import compare
+    from eval.report import report
+
+    def span(a, b, rev="one"):
+        return {"start_ms": a, "end_ms": b, "revision_id": rev, "video_id": "v"}
+
+    a, b = span(0, 1000), span(2000, 3000)
+    base = {
+        "query_id": "1",
+        "source_group": "g",
+        "locale": "ta",
+        "modalities": ["frame", "voice"],
+        "accepted_occurrences": [a, b],
+        "expected_action": "answer",
+        "tolerance_ms": 50,
+    }
+    no = dict(base, query_id="2", locale="en", expected_action="abstain", accepted_occurrences=[])
+    hit = {
+        "query_id": "1",
+        "status": "complete",
+        "ordered_hits": [span(0, 1000, "other"), span(100, 1000), a],
+        "elapsed_ms": 110,
+    }
+    missing = {"query_id": "2", "status": "failed", "ordered_hits": [], "elapsed_ms": 710}
+    data = report([base, no], [hit, missing])
+    full = data["all"]
+    assert full["queries"] == 2 and full["failures"] == 1
+    assert full["missed"] == 1 and full["extra"] == 2
+    assert full["map_50"] == 0.25
+    assert full["onset_ms"]["p95"] == 100 and full["exit_ms"]["p95"] == 0
+    assert full["latency_ms"]["p95"] == 710
+    assert full["recall_50"] == 0.5 and full["precision_50"] == pytest.approx(1 / 3)
+    assert data["locale"]["en"]["correct_abstention"] == 0
+    assert data["locale"]["en"]["map_50"] is None
+    assert data["modalities"]["frame+voice"]["queries"] == 2
+    assert report([base], [dict(hit, ordered_hits=[a, b])])["all"]["map_50_95"] == 1
+    assert compare([base], [hit], [dict(hit, ordered_hits=[a, b])])["ap_50"]["delta"] == 0.75
+    with pytest.raises(ValueError):
+        report([base], [dict(hit, ordered_hits=[a] * 10 + [span(-1, 12)])])
+    with pytest.raises(ValueError):
+        report([base], [dict(hit, elapsed_ms=float("nan"))])
+
+
+def test_temporal_assignment_reassigns_early_hit_and_rejects_cross_revision():
+    from eval.report import report
+
+    a = {"start_ms": 0, "end_ms": 1000, "revision_id": "r1", "video_id": "v"}
+    b = dict(a, start_ms=500, end_ms=1500)
+    truth = {
+        "query_id": "1",
+        "accepted_occurrences": [a, b],
+        "expected_action": "answer",
+        "tolerance_ms": 500,
+    }
+    hits = {"query_id": "1", "status": "complete", "ordered_hits": [dict(a, end_ms=1500), a]}
+    scores = report([truth], [hits])["all"]
+    assert scores["map_50"] == 1 and scores["missed"] == 0
+    assert scores["map_50_95"] == pytest.approx(0.55)
+    assert scores["latency_ms"]["count"] == 0
+    wrong = dict(hits, ordered_hits=[dict(a, revision_id="old")])
+    scores = report([truth], [wrong])["all"]
+    assert scores["map_50_95"] == 0 and scores["missed"] == 2
+    assert scores["onset_ms"]["p50"] is None
+    with pytest.raises(ValueError):
+        report([dict(truth, accepted_occurrences=[a, a])], [hits])

@@ -928,7 +928,7 @@
     },
     "P34": {
       "state": "working",
-      "last_step": 3,
+      "last_step": 4,
       "checks": [
         {
           "command": [
@@ -940,13 +940,13 @@
             "tests/test_p34_inventory.py"
           ],
           "exit": 0,
-          "seconds": 3.563
+          "seconds": 4.266
         }
       ],
       "blocked_by": [
-        "One timing example cannot qualify production quality. Independent human labels, 500 locked questions, language results and long recordings remain open."
+        "Independent human labels, real long recordings, language and provider qualification, citation checks and the locked 500-question set remain open."
       ],
-      "revision_or_diff_id": "8aa577a9dc86f5a19ee7652156bb26c858c5eab76fd0de228b8709023510cd16",
+      "revision_or_diff_id": "77e6241feb4c8ab86230633cb526c1bfb1454e05f75f933609d423011750bd0f",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
