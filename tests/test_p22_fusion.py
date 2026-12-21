@@ -402,3 +402,89 @@ def test_matching_name_is_a_label_vote_not_a_voice_identity_claim():
     info = combined(clip)
     assert info["reason"] == "event" and info["confidence"] < 3
     assert info["votes"] == [{"source": "voice", "rank": 1}]
+
+
+async def test_progressive_search_reuses_one_read_and_cancels_cleanly(monkeypatch):
+    import asyncio
+    import json
+
+    from indexer.api.routes import search, similar
+
+    ready, stop = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def transcript(*args):
+        calls.append(1)
+        return {
+            "items": [
+                {
+                    "id": "a",
+                    "video_id": "v",
+                    "start_ms": 1000,
+                    "end_ms": 3000,
+                    "title": "Test",
+                    "excerpt": "line\nevent: result",
+                }
+            ],
+            "citations": [],
+            "answer": None,
+            "state": "complete",
+        }
+
+    async def ranked(*args, **kwargs):
+        try:
+            await ready.wait()
+            return {"items": [], "visual": None, "missing": []}
+        finally:
+            stop.set()
+
+    monkeypatch.setattr(search, "transcript_matches", transcript)
+    monkeypatch.setattr(similar, "multimodal", ranked)
+    body = search.Search(query='"lantern"', filters=search.Filters(channels=("frame", "subtitle")))
+    from unittest.mock import AsyncMock
+
+    db = AsyncMock()
+    response = await search.search(body, {}, db, "text/event-stream")
+    stream = response.body_iterator
+    part = await asyncio.wait_for(anext(stream), 2)
+    assert part.startswith("event: captions\n") and part.count("event: result\n") == 0
+    assert json.loads(part.split("data: ", 1)[1])["items"][0]["id"] == "a"
+    ready.set()
+    final = [chunk async for chunk in stream]
+    assert len(final) == 1 and final[0].startswith("event: result\n")
+    assert len(calls) == 1
+    db.rollback.assert_awaited_once()
+    ready.clear()
+    stop.clear()
+    db = AsyncMock()
+    response = await search.search(body, {}, db, "text/event-stream")
+    stream = response.body_iterator
+    await anext(stream)
+    await stream.aclose()
+    assert stop.is_set()
+    db.rollback.assert_awaited_once()
+
+
+async def test_stream_does_not_publish_unchecked_combined_hits_or_raw_errors(monkeypatch):
+    from fastapi import HTTPException
+
+    from indexer.api.routes import search, similar
+
+    async def transcript(*args):
+        return {"items": [{"id": "wrong", "excerpt": "private"}], "citations": []}
+
+    async def ranked(*args, **kwargs):
+        raise HTTPException(409, "private details")
+
+    monkeypatch.setattr(search, "transcript_matches", transcript)
+    monkeypatch.setattr(similar, "multimodal", ranked)
+    body = search.Search(query='show "blue" during "train"')
+    from unittest.mock import AsyncMock
+
+    db = AsyncMock()
+    response = await search.search(body, {}, db, "text/event-stream")
+    chunks = [chunk async for chunk in response.body_iterator]
+    assert len(chunks) == 1
+    assert chunks[0].startswith("event: error\n") and "409" in chunks[0]
+    assert "private" not in chunks[0]
+    db.rollback.assert_awaited_once()

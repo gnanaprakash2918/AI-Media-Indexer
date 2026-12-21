@@ -138,3 +138,7 @@ The current application changes run from `ef7ca880344d390df8413d18bba0f9ceea3e6c
 The application changes run from `e3565d1ab284975757af61e48e13a8dd60cf0c75` through `8a4a22f2ca8ad7061547d075abebba8d5489ab0a`. The final suite runs passed 89 Python tests, 6 Vitest cases, 31 standard Chromium tests and 6 model-backed Chromium scenarios. No tests were skipped in these runs. The graph checks also passed three consecutive repetitions. Ruff, formatting, mypy, the frontend build, schema generation and the Python wheel build succeeded. Repeating the source inventory from the snapshot produced no tracked differences. Only the integration branch advanced.
 
 The early failures involved a silent result dropping out of a crowded ranking and a drag reaching the wrong node in dense graph layouts. The final runs include regression tests for both. The decision remains local development only. P00 through P02 have complete acceptance records. P03 remains the first open release gate. Keep production promotion blocked until the outstanding proofs in the phase receipts are reviewed.
+
+## After the pinned comparison
+
+The current search page requests server-sent events from the existing library search POST. This restores early subtitle results before final multimodal ranking. The historical streaming GET route stays out of the application. The route counts above continue to describe the pinned snapshot.

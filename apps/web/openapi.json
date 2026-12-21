@@ -2458,6 +2458,16 @@
               "title": "Library Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "accept",
+            "required": false,
+            "schema": {
+              "default": "application/json",
+              "title": "Accept",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {

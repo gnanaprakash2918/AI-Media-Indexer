@@ -2243,7 +2243,9 @@ export interface operations {
     search_api_v1_libraries__library_id__search_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                accept?: string;
+            };
             path: {
                 library_id: string;
             };

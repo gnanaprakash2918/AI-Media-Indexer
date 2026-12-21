@@ -1,8 +1,12 @@
+import asyncio
+import json
 from contextlib import aclosing
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import StreamingResponse
 from pydantic import Field
 from sqlalchemy import Text, func, literal_column, select, true
 
@@ -132,8 +136,58 @@ async def video_page(db, user, rows, generation):
 
 
 @library.post("/search")
-async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
-    result = await _search(body, user, db)
+async def search(
+    body: Search,
+    user=Depends(require("read")),
+    db=Depends(transaction),
+    accept: Annotated[str, Header()] = "application/json",
+):
+    if accept.split(";", 1)[0].strip().lower() == "text/event-stream":
+        return StreamingResponse(
+            search_events(body, user, db),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "Vary": "Accept", "X-Accel-Buffering": "no"},
+        )
+    return await collected(body, user, db)
+
+
+def packet(event, payload):
+    data = json.dumps(jsonable_encoder(payload), separators=(",", ":"), allow_nan=False)
+    return f"event: {event}\ndata: {data}\n\n"
+
+
+async def search_events(body, user, db):
+    # One producer owns the transaction and performs every permission check.
+    # Never buffer an unbounded stream or launch a second search for previews.
+    early = asyncio.get_running_loop().create_future()
+
+    async def produce():
+        # A disconnected streaming response can finish normally from the
+        # dependency's perspective even when asyncpg cancelled the query.
+        # End this read explicitly so cleanup cannot commit an invalid cursor.
+        try:
+            return await collected(body, user, db, early)
+        finally:
+            await db.rollback()
+
+    task = asyncio.create_task(produce())
+    try:
+        await asyncio.wait([early, task], return_when=asyncio.FIRST_COMPLETED)
+        if early.done() and not task.done():
+            yield early.result()
+        yield packet("result", await task)
+    except HTTPException as exc:
+        yield packet("error", {"status": exc.status_code})
+    except TimeoutError:
+        yield packet("error", {"status": 504})
+    finally:
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def collected(body, user, db, early=None):
+    result = await _search(body, user, db, early)
     retrieval = result.get("retrieval") or {}
     emit(
         "search.complete",
@@ -147,7 +201,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
     return result
 
 
-async def _search(body, user, db):
+async def _search(body, user, db, early=None):
     from . import compound
     from .measure import measure
     from .tracks import overlap_clips, query_matches, track_query
@@ -217,6 +271,19 @@ async def _search(body, user, db):
         else body
     )
     result = await transcript_matches(request, user, db, lookup)
+    # Do not preview the lexical side of an unsatisfied conjunction, an
+    # inferred answer, a filtered-out channel or an aggregate.
+    if (
+        early is not None
+        and result["items"]
+        and not lookup.visual
+        and lookup.kind in ("exact", "terms")
+        and (not filters.channels or "subtitle" in filters.channels)
+    ):
+        keys = ("id", "video_id", "start_ms", "end_ms", "title", "excerpt")
+        clips = [{key: row[key] for key in keys} for row in result["items"][: min(body.limit, 3)]]
+        early.set_result(packet("captions", {"items": clips}))
+
     if text_only:
         if rescore and result["items"]:
             ordered = await rerank.rerank(

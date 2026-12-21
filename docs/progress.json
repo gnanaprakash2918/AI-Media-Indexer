@@ -609,13 +609,13 @@
             "tests/test_p22_rerank.py"
           ],
           "exit": 0,
-          "seconds": 6.735
+          "seconds": 5.781
         }
       ],
       "blocked_by": [
-        "The full metadata response still scales with approved recordings. Very large catalog rendering, concurrent warm latency targets and long-video retrieval quality remain unqualified."
+        "Per-channel progressive results, concurrent warm latency and large catalog rendering, long-video quality and independent calibration remain open."
       ],
-      "revision_or_diff_id": "9bf35a27e1aeb1467417a015682618a9b423abd803c4872cca9daadbd9b98912",
+      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
