@@ -202,6 +202,13 @@ export function Settings({ api, root }: ToolProps) {
                 "Face comparison",
                 value.channels.includes("face_comparison"),
               ],
+              [
+                value.channels.includes("face_dbscan_edge")
+                  ? "SFace + DBSCAN + EdgeFace Base"
+                  : "SFace + DBSCAN",
+                "Automatic face grouping",
+                value.channels.includes("face_dbscan"),
+              ],
               ["YuNet", "Face tracking", value.channels.includes("face")],
               [
                 "Pyannote + 3D-Speaker",

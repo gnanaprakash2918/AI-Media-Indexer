@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from indexer.api.deps import scope
 from indexer.db import tables as t
+from indexer.db.session import settings
 from indexer.policy.tracks import PYTHON, installed
 from indexer.telemetry import emit, tracked
 
@@ -95,7 +96,8 @@ def assignments(groups, keys):
 def face_report(data, keys):
     if (
         not isinstance(data, dict)
-        or data.get("model") not in ("EdgeFace Base", "SFace")
+        or data.get("model")
+        not in ("EdgeFace Base", "SFace", "SFace + DBSCAN", "SFace + DBSCAN + EdgeFace Base")
         or "groups" not in data
         or not isinstance(indices := data.get("usable"), list)
         or len(indices) > len(keys)
@@ -128,6 +130,12 @@ async def compare(kind, path, rows, check, *, report=None):
             str(path),
             "automatic",
             *(["--report"] if report is not None else []),
+            *(
+                ["--main-only"]
+                if kind == "face"
+                and (settings.face_grouping == "main" or not installed("edgeface"))
+                else []
+            ),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -153,8 +161,14 @@ async def compare(kind, path, rows, check, *, report=None):
     try:
         data = json.loads(output)
         if report is not None:
-            data, usable, model = face_report(data, keys)
-            report.update(usable=usable, model=model)
+            raw = data
+            data, usable, model = face_report(raw, keys)
+            compared, primary = raw.get("compared", len(usable)), raw.get("primary", 0)
+            if type(compared) is not int or not len(usable) <= compared <= len(keys):
+                raise ValueError("Invalid face comparison count")
+            if type(primary) is not int or not 0 <= primary <= compared // 2:
+                raise ValueError("Invalid initial group count")
+            report.update(usable=usable, model=model, compared=compared, primary=primary)
         groups = assignments(data, keys)
         if report is not None and any(key not in usable for group in groups for key in group):
             raise ValueError("Unmeasured group member")

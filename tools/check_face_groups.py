@@ -11,7 +11,8 @@ import cv2
 import numpy as np
 
 from tools.local_tracks import faces
-from tools.track_compare import edge_model, matches, representatives
+from tools.track_compare import automatic_faces, edge_model, group_observations
+from tools.track_compare import faces as describe
 
 
 def views():
@@ -92,22 +93,29 @@ def verify(folder):
         if len(boxes) != 1 or boxes[0][1] < 0.8:
             raise ValueError(f"Missing or ambiguous detection at {at}")
         rows.append({"start_ms": at, "end_ms": at + 100, "box": {"xyxy": boxes[0][0]}})
-    vectors, threshold = representatives("face", path, rows)
-    groups = matches(rows, vectors, threshold, "automatic", edge=edge_model() is not None)
+    pairs, _ = describe(path, rows, density=True)
+
+    def group(order):
+        return group_observations(
+            rows,
+            list(range(len(rows))),
+            [pairs[i] for i in order],
+            use_edge=edge_model() is not None,
+        )["groups"]
+
+    groups = group(range(len(rows)))
     print("Synthetic view groups", groups)
     if groups != [list(range(len(rows)))]:
         raise ValueError("Synthetic views did not group")
     rng = np.random.default_rng(399)
     for _ in range(100):
         order = rng.permutation(len(rows))
-        shuffled = matches(
-            rows, [vectors[i] for i in order], threshold, "automatic", edge=edge_model() is not None
-        )
+        shuffled = group(order)
         if shuffled != groups:
             raise ValueError("View order changed the group")
     print("All 19 views stayed together across 100 shuffles.")
     rows[1]["spans"] = [(0, 100), (200, 300)]
-    groups = matches(rows, vectors, threshold, "automatic", edge=edge_model() is not None)
+    groups = group(range(len(rows)))
     if any(0 in group and 1 in group for group in groups):
         raise ValueError("Simultaneous appearances grouped")
     print("Simultaneous observations stayed separate")
@@ -134,16 +142,16 @@ def verify_small_faces(folder):
         for at, _, _, _, _, _, boxes in faces(path, 0, 6000)
         if len(boxes) == 1
     ]
-    vectors, threshold = representatives("face", path, rows)
-    groups = matches(rows, vectors, threshold, "automatic", edge=edge_model() is not None)
-    usable = sum(v is not None for v in vectors)
+    report = automatic_faces(path, rows)
+    groups = report["groups"]
+    usable = report["compared"]
     print("1080p test", len(rows), "detected,", usable, "usable, groups", list(map(len, groups)))
     if usable != 30 or groups != [list(range(30))]:
         raise ValueError("Small faces were missed or split")
     # A mismatched stored box must not silently bind to a different face.
     rows[-1]["box"] = {"xyxy": [0.05, 0.1, 0.25, 0.4]}
-    wrong, _ = representatives("face", path, rows[-1:])
-    if wrong != [None]:
+    wrong = automatic_faces(path, rows[-1:])
+    if wrong["compared"] != 0:
         raise ValueError("Matched a different detection")
 
 

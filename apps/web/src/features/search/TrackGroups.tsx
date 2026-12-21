@@ -237,6 +237,7 @@ export function useGroups(
           separated?: number;
           model?: string;
           compared?: number;
+          primary?: number;
         }>(
           "/videos/" + video + "/tracks/" + kind + "/auto-group",
           post({ decision: "reviewed_local_nonpersonal" }),
@@ -245,6 +246,12 @@ export function useGroups(
         if (result.model && result.compared !== undefined)
           message.push(
             result.model + " compared " + result.compared + " tracks.",
+          );
+        if (result.primary !== undefined)
+          message.push(
+            "DBSCAN found " +
+              result.primary +
+              (result.primary === 1 ? " initial group." : " initial groups."),
           );
         if (result.groups)
           message.push(

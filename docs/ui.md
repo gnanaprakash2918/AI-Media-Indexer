@@ -81,13 +81,13 @@ Choose **Settings → Clip previews** or **Clip settings** in the player. Set **
 
 ### Automatic face and voice groups
 
-When you approve face tracking or voice separation, the worker groups repeated appearances or speaker turns across the recording. It compares measured views of each face using EdgeFace Base when installed, or SFace on older setups and separate speech windows using ERes2Net. Low-confidence, conflicting and overlapping observations cannot establish a match. The models use local files and discard comparison vectors. A group is an estimate within one recording. Face groups and voice groups stay independent.
+When you approve face tracking or voice separation, the worker groups repeated appearances or speaker turns across the recording. It groups measured SFace observations with DBSCAN, then uses EdgeFace Base when installed to check matching appearances across shots. It compares separate speech windows using ERes2Net. Low-confidence, conflicting and overlapping observations cannot establish a match. The models use local files and discard comparison vectors. A group is an estimate within one recording. Face groups and voice groups stay independent.
 
 The gallery marks automatic groups **Auto**. Choose a portrait or play a voice sample before naming it. Select a group and choose **Add clips** to set it as the destination. Check the other clips or tracks and confirm with **Merge into cluster**. Choose **Move clip** to change a destination or **Separate clip** followed by **Remove from cluster** to keep an indexed clip on its own. **Remove indexed group** deletes the indexed observations and label history after confirmation.
 
 For an existing index, select a recording and choose **Group similar** separately in **Faces** and **Voices**.
 
-- **Faces** checks individual tracks again, even when they are already in one automatic group. An incorrect automatic group can split, and matching appearances can join across shots. The result shows the comparison model and number of usable tracks. If any member lacks a usable face, the app leaves that group and connected proposals unchanged.
+- **Faces** checks individual tracks again, even when they are already in one automatic group. An incorrect automatic group can split, and matching appearances can join across shots. The result shows the comparison method, number of measured tracks and initial DBSCAN group count. The final gallery includes groups connected by the second pass and tracks left for manual review. If any member lacks a usable face, the app leaves that group and connected proposals unchanged.
 - **Voices** compares whole automatic groups using up to three isolated turns or separate windows from a sustained turn.
 - The automatic pass skips groups with manual names, moves or detachments. To add a missing appearance to a named group, choose **Add clips**. Grouping only uses existing detections. **Run again** replaces that channel and its edits.
 
@@ -116,7 +116,7 @@ The following explicit installation verifies SHA-256 hashes. Inspect the [segmen
 
 ```powershell
 uv venv --python 3.12 .local/people
-uv pip install --python .local/people/Scripts/python.exe sherpa-onnx==2.0.4 opencv-python-headless==5.1.0.95 av==19.1.0 numpy==2.5.5
+uv pip install --python .local/people/Scripts/python.exe sherpa-onnx==2.0.4 opencv-python-headless==5.1.0.95 av==19.1.0 numpy==2.5.5 scikit-learn==1.8.0
 uv run python -m tools.track_models install
 ```
 
@@ -131,7 +131,7 @@ uv run python -m tools.track_models edgeface
 .local/people/Scripts/python.exe -m tools.check_face_groups
 ```
 
-For a CPU-only installation, substitute `uv pip install --python .local/people/Scripts/python.exe onnxruntime==1.23.2` for the first two lines. Use one ONNX Runtime package per environment. [Restart the API and worker](../RUN.md#restart-after-a-clustering-update). Check **Settings** for **EdgeFace Base** and use **Group similar** in **Faces** to revisit earlier results.
+For a CPU-only installation, substitute `uv pip install --python .local/people/Scripts/python.exe onnxruntime==1.23.2` for the first two lines. Use one ONNX Runtime package per environment. [Restart the API and worker](../RUN.md#restart-after-a-clustering-update). Check **Settings** for **SFace + DBSCAN + EdgeFace Base** under **Automatic face grouping** and use **Group similar** in **Faces** to revisit earlier results.
 
 ## Track an object and inspect its mask
 

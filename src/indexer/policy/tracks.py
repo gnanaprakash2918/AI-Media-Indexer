@@ -32,7 +32,7 @@ METHODS = {
     "sound": "zipformer-small-20240415/3s-active-v2",
     "ocr": "pp-ocrv4/rapidocr-1.4.4-sampled",
     "scene": "rgb-cut-64x36/v1",
-    "face": "yunet-2023mar/iou-v1",
+    "face": "yunet-2023mar/sface-dbscan-v2",
     "voice": "pyannote-3.0+eres2net-16k/turns-v1",
 }
 STREAMS = {
@@ -60,8 +60,7 @@ def installed(kind):
             return False
     if (
         kind == "face_comparison"
-        and Path(".local/models/people/edgeface_base.onnx").exists()
-        and not installed("edgeface")
+        and not (PYTHON.parents[1] / "Lib/site-packages/sklearn/__init__.py").is_file()
     ):
         return False
     try:

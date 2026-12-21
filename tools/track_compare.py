@@ -8,8 +8,8 @@ from itertools import combinations
 
 import numpy as np
 
-from tools import edgeface
-from tools.local_tracks import audio_window, detector_image, frame_faces
+from tools import edgeface, main_faces
+from tools.local_tracks import audio_window, detector_image, frame_faces, track_candidates
 from tools.track_models import BASE, enhanced, ready
 
 
@@ -165,7 +165,7 @@ def view_score(score, left, right, threshold):
     return score
 
 
-def clusters(rows, vectors, threshold, *, views=None, edge=False):
+def clusters(rows, vectors, threshold, *, views=None, edge=False, initial=()):
     """Form complete-link seeds, then check for corroborated splits."""
     valid = {i: v for i, vec in enumerate(vectors) if (v := normalized(vec)) is not None}
     if len(valid) < 2:
@@ -177,15 +177,27 @@ def clusters(rows, vectors, threshold, *, views=None, edge=False):
 
     order = sorted(valid, key=lambda i: (spans(i)[0][0], i))
     matrix = np.stack([valid[i] for i in order])
-    seed = list(_seed_order(matrix, threshold))
-    order = [order[i] for i in seed]
-    matrix = matrix[seed]
+    # DBSCAN seeds take part in all later comparisons and collision checks.
+    # Preserve each independent track as evidence instead of replacing a
+    # dense group by one average or assigning a facet of it twice.
+    pinned = [i for group in initial for i in group]
+    occupied = set(pinned)
+    if len(occupied) != len(pinned) or not occupied <= valid.keys():
+        raise ValueError("Invalid initial face memberships")
+    order = pinned + [order[i] for i in _seed_order(matrix, threshold) if order[i] not in occupied]
+    matrix = np.stack([valid[i] for i in order])
     groups: list[list[int]] = []
     intervals: list[list[tuple[int, int]]] = []
     leaders = np.empty(len(order), dtype=np.int32)
+    offset = 0
+    for group in initial:
+        leaders[len(groups)] = offset
+        groups.append(list(range(offset, offset + len(group))))
+        intervals.append(sorted(span for i in group for span in spans(i)))
+        offset += len(group)
     # Bound pairwise similarity storage even on a long recording. A group must
     # match its first observation, then every other member, before admission.
-    for base in range(0, len(order), 64):
+    for base in range(offset, len(order), 64):
         stop = min(base + 64, len(order))
         block = matrix[base:stop] @ matrix[:stop].T
         for i in range(base, stop):
@@ -259,7 +271,7 @@ def face_models():
     if not ready("comparison"):
         raise ValueError("Missing weights")
     cv2.setNumThreads(2)
-    detector = cv2.FaceDetectorYN.create(str(BASE / "yunet.onnx"), "", (320, 320), 0.8, 0.3, 100)
+    detector = main_faces.detector()
     encoder = cv2.FaceRecognizerSF.create(str(BASE / "sface.onnx"), "")
     return detector, encoder
 
@@ -290,7 +302,7 @@ def aligned_crop(image, face, detector, encoder, *, confirm=False):
         transform[:, 2] += np.array([112, 112]) - center
         patch = cv2.warpAffine(image, transform, (224, 224), borderMode=cv2.BORDER_REPLICATE)
         detector.setInputSize((224, 224))
-        _, found = detector.detect(patch)
+        found = track_candidates(detector, patch)
         if found is not None and len(found) == 1:
             refined = found[0]
             center_error = np.linalg.norm(refined[:2] + refined[2:4] / 2 - 112)
@@ -345,12 +357,13 @@ def edge_model():
     return edgeface.EdgeFace(BASE / edgeface.MODEL)
 
 
-def faces(path, rows, *, legacy=False):
+def faces(path, rows, *, legacy=False, density=False):
     import av
 
     detector, encoder = face_models()
     model = None if legacy else edge_model()
     pending = []
+    primary = [None] * len(rows) if density else None
 
     def flush():
         if pending:
@@ -405,13 +418,18 @@ def faces(path, rows, *, legacy=False):
                         crop = aligned_crop(source_image, match, detector, encoder, confirm=small)
                         if crop is None:
                             continue
+                        if primary is not None:
+                            primary[i] = main_faces.encode(encoder, crop)
                         if model is None:
-                            vectors[i] = sface_vector(crop, encoder)
+                            if primary is None:
+                                vectors[i] = sface_vector(crop, encoder)
                         else:
                             pending.append((i, crop))
                             if len(pending) == edgeface.BATCH:
                                 flush()
     flush()
+    if primary is not None:
+        return list(zip(primary, vectors, strict=True)), None
     return vectors, edgeface.THRESHOLD if model else 0.55
 
 
@@ -443,9 +461,9 @@ def voices(path, rows):
     return [vector(row) for row in rows], 0.65
 
 
-def _extract(kind, path, rows):
+def _extract(kind, path, rows, *, extractor=None):
     """Seek to sparse appearances. Keep only a bounded audio/video span in memory."""
-    extract = {"face": faces, "voice": voices}[kind]
+    extract = extractor or {"face": faces, "voice": voices}[kind]
     order = sorted(range(len(rows)), key=lambda i: rows[i]["start_ms"])
     vectors = [None] * len(rows)
     first = 0
@@ -596,6 +614,91 @@ def matches(rows, vectors, threshold, mode, *, views=None, edge=False):
     return [i for i in hits if not simultaneous(rows[0].get("spans", []), rows[i].get("spans", []))]
 
 
+def automatic_faces(path, rows, *, main_only=False):
+    """Run main's observation-level clustering and optionally reunite fragmented views."""
+    from functools import partial
+
+    samples, owners = [], []
+    for i, row in enumerate(rows):
+        seen = set()
+        for view in row.get("examples", [row])[:5]:
+            # Never manufacture a DBSCAN core by repeating an observation.
+            if view["start_ms"] not in seen:
+                seen.add(view["start_ms"])
+                samples.append(view)
+                owners.append(i)
+    use_edge = not main_only and edge_model() is not None
+    pairs, _ = _extract(
+        "face",
+        path,
+        samples,
+        extractor=partial(faces, density=True, legacy=not use_edge),
+    )
+    return group_observations(rows, owners, pairs, use_edge=use_edge)
+
+
+def group_observations(rows, owners, pairs, *, use_edge):
+    observations = []
+    tracks = [[] for _ in rows]
+    for owner, (sface, edge) in zip(owners, pairs, strict=True):
+        if sface is not None:
+            observations.append((owner, sface))
+            tracks[owner].append((sface, edge))
+    labels = main_faces.cluster_faces([v for _, v in observations])
+    primary, trusted = main_faces.from_labels(rows, [i for i, _ in observations], labels)
+    report = {
+        "model": main_faces.NAME,
+        "compared": sum(bool(track) for track in tracks),
+        "primary": len(primary),
+        "groups": primary,
+        "usable": sorted(trusted),
+    }
+    if not use_edge:
+        return report
+
+    vectors, views, sface_means = [], [], []
+    for track in tracks:
+        selected = []
+        evidence = [v for _, v in track if v is not None]
+        vectors.append(consensus(evidence, 0.40, eligible=selected))
+        views.append(np.stack(selected) if len(selected) > 1 else None)
+        sface_means.append(normalized(np.sum([v for v, _ in track], axis=0)) if track else None)
+
+    # An unusable second opinion must not move a subset of a reliable first-pass group.
+    held, seeds = [], []
+    for group in primary:
+        if any(vectors[i] is None for i in group):
+            held.append(group)
+            for i in group:
+                vectors[i] = None
+            continue
+        # A chain with strongly conflicting endpoints needs independent regrouping.
+        members = np.stack([vectors[i] for i in group])
+        if (members @ members.T).min() >= 0.25:
+            seeds.append(group)
+    result = clusters(rows, vectors, edgeface.THRESHOLD, views=views, edge=True, initial=seeds)
+    # Two isolated sightings have no third observation to confirm a link.
+    # Require agreement from both encoders or multiple independent view pairs.
+    groups = list(held)
+    for group in result:
+        if len(group) == 2:
+            a, b = group
+            if sface_means[a] is None or sface_means[b] is None:
+                continue
+            if (
+                float(sface_means[a] @ sface_means[b]) < 0.36
+                and view_score(0.50, views[a], views[b], edgeface.THRESHOLD) < edgeface.THRESHOLD
+            ):
+                continue
+        groups.append(group)
+    report["groups"] = groups
+    report["model"] += " + EdgeFace Base"
+    report["usable"] = sorted(
+        {i for i, v in enumerate(vectors) if v is not None} | {i for group in held for i in group}
+    )
+    return report
+
+
 if __name__ == "__main__":
     kind, path = sys.argv[1:3]
     mode = sys.argv[3] if len(sys.argv) > 3 else "anchor"
@@ -603,6 +706,10 @@ if __name__ == "__main__":
     limit = 50000 if mode == "automatic" else 512
     if not 0 < len(rows) <= limit or mode not in ("automatic", "clusters", "anchor"):
         raise ValueError("Invalid window")
+    if kind == "face" and mode == "automatic":
+        report = automatic_faces(path, rows, main_only="--main-only" in sys.argv[4:])
+        print(json.dumps(report if "--report" in sys.argv[4:] else report["groups"]))
+        sys.exit(0)
     gallery: list | None = [] if kind == "face" else None
     vectors, threshold = representatives(kind, path, rows, views=gallery)
     edge = kind == "face" and edge_model() is not None

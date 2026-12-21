@@ -184,13 +184,24 @@ def detector_image(frame, long_edge=640):
     return np.ascontiguousarray(np.rot90(image, frame.rotation // 90))
 
 
+def track_candidates(detector, image):
+    # main's YuNet produces proposals from 0.60. Only commit high-confidence
+    # observations to the tracker. A weak proposal must not suppress a retry
+    # or mask a second landmark check for an already-indexed box.
+    _, found = detector.detect(image)
+    if found is None:
+        return None
+    selected = found[found[:, -1] >= 0.8]
+    return selected if len(selected) else None
+
+
 def detect_faces(detector, image, recover=True):
     """Retry missed rolls at the same measured frame and restore source landmarks."""
     import cv2
 
     h, w = image.shape[:2]
     detector.setInputSize((w, h))
-    _, found = detector.detect(image)
+    found = track_candidates(detector, image)
     if found is not None or not recover:
         return found
     # Skip blank frames and never add a second, speculative detection to
@@ -200,7 +211,7 @@ def detect_faces(detector, image, recover=True):
     for angle in (-25, 25):
         rotation = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
         upright = cv2.warpAffine(image, rotation, (w, h), borderMode=cv2.BORDER_REPLICATE)
-        _, candidates = detector.detect(upright)
+        candidates = track_candidates(detector, upright)
         if candidates is None:
             continue
         if len(candidates) != 1:
@@ -244,9 +255,9 @@ def faces(path, start, end, objects=False):
 
         detector = Detector()
     else:
-        detector = cv2.FaceDetectorYN.create(
-            str(BASE / "yunet.onnx"), "", (320, 320), 0.8, 0.3, 100
-        )
+        from tools.main_faces import detector as create_detector
+
+        detector = create_detector()
     output = []
     with av.open(path, options={"protocol_whitelist": "file"}) as source:
         video = source.streams.video[0]

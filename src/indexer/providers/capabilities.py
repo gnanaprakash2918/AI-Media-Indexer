@@ -67,8 +67,12 @@ def local_channels():
             for kind in ("face", "voice", "ocr", "sound", "object", "face_comparison")
             if installed(kind)
         )
-        if "face_comparison" in channels and installed("edgeface"):
-            channels.append("edgeface")
+        if "face_comparison" in channels:
+            channels.append("face_dbscan")
+            if installed("edgeface"):
+                channels.append("edgeface")
+                if settings.face_grouping == "hybrid":
+                    channels.append("face_dbscan_edge")
         channels.append("scene")
         if rag_available():
             channels.append("rag")

@@ -45,14 +45,29 @@ With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 2. Press **Ctrl+C** in the worker and API tabs. Leave Docker and the web app running.
 3. For a clustering-only update, rerun the `uv run uvicorn` line in tab 1,
    wait for startup, then rerun the worker command in tab 2.
-4. Refresh the studio. Under **Settings**, check that face comparison shows
-   **EdgeFace Base**. If needed, follow [model setup](docs/ui.md#enable-edgeface-base-on-windows).
+4. Refresh the studio. Under **Settings**, check that **Automatic face grouping** shows
+   **SFace + DBSCAN + EdgeFace Base**. See [model setup](docs/ui.md#enable-edgeface-base-on-windows)
+   if the second pass is missing.
 5. In **Faces & voices**, choose a recording, open **Faces** and click
-   **Group similar**. The result shows the model and how many tracks it compared.
+   **Group similar**. The result shows how many tracks were compared, how many
+   groups DBSCAN found first, and how many tracks were grouped or separated.
    Repeat under **Voices** only if you also want to regroup speakers.
 
 Grouping preserves manual edits and uses existing detections. **Run again**
 replaces that analysis, including its names and edits.
+
+New uploads run both passes when you approve face tracking and the models are installed.
+For an older installation with an existing people environment, install the grouping
+dependency once before starting the API and worker.
+
+```powershell
+Set-Location 'D:\AI-Media-Indexer'
+uv pip install --python .local/people/Scripts/python.exe scikit-learn==1.8.0
+```
+
+The default is `FACE_GROUPING=hybrid`. Set `FACE_GROUPING=main` in `.env` and
+restart the API and worker to run only the first pass. To return to two passes,
+set it back to `hybrid` and restart both processes.
 
 ## Troubleshooting
 

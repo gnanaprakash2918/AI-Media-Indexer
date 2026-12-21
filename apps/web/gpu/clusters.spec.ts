@@ -64,7 +64,11 @@ test("merge face clusters, separate a member and correct a single diarized turn"
       separated: 0,
       compared: 2,
     });
-    expect(["EdgeFace Base", "SFace"]).toContain(comparison.model);
+    expect(["SFace + DBSCAN + EdgeFace Base", "SFace + DBSCAN"]).toContain(
+      comparison.model,
+    );
+    expect(comparison.primary).toBe(1);
+    await expect(page.getByText(/DBSCAN found 1 initial group/)).toBeVisible();
     await expect(
       page.getByText(comparison.model + " compared 2 tracks.", {
         exact: false,

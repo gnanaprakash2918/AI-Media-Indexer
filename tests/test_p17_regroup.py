@@ -455,3 +455,161 @@ def test_edgeface_gpu_retry_keeps_embedding_space(monkeypatch):
     assert model.session is cpu
     assert len(result) == 1 and result[0].shape == (512,)
     assert np.isclose(np.linalg.norm(result[0]), 1)
+
+
+def test_main_density_clustering_joins_27_connected_appearances_and_excludes_noise():
+    import numpy as np
+
+    from tools.main_faces import bounded_labels, from_labels
+
+    angles = np.linspace(0, 1.8, 27)
+    vectors = np.column_stack((np.cos(angles), np.sin(angles)))
+    data = np.vstack((vectors, [[-1.0, 0.0], [-1.0, 0.0]]))
+    labels = bounded_labels(data, batch=4)
+    assert labels.tolist() == [0] * 27 + [-1, -1]
+    rows = [{"spans": [(i * 100, i * 100 + 80)]} for i in range(len(data))]
+    groups, trusted = from_labels(rows, list(range(len(data))), labels)
+    assert groups == [list(range(27))]
+    assert trusted == set(range(27))
+    rows[26]["spans"].append((2700, 2800))
+    rows[0]["spans"].append((2700, 2800))
+    assert from_labels(rows, list(range(len(data))), labels) == ([], set())
+
+
+def test_main_grouping_counts_distinct_observations_and_protects_ambiguous_tracks():
+    from tools.main_faces import from_labels
+
+    rows = [{"spans": [(i * 100, i * 100 + 80)]} for i in range(4)]
+    # Three measurements across two non-overlapping clips form a valid core.
+    assert from_labels(rows, [0, 0, 1, 2, 3], [0, 0, 0, -1, -1]) == ([[0, 1]], {0, 1})
+    # A track shared by two different clusters must not join them.
+    groups, usable = from_labels(rows, [0, 0, 1, 1, 2, 3], [0, 0, 0, 1, 1, 1])
+    assert groups == [[2, 3]]
+    assert usable == {2, 3}
+
+
+def test_main_sface_encoding_is_a_single_normalized_descriptor():
+    import numpy as np
+
+    from tools.main_faces import encode
+
+    feature = np.zeros((1, 128), dtype=np.float32)
+    feature[0, :2] = [3, 4]
+    calls = []
+
+    def run(image):
+        calls.append(image)
+        return feature
+
+    crop = object()
+    result = encode(SimpleNamespace(feature=run), crop)
+    assert calls == [crop]
+    assert result.dtype == np.float64
+    np.testing.assert_allclose(result[:2], [0.6, 0.8])
+    assert np.isclose(np.linalg.norm(result), 1)
+    feature.fill(0)
+    assert encode(SimpleNamespace(feature=run), crop) is None
+
+
+def test_second_pass_reunites_27_appearances_but_not_the_other_face(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(
+        main_faces, "cluster_faces", lambda xs: main_faces.bounded_labels(np.stack(xs))
+    )
+    # Nine SFace islands from the same subject plus a different subject.
+    basis = np.eye(10)
+    rows = [{"spans": [(i * 100, i * 100 + 80)]} for i in range(30)]
+    pairs = [(basis[i // 3], basis[0] if i < 27 else basis[1]) for i in range(30)]
+    base = tc.group_observations(rows, range(30), pairs, use_edge=False)
+    assert base["primary"] == len(base["groups"]) == 10
+    result = tc.group_observations(rows, range(30), pairs, use_edge=True)
+    assert result["primary"] == 10
+    assert result["groups"] == [list(range(27)), [27, 28, 29]]
+    rows[1]["spans"].append((3200, 3300))
+    rows[10]["spans"].append((3200, 3300))
+    result = tc.group_observations(rows, range(30), pairs, use_edge=True)
+    assert all(not {1, 10}.issubset(group) for group in result["groups"])
+
+
+def test_both_encoders_must_support_an_isolated_pair(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda xs: [-1] * len(xs))
+    a, b = np.eye(2)
+    rows = [{"spans": [(0, 10)]}, {"spans": [(10, 20)]}]
+
+    def match(sface, edge):
+        return tc.group_observations(rows, [0, 1], [(a, a), (sface, edge)], use_edge=True)["groups"]
+
+    assert match(a, a) == [[0, 1]]
+    assert match(a, b) == []
+    assert match(b, a) == []
+
+
+def test_duplicate_face_samples_do_not_count_toward_main_density(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    a = np.ones(128) / np.sqrt(128)
+    monkeypatch.setattr(
+        main_faces, "cluster_faces", lambda xs: main_faces.bounded_labels(np.stack(xs))
+    )
+    monkeypatch.setattr(tc, "edge_model", lambda: pytest.fail("main-only loaded EdgeFace"))
+
+    def extract(kind, path, samples, *, extractor):
+        assert [s["start_ms"] for s in samples] == [0, 200]
+        return [(a, None)] * len(samples), None
+
+    monkeypatch.setattr(tc, "_extract", extract)
+    rows = [{"spans": [(i, i + 50)], "examples": [{"start_ms": i}] * 3} for i in (0, 200)]
+    result = tc.automatic_faces("disposable", rows, main_only=True)
+    assert result["groups"] == []
+    assert result["compared"] == 2 and result["usable"] == []
+
+
+def test_face_proposals_keep_only_track_quality_detections():
+    import numpy as np
+
+    from tools.local_tracks import track_candidates
+
+    detections = np.zeros((2, 15))
+    detections[:, -1] = [0.62, 0.94]
+    det = SimpleNamespace(detect=lambda image: (0, detections))
+    assert track_candidates(det, None)[:, -1].tolist() == [0.94]
+    detections[:, -1] = 0.7
+    assert track_candidates(det, None) is None
+
+
+def test_main_seed_reunites_27_tracks_the_old_edge_only_pass_left_apart(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces, track_compare
+
+    monkeypatch.setattr(
+        main_faces, "cluster_faces", lambda xs: main_faces.bounded_labels(np.stack(xs))
+    )
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(27)]
+    # Distinct weak EdgeFace views. No two clear the old seed cutoff.
+    axes = np.eye(28)
+    edge = np.sqrt(0.42) * axes[0] + np.sqrt(0.58) * axes[1:]
+    assert track_compare.clusters(rows, edge, 0.54, edge=True) == []
+    # Each SFace observation has close neighbors in adjacent poses.
+    angles = np.linspace(0, 1.8, len(rows))
+    sface = np.column_stack((np.cos(angles), np.sin(angles)))
+    result = track_compare.group_observations(
+        rows, range(27), list(zip(sface, edge, strict=True)), use_edge=True
+    )
+    assert result["groups"] == [list(range(27))]
+    previous = {i: {"group_id": str(i)} for i in range(27)}
+    assert auto_groups.face_changes(previous, result["groups"], set(result["usable"])) == [
+        list(range(27))
+    ]

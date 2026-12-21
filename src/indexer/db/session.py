@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     profile: Literal["fixture", "base", "plus", "live"] = "fixture"
     auth_mode: Literal["local", "fixture", "oidc"] = "local"
     local_retrieval: bool = False
+    face_grouping: Literal["main", "hybrid"] = "hybrid"
     indexer_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     indexer_log_format: Literal["auto", "console", "json"] = "auto"
     indexer_log_color: Literal["auto", "always", "never"] = "auto"

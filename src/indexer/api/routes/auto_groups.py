@@ -172,5 +172,10 @@ async def run(db, user, video_id: UUID, kind, request):
     separated = sum(len(group) == 1 for group in groups)
     response = {"groups": len(groups) - separated, "members": sum(map(len, groups)) - separated}
     if report:
-        response.update(model=report["model"], separated=separated, compared=len(report["usable"]))
+        response.update(
+            model=report["model"],
+            separated=separated,
+            compared=report["compared"],
+            primary=report["primary"],
+        )
     return response

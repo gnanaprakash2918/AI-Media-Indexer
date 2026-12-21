@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 
 from tools.local_tracks import faces as detect
-from tools.track_compare import edge_model, faces, matches
+from tools.track_compare import edge_model, faces, group_observations
 
 
 def build(path, files):
@@ -54,6 +54,7 @@ def run(directory):
         digest.update(file.name.encode() + b"\0" + hashlib.sha256(file.read_bytes()).digest())
     if digest.hexdigest() != "fd4291693da418287328e99c389413de4a0c186beb2fabb1090d278f862695a7":
         raise ValueError("Unexpected test split or sample bytes")
+    repeated = set(files[:27])
     random.Random(42).shuffle(files)
     labels = [file.stem.rsplit("_", 1)[0] for file in files]
     possible = sum(labels[a] == labels[b] for a, b in combinations(range(len(labels)), 2))
@@ -70,23 +71,46 @@ def run(directory):
         print("Single detections", len(rows), "of", len(files), flush=True)
         if not rows:
             raise ValueError("No detections")
-        for legacy in (True, False):
+        start = time.monotonic()
+        measurements, _ = faces(str(path), rows, density=True)
+        if edge_model() is None:
+            raise ValueError("Install EdgeFace Base first")
+        print("Both encoders in", round(time.monotonic() - start, 2), "seconds", flush=True)
+        for use_edge in (False, True):
             start = time.monotonic()
-            if not legacy and edge_model() is None:
-                raise ValueError("Install EdgeFace Base first")
-            vectors, threshold = faces(str(path), rows, legacy=legacy)
-            groups = matches(rows, vectors, threshold, "automatic", edge=not legacy)
+            result = group_observations(
+                rows, list(range(len(rows))), measurements, use_edge=use_edge
+            )
+            groups = result["groups"]
+            idx = sorted(
+                (i for i, row in enumerate(rows) if files[row["start_ms"] // 200] in repeated),
+                key=lambda i: files[rows[i]["start_ms"] // 200],
+            )
+            subset = group_observations(
+                [rows[i] for i in idx],
+                list(range(len(idx))),
+                [measurements[i] for i in idx],
+                use_edge=use_edge,
+            )
+            print(
+                result["model"],
+                "first 27",
+                len(idx),
+                "measured, groups",
+                [len(g) for g in subset["groups"]],
+                flush=True,
+            )
             pairs = [
                 (rows[i]["start_ms"] // 200, rows[j]["start_ms"] // 200)
                 for group in groups
                 for i, j in combinations(group, 2)
             ]
             correct = sum(labels[a] == labels[b] for a, b in pairs)
-            name = "SFace" if legacy else "EdgeFace Base " + edge_model().session.get_providers()[0]
+            name = result["model"]
             print(
                 name,
                 "usable",
-                sum(v is not None for v in vectors),
+                result["compared"],
                 "groups",
                 len(groups),
                 "correct pairs",
@@ -95,7 +119,7 @@ def run(directory):
                 possible,
                 "wrong pairs",
                 len(pairs) - correct,
-                "seconds",
+                "clustering seconds including 27-view check",
                 round(time.monotonic() - start, 2),
                 flush=True,
             )

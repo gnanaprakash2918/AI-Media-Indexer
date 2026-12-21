@@ -30,7 +30,7 @@ For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting
 
 ## Optional local tracking
 
-For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet for detection and landmark alignment. [Install EdgeFace Base](ui.md#enable-edgeface-base-on-windows) to compare faces. Older setups without the optional model use SFace. Speaker grouping uses pyannote segmentation with ERes2Net. The app checks every interval for collisions. Automatic groups are capped at 1,000 tracks. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections.
+For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet for detection and landmark alignment. Automatic grouping runs SFace and DBSCAN first. [Install EdgeFace Base](ui.md#enable-edgeface-base-on-windows) to connect repeated appearances in the second pass. Speaker grouping uses pyannote segmentation with ERes2Net. The app checks every interval for collisions. Automatic groups are capped at 1,000 tracks. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections.
 
 **Tracking & masks** uses [SAM 2.1 Tiny](ui.md#install-the-optional-mask-processor-on-windows) for prompted object segmentation. The five pinned SAM files occupy 155,915,242 bytes. Verify them with `uv run python -m indexer.providers.mask`. The worker creates a local model process when a run starts. Scene detection compares downscaled frames locally and requires no additional weights.
 
@@ -121,22 +121,33 @@ On Windows with the installed local people environment, run these in the checkou
 
 Both checks generate disposable fixtures. The first uses a drawn avatar, foreshortening, in-plane rotation, lighting, backgrounds, glasses, scale and a simultaneous appearance exclusion. The second uses Microsoft Hazel and Zira reading different and identical phrases with changes in speech rate and added noise. Permutations reuse the same samples. These checks cannot establish performance on distinct real faces, genuine profiles, similar speakers, overlapping speech or other languages. The labels remain anonymous estimates for one recording.
 
+### Automatic face grouping
+
+The first pass follows [FaceManager on main at e92a78c](https://github.com/gnanaprakash2918/AI-Media-Indexer/blob/e92a78cd63e51feff1ab5605fb57b23884096fcd/core/processing/identity.py). That branch defines DBSCAN in the utility. Its ingestion path inserts a face without a cluster ID. This branch invokes the utility’s approach during ingestion and when you choose **Group similar**.
+
+- YuNet proposes faces with a score threshold of 0.6, NMS of 0.3 and a top limit of 5,000. Video tracks retain the 0.8 quality check and existing frame cadence. Lower scores can suppress a successful rotated or higher-resolution retry.
+- SFace receives the five measured landmarks for alignment. Each distinct sampled frame contributes one 128-dimensional, L2-normalized descriptor. Scikit-learn 1.8.0 runs Euclidean DBSCAN with `eps=0.5` and `min_samples=3`. For more than 4,096 descriptors the equivalent calculation processes neighborhoods in blocks to bound memory. A noise label never represents a shared group.
+- Tracks with conflicting labels or overlapping intervals cannot form a first-pass group together. In the default `FACE_GROUPING=hybrid` mode, EdgeFace checks the groups using the same crops. Consistent groups seed the second pass. The second pass can connect repeated appearances and recover unassigned tracks. A pair of isolated tracks needs support from both encoders or agreement across separate views. Manual edits are excluded from regrouping.
+- To restrict automatic grouping to the first pass, set `FACE_GROUPING=main` in `.env` before starting both services. Manual suggestions remain available. For either mode, see the [restart and regroup instructions](../RUN.md#restart-after-a-clustering-update). Comparisons run locally and do not cache reference vectors on disk.
+
 ### EdgeFace Base
 
 The [73,084,333-byte ONNX export](https://github.com/yakhyo/edgeface-onnx/releases/tag/weights) is pinned in `tools/track_models.py`. The local process checks the digest before inference. It compares up to 16 aligned 112 × 112 RGB crops and their reflections in one batch. Both views contribute a single normalized 512-dimensional observation. CUDA can fall back to CPU with the same model. The process returns group indices, the model name and which inputs were measurable. It discards embeddings after each comparison.
 
-Initial cosine thresholds are 0.54 for EdgeFace Base, 0.55 for SFace and 0.65 for voices. Two strong matches between different views can rescue a borderline face pair. EdgeFace can reconcile separate groups with support from multiple members and a leave-one-out check for every member. If several groups are close, all competing groups must agree and have disjoint times before they can support a merge. These scores are local heuristics. They do not establish identity.
+The second pass starts with an EdgeFace cosine threshold of 0.54. The voice threshold is 0.65. Two strong matches between different views can rescue a borderline face pair. EdgeFace can reconcile separate groups with support from multiple members and a leave-one-out check for every member. If several groups are close, all competing groups must agree and have disjoint times before they can support a merge. These scores are local heuristics. They do not establish identity.
 
 ### Synthetic comparison
 
-The source was [Synthetic Identity Faces by willalexm](https://huggingface.co/datasets/willalexm/synthetic-identity-faces/tree/ee3af7a4c93987f58db492149715ed6236c10729), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The first 400 validation images were used for tuning. The first 400 test images represent 15 other synthetic identities with machine labels. They include variations in pose, appearance and lighting. The benchmark shuffles these images, fits them into a lossless 640 × 640 video and treats each measured appearance as a separate track. Both pipelines use the same detected boxes. Timings include repeat decoding, landmark detection, embedding and grouping. They exclude creating the video and the initial detection pass.
+The source was [Synthetic Identity Faces by willalexm](https://huggingface.co/datasets/willalexm/synthetic-identity-faces/tree/ee3af7a4c93987f58db492149715ed6236c10729), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The first 400 validation images were used for tuning. The first 400 test images represent 15 other synthetic identities with machine labels. They include variations in pose, appearance and lighting. The benchmark shuffles these images, fits them into a lossless 640 × 640 video and treats each measured appearance as a separate track. Both passes used the same boxes and aligned crops. The 27-view subset uses the first 27 filenames in sorted order before shuffling. All 27 share one machine label.
 
-| Pipeline | Correct same-person pairs out of 5,180 | Wrong cross-person pairs | Groups of two or more | Comparison time |
+| Method | 27-view subset, largest group | Correct pairs out of 5,180 | Wrong cross-person pairs | Groups of two or more |
 | --- | ---: | ---: | ---: | ---: |
-| SFace on CPU | 3,460 | 4 | 32 | 53.75 s |
-| EdgeFace Base on RTX 4060 Laptop | 5,040 | 0 | 15 | 28.75 s |
+| First pass with SFace and DBSCAN | 3 | 98 | 0 | 10 |
+| Combined automatic grouping | 27 | 5,040 | 0 | 15 |
 
-Both runs had 400 usable detections. These are single runs on Windows. The pairs reuse the same images. The source filters generated identities with a recognition model. This comparison cannot establish performance on private footage, crowded scenes, severe occlusion or any other product.
+All 400 portraits produced one usable detection. The two-model extraction took 35.56 seconds on Windows with an RTX 4060 Laptop GPU. This excludes video creation, initial detection and clustering. The previous EdgeFace-only pipeline at `d7d8b41` recovered the same 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The new first pass adds work. This sample shows no overall recall gain over EdgeFace alone. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
+
+The benchmark reuses images across pairs and has now been used to check multiple implementations. The source filters generated identities with a recognition model. These numbers cannot establish performance on private footage, crowded scenes, severe occlusion or any other product.
 
 To reproduce, save the `image` bytes served by the Hugging Face dataset viewer for test rows 0 through 399, default configuration, as `{identity}_{var}.jpg` in a disposable folder. The benchmark checks a combined digest of the filenames and bytes. It stops if the sample changes. The repository includes no portraits from this dataset.
 

@@ -481,7 +481,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 6.156
+          "seconds": 4.86
         },
         {
           "command": [
@@ -494,13 +494,13 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 26.422
+          "seconds": 23.969
         }
       ],
       "blocked_by": [
-        "Independent real-world verification under consent, lookalikes, multi-person crossings, variable quality footage, per-person withdrawal, long-program drift and measured end-to-end throughput remain open."
+        "Verified real footage under per-person consent, lookalikes, crowds, long-program runtime and drift, and full withdrawal qualification remain open. The synthetic reference set is reused and does not establish field accuracy."
       ],
-      "revision_or_diff_id": "e85d674f286e82355126d35b07a516a05a67661e99cdfa769b77508d555c3082",
+      "revision_or_diff_id": "4b6a29f9f87b7cc1e0e1085082345937d3ca150420f995a28ea475ef60a89c84",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
