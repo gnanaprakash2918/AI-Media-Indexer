@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+import logging
 
 from PIL import Image
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from indexer.policy.tracks import permitted
 from indexer.providers.mask import PYTHON, installed
 from indexer.storage import store
 from indexer.storage.local import Local
+from indexer.telemetry import emit
 from indexer.worker.scheduler import commit, event, fenced, lock_library
 
 MAX_BYTES = 24 * 1024**2
@@ -99,6 +101,7 @@ async def analyze(job):
     if backend.stat(row.object_ref) != (row.size, row.version):
         raise ValueError("Changed rendition")
     request = prompt.points
+    emit("provider.start", provider="mask")
     proc = await asyncio.create_subprocess_exec(
         str(PYTHON.resolve()),
         "-m",
@@ -141,12 +144,19 @@ async def analyze(job):
                         .where(within(t.tracks, job), t.tracks.c.id == job.id)
                         .values(state=f"{count + int(current)}/{count + int(total)}")
                     )
+                emit(
+                    "mask.progress",
+                    logging.DEBUG,
+                    frames=count + int(current),
+                    total=count + int(total),
+                )
                 continue
             data = json.loads(line)
             if "done" in data:
                 if not chunks or data["done"] not in ("end", "lost", "cut", "gap", "limit"):
                     raise ValueError("No reliable selection")
-                if await asyncio.wait_for(proc.wait(), timeout=60):
+                if code := await asyncio.wait_for(proc.wait(), timeout=60):
+                    emit("provider.failed", logging.ERROR, provider="mask", exit_code=abs(code))
                     raise ValueError("Mask prediction failed")
                 return data["done"]
             if edge is not None:
@@ -220,6 +230,13 @@ async def analyze(job):
         await check("job.publishing")
         await commit(job, chunks, publish)
         committed = True
+        emit(
+            "mask.complete",
+            logging.WARNING if reason in ("lost", "gap", "cut") else logging.INFO,
+            frames=count,
+            batches=len(chunks),
+            outcome=reason,
+        )
     finally:
         if proc.returncode is None:
             proc.kill()

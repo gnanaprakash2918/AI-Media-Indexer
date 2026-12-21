@@ -1,3 +1,4 @@
+import { log } from "../telemetry";
 import { useEffect, useRef, useMemo, useState } from "react";
 import { OpenTrackSearch } from "../features/search/TrackIdentity";
 import { Navigate, Routes, Route, useNavigate } from "react-router-dom";
@@ -51,7 +52,13 @@ export function Workspace({
     };
     window.addEventListener("storage", changed);
     const events = new EventSource("/api/v1" + prefix + "/events");
+    events.onopen = () => log("DEBUG", "stream.open");
+    events.onerror = () => {
+      if (!controller.signal.aborted && document.visibilityState === "visible")
+        log("WARNING", "stream.interrupted");
+    };
     events.addEventListener("policy.changed", (message) => {
+      log("INFO", "policy.changed");
       if (JSON.parse(message.data).epoch !== library.epoch) invalidate();
     });
     return () => {

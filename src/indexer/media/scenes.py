@@ -3,12 +3,15 @@
 import av
 import numpy as np
 
+from indexer.telemetry import tracked
+
 
 def cut(before, after):
     delta = np.abs(before.astype(np.int16) - after.astype(np.int16))
     return bool(delta.mean() >= 42 and (delta.max(axis=2) > 48).mean() >= 0.45)
 
 
+@tracked
 def scan(path, duration, check, report=None):
     rows: list[dict] = []
     with av.open(str(path), options={"protocol_whitelist": "file"}) as source:

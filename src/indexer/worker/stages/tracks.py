@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -14,6 +15,7 @@ from indexer.media.tracking import Tracker, validate_box
 from indexer.policy.tracks import METHODS, OCR_PYTHON, PYTHON, installed, permitted
 from indexer.storage import store
 from indexer.storage.local import Local
+from indexer.telemetry import emit
 from indexer.worker.progress import environment, measure
 from indexer.worker.scheduler import commit, event, fenced, lock_library
 
@@ -265,6 +267,7 @@ async def analyze(job):
                 .where(within(t.renditions, job), r.revision_id == job.revision_id)
             )
         ).one()
+    emit("provider.start", provider=job.stage)
     if job.stage == "scene":
         from indexer.media.scenes import scan
 
@@ -307,8 +310,21 @@ async def analyze(job):
                         await check()
                 data, _ = task.result()
                 if proc.returncode:
+                    emit(
+                        "provider.failed",
+                        logging.ERROR,
+                        provider=job.stage,
+                        exit_code=abs(proc.returncode),
+                    )
                     raise ValueError("Provider failed")
                 rows.extend(unpack(job.stage, json.loads(data), start, end))
+                emit(
+                    "provider.batch",
+                    provider=job.stage,
+                    count=len(rows),
+                    position=end,
+                    total=row.duration_ms,
+                )
                 if len(rows) > 50000 or sum(len(r.get("detections", [])) for r in rows) > 100000:
                     raise ValueError("Track capacity exceeded")
         finally:

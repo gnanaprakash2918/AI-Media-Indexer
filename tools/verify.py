@@ -14,7 +14,7 @@ SUITES = {
     "P34": ["tests/test_p34_evaluation.py", "tests/test_p34_inventory.py"],
     "P35": ["tests/test_p35_budget.py"],
     "P36": ["tests/test_p36_restore.py"],
-    "P37": ["tests/test_p37_telemetry.py"],
+    "P37": ["tests/test_p37_telemetry.py", "tests/test_p37_logging.py"],
     "P38": ["tests/test_p38_rehearsal.py"],
     "P39": ["tests/test_p39_candidate.py"],
     **{f"P{i}": [] for i in range(24, 34)},
@@ -46,7 +46,7 @@ SUITES = {
     "P01": ["tests/test_p01_clock.py"],
 }
 EXTRA = {
-    "P37": [NPM + ["e2e", "--", "p37"]],
+    "P37": [NPM + ["test", "--", "telemetry"], NPM + ["e2e", "--", "p37"]],
     **{f"P{i}": [NPM + ["e2e", "--", f"p{i}"]] for i in range(24, 34)},
     "P32": [NPM + ["test", "--", "context"], NPM + ["e2e", "--", "p32"]],
     "P07": [NPM + ["e2e", "--", "p07"]],

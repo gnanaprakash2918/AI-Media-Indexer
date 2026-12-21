@@ -1,3 +1,4 @@
+import { getLevel, levels, setLevel } from "../../telemetry";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useLoad, type ToolProps } from "./RecordingTool";
@@ -45,6 +46,23 @@ export function Settings({ api, root }: ToolProps) {
               }
             />
           </label>
+          <label className="setting">
+            Browser log level
+            <select
+              defaultValue={getLevel()}
+              onChange={(e) => setLevel(e.target.value)}
+            >
+              {levels.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>
+            Open the browser console to see diagnostics. Choose DEBUG and enable
+            verbose messages for request timings.
+          </small>
           {value?.local_import && (
             <p>
               One local owner opens automatically. Anyone with access to this
@@ -77,6 +95,11 @@ export function Settings({ api, root }: ToolProps) {
                 "BGE-M3",
                 "Transcript similarity",
                 value.channels.includes("text_index"),
+              ],
+              [
+                "MiniLM L6",
+                "Search reranking",
+                value.channels.includes("reranker"),
               ],
               [
                 "SAM 2.1 Tiny",

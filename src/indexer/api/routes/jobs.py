@@ -13,6 +13,7 @@ from indexer.db import tables as t
 from indexer.db.session import engine, settings
 from indexer.providers.local import image_space
 from indexer.storage.purge import TOPIC
+from indexer.telemetry import emit
 from indexer.worker.scheduler import event, j
 
 
@@ -198,6 +199,7 @@ async def action(
     if not row:
         raise HTTPException(409)
     await event(db, user, "job.progress", job_id)
+    emit("job.control", job_id=job_id, stage=row.stage, action=body.action)
     return summary(row)
 
 

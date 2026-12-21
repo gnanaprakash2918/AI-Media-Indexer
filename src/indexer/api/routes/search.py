@@ -13,6 +13,7 @@ from indexer.providers.local import image_space
 from indexer.search import explain, rerank
 from indexer.search.parse import parse_subtitles
 from indexer.search.track_ids import TrackRef
+from indexer.telemetry import emit, tracked
 
 from .review import projected_revision, projected_text
 
@@ -114,6 +115,21 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 @library.post("/search")
 async def search(body: Search, user=Depends(require("read")), db=Depends(transaction)):
+    result = await _search(body, user, db)
+    retrieval = result.get("retrieval") or {}
+    emit(
+        "search.complete",
+        mode=body.mode,
+        cues=len(result.get("items", [])),
+        results=len(retrieval.get("items", []))
+        + len((result.get("tracks") or {}).get("items", [])),
+        outcome=result.get("state"),
+        generation_id=result.get("snapshot"),
+    )
+    return result
+
+
+async def _search(body, user, db):
     from . import compound
     from .tracks import overlap_clips, query_matches, track_query
 
@@ -239,6 +255,7 @@ async def search(body: Search, user=Depends(require("read")), db=Depends(transac
     return result
 
 
+@tracked
 async def transcript_matches(body, user, db, lookup):
     generation = await snapshot(db, user)
     if lookup.kind == "unsupported":

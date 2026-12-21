@@ -1,8 +1,10 @@
 """Second pass over authorized moments. Never join or infer additional evidence."""
 
 import asyncio
+import logging
 import math
 import re
+import time
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
@@ -12,6 +14,7 @@ import yaml
 from indexer.db.session import settings
 from indexer.providers import local
 from indexer.search.explain import Rerank
+from indexer.telemetry import elapsed, emit
 
 # Event selectors and person labels are discrete matches. The English text
 # encoder should never interpret a person's name as evidence of their actions.
@@ -49,11 +52,13 @@ def compatible(text):
 
 async def cross_scores(query, rows, language):
     scores: dict[int, float] = {}
-    if (
-        (language or "und").split("-")[0].lower() not in ("en", "eng", "und")
-        or not compatible(query)
-        or not local.enabled("reranker")
+    if (language or "und").split("-")[0].lower() not in ("en", "eng", "und") or not compatible(
+        query
     ):
+        emit("provider.fallback", logging.DEBUG, provider="reranker", reason="language")
+        return scores
+    if not local.enabled("reranker"):
+        emit("provider.fallback", logging.DEBUG, provider="reranker", reason="disabled")
         return scores
     unique: dict[str, list[int]] = {}
     for index, row in enumerate(rows):
@@ -65,6 +70,7 @@ async def cross_scores(query, rows, language):
         ):
             unique.setdefault(text, []).append(index)
     if not unique:
+        emit("provider.fallback", logging.DEBUG, provider="reranker", reason="no_text")
         return scores
     try:
         async with asyncio.timeout(2):
@@ -73,11 +79,19 @@ async def cross_scores(query, rows, language):
                 range(len(unique)),
             )
         if len(values) != len(unique) or not all(math.isfinite(v) for v in values):
+            emit("provider.fallback", logging.WARNING, provider="reranker", reason="invalid")
             return {}
         for indices, value in zip(unique.values(), values, strict=True):
             for index in indices:
                 scores[index] = value
-    except (TimeoutError, RuntimeError, OSError, ValueError, TypeError, KeyError):
+    except (TimeoutError, RuntimeError, OSError, ValueError, TypeError, KeyError) as exc:
+        emit(
+            "provider.fallback",
+            logging.WARNING,
+            provider="reranker",
+            error=exc,
+            reason="timeout" if isinstance(exc, TimeoutError) else "unavailable",
+        )
         # Encoder failures degrade to local measured signals, never empty results.
         return {}
     return scores
@@ -125,6 +139,7 @@ def collect(query, hit, peak, logit, position) -> Rerank:
 async def rerank(query, rows, *, language=None, limit=20):
     if not rows:
         return rows
+    start = time.perf_counter()
     head = rows[: window_size()]
     cross = await cross_scores(query, head, language)
     peak = max(hit.get("rank_score", 1.0) for hit in head) or 1.0
@@ -141,6 +156,13 @@ async def rerank(query, rows, *, language=None, limit=20):
             if set(head[i].get("matches", {})) == {"frame"}:
                 head.insert(limit - 1, head.pop(i))
                 break
+    emit(
+        "search.reranked",
+        candidates=len(head),
+        neural=len(cross),
+        changed=sum(row["explanation"]["rerank"]["prior"] != i for i, row in enumerate(head, 1)),
+        elapsed_ms=elapsed(start),
+    )
     return head + rows[len(head) :]
 
 

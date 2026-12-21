@@ -1,6 +1,7 @@
 """Sample actual per-attempt counters without retaining frame, text or label data."""
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
@@ -12,6 +13,7 @@ from sqlalchemy import select
 from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.policy.tracks import permitted
+from indexer.telemetry import emit
 
 from .scheduler import CPU_STAGES, event, fenced, lock_library
 
@@ -104,5 +106,7 @@ async def monitor(job):
             yield
         finally:
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            (result,) = await asyncio.gather(task, return_exceptions=True)
+            if isinstance(result, Exception):
+                emit("meter.failed", logging.WARNING, error=result)
             _active.reset(token)

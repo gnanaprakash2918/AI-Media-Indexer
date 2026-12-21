@@ -60,3 +60,37 @@ test("separate installed models from current published index evidence", async ({
   await expect(coverage.locator("dd").first()).toHaveText("1");
   await expect(coverage.locator("dd").nth(2)).toHaveText(/[1-9]/);
 });
+
+test("diagnostic level survives reload and search logs match the API request ID", async ({
+  page,
+}) => {
+  const lines: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes(" web ")) lines.push(message.text());
+  });
+  await enter(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const level = page.getByLabel("Browser log level");
+  await level.selectOption("DEBUG");
+  await page.reload();
+  await expect(level).toHaveValue("DEBUG");
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const query = "private-probe-term-774";
+  await page.getByRole("searchbox").fill(query);
+  const request = page.waitForResponse(
+    (r) => r.url().endsWith("/search") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Find moments" }).click();
+  const response = await request;
+  const requestId = await response.headerValue("X-Request-ID");
+  expect(requestId).toBeTruthy();
+  await expect
+    .poll(() =>
+      lines.some(
+        (line) => line.includes("request.end") && line.includes(requestId!),
+      ),
+    )
+    .toBe(true);
+  expect(lines.some((l) => l.includes("request.start"))).toBe(true);
+  expect(lines.join(" ")).not.toContain(query);
+});

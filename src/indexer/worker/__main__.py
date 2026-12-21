@@ -1,25 +1,25 @@
 import asyncio
-import json
 import logging
 import os
+import time
 from contextlib import suppress
 from uuid import uuid4
 
+from indexer.db.session import settings
 from indexer.domain.errors import Conflict
 from indexer.policy.tracks import METHODS
 from indexer.storage.purge import sweep
-from indexer.telemetry import record
+from indexer.telemetry import configured, elapsed, emit, scope
 
 from .progress import monitor
 from .scheduler import claim, commit, failure, heartbeat
-
-logger = logging.getLogger(__name__)
 
 
 async def renew(job):
     while True:
         await asyncio.sleep(15)
         await heartbeat(job)
+        emit("lease.renewed", logging.DEBUG)
 
 
 async def dispatch(job):
@@ -45,24 +45,43 @@ async def dispatch(job):
 
 
 async def execute(job):
-    pulse = asyncio.create_task(renew(job))
-    try:
-        async with monitor(job):
-            await dispatch(job)
-        logger.info(json.dumps(record(job_id=job.id, stage=job.stage, outcome="success")))
-    except Conflict:
-        logger.info("Lease invalidated")
-    except Exception as exc:  # noqa: BLE001 - isolate each job at the worker boundary
+    start = time.perf_counter()
+    with scope(
+        job_id=job.id,
+        stage=job.stage,
+        attempt_id=getattr(job, "attempt_id", None),
+        attempt=getattr(job, "token", None),
+    ) as counters:
+        emit("job.started")
+        pulse = asyncio.create_task(renew(job))
         try:
-            await failure(job, not isinstance(exc, ValueError))
+            async with monitor(job):
+                await dispatch(job)
+            emit("job.committed", elapsed_ms=elapsed(start), **counters.summary())
         except Conflict:
-            logger.info("Lease invalidated")
-        else:
-            logger.error(json.dumps(record(job_id=job.id, stage=job.stage, outcome="failed")))
-    finally:
-        pulse.cancel()
-        with suppress(asyncio.CancelledError, Conflict):
-            await pulse
+            emit("lease.invalidated", logging.WARNING, elapsed_ms=elapsed(start))
+        except asyncio.CancelledError:
+            emit("job.cancelled", logging.WARNING, elapsed_ms=elapsed(start))
+            raise
+        except Exception as exc:  # noqa: BLE001 - sanitize errors at the service boundary
+            try:
+                delay = await failure(job, not isinstance(exc, ValueError))
+            except Conflict:
+                emit("lease.invalidated", logging.WARNING, elapsed_ms=elapsed(start))
+            else:
+                retry = delay is not None
+                emit(
+                    "job.retry" if retry else "job.failed",
+                    logging.WARNING if retry else logging.ERROR,
+                    error=exc,
+                    delay_ms=delay * 1000 if retry else None,
+                    elapsed_ms=elapsed(start),
+                    **counters.summary(),
+                )
+        finally:
+            pulse.cancel()
+            with suppress(asyncio.CancelledError, Conflict):
+                await pulse
 
 
 async def run_lane(cpu):
@@ -79,15 +98,29 @@ async def run_lane(cpu):
             await asyncio.sleep(0.6)
 
 
-async def main():
+async def serve():
     # Model IPC and CUDA stay single-owner. Independent CPU stages can overlap
     # each other and the next recording, while commits still fence every result.
     workers = min(3, max(1, int(os.getenv("INDEXER_CPU_WORKERS", "2"))))
-    print(f"Worker ready · {workers} analysis slots", flush=True)
+    emit(
+        "service.ready", workers=workers, profile=settings.profile, backend=settings.object_backend
+    )
     async with asyncio.TaskGroup() as pool:
         pool.create_task(run_lane(False))
         for _ in range(workers):
             pool.create_task(run_lane(True))
+
+
+async def main():
+    with configured("worker", settings):
+        try:
+            await serve()
+        except Exception as exc:  # noqa: BLE001 - sanitize errors at the service boundary
+            emit("service.failed", logging.CRITICAL, error=exc)
+            # Keep raw driver errors and child process arguments off the terminal.
+            raise SystemExit(1) from None
+        finally:
+            emit("service.stopping")
 
 
 if __name__ == "__main__":

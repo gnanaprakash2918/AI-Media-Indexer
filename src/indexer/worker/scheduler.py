@@ -1,9 +1,11 @@
 import hashlib
 import json
+import logging
 import random
 from datetime import timedelta
+from uuid import uuid4
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from indexer.api.deps import scope, within
@@ -11,6 +13,7 @@ from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.domain.errors import Conflict
 from indexer.policy.decide import decide
+from indexer.telemetry import emit
 
 j = t.jobs.c
 lease = timedelta(seconds=60)
@@ -37,9 +40,14 @@ async def enqueue(db, user, epoch, stage, version, revision=None):
         .on_conflict_do_nothing()
         .returning(j.id)
     )
-    return await db.scalar(statement) or await db.scalar(
-        select(j.id).where(within(t.jobs, user), j.work_key == key)
+    created = await db.scalar(statement)
+    job_id = created or await db.scalar(select(j.id).where(within(t.jobs, user), j.work_key == key))
+    emit(
+        "job.queued" if created else "job.duplicate",
+        job_id=job_id,
+        stage=stage,
     )
+    return job_id
 
 
 async def lock_library(db, user):
@@ -65,6 +73,18 @@ async def event(db, user, topic, resource, *, measurement=None):
             },
         )
     )
+
+    if topic.startswith("job."):
+        emit(
+            topic,
+            logging.DEBUG if topic == "job.progress" else logging.INFO,
+            job_id=resource,
+            **(measurement or {}),
+        )
+    elif topic == "generation.published":
+        emit(topic, generation_id=resource)
+    else:
+        emit(topic)
 
 
 async def claim(owner, job_id=None, *, cpu=None):
@@ -99,6 +119,7 @@ async def claim(owner, job_id=None, *, cpu=None):
                 .where(t.attempts.c.job_id == candidate.id, t.attempts.c.token == candidate.token)
                 .values(outcome="expired")
             )
+        attempt_id = uuid4()
         row = (
             (
                 await db.execute(
@@ -111,18 +132,31 @@ async def claim(owner, job_id=None, *, cpu=None):
                         revision=j.revision + 1,
                         expiry=func.now() + lease,
                     )
-                    .returning(t.jobs)
+                    .returning(t.jobs, literal(attempt_id).label("attempt_id"))
                 )
             )
             .mappings()
             .one()
         )
-        await db.execute(
-            t.attempts.insert().values(
-                **scope(row), job_id=row.id, token=row.token, outcome="running"
-            )
+        started_at = await db.scalar(
+            t.attempts.insert()
+            .values(**scope(row), id=attempt_id, job_id=row.id, token=row.token, outcome="running")
+            .returning(t.attempts.c.started_at)
         )
-        return row
+    reclaimed = candidate.state == "running"
+    emit(
+        "job.reclaimed" if reclaimed else "job.claimed",
+        logging.WARNING if reclaimed else logging.INFO,
+        job_id=row.id,
+        attempt_id=attempt_id,
+        stage=row.stage,
+        attempt=row.token,
+        lane="cpu" if row.stage in CPU_STAGES else "primary",
+        queue_ms=max(0, (started_at - candidate.ready_at).total_seconds() * 1000)
+        if not reclaimed
+        else None,
+    )
+    return row
 
 
 def fenced(job):
@@ -162,6 +196,7 @@ async def commit(job, rows, publish=None):
             )
         )
         await finish(db, job, "committed")
+    emit("job.receipt", job_id=job.id, rows=len(rows))
 
 
 async def finish(db, job, state, delay=0):
@@ -189,10 +224,7 @@ async def finish(db, job, state, delay=0):
 
 async def failure(job, transient):
     retry = transient and job.token < 5
+    delay = random.uniform(0, min(60, 2 ** min(job.token, 6))) if retry else 0
     async with engine.begin() as db:
-        await finish(
-            db,
-            job,
-            "retry_wait" if retry else "failed",
-            random.uniform(0, min(60, 2 ** min(job.token, 6))),
-        )
+        await finish(db, job, "retry_wait" if retry else "failed", delay)
+    return delay if retry else None

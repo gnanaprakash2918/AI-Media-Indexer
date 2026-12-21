@@ -34,6 +34,13 @@ async def test_fence():
             )
             == "expired"
         )
+    from indexer.telemetry import record
+
+    assert record(job_id=second.id, attempt_id=second.attempt_id) == {
+        "job_id": str(job),
+        "attempt_id": str(second.attempt_id),
+    }
+    assert first.attempt_id != second.attempt_id
     assert second.token > first.token
     with pytest.raises(Conflict):
         await commit(first, [])
@@ -67,9 +74,9 @@ async def test_deleted_analysis_never_reports_a_late_failure(retired, monkeypatc
 
     monkeypatch.setattr(worker, "dispatch", removed)
     monkeypatch.setattr(worker, "failure", claim_failure)
-    with caplog.at_level("INFO", logger=worker.__name__):
+    with caplog.at_level("INFO", logger="indexer.events"):
         await worker.execute(SimpleNamespace(id=uuid4(), stage="object"))
-    assert ("Lease invalidated" in caplog.text) == retired
+    assert ("lease.invalidated" in caplog.text) == retired
     assert ("failed" in caplog.text) != retired
 
 

@@ -2,7 +2,10 @@ import json
 import subprocess
 from decimal import ROUND_CEILING, Decimal
 
+from indexer.telemetry import tracked
 
+
+@tracked
 def probe(path):
     result = subprocess.run(
         [

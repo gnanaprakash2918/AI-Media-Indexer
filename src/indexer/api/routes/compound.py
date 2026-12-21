@@ -1,6 +1,7 @@
 """Intersect authorized track and caption intervals before scoring visual evidence."""
 
 import asyncio
+import logging
 from bisect import bisect_left
 from itertools import batched
 from uuid import uuid4
@@ -18,6 +19,7 @@ from indexer.providers.local import enabled, image_space, rank, unpack
 from indexer.search import compound, explain, rerank
 from indexer.search.agent import evaluate, evaluate_action
 from indexer.search.track_ids import TrackRef
+from indexer.telemetry import emit, tracked
 
 from . import track_labels
 from .search import snapshot
@@ -95,6 +97,7 @@ async def aligned(db, user, source, generation, plan, language):
     ]
 
 
+@tracked
 async def score_frames(db, user, source, spans, features):
     """Read the small timestamp arrays first, then only batches in matching spans."""
     table = t.frame_batches
@@ -193,6 +196,7 @@ async def eligible_sources(db, user, candidates):
                 yield source
 
 
+@tracked
 async def retrieve(db, user, plan, *, video_ids=(), language=None, limit=12, vectors=None):
     generation = await snapshot(db, user)
     missing = set()
@@ -236,6 +240,15 @@ async def retrieve(db, user, plan, *, video_ids=(), language=None, limit=12, vec
             rows.extend((source, ms, span, values) for ms, span, values in scored)
             frame_count += len(scored)
     hits = ranked(rows, facets, limit)
+    emit(
+        "search.joint",
+        logging.WARNING if missing else logging.INFO,
+        frames=frame_count,
+        channels=len(facets),
+        missing=len(missing),
+        results=min(limit, len(hits)),
+        generation_id=generation,
+    )
     return {
         "constrained": True,
         "items": hits[:limit],
@@ -288,6 +301,7 @@ def observation_times(boxes, ms, motion):
     return [a, mid, b]
 
 
+@tracked
 async def marked_frame(db, user, hit, motion=False):
     """Only ask about the marked subject when that face was measured on this frame."""
     from .agent import frame_image

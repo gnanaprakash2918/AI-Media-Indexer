@@ -1,12 +1,14 @@
 """Private, retryable deletion of local media objects after the catalogue commit."""
 
 import asyncio
+import logging
 
 from sqlalchemy import func, select
 
 from indexer.db import tables as t
 from indexer.db.session import engine, settings
 from indexer.storage.local import Local
+from indexer.telemetry import emit
 
 TOPIC = "private.local_purge"
 
@@ -18,6 +20,7 @@ async def schedule(db, scope, keys):
             t.outbox.c.library_id == scope["library_id"]
         )
     )
+    emit("purge.scheduled", count=len(keys))
     return await db.scalar(
         t.outbox.insert()
         .values(**scope, seq=seq, topic=TOPIC, payload={"keys": sorted(keys)})
@@ -44,6 +47,8 @@ async def sweep(task=None):
         for row in (await db.execute(query.limit(10))).all():
             try:
                 await asyncio.to_thread(remove, row.payload["keys"])
-            except OSError:
+            except OSError as exc:
+                emit("purge.retry", logging.WARNING, error=exc)
                 continue  # A file may still be open on Windows. The worker retries it.
             await db.execute(t.outbox.delete().where(t.outbox.c.id == row.id))
+            emit("purge.complete", count=len(row.payload["keys"]))

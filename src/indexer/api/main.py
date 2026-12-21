@@ -1,7 +1,6 @@
 import asyncio
-import json
 import logging
-from uuid import uuid4
+from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -10,7 +9,8 @@ from sqlalchemy import text
 from indexer.db.session import engine, settings
 from indexer.providers.capabilities import inspect_profile
 from indexer.storage.s3 import S3
-from indexer.telemetry import record
+from indexer.telemetry import configured, emit
+from indexer.telemetry.http import RequestLog
 
 from .deps import library, router
 from .routes import (  # noqa: F401 - register library endpoints
@@ -34,31 +34,24 @@ from .routes import (  # noqa: F401 - register library endpoints
 from .routes.session import configure_oidc
 
 
+@asynccontextmanager
+async def lifespan(app):
+    with configured("api", settings):
+        emit("service.ready", profile=settings.profile, backend=settings.object_backend)
+        try:
+            yield
+        finally:
+            emit("service.stopping")
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="Media Indexer", version="1.0")
+    app = FastAPI(title="Media Indexer", version="1.0", lifespan=lifespan)
     if settings.auth_mode == "oidc":
         configure_oidc(app)
     app.include_router(router)
     app.include_router(library)
 
-    @app.middleware("http")
-    async def private(request, call_next):
-        request_id = str(uuid4())
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
-        outcome = (
-            "success"
-            if response.status_code < 400
-            else "denied"
-            if response.status_code in (401, 403, 404)
-            else "failed"
-        )
-        logging.getLogger("indexer.api").info(
-            json.dumps(record(request_id=request_id, outcome=outcome))
-        )
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        return response
+    app.add_middleware(RequestLog)
 
     @app.get("/health/live")
     def health() -> dict[str, str]:
@@ -66,22 +59,31 @@ def create_app() -> FastAPI:
 
     @app.get("/health/ready")
     async def readiness():
+        dependency = "database"
         try:
             async with asyncio.timeout(5):
                 async with engine.connect() as db:
                     await db.execute(text("select id from libraries limit 0"))
+                emit("dependency.check", logging.DEBUG, dependency=dependency)
+                dependency = "storage"
                 if settings.object_backend == "s3":
                     await asyncio.to_thread(
                         S3(settings).client.head_bucket, Bucket=settings.s3_bucket
                     )
                 elif not settings.media_root.is_dir():
                     raise OSError
+                emit("dependency.check", logging.DEBUG, dependency=dependency)
+                dependency = "vectors"
                 async with httpx.AsyncClient(timeout=2) as client:
                     (await client.get(settings.qdrant_url + "/readyz")).raise_for_status()
+                emit("dependency.check", logging.DEBUG, dependency=dependency)
+                dependency = "providers"
                 channels, unavailable = await asyncio.to_thread(
                     inspect_profile, settings.profile, settings.model_root
                 )
-        except Exception:  # noqa: BLE001 - sanitize all dependency errors
+                emit("dependency.check", logging.DEBUG, dependency=dependency)
+        except Exception as exc:  # noqa: BLE001 - sanitize errors at the service boundary
+            emit("dependency.failed", logging.ERROR, dependency=dependency, error=exc)
             raise HTTPException(503, "Dependencies unavailable") from None
         return {
             "status": "ready",

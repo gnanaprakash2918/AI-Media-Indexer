@@ -1,10 +1,12 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
+
+from indexer.telemetry.database import instrument
 
 
 class Settings(BaseSettings):
@@ -21,7 +23,16 @@ class Settings(BaseSettings):
     profile: Literal["fixture", "base", "plus", "live"] = "fixture"
     auth_mode: Literal["local", "fixture", "oidc"] = "local"
     local_retrieval: bool = False
+    indexer_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    indexer_log_format: Literal["auto", "console", "json"] = "auto"
+    indexer_log_color: Literal["auto", "always", "never"] = "auto"
+    indexer_log_dir: Path | None = None
     max_inflight_bytes: int = Field(default=268435456, gt=0)
+
+    @field_validator("indexer_log_level", mode="before")
+    @classmethod
+    def normalize_log_level(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def validate_auth(self) -> Self:
@@ -34,3 +45,4 @@ class Settings(BaseSettings):
 
 settings = Settings()
 engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
+instrument(engine)

@@ -1,3 +1,4 @@
+import { log } from "../telemetry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, matchPath, useLocation } from "react-router-dom";
 import { Frame } from "./Frame";
@@ -12,6 +13,10 @@ export function App() {
   const request = useRef<AbortController | null>(null);
   const location = useLocation();
   const id = matchPath("/l/:id/*", location.pathname)?.params.id;
+  useEffect(() => {
+    const area = location.pathname.split("/")[3] || "dashboard";
+    log("INFO", "web.view", { path: "/" + area });
+  }, [location.pathname]);
   const library = session?.memberships.find((r) => r.id === id);
   const defaultLibrary =
     session?.memberships.find((r) => r.title === "Studio") ??

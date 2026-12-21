@@ -9,6 +9,7 @@ from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.media.decode import frames
 from indexer.providers.local import image_space, rank, stop
+from indexer.telemetry import tracked
 
 
 def samples(path, duration):
@@ -66,6 +67,7 @@ def batches(path, duration):
         yield times, pixels
 
 
+@tracked
 async def encode(path, duration, check):
     from indexer.worker.progress import measure
 
@@ -102,6 +104,7 @@ async def encode(path, duration, check):
     return results
 
 
+@tracked
 async def save(db, job, results):
     table = t.frame_batches
     space = image_space()

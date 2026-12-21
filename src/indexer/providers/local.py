@@ -3,11 +3,14 @@
 import asyncio
 import base64
 import json
+import logging
+import time
 from pathlib import Path
 
 import numpy as np
 
 from indexer.db.session import settings
+from indexer.telemetry import elapsed, emit
 
 PYTHON = Path(".local/encoders/Scripts/python.exe")
 _lock = asyncio.Lock()
@@ -64,6 +67,7 @@ def stop():
     global _process
     if _process and _process.returncode is None:
         try:
+            emit("provider.stop", logging.DEBUG, provider="encoders")
             _process.kill()
         except ProcessLookupError:
             pass
@@ -71,6 +75,35 @@ def stop():
 
 
 async def rank(request, times):
+    start = time.perf_counter()
+    channel = request["channel"]
+    provider = channel if channel in ("image", "reranker") else "text_index"
+    mode = request.get("operation", "compare")
+    try:
+        result = await _rank(request, times)
+    except Exception as exc:
+        emit(
+            "provider.failed",
+            logging.ERROR,
+            provider=provider,
+            mode=mode,
+            count=len(times),
+            error=exc,
+            elapsed_ms=elapsed(start),
+        )
+        raise
+    emit(
+        "provider.batch",
+        logging.DEBUG,
+        provider=provider,
+        mode=mode,
+        count=len(times),
+        elapsed_ms=elapsed(start),
+    )
+    return result
+
+
+async def _rank(request, times):
     global _process, _timer
     channel = request["channel"]
     if not enabled(channel if channel in ("image", "reranker") else "text_index"):
@@ -80,6 +113,10 @@ async def rank(request, times):
             _timer.cancel()
         try:
             if _process is None or _process.returncode is not None:
+                emit(
+                    "provider.start",
+                    provider=channel if channel in ("image", "reranker") else "text_index",
+                )
                 _process = await asyncio.create_subprocess_exec(
                     str(PYTHON.resolve()),
                     "-m",

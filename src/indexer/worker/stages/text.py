@@ -3,8 +3,10 @@ from sqlalchemy.dialects.postgresql import insert
 from indexer.api.deps import scope
 from indexer.db import tables as t
 from indexer.providers.local import rank, text_space
+from indexer.telemetry import tracked
 
 
+@tracked
 async def encode(texts, check):
     from indexer.worker.progress import measure
 
@@ -21,6 +23,7 @@ async def encode(texts, check):
     return results
 
 
+@tracked
 async def save(db, actor, ids, versions, embeddings):
     if not embeddings:
         return

@@ -12,6 +12,7 @@ from sqlalchemy import case, select
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
+from indexer.telemetry import tracked
 from indexer.worker.scheduler import digest, event
 
 from . import track_labels as labels
@@ -109,6 +110,7 @@ def default_label(kind, tracks):
     return f"{kind.title()} cluster {number}"
 
 
+@tracked
 async def arrange(db, user, authorized, kind, body, key, revision):
     # The caller holds the source revision lock. Keep all updates in this transaction.
     signature = digest([str(revision), kind, body.model_dump(mode="json")])

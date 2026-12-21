@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+import logging
 from contextlib import suppress
 from pathlib import Path
 
 from indexer.db.session import settings
+from indexer.telemetry import emit, tracked
 
 PYTHON = Path(".local/masks-gpu/Scripts/python.exe")
 ROOT = Path(".local/models/qwen3-vl-2b")
@@ -47,11 +49,13 @@ class Grounder:
                     await proc.wait()
             finally:
                 AGENT_LOCK.release()
+                emit("provider.stop", logging.DEBUG, provider="verifier")
 
     async def _check_client(self):
         if self.disconnected and await self.disconnected():
             raise ConnectionAbortedError("Client disconnected")
 
+    @tracked
     async def predict(self, system, prompt, evidence, limit=112):
         await self._check_client()
         if not available():
@@ -60,6 +64,7 @@ class Grounder:
             async with asyncio.timeout(30):
                 await AGENT_LOCK.acquire()
             try:
+                emit("provider.start", provider="verifier")
                 self.process = await asyncio.create_subprocess_exec(
                     str(PYTHON.resolve()),
                     "-m",
@@ -96,4 +101,6 @@ class Grounder:
                         await task
         if not response:
             raise RuntimeError("Local verifier stopped")
-        return json.loads(response)["output"]
+        output = json.loads(response)["output"]
+        emit("provider.batch", logging.DEBUG, provider="verifier")
+        return output

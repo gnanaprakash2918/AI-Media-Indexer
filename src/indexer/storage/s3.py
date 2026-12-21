@@ -1,5 +1,7 @@
 from contextlib import closing
 
+from indexer.telemetry import tracked
+
 from .base import bounds, check_range, new_key, validate
 
 
@@ -23,15 +25,18 @@ class S3:
             ),
         )
 
+    @tracked
     def put_staged(self, stream):
         key = new_key()
         self.client.upload_fileobj(stream, self.bucket, key)
         return key
 
+    @tracked
     def stat(self, key):
         result = self.client.head_object(Bucket=self.bucket, Key=validate(key))
         return result["ContentLength"], result["ETag"]
 
+    @tracked
     def promote(self, key, kind="derived"):
         target = validate(new_key(kind))
         source = {"Bucket": self.bucket, "Key": validate(key, "stage")}
@@ -42,6 +47,7 @@ class S3:
         self.client.delete_object(**source)
         return target
 
+    @tracked
     def exists(self, key):
         from botocore.exceptions import ClientError
 
@@ -53,6 +59,7 @@ class S3:
                 return False
             raise
 
+    @tracked
     def read_range(self, key, start, end, version):
         size, actual = self.stat(key)
         bounds(start, end, size)
@@ -70,5 +77,6 @@ class S3:
                 raise ValueError("Truncated range")
             return data
 
+    @tracked
     def delete_derivative(self, key):
         self.client.delete_object(Bucket=self.bucket, Key=validate(key, "derived"))

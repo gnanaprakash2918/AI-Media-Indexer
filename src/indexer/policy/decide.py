@@ -2,8 +2,10 @@ from sqlalchemy import exists, func, select
 
 from indexer.api.deps import within
 from indexer.db import tables as t
+from indexer.telemetry import decision
 
 
+@decision
 async def decide(db, user, revision_id, purpose, generation, epoch):
     """Conservative whole-record permission for a fully reviewed non-personal source."""
     rows = await db.execute(
@@ -39,6 +41,7 @@ async def decide(db, user, revision_id, purpose, generation, epoch):
     )
 
 
+@decision
 async def owner(db, user, participant_id, purpose):
     b = t.bindings.c
     g = t.grants.c

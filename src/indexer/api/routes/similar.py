@@ -17,6 +17,7 @@ from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
 from indexer.search import explain, rerank
 from indexer.search.moments import combine
+from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
 from .review import playback_path
@@ -87,6 +88,7 @@ async def visual_matches(db, user, revision, question):
     return sorted(hits, key=lambda h: -h[1])
 
 
+@tracked
 async def question_vector(query):
     try:
         return (
@@ -153,6 +155,7 @@ def label_terms(text):
     )
 
 
+@tracked
 async def multimodal(
     body, user, db, *, video_ids=(), channels=(), literal=(), limit=12, require_overlap=False
 ):
@@ -202,6 +205,7 @@ async def multimodal(
         missing.add("multilingual")
         text_requested = False
     if not visual_requested and not text_requested and not signal_videos:
+        fusion_summary([], missing, frames=0)
         return {"items": [], "missing": sorted(missing), "visual": None}
     if not body.query.strip():
         raise HTTPException(422)
@@ -316,6 +320,15 @@ async def multimodal(
     if not require_overlap and (not channels or "subtitle" in channels):
         ranked = await rerank.rerank(body.query, ranked, language=body.language, limit=limit)
         await check()
+    fusion_summary(
+        ranked[:limit],
+        missing,
+        frames=frame_count,
+        unindexed=unindexed,
+        videos=video_count,
+        candidates=len(ranked),
+        count=len(events),
+    )
     return {
         "items": ranked[:limit],
         "has_more": len(ranked) > limit,

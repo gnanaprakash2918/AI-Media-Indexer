@@ -16,6 +16,7 @@ from indexer.providers.local import enabled
 from indexer.search import explain
 from indexer.search.sequence import Event, frame_events, ordered_pairs
 from indexer.search.track_ids import reference
+from indexer.telemetry import tracked
 
 from .search import snapshot, window
 from .similar import question_vector, visual_scores
@@ -55,6 +56,7 @@ class Sequence(Contract):
     gap_ms: int = Field(default=15000, ge=0, le=60000)
 
 
+@tracked
 async def observations(db, user, row, step):
     revision = str(row.id)
     if step.channel == "subtitle":

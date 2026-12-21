@@ -1,3 +1,4 @@
+import { log } from "../telemetry";
 import type { components } from "./generated";
 export type Session = components["schemas"]["Session"];
 export type Library = components["schemas"]["Library"];
@@ -27,19 +28,57 @@ export function client(
     if (csrf) headers.set("X-CSRF", csrf);
     if (typeof options.body === "string")
       headers.set("Content-Type", "application/json");
-    const response = await fetch("/api/v1" + prefix + path, {
-      ...options,
-      headers,
-      cache: "no-store",
-      signal: options.signal
-        ? AbortSignal.any([options.signal, signal])
-        : signal,
-    });
-    signal.throwIfAborted();
-    if (!response.ok) throw new RequestError(response.status);
-    const value = response.status === 204 ? undefined : await response.json();
-    signal.throwIfAborted();
-    return value as T;
+    const cancellation = options.signal
+      ? AbortSignal.any([options.signal, signal])
+      : signal;
+    const method = options.method ?? "GET";
+    const start = performance.now();
+    let response: Response | undefined;
+    log("DEBUG", "request.start", { path, method });
+    try {
+      response = await fetch("/api/v1" + prefix + path, {
+        ...options,
+        headers,
+        cache: "no-store",
+        signal: cancellation,
+      });
+      cancellation.throwIfAborted();
+      if (!response.ok) throw new RequestError(response.status);
+      const value = response.status === 204 ? undefined : await response.json();
+      cancellation.throwIfAborted();
+      log(method === "GET" ? "DEBUG" : "INFO", "request.end", {
+        path,
+        method,
+        status: response.status,
+        elapsed: performance.now() - start,
+        requestId: response.headers.get("X-Request-ID"),
+      });
+      return value as T;
+    } catch (error) {
+      const aborted = cancellation.aborted;
+      const signedOut =
+        path === "/session" && method === "GET" && response?.status === 401;
+      log(
+        aborted || signedOut
+          ? "DEBUG"
+          : response && !response.ok && response.status < 500
+            ? "WARNING"
+            : "ERROR",
+        aborted
+          ? "request.cancelled"
+          : response?.ok
+            ? "request.invalid"
+            : "request.failed",
+        {
+          path,
+          method,
+          status: response?.status,
+          elapsed: performance.now() - start,
+          requestId: response?.headers.get("X-Request-ID"),
+        },
+      );
+      throw error;
+    }
   };
 }
 export function post(value: unknown, key = crypto.randomUUID()) {

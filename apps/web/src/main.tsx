@@ -1,3 +1,4 @@
+import { startDiagnostics } from "./telemetry";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import "@fontsource-variable/inter/index.css";
@@ -14,6 +15,7 @@ try {
 } catch {
   /* Start in dark mode when the preference is unavailable. */
 }
+startDiagnostics();
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <App />

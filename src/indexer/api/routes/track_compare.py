@@ -11,10 +11,12 @@ from indexer.db import tables as t
 from indexer.policy.tracks import PYTHON, permitted
 from indexer.storage import store
 from indexer.storage.local import Local
+from indexer.telemetry import tracked
 
 _busy = asyncio.Semaphore(1)
 
 
+@tracked
 async def compare(db, user, source, kind, fragment, window_ms, query, *, offset=0):
     k, f, d = t.tracks.c, t.fragments.c, t.detections.c
     query = (

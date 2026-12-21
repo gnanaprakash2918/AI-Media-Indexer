@@ -2,6 +2,8 @@
 
 **Local development candidate.** The local owner can approve reviewed non-personal recordings with optional subtitles. Start with the fixture below, then follow [GPU model setup](docs/models.md) to enable local comparisons. See [operations](docs/operations.md), [limits](docs/limitations.md), [release handoff](docs/release.md) and [resume instructions](docs/progress.md).
 
+For color-coded API, worker, web and browser diagnostics, see [logging and troubleshooting](docs/runbooks/logging.md). Set `$env:INDEXER_LOG_LEVEL = "DEBUG"` before starting a service for detailed events. Set the browser level separately under **Settings → Workspace**.
+
 ## Local architecture
 
 [![From upload to playable clips, including the core index, six optional analyses and prompted mask tracking](docs/architecture.svg)](docs/architecture.svg)

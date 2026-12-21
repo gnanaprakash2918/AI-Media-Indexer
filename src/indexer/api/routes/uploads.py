@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import io
 import json
+import logging
 import re
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from indexer.policy.decide import decide
 from indexer.providers.local import enabled, speech_enabled
 from indexer.search.coverage import coverage
 from indexer.storage import store
+from indexer.telemetry import emit, tracked
 from indexer.worker.scheduler import enqueue
 
 
@@ -149,6 +151,7 @@ async def start(body: Upload, user=upload_user, db=Depends(transaction)):
         .mappings()
         .one()
     )
+    emit("upload.started", bytes_received=row.size)
     return status(row, [])
 
 
@@ -213,9 +216,11 @@ async def put(
                 version=version,
             )
         )
+    emit("upload.chunk", logging.DEBUG, bytes_received=length)
     return {"ordinal": ordinal, "received_bytes": str(length), "digest": digest}
 
 
+@tracked
 def assemble(parts, size):
     backend = store()
     checksum = hashlib.sha256()
@@ -302,6 +307,7 @@ async def complete(
         .where(u.id == uid)
         .values(state="complete", expected_digest=checksum, object_ref=key, revision_id=revision)
     )
+    emit("upload.assembled", bytes_received=row.size)
     return {
         "id": uid,
         "state": "restricted" if video else "complete",
@@ -399,6 +405,7 @@ async def review(
         await tracks.approve_track(db, user, rev.id, duration, kind)
     stage = "subtitle" if side else "transcribe" if audio else "playback"
     job = await enqueue(db, user, user["epoch"], stage, rev.content_digest + (side or ""), rev.id)
+    emit("upload.approved", stage=stage, job_id=job, channels=len(analyses))
     return {
         "video_id": video_id,
         "job_id": job,

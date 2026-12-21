@@ -2,6 +2,8 @@ import os
 import shutil
 from pathlib import Path
 
+from indexer.telemetry import tracked
+
 from .base import bounds, new_key, validate
 
 
@@ -16,6 +18,7 @@ class Local:
     def path(self, key):
         return self.root / validate(key)
 
+    @tracked
     def put_staged(self, stream):
         key = new_key()
         target = self.path(key)
@@ -26,6 +29,7 @@ class Local:
             os.fsync(out.fileno())
         return key
 
+    @tracked
     def promote(self, key, kind="derived"):
         target = new_key(kind)
         dest = self.path(target)
@@ -33,12 +37,15 @@ class Local:
         self.path(validate(key, "stage")).rename(dest)
         return target
 
+    @tracked
     def stat(self, key):
         return identity(self.path(key).stat())
 
+    @tracked
     def exists(self, key):
         return self.path(key).is_file()
 
+    @tracked
     def read_range(self, key, start, end, version):
         with self.path(key).open("rb") as data:
             size, actual = identity(os.fstat(data.fileno()))
@@ -51,5 +58,6 @@ class Local:
                 raise ValueError("Incomplete read")
             return result
 
+    @tracked
     def delete_derivative(self, key):
         self.path(validate(key, "derived")).unlink(missing_ok=True)

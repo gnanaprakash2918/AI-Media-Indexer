@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import io
+import logging
 from contextlib import closing
 from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
@@ -22,6 +23,7 @@ from indexer.providers.local import image_space
 from indexer.search import explain
 from indexer.search.agent import Plan, Scope, clean, evaluate, plan, retry_terms, revise, shortlist
 from indexer.search.parse import Lookup
+from indexer.telemetry import emit, tracked
 
 from . import track_labels as labels
 from .review import playback_path, projected_revision, projected_text
@@ -189,6 +191,7 @@ async def neighbor(db, user, generation, anchor):
     ]
 
 
+@tracked
 async def retrieve(db, user, body, action, query, generation):
     ids = (body.video_id,) if body.video_id else ()
     missing: set[str] = set()
@@ -344,6 +347,7 @@ async def retrieve(db, user, body, action, query, generation):
     ), missing
 
 
+@tracked
 async def hydrate(db, user, generation, hits, body, *, recheck=False):
     sources = {}
     for hit in hits:
@@ -447,6 +451,7 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
     return sources
 
 
+@tracked
 async def inputs(hits, sources, inspected):
     entries = []
     pictures = 0
@@ -676,7 +681,24 @@ async def ask(
     model = grounding.Grounder(request.is_disconnected)
     try:
         async with asyncio.timeout(165):
-            return await run_agent(body, request, user, db, model)
+            result = await run_agent(body, request, user, db, model)
+            for step in result["steps"]:
+                emit(
+                    "agent.step",
+                    logging.DEBUG,
+                    tool=step.get("tool"),
+                    count=step.get("count"),
+                    outcome=step.get("result"),
+                )
+            emit(
+                "agent.complete",
+                strategy=result["strategy"],
+                results=len(result["items"]),
+                missing=len(result["limitations"]),
+                gaps=result["limitations"],
+                outcome=result["state"],
+            )
+            return result
     except TimeoutError:
         raise HTTPException(504, "Evidence review timed out") from None
     finally:

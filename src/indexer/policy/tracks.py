@@ -8,6 +8,7 @@ from sqlalchemy import select
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import settings
+from indexer.telemetry import decision
 
 Kind = Literal["voice", "face", "scene", "ocr", "sound", "object"]
 OCR_PYTHON = Path(".local/ocr/Scripts/python.exe")
@@ -119,6 +120,7 @@ async def approved_purposes(db, user, revisions):
     return reviewed_purposes(reviews, durations, user["epoch"])
 
 
+@decision
 async def permitted(db, user, revision, kind=None):
     approved = await approved_purposes(db, user, [revision])
     return revision in approved and (kind is None or kind in approved[revision])

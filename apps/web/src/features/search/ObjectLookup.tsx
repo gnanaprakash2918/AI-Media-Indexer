@@ -1,3 +1,4 @@
+import { log } from "../../telemetry";
 import { useState } from "react";
 import { ExternalLink, ScanSearch } from "lucide-react";
 import { lookupUrl, objectTerms } from "./objectTerms";
@@ -50,7 +51,10 @@ export function ObjectLookup({
         type="button"
         disabled={!url}
         onClick={() => {
-          if (url) window.open(url, "_blank", "noopener,noreferrer");
+          if (url) {
+            log("INFO", "lookup.open");
+            window.open(url, "_blank", "noopener,noreferrer");
+          }
         }}
       >
         Search the web <ExternalLink size={14} />

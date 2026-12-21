@@ -1,10 +1,18 @@
 name: media-indexer-candidate
+x-service-logs: &service-logs
+  driver: local
+  options:
+    max-size: "8m"
+    max-file: "4"
 x-python: &python
+  logging: *service-logs
   read_only: true
   tmpfs: ["/tmp:size=268435456"]
   mem_limit: 1g
   environment:
     PROFILE: base
+    INDEXER_LOG_FORMAT: json
+    INDEXER_LOG_LEVEL: ${INDEXER_LOG_LEVEL:-INFO}
     AUTH_MODE: oidc
     SESSION_SECRET: ${SESSION_SECRET:?}
     OIDC_METADATA: ${OIDC_METADATA:?}
@@ -35,6 +43,7 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
   web:
+    logging: *service-logs
     image: ${WEB_IMAGE:?}
     read_only: true
     tmpfs: ["/tmp:size=33554432"]

@@ -20,6 +20,7 @@ from indexer.providers.local import SPEECH_PYTHON, enabled, speech_enabled
 from indexer.search.coverage import active_cues
 from indexer.storage import store
 from indexer.storage.local import Local
+from indexer.telemetry import emit, tracked
 from indexer.worker.progress import environment
 from indexer.worker.scheduler import lock_library
 
@@ -28,6 +29,7 @@ from . import text as captions
 from . import vision
 
 
+@tracked
 def preview(path, target, info):
     video = next((s for s in info["streams"] if s["codec_type"] == "video"), None)
     audio = next((s for s in info["streams"] if s["codec_type"] == "audio"), None)
@@ -78,9 +80,11 @@ def preview(path, target, info):
     return bool(video), bool(audio)
 
 
+@tracked
 def recognize(target, language, duration):
     if not speech_enabled():
         raise ValueError("Local speech unavailable")
+    emit("provider.start", provider="speech")
     result = subprocess.run(
         [str(SPEECH_PYTHON.resolve()), "-m", "tools.local_speech", str(target), language],
         timeout=18000,
@@ -95,9 +99,11 @@ def recognize(target, language, duration):
         for start, end, text in data["cues"]
         if 0 <= start < min(end, duration) and text.strip()
     ]
+    emit("provider.batch", provider="speech", cues=len(cues))
     return data["language"], cues
 
 
+@tracked
 def prepare(rev, side, language, report):
     backend = store()
     with TemporaryDirectory() as scratch:
@@ -255,6 +261,13 @@ async def index(job):
         )
     if job.stage == "frames" and not vectors:
         raise ValueError("No visual encoder")
+    emit(
+        "job.indexed",
+        cues=len(cues) + len(projected),
+        frames=sum(len(times) for times, _ in vectors),
+        count=len(caption_vectors),
+        unit="embeddings",
+    )
     await progress("job.publishing")
 
     async def publish(db, job, rows):

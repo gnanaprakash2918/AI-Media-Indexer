@@ -1,3 +1,4 @@
+import { log } from "../../telemetry";
 import "./clip.css";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -143,6 +144,7 @@ function Player({
     const node = media.current!,
       modal = dialog.current!;
     modal.showModal();
+    log("DEBUG", "preview.open");
     const abort = new AbortController();
     let tick = 0;
     function update() {
@@ -183,6 +185,7 @@ function Player({
       node.removeAttribute("src");
       node.load();
       modal.close();
+      log("DEBUG", "preview.close");
     };
   }, [api, id, hit.video_id, start, end]);
   return (

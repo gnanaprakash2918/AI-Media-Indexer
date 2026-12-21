@@ -1,9 +1,11 @@
+import { log } from "./telemetry";
 import { useEffect, useState } from "react";
 export function Health() {
   const [status, setStatus] = useState("Connecting");
   useEffect(() => {
     const controller = new AbortController();
     let timer: number;
+    let last: boolean | undefined;
     async function check() {
       let online = false;
       try {
@@ -19,6 +21,12 @@ export function Health() {
         if (controller.signal.aborted) return;
       }
       if (!controller.signal.aborted) {
+        if (last !== online)
+          log(
+            online ? "INFO" : "WARNING",
+            online ? "health.online" : "health.offline",
+          );
+        last = online;
         setStatus(online ? "API online" : "API unavailable");
         timer = window.setTimeout(check, online ? 20000 : 2000);
       }
