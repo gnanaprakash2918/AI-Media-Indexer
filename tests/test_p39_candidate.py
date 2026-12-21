@@ -33,6 +33,8 @@ def test_source_only_and_complete():
         assert not allowed(p)
     assert allowed("apps/web/public/platform.svg")
     assert allowed(".env.example")
+    assert allowed("RUN.md")
+    assert not allowed("personal-notes.md")
     phases = {
         f"P{i:02}": {"state": "verified", "blocked_by": [], "checks": [{"exit": 0}]}
         for i in range(40)

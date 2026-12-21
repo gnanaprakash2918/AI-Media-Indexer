@@ -1,0 +1,102 @@
+# Run AI Media Indexer on Windows
+
+Open **Docker Desktop** and wait for it to start. Open **three PowerShell tabs**.
+Run each block in its own tab and keep all three tabs open. If a command fails,
+stop there and check the error before continuing.
+
+This checkout is already set up. For a new checkout, follow [First run](#first-run) first.
+
+## Tab 1 — Storage and API
+
+```powershell
+Set-Location 'D:\AI-Media-Indexer'
+docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
+docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
+uv run alembic upgrade head
+uv run uvicorn indexer.api.main:app --no-proxy-headers --host 127.0.0.1 --port 18001 --no-access-log
+```
+
+Wait for `Application startup complete`. The API listens on port 18001.
+
+## Tab 2 — Indexing worker
+
+```powershell
+Set-Location 'D:\AI-Media-Indexer'
+uv run python -m indexer.worker
+```
+
+Leave this running so uploads can be indexed.
+
+## Tab 3 — Check the API and start the web app
+
+```powershell
+Set-Location 'D:\AI-Media-Indexer'
+$env:API_URL = 'http://127.0.0.1:18001'
+Invoke-RestMethod 'http://127.0.0.1:18001/health/ready'
+npm.cmd --prefix apps/web run dev -- --host localhost --port 5173 --strictPort
+```
+
+Look for `status` equal to `ready`, then open **[http://localhost:5173](http://localhost:5173/)**.
+With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
+
+## Restart after a clustering update
+
+1. Check **Jobs** and wait for active indexing to finish.
+2. Press **Ctrl+C** in the worker and API tabs. Leave Docker and the web app running.
+3. For a clustering-only update, rerun the `uv run uvicorn` line in tab 1,
+   wait for startup, then rerun the worker command in tab 2.
+4. Refresh the studio. In **Faces & voices**, choose a recording and click
+   **Group similar** separately under **Faces** and **Voices**.
+
+Grouping preserves manual edits and uses existing detections. **Run again**
+replaces that analysis, including its names and edits.
+
+## Troubleshooting
+
+- **API unavailable** — Open [API readiness](http://127.0.0.1:18001/health/ready).
+  If it fails, check tab 1 and run the storage status command below in a spare tab.
+  If it returns `ready`, check that tab 3 points to port 18001 and refresh.
+- **Jobs stay queued** — Check tab 2 for errors. Start the worker if it stopped.
+- **Port already in use** — Check the existing tabs before starting a second copy.
+- **Missing models** — Run the two model checks below. See [speech and visual setup](docs/models.md#windows-setup)
+  and [face and voice setup](docs/ui.md#optional-model-setup-on-windows) for installation.
+
+```powershell
+Set-Location 'D:\AI-Media-Indexer'
+docker compose --env-file .env -f infra/compose.yaml ps
+uv run python -m tools.weights check all
+uv run python -m tools.track_models
+```
+
+## Stop without deleting data
+
+Wait for active jobs to finish. Press **Ctrl+C** in each tab, then run this in tab 1.
+
+```powershell
+docker compose --env-file .env -f infra/compose.yaml stop
+```
+
+Keep the Docker volumes, `.env` and `.local` together. They contain your data,
+configuration, models and keys.
+
+## First run
+
+Only use this section for a **new checkout**. Install Git, uv, Python 3.12,
+Node.js 22.12 or newer, Docker Desktop, FFmpeg and FFprobe. Adjust the path if needed.
+
+```powershell
+Set-Location 'D:\AI-Media-Indexer'
+uv sync --locked
+npm.cmd --prefix apps/web ci
+uv run python -m tools.dev init
+docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
+docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
+uv run alembic upgrade head
+uv run python -m tools.dev seed
+uv run python -m tools.make_fixture --out .local/fixtures
+```
+
+Install the [optional models](docs/models.md) you need. Start the API with the
+last line of tab 1, then follow tabs 2 and 3. To try a generated clip, open
+**Ingest media**, choose `lantern.mp4` and `lantern.srt` in `.local\fixtures`,
+select **Start upload**, then **Approve and index**. Follow progress in **Jobs**.

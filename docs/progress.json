@@ -1090,13 +1090,13 @@
             "tests/test_p39_candidate.py"
           ],
           "exit": 0,
-          "seconds": 3.734
+          "seconds": 2.453
         }
       ],
       "blocked_by": [
         "P03 and downstream acceptance gates, independent operator reproduction, labeled multilingual and long/live tests, cross-store purge and restore, signed images and rollback approval remain open."
       ],
-      "revision_or_diff_id": "c1443c869e05ede0d655d3c927ffded7c978c94f217b3da230c16cf4068db6c0",
+      "revision_or_diff_id": "83946ecdf227c562f2a3c9260777eddbed0becb8bf17d5dc19073571a4a15dcb",
       "receipt": "docs/receipts/P39.md"
     }
   },

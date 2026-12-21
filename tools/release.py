@@ -37,6 +37,7 @@ ROOT_FILES = {
     "AGENTS.md",
     "BUILD.md",
     "README.md",
+    "RUN.md",
     "alembic.ini",
     "pyproject.toml",
     "uv.lock",
