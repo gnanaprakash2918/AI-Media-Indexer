@@ -68,12 +68,10 @@ export function useClusterEditor(
   const offset =
     Math.min(page, Math.max(0, Math.ceil(filtered.length / 24) - 1)) * 24;
   const visible = filtered.slice(offset, offset + 24);
-  const ids = open
-    ? visible
-        .filter(([, rows]) => selectable(rows))
-        .map(([, rows]) => rows[0].id)
-        .join(",")
-    : "";
+  const ids = visible
+    .filter(([, rows]) => selectable(rows))
+    .map(([, rows]) => rows[0].id)
+    .join(",");
   type Samples = Record<
     string,
     { start_ms: number; end_ms: number; box?: number[] }
@@ -218,6 +216,11 @@ export function useClusterEditor(
     set(rows);
     requestAnimationFrame(() => editor.current?.focus());
   }
+  function addTo(id: string) {
+    begin();
+    mode("move");
+    target(id);
+  }
   function close() {
     if (saving) return;
     show(false);
@@ -228,17 +231,32 @@ export function useClusterEditor(
     if (!row || row.state !== "estimated") return null;
     if (!open)
       return (
-        <button
-          className="cluster-start"
-          type="button"
-          onClick={() => {
-            enter();
-            begin([], hit);
-          }}
-        >
-          <ArrowRightLeft size={15} />
-          Move clip
-        </button>
+        <div className="row clip-choices">
+          <button
+            className="cluster-start"
+            type="button"
+            onClick={() => {
+              enter();
+              begin([], hit);
+            }}
+          >
+            <ArrowRightLeft size={15} />
+            Move clip
+          </button>
+          {total(groups.get(hit.group_id) ?? []) > 1 && (
+            <button
+              className="cluster-start"
+              type="button"
+              onClick={() => {
+                enter();
+                begin([], hit);
+                mode("detach");
+              }}
+            >
+              <Unlink size={15} /> Separate clip
+            </button>
+          )}
+        </div>
       );
     const choice = selected.get(row.id);
     const whole = !!choice && !choice.fragments;
@@ -347,6 +365,12 @@ export function useClusterEditor(
             <X size={16} />
           </button>
         </div>
+        {action === "move" && targetGroup && !count && (
+          <p className="cluster-feedback" role="status">
+            Select other groups below or choose individual clips to add to{" "}
+            {targetGroup[1][0].label}.
+          </p>
+        )}
         <p>
           Type a name on each card. Press Enter for the next ID, then save the
           names together. Select clusters, tracks or individual clips to regroup
@@ -681,5 +705,19 @@ export function useClusterEditor(
       </section>
     );
   }
-  return { open, begin, close, clip, panel, saving };
+  return {
+    open,
+    begin,
+    addTo,
+    close,
+    clip,
+    panel,
+    saving,
+    samples,
+    visible,
+    offset,
+    previous: () => go(Math.max(0, offset / 24 - 1)),
+    next: () => go(offset / 24 + 1),
+    firstPage: () => go(0),
+  };
 }

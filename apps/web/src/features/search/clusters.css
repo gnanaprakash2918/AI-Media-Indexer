@@ -166,3 +166,7 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
+
+.clip-choices .cluster-start {
+  flex: 1 1 auto;
+}

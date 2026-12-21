@@ -475,16 +475,17 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p17_tracks.py"
+            "tests/test_p17_tracks.py",
+            "tests/test_p17_auto_groups.py"
           ],
           "exit": 0,
-          "seconds": 4.375
+          "seconds": 3.938
         }
       ],
       "blocked_by": [
-        "Local reviewed nonpersonal scope only. Bulk comparison is bounded to 512 samples. Independent clustering accuracy, tracker replay and production consent remain open."
+        "Local reviewed nonpersonal source scope only. Independent grouping accuracy, production consent, cross-source identity linkage, tracker replay and full-duration qualification remain open. Automatic groups have at most 1000 tracks. A fresh full analysis replaces prior edits."
       ],
-      "revision_or_diff_id": "cc088125f2b1b073c386c44a0396c1d3ccd51dee2eb28025d6b49b983128fb6d",
+      "revision_or_diff_id": "ad06b88797ac7b8ff98d328ad027d8db131ae750ad57a7eb71155be3d8f05d48",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

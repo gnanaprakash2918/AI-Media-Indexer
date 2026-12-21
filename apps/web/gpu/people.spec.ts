@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { peopleFixture } from "./peopleFixture";
+import { peopleFixture, reviewAutomaticFaces } from "./peopleFixture";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -142,6 +142,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
     await expect(clips).toHaveCount(2);
+    await reviewAutomaticFaces(page);
     const groupName = page.getByLabel("Group name", { exact: true });
     await clips
       .first()

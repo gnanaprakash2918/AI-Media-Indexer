@@ -802,8 +802,9 @@ function AnalysisOptions({
         ))}
       </div>
       <small>
-        Face and voice tracks stay separate. Silent videos skip audio analysis.
-        Select a target in Tracking &amp; masks to create a SAM mask.
+        Similar faces and voices are grouped separately within this recording.
+        Review the groups in Faces &amp; voices. Silent videos skip audio
+        analysis. Select a target in Tracking &amp; masks to create a SAM mask.
       </small>
     </fieldset>
   );

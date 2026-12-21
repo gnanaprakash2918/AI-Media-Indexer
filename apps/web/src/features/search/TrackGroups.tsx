@@ -1,6 +1,18 @@
+import { Preview } from "../library/Preview";
+import { Clip } from "./Clip";
 import { useMemo, useRef, useState } from "react";
 import { useClusterEditor } from "./ClusterEditor";
-import { ScanFace, AudioLines, Tags, X, Layers3 } from "lucide-react";
+import {
+  ScanFace,
+  AudioLines,
+  Tags,
+  X,
+  Layers3,
+  Plus,
+  Sparkles,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { post, RequestError, type Client } from "../../api/client";
 
 export type Track = {
@@ -12,6 +24,7 @@ export type Track = {
   count: number;
   first_ms: number;
   revision: number;
+  automatic?: boolean;
 };
 type Kind = "face" | "voice";
 export function labelTracks(
@@ -46,12 +59,15 @@ export function useGroups(
   kind: Kind,
   tracks: Track[],
   reload: () => void,
+  groupingAvailable: boolean,
 ) {
   const groups = useMemo(() => cluster(tracks), [tracks]);
   const [selected, pick] = useState<string[]>([]);
   const [name, write] = useState("");
   const [query, search] = useState("");
   const [confirmRemove, askRemoval] = useState(false);
+  const [grouping, comparing] = useState(false);
+  const [groupMessage, inform] = useState("");
   const [saving, wait] = useState(false);
   const [problem, fail] = useState("");
   const [message, notify] = useState("");
@@ -128,6 +144,43 @@ export function useGroups(
     );
   }
   function panel(current: string, filter: (id: string) => void) {
+    const focused = groups.get(current);
+    const untouched = tracks.filter(
+      (t) => t.state === "estimated" && t.revision === 0,
+    );
+    async function groupSimilar() {
+      if (grouping || saving) return;
+      comparing(true);
+      inform("");
+      try {
+        const result = await api<{ groups: number; members: number }>(
+          "/videos/" + video + "/tracks/" + kind + "/auto-group",
+          post({ decision: "reviewed_local_nonpersonal" }),
+        );
+        inform(
+          result.groups
+            ? "Grouped " +
+                result.members +
+                " tracks into " +
+                result.groups +
+                (result.groups === 1 ? " cluster." : " clusters.")
+            : "No additional matches were strong enough to group.",
+        );
+        if (result.groups) {
+          filter("");
+          reload();
+        }
+      } catch (error) {
+        inform(
+          error instanceof RequestError && error.status === 409
+            ? "Tracks changed. Refresh and try grouping again."
+            : "Grouping unavailable. Check local models and recording access.",
+        );
+      } finally {
+        comparing(false);
+      }
+    }
+
     async function remove() {
       if (saving || !confirmRemove || selected.length !== 1 || !rows.length)
         return;
@@ -205,7 +258,7 @@ export function useGroups(
           <button
             type="button"
             aria-pressed={editor.open}
-            disabled={saving || editor.saving}
+            disabled={saving || editor.saving || grouping}
             onClick={() => {
               if (editor.open) editor.close();
               else {
@@ -223,40 +276,147 @@ export function useGroups(
             placeholder="Find by name, number or ID"
             value={query}
             maxLength={64}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {
+              editor.firstPage();
+              search(e.target.value);
+            }}
           />
         </div>
-        <div className="track-choices" aria-label="Track filter">
+        <div className="row group-navigation">
           <button aria-pressed={!current} onClick={() => filter("")}>
             All clips
           </button>
-          {filtered.map(([id, items]) => {
-            const count = items.reduce((n, t) => n + t.count, 0);
-            return (
-              <button
-                key={id}
-                aria-pressed={current === id}
-                onClick={() => filter(id)}
-              >
-                {kind === "face" ? (
-                  <ScanFace size={16} />
-                ) : (
-                  <AudioLines size={16} />
-                )}
-                {items[0].label}
-                <small>
-                  {count} {count === 1 ? "clip" : "clips"}
-                </small>
-              </button>
-            );
-          })}
-          {!filtered.length && <small>No matching groups</small>}
+          {!editor.open && !rows.length && (
+            <>
+              {focused?.[0]?.state === "estimated" && (
+                <>
+                  <button
+                    disabled={grouping}
+                    onClick={() => choose([current], true)}
+                  >
+                    <Tags size={15} />{" "}
+                    {focused[0].label === focused[0].original
+                      ? "Name group"
+                      : "Rename group"}
+                  </button>
+                  {groups.size > 1 && (
+                    <button
+                      disabled={grouping}
+                      onClick={() => {
+                        search("");
+                        editor.addTo(current);
+                        filter("");
+                      }}
+                    >
+                      <Plus size={16} /> Add clips
+                    </button>
+                  )}
+                </>
+              )}
+              {groupingAvailable && untouched.length > 1 && (
+                <button
+                  className="end"
+                  disabled={grouping}
+                  onClick={groupSimilar}
+                  title="Compare only untouched tracks from this recording. Your edits stay in place."
+                >
+                  <Sparkles size={16} />
+                  {grouping ? "Comparing…" : "Group similar"}
+                </button>
+              )}
+            </>
+          )}
         </div>
+        {groupMessage && (
+          <p role="status" className="cluster-feedback">
+            {groupMessage}
+          </p>
+        )}
+        {!editor.open && (
+          <>
+            <div
+              className="group-gallery"
+              role="region"
+              aria-label={kind === "face" ? "Face groups" : "Voice groups"}
+            >
+              {editor.visible.map(([id, items]) => {
+                const first = items[0];
+                const count = items.reduce((n, t) => n + t.count, 0);
+                const sample = editor.samples[first.id];
+                const automatic =
+                  (items.length > 1 && items.some((t) => t.automatic)) ||
+                  (kind === "voice" && first.revision === 0 && count > 1);
+                return (
+                  <article key={id} className={current === id ? "chosen" : ""}>
+                    <button
+                      aria-pressed={current === id}
+                      onClick={() => filter(current === id ? "" : id)}
+                    >
+                      <span className="group-portrait">
+                        {kind === "face" && sample?.box ? (
+                          <Preview
+                            api={api}
+                            video={video}
+                            at={sample.start_ms}
+                            box={sample.box}
+                            crop
+                          />
+                        ) : kind === "face" ? (
+                          <ScanFace size={26} />
+                        ) : (
+                          <AudioLines size={26} />
+                        )}
+                      </span>
+                      <strong dir="auto">{first.label}</strong>
+                      <small>
+                        {count} {count === 1 ? "clip" : "clips"}
+                      </small>
+                      {automatic && (
+                        <small className="auto-label">
+                          <Sparkles size={12} /> Auto
+                        </small>
+                      )}
+                    </button>
+                    {kind === "voice" && sample && (
+                      <Clip
+                        api={api}
+                        channel="tracks"
+                        hit={{
+                          video_id: video,
+                          title: first.label,
+                          start_ms: sample.start_ms,
+                          end_ms: sample.end_ms,
+                        }}
+                      />
+                    )}
+                  </article>
+                );
+              })}
+              {!filtered.length && <small>No matching groups</small>}
+            </div>
+            {filtered.length > 24 && (
+              <div className="row">
+                <button disabled={!editor.offset} onClick={editor.previous}>
+                  <ChevronLeft size={15} /> Previous groups
+                </button>
+                <small>
+                  {editor.offset / 24 + 1} / {Math.ceil(filtered.length / 24)}
+                </small>
+                <button
+                  disabled={editor.offset + 24 >= filtered.length}
+                  onClick={editor.next}
+                >
+                  Next groups <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
+          </>
+        )}
         {editor.panel(current, filter)}
         {!rows.length && !editor.open && (
           <small>
-            Use Manage clusters to merge groups or separate clips. Select Group
-            on clips to name their tracks together.
+            Select a group to name it or add clips. Use Manage clusters to merge
+            groups, move clips or separate a match.
           </small>
         )}
         {message && <p role="status">{message}</p>}
@@ -302,7 +462,8 @@ export function useGroups(
                 {selected.length > 1 ? "Group & save" : "Save name"}
               </button>
               {selected.length === 1 &&
-                rows.some((t) => t.label !== t.original) && (
+                (rows.length > 1 ||
+                  rows.some((t) => t.label !== t.original)) && (
                   <button
                     type="button"
                     disabled={saving}

@@ -27,7 +27,11 @@ type Source = {
   job: { id: string; state: string } | null;
   tracks: Track[];
 };
-type Catalog = { available: boolean; items: Source[] };
+type Catalog = {
+  available: boolean;
+  grouping_available: boolean;
+  items: Source[];
+};
 type Hit = {
   explanation?: Explanation;
   id: string;
@@ -60,8 +64,8 @@ export function Tracks({ api, root }: ToolProps) {
       <header>
         <h1>Faces &amp; voices</h1>
         <p>
-          Find appearances and speech turns within a recording. Each label
-          belongs to one recording.
+          Similar appearances and speaker turns are grouped automatically within
+          each recording. Review a group to name it or correct a match.
         </p>
       </header>
       <div className="row track-tabs">
@@ -197,15 +201,16 @@ function Collection({
           api={api}
           root={root}
           source={selected}
+          groupingAvailable={catalog.grouping_available}
           reload={() => refresh((n) => n + 1)}
           kind={kind}
         />
       )}
       <p className="track-note">
         <ShieldCheck size={17} /> Local analysis is limited to reviewed
-        non-personal media. Automatic groups reset every five minutes. Use local
-        aliases only. Face visibility and voice similarity cannot establish who
-        is speaking on screen.
+        non-personal media. Automatic groups are estimates. Use local aliases
+        only. Face visibility and voice similarity cannot establish who is
+        speaking on screen.
       </p>
     </>
   );
@@ -292,7 +297,7 @@ function IndexControl({
             {kind === "face"
               ? "face positions and clip intervals"
               : "voice labels and speech intervals"}{" "}
-            for local search.{" "}
+            for local search. Similar tracks will be grouped automatically.{" "}
             {source.tracks.length > 0 &&
               "Running again replaces these tracks and clears their names and groups."}
           </p>
@@ -322,13 +327,26 @@ function Diary({
   source,
   kind,
   reload,
-}: ToolProps & { source: Source; kind: Kind; reload: () => void }) {
+  groupingAvailable,
+}: ToolProps & {
+  source: Source;
+  kind: Kind;
+  reload: () => void;
+  groupingAvailable: boolean;
+}) {
   const [anchor, compare] = useState<Hit | null>();
   const windows = Array.from(
     new Set(source.tracks.map((t) => Math.floor(t.first_ms / 300000) * 300000)),
   );
   const [windowMs, chooseWindow] = useState<number | null>(null);
-  const groups = useGroups(api, source.video_id, kind, source.tracks, reload);
+  const groups = useGroups(
+    api,
+    source.video_id,
+    kind,
+    source.tracks,
+    reload,
+    groupingAvailable,
+  );
   const [track, set] = useState("");
   useEffect(() => {
     if (groups.organizing) compare(undefined);
@@ -365,6 +383,12 @@ function Diary({
   }, [api, source.video_id, source.tracks, kind, offset, track, words]);
   return (
     <section>
+      {!groupingAvailable && (
+        <p role="status">
+          Automatic comparison is unavailable. You can still organize these
+          tracks manually.
+        </p>
+      )}
       {groups.panel(track, (id) => {
         move(0);
         set(id);

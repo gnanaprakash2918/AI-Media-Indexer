@@ -2,6 +2,7 @@
 
 import json
 import sys
+from bisect import bisect_left, insort
 from functools import cache
 
 import numpy as np
@@ -22,23 +23,48 @@ def clusters(rows, vectors, threshold):
     valid = {i: v for i, vec in enumerate(vectors) if (v := normalized(vec)) is not None}
     if len(valid) < 2:
         return []
-    order = sorted(valid, key=lambda i: (rows[i]["start_ms"], i))
+
+    def spans(i):
+        row = rows[i]
+        return row.get("spans") or [(row["start_ms"], row["end_ms"])]
+
+    order = sorted(valid, key=lambda i: (spans(i)[0][0], i))
     matrix = np.stack([valid[i] for i in order])
-    similarities = matrix @ matrix.T
     groups: list[list[int]] = []
-    for i, ref in enumerate(order):
-        candidates = []
-        for group in groups:
-            if rows[order[group[-1]]]["end_ms"] > rows[ref]["start_ms"]:
-                continue
-            score = min(float(similarities[i, j]) for j in group)
-            if score >= threshold:
-                candidates.append((score, group))
-        candidates.sort(key=lambda choice: -choice[0])
-        if candidates and (len(candidates) == 1 or candidates[0][0] - candidates[1][0] >= 0.06):
-            candidates[0][1].append(i)
-        else:
-            groups.append([i])
+    intervals: list[list[tuple[int, int]]] = []
+    leaders = np.empty(len(order), dtype=np.int32)
+    # Bound pairwise similarity storage even on a long recording. A group must
+    # match its first observation, then every other member, before admission.
+    for base in range(0, len(order), 64):
+        stop = min(base + 64, len(order))
+        block = matrix[base:stop] @ matrix[:stop].T
+        for i in range(base, stop):
+            times = spans(order[i])
+            scores = block[i - base]
+            candidates = []
+            for j in np.flatnonzero(scores[leaders[: len(groups)]] >= threshold):
+                group = groups[j]
+                if len(group) >= 1000:
+                    continue
+                taken = intervals[j]
+                if any(
+                    (pos := bisect_left(taken, (b,))) and taken[pos - 1][1] > a for a, b in times
+                ):
+                    continue
+                score = float(scores[group].min())
+                if score >= threshold:
+                    candidates.append((score, j))
+            candidates.sort(reverse=True)
+            if candidates and (len(candidates) == 1 or candidates[0][0] - candidates[1][0] >= 0.06):
+                selected = candidates[0][1]
+            else:
+                selected = len(groups)
+                leaders[selected] = i
+                groups.append([])
+                intervals.append([])
+            groups[selected].append(i)
+            for a, b in times:
+                insort(intervals[selected], (a, b))
     return [
         [order[j] for j in group]
         for group in sorted(groups, key=len, reverse=True)
@@ -173,10 +199,13 @@ if __name__ == "__main__":
     kind, path = sys.argv[1:3]
     mode = sys.argv[3] if len(sys.argv) > 3 else "anchor"
     rows = json.load(sys.stdin)
-    if not 0 < len(rows) <= 512 or mode not in ("clusters", "anchor"):
+    limit = 50000 if mode == "automatic" else 512
+    if not 0 < len(rows) <= limit or mode not in ("automatic", "clusters", "anchor"):
         raise ValueError("Invalid window")
     vectors, threshold = representatives(kind, path, rows)
     result = (
-        clusters(rows, vectors, threshold) if mode == "clusters" else compare(vectors, threshold)
+        clusters(rows, vectors, threshold)
+        if mode in ("automatic", "clusters")
+        else compare(vectors, threshold)
     )
     print(json.dumps(result))

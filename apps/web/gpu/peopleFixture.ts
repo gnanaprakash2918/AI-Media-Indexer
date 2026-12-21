@@ -90,3 +90,26 @@ export async function peopleFixture(page: Page, dir: string) {
   });
   return { api, video, button };
 }
+
+export async function reviewAutomaticFaces(page: Page) {
+  const gallery = page.getByRole("region", { name: "Face groups" });
+  await expect(gallery.locator("article")).toHaveCount(1);
+  const automatic = gallery.getByRole("button", {
+    name: /Face 1.*2 clips.*Auto/,
+  });
+  await expect(automatic).toBeVisible();
+  await expect(automatic.locator("canvas")).toHaveAttribute(
+    "data-ready",
+    "true",
+    { timeout: 15000 },
+  );
+  await page.screenshot({
+    path: "../../.local/screens/automatic-faces.png",
+    fullPage: true,
+  });
+  await automatic.click();
+  await page.getByRole("button", { name: "Name group", exact: true }).click();
+  await page.getByRole("button", { name: "Ungroup all", exact: true }).click();
+  await expect(gallery.locator("article")).toHaveCount(2);
+  await expect(gallery.getByText("Auto", { exact: true })).toHaveCount(0);
+}

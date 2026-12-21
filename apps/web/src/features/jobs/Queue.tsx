@@ -155,6 +155,10 @@ function activity(row: Job) {
   if (row.state === "retry_wait") return "Waiting to retry";
   if (row.state === "failed") return "Stopped · Open the job to retry";
   if (row.state !== "running") return row.state;
+  if (row.step === "job.clustering")
+    return row.stage === "face"
+      ? "Grouping matching face appearances"
+      : "Grouping similar speaker turns";
   return row.step === "job.preparing"
     ? "Preparing a playable copy"
     : row.step === "job.publishing"

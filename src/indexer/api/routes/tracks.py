@@ -5,13 +5,14 @@ import unicodedata
 from typing import Literal
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from pydantic import Field
 from sqlalchemy import and_, func, or_, select
 
 from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
+from indexer.media import grouping
 from indexer.policy.tracks import (
     STREAMS,
     Kind,
@@ -146,6 +147,20 @@ async def similar_tracks(
     )
 
 
+@library.post("/videos/{video_id}/tracks/{kind}/auto-group")
+async def auto_group_tracks(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    body: Approval,
+    request: Request,
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    from .auto_groups import run
+
+    return await run(db, user, video_id, kind, request)
+
+
 @library.post("/videos/{video_id}/tracks/{kind}/labels")
 async def edit_tracks(
     video_id: UUID,
@@ -162,6 +177,8 @@ async def edit_tracks(
     ).first()
     if not row or not await permitted(db, user, row.id, kind):
         raise HTTPException(404)
+    if kind != "mask":
+        await ensure_editable(db, user, row.id, kind)
     return await labels.apply(db, user, published(user, row.id, kind), kind, body, idempotency_key)
 
 
@@ -330,6 +347,9 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
                     labels.original(user),
                     labels.revision(user),
                     labels.group_id(user),
+                    (labels.latest(user, t.corrections.c.reason_code) == "automatic").label(
+                        "automatic"
+                    ),
                 )
                 .join(t.fragments, f.track_id == k.id)
                 .where(within(t.fragments, user), k.revision_id.in_(eligible))
@@ -350,7 +370,11 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
                         "tracks": tracks.get(row.id, []),
                     }
                 )
-    return {"available": installed(kind), "items": results}
+    return {
+        "available": installed(kind),
+        "grouping_available": kind in ("face", "voice") and grouping.available(kind),
+        "items": results,
+    }
 
 
 def track_query(query):

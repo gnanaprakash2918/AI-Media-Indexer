@@ -11,6 +11,7 @@ from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.domain.errors import Conflict
+from indexer.media import grouping
 from indexer.media.tracking import Tracker, validate_box
 from indexer.policy.tracks import METHODS, OCR_PYTHON, PYTHON, installed, permitted
 from indexer.storage import store
@@ -161,7 +162,7 @@ async def erase(db, user, rev, kind=None, *, selected=None):
     await db.execute(t.tracks.delete().where(t.tracks.c.id.in_(tracks)))
 
 
-async def publish(db, job, rows):
+async def publish(db, job, rows, *, groups=()):
     kind = job.stage
     if not await permitted(db, job, job.revision_id, kind):
         raise Conflict
@@ -238,6 +239,8 @@ async def publish(db, job, rows):
     ):
         for offset in range(0, len(records), 500):
             await db.execute(table.insert(), records[offset : offset + 500])
+    if groups:
+        await grouping.persist(db, job, {t["birth_key"]: t for t in tracks}, groups)
 
 
 async def analyze(job):
@@ -331,5 +334,23 @@ async def analyze(job):
             if proc.returncode is None:
                 proc.kill()
                 await task
+    groups = []
+    if job.stage in ("face", "voice") and len(rows) > 1:
+        await check("job.clustering")
+
+        async def recheck():
+            await check()
+            if backend.stat(row.object_ref) != (row.size, row.version):
+                raise ValueError("Rendition changed")
+
+        try:
+            groups = await grouping.compare(job.stage, backend.path(row.object_ref), rows, recheck)
+        except grouping.ComparisonUnavailable:
+            # Detection remains useful if optional appearance comparison fails.
+            grouping.unavailable(job.stage)
+
+    async def publish_grouped(db, job, results):
+        await publish(db, job, results, groups=groups)
+
     await check("job.publishing")
-    await commit(job, rows, publish)
+    await commit(job, rows, publish_grouped)

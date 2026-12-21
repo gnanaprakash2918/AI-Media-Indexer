@@ -4059,6 +4059,77 @@
         "summary": "Schedule Tracks"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/auto-group": {
+      "post": {
+        "operationId": "auto_group_tracks_api_v1_libraries__library_id__videos__video_id__tracks__kind__auto_group_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auto Group Tracks"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/clusters": {
       "post": {
         "operationId": "arrange_clusters_api_v1_libraries__library_id__videos__video_id__tracks__kind__clusters_post",

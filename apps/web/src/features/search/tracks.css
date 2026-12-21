@@ -10,7 +10,7 @@
   margin: 16px 0;
 }
 .track-tabs button,
-.track-choices button {
+.group-navigation button {
   gap: 8px;
 }
 .source-picker {
@@ -48,16 +48,90 @@
   color: var(--mint);
   flex-shrink: 0;
 }
-.track-choices {
-  display: flex;
-  gap: 9px;
-  padding: 24px 2px 12px;
-  overflow-x: auto;
+.group-navigation {
+  margin-top: 16px;
+  gap: 8px;
 }
-.track-choices button {
+.group-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.group-gallery article {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  min-width: 0;
+  text-align: center;
+  overflow: hidden;
+}
+.group-gallery article.chosen {
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 10%, var(--raised));
+}
+.group-gallery article > button:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 8px 10px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  align-items: center;
+}
+.group-gallery article > button:first-child:hover {
+  background: color-mix(in srgb, var(--mint) 7%, transparent);
+}
+.group-gallery article button:focus-visible {
+  outline-offset: -3px;
+}
+.group-portrait {
+  overflow: hidden;
+  border-radius: 50%;
+  width: 72px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--mint) 12%, var(--raised));
+  color: var(--mint);
+  margin-bottom: 6px;
+}
+.group-portrait canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.group-gallery article strong {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
   white-space: nowrap;
-  flex-shrink: 0;
-  border-radius: 36px;
+}
+.group-gallery small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.group-gallery .auto-label {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--mint);
+}
+.group-gallery .clip-trigger {
+  font-size: 12px;
+  margin: 0 0 10px;
+  max-width: 100%;
+}
+@media (max-width: 500px) {
+  .group-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .track-filter {
   margin: 4px 0 16px;
@@ -143,10 +217,6 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.track-choices small {
-  padding-left: 6px;
-  border-left: 1px solid var(--outline);
-}
 
 .group-heading {
   margin: 22px 0 0;
@@ -158,17 +228,6 @@
 .group-heading input {
   width: min(100%, 280px);
   min-width: 0;
-}
-.track-choices {
-  max-height: 144px;
-  overflow: auto;
-  flex-wrap: wrap;
-  padding: 12px 0;
-}
-.track-choices button {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .group-actions {
   padding: 8px 0 14px;

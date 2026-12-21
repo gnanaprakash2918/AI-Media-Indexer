@@ -104,6 +104,14 @@ export function buildGraph(rows: Evidence[]): Graph {
       { source: cue, target: phrase, row, relation: "quotes" },
     );
   }
+  // An automatic group retains each original track number. Use the same first
+  // appearance as the gallery, independent of opaque fragment IDs.
+  for (const group of all.values()) {
+    if (group.kind === "face" || group.kind === "voice") {
+      group.rows.sort((a, b) => a.start_ms - b.start_ms);
+      group.label = group.rows[0].text;
+    }
+  }
   // One nearby overlap per other channel limits visual clutter. The edge is
   // symmetric in time and has no implication about speaker identity.
   const byTime = [...unique].sort((a, b) => a.start_ms - b.start_ms);

@@ -94,3 +94,28 @@ it("joins overlapping tracks in one recording without assigning identity", () =>
     ),
   ).toBe(true);
 });
+
+it("labels an automatic group by first appearance even if later clips sort first", () => {
+  const first = {
+    ...sample,
+    id: "z",
+    channel: "face" as const,
+    track_id: "group",
+    text: "Face 1",
+  };
+  const next = {
+    ...first,
+    id: "a",
+    start_ms: 6000,
+    end_ms: 7000,
+    text: "Face 2",
+  };
+  for (const rows of [
+    [first, next],
+    [next, first],
+  ]) {
+    const group = buildGraph(rows).nodes.find((node) => node.kind === "face");
+    expect(group?.label).toBe("Face 1");
+    expect(group?.rows.map((row) => row.id)).toEqual(["z", "a"]);
+  }
+});

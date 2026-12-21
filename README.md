@@ -4,6 +4,8 @@
 
 For color-coded API, worker, web and browser diagnostics, see [logging and troubleshooting](docs/runbooks/logging.md). Set `$env:INDEXER_LOG_LEVEL = "DEBUG"` before starting a service for detailed events. Set the browser level separately under **Settings → Workspace**.
 
+Open **Faces & voices** to [review automatic groups](docs/ui.md#automatic-face-and-voice-groups). Face tracking and voice separation group similar tracks locally within each approved recording. For older indexes, **Group similar** compares untouched tracks and preserves manual edits.
+
 ## Local architecture
 
 [![From upload to playable clips, including the core index, six optional analyses and prompted mask tracking](docs/architecture.svg)](docs/architecture.svg)

@@ -35,6 +35,7 @@ def listing(user):
                     [
                         "job.preparing",
                         "job.analyzing",
+                        "job.clustering",
                         "job.embedding",
                         "job.frames",
                         "job.publishing",

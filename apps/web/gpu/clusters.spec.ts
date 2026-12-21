@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { peopleFixture } from "./peopleFixture";
+import { peopleFixture, reviewAutomaticFaces } from "./peopleFixture";
 
 test("merge face clusters, separate a member and correct a single diarized turn", async ({
   page,
@@ -36,7 +36,26 @@ test("merge face clusters, separate a member and correct a single diarized turn"
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
     await expect(clips).toHaveCount(2);
+    const auto = await lookup("faces");
+    expect(auto[0].id).not.toBe(auto[1].id);
+    expect(auto[0].group_id).toEqual(auto[1].group_id);
+    expect(await lookup("face group ID " + auto[0].group_id)).toHaveLength(2);
+    await page.reload();
+    await reviewAutomaticFaces(page);
+    const backfill = await page.request.post(
+      api + "/videos/" + video + "/tracks/face/auto-group",
+      {
+        headers,
+        data: { decision: "reviewed_local_nonpersonal" },
+      },
+    );
+    expect(backfill.status()).toBe(200);
+    expect(await backfill.json()).toEqual({ groups: 0, members: 0 });
     const original = await lookup("faces");
+    expect(original[0].group_id).not.toBe(original[1].group_id);
+    expect(original.map((row: { id: string }) => row.id)).toEqual(
+      auto.map((row: { id: string }) => row.id),
+    );
     await button("Manage clusters").click();
     await button("Select all").click();
     await expect(editor.getByLabel("Select cluster Face 1")).toBeChecked();
@@ -102,6 +121,25 @@ test("merge face clusters, separate a member and correct a single diarized turn"
     expect(await lookup("face named Lake")).toHaveLength(1);
     await button("Voices").click();
     await expect(clips).toHaveCount(5);
+    const gallery = page.getByRole("region", { name: "Voice groups" });
+    await expect(
+      gallery.getByRole("button", { name: /Voice 1.*3 clips.*Auto/ }),
+    ).toBeVisible();
+    await expect(
+      gallery.getByRole("button", { name: /Play clip/ }).first(),
+    ).toBeVisible();
+    await page.screenshot({
+      path: "../../.local/screens/automatic-voices.png",
+      fullPage: true,
+    });
+    const background = page.waitForResponse((r) =>
+      r.url().endsWith("/voice/auto-group"),
+    );
+    await button("Group similar").click();
+    expect((await background).status()).toBe(200);
+    await expect(
+      page.getByText("No additional matches were strong enough to group."),
+    ).toBeVisible();
     await clips.first().getByRole("button", { name: "Name voice" }).click();
     await page.getByLabel("Group name", { exact: true }).fill("River");
     await button("Save name").click();
@@ -162,6 +200,19 @@ test("merge face clusters, separate a member and correct a single diarized turn"
       2,
     );
     expect(await lookup("voices")).toHaveLength(5);
+    await gallery.getByRole("button", { name: /River/ }).click();
+    await button("Add clips").click();
+    await expect(page.getByLabel("Destination cluster")).toHaveValue(
+      before[0].group_id,
+    );
+    await expect(clips).toHaveCount(5);
+    await clips.first().locator(".clip-choice input").check();
+    await move("Merge into cluster", "voice");
+    await expect(clips.locator("b")).toHaveText(["River", "River", "River"]);
+    await clips.first().getByRole("button", { name: "Separate clip" }).click();
+    await move("Remove from cluster", "voice");
+    await expect(clips).toHaveCount(5);
+    expect(await lookup("voice named River")).toHaveLength(2);
     expect(
       (
         await page.request.delete(api + "/videos/" + video, { headers })
