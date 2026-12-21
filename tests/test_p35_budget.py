@@ -150,3 +150,54 @@ async def test_cancelling_inference_joins_the_active_decoder(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert closed.is_set()
+
+
+def test_staging_spills_and_replays_losslessly_then_closes():
+    from tempfile import SpooledTemporaryFile
+    from uuid import uuid4
+
+    import numpy as np
+
+    from indexer.media.boundaries import hierarchy
+    from indexer.worker.staging import FrameStage, OutlineStage
+
+    rev = uuid4()
+    embeddings = np.eye(768, dtype="<f4")[:3].tobytes()
+    batch = ([0, 1000, 2000], embeddings)
+    with SpooledTemporaryFile(max_size=1) as first, SpooledTemporaryFile(max_size=1) as second:
+        frames = FrameStage(first)
+        frames.append(batch)
+        assert frames.count == 3
+        assert list(frames) == list(frames) == [batch]
+        outline = OutlineStage(second)
+        outline.extend(hierarchy(rev, 3000, frames, [], "synthetic"))
+        assert list(outline) == list(hierarchy(rev, 3000, [batch], [], "synthetic"))
+        first.truncate(10)
+        with pytest.raises(ValueError):
+            list(frames)
+        second.truncate(10)
+        with pytest.raises(ValueError):
+            list(outline)
+    assert first.closed and second.closed
+
+
+async def test_frame_writes_are_bounded_and_in_order(monkeypatch):
+    from uuid import uuid4
+
+    from indexer.worker.stages import vision
+
+    monkeypatch.setattr(vision, "image_space", lambda: "synthetic")
+    batches = []
+
+    class DB:
+        async def execute(self, statement, params=None):
+            if params:
+                batches.append([row["ordinal"] for row in params])
+
+    class Job(dict):
+        revision_id = uuid4()
+
+    job = Job(library_id=uuid4(), tenant_id=uuid4())
+    await vision.save(DB(), job, (([i], bytes(3072)) for i in range(257)))
+    assert [len(batch) for batch in batches] == [128, 128, 1]
+    assert [v for batch in batches for v in batch] == list(range(257))

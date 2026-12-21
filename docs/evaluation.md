@@ -85,3 +85,14 @@ Four alternating trials per version on Windows, concurrent with the synthetic GP
 | Payload bytes | 737,280 | 737,280 |
 
 Every run produced the same fingerprint over encoder inputs, presentation times and retained cuts. This comparison cannot establish a real-world indexing rate or accuracy. The additional Python allocation is the cost of preparing a second batch.
+
+## Long-video staging
+
+`uv run python -m tools.stage_bench` builds 24,000 synthetic unit vectors in timestamped batches and reads the sequence twice. It compares the previous list with the current temporary frame store. A local Windows run with allocation tracing returned matching fingerprints. The figures cover the staging operation only.
+
+| Storage | Peak traced Python bytes | Temporary bytes | Elapsed seconds |
+| --- | ---: | ---: | ---: |
+| List | 75,054,750 | 0 | 0.4134 |
+| Staged | 18,931,332 | 73,922,000 | 0.9495 |
+
+This trades temporary disk I/O for lower memory growth. Frames spill above 16 MiB per job, navigation records above 4 MiB. Neither threshold limits total process memory. Actual usage includes media preparation, caption vectors, retained change times, model buffers and database writes. Provision temporary space for the complete input and outputs. A failed stage cannot publish a partial index. Closing the job closes its temporary streams.

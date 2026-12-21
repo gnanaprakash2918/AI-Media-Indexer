@@ -5,7 +5,7 @@ import subprocess
 from fractions import Fraction
 from itertools import batched
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from uuid import uuid4
 
 from sqlalchemy import func, select
@@ -25,6 +25,7 @@ from indexer.storage.local import Local
 from indexer.telemetry import emit, tracked
 from indexer.worker.progress import environment
 from indexer.worker.scheduler import lock_library
+from indexer.worker.staging import FrameStage, OutlineStage
 
 from ..scheduler import commit, digest, enqueue, event, fenced
 from . import text as captions
@@ -194,6 +195,14 @@ async def save_cues(db, source, rows, partition, annotation, method, language, s
 
 
 async def index(job):
+    with (
+        SpooledTemporaryFile(max_size=16 << 20) as frames,
+        SpooledTemporaryFile(max_size=4 << 20) as timeline,
+    ):
+        await build_index(job, FrameStage(frames), OutlineStage(timeline))
+
+
+async def build_index(job, vectors, outline):
     async with engine.begin() as db:
         if not await decide(db, job, job.revision_id, "process", None, job.epoch):
             raise ValueError("Missing review")
@@ -293,16 +302,14 @@ async def index(job):
             from indexer.providers.local import stop
 
             stop()
-    vectors = []
     cuts: set[int] = set()
     if enabled() and isinstance(backend, Local) and rendition["mime"] == "video/mp4":
         await progress("job.frames")
-        vectors = await vision.encode(
-            backend.path(rendition["object_ref"]), rev.duration_ms, progress, cuts
+        await vision.encode(
+            backend.path(rendition["object_ref"]), rev.duration_ms, progress, cuts, sink=vectors
         )
     if job.stage == "frames" and not vectors:
         raise ValueError("No visual encoder")
-    outline = []
     if vectors or not rebuilding or job.stage == "reindex":
         times = [(start, end) for start, end, _ in cues]
         if job.stage in ("frames", "embeddings"):
@@ -314,16 +321,20 @@ async def index(job):
                 times = [(a, b) for a, b in await db.execute(current)]
         # Compute outside the write transaction. Fence publication together
         # with the same version of frames and cues, including rebuilds.
-        outline = await asyncio.to_thread(
-            list,
-            hierarchy(
-                rev.id, rev.duration_ms, vectors, times, image_space() if vectors else "clock", cuts
-            ),
+        rows = hierarchy(
+            rev.id, rev.duration_ms, vectors, times, image_space() if vectors else "clock", cuts
         )
+        preparing = asyncio.create_task(asyncio.to_thread(outline.extend, rows))
+        try:
+            await asyncio.shield(preparing)
+        finally:
+            # Do not close the temporary streams under an active reader.
+            await asyncio.gather(preparing, return_exceptions=True)
+        cuts.clear()
     emit(
         "job.indexed",
         cues=len(cues) + len(projected),
-        frames=sum(len(times) for times, _ in vectors),
+        frames=vectors.count,
         count=len(caption_vectors),
         unit="embeddings",
     )

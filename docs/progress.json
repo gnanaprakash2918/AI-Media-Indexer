@@ -962,7 +962,7 @@
     },
     "P35": {
       "state": "working",
-      "last_step": 2,
+      "last_step": 3,
       "checks": [
         {
           "command": [
@@ -973,13 +973,13 @@
             "tests/test_p35_budget.py"
           ],
           "exit": 0,
-          "seconds": 5.484
+          "seconds": 4.375
         }
       ],
       "blocked_by": [
-        "Full inference throughput, native memory, sustained 6 and 120 hour runs, concurrent latency, storage and licensed accuracy gates remain open."
+        "Long full-rate workloads, memory outside these buffers, storage capacity, real model throughput, fairness and paired quality remain open."
       ],
-      "revision_or_diff_id": "cf07d99be61e99e6554e02a82b77301f5e712efb886d8d0b24bad3c799b7a2d2",
+      "revision_or_diff_id": "36217ce42f49d454abe4871effafdcefc0ba1d7bcf68d0f1d66971a56e7846f2",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from itertools import batched
 
 import numpy as np
 
@@ -70,10 +71,10 @@ def batches(path, duration, cuts=None):
 
 
 @tracked
-async def encode(path, duration, check, cuts=None):
+async def encode(path, duration, check, cuts=None, *, sink=None):
     from indexer.worker.progress import measure
 
-    results = []
+    results = [] if sink is None else sink
     encoded = 0
     previous: dict[str, np.ndarray] = {}
     iterator = batches(path, duration, cuts)
@@ -120,17 +121,18 @@ async def save(db, job, results):
     await db.execute(
         table.delete().where(within(table, job), table.c.revision_id == job.revision_id)
     )
-    await db.execute(
-        table.insert(),
-        [
-            {
-                **scope(job),
-                "revision_id": job.revision_id,
-                "space": space,
-                "ordinal": i,
-                "times_ms": times,
-                "embeddings": vectors,
-            }
-            for i, (times, vectors) in enumerate(results)
-        ],
-    )
+    for batch in batched(enumerate(results), 128):
+        await db.execute(
+            table.insert(),
+            [
+                {
+                    **scope(job),
+                    "revision_id": job.revision_id,
+                    "space": space,
+                    "ordinal": i,
+                    "times_ms": times,
+                    "embeddings": vectors,
+                }
+                for i, (times, vectors) in batch
+            ],
+        )
