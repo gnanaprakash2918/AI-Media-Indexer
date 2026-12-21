@@ -9,11 +9,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryFile
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4, uuid5
 
 from fastapi import Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 
 from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
@@ -118,7 +119,12 @@ def status(row, parts):
 
 
 @library.post("/uploads", status_code=201)
-async def start(body: Upload, user=upload_user, db=Depends(transaction)):
+async def start(
+    body: Upload,
+    idempotency_key: str | None = Header(default=None, min_length=1, max_length=128),
+    user=upload_user,
+    db=Depends(transaction),
+):
     if settings.profile != "fixture":
         raise HTTPException(503)
     if body.media_kind == "subtitle":
@@ -129,28 +135,43 @@ async def start(body: Upload, user=upload_user, db=Depends(transaction)):
             raise HTTPException(409)
     elif body.source_binding:
         raise HTTPException(422)
-    row = (
-        (
-            await db.execute(
-                t.uploads.insert()
-                .values(
-                    **scope(user),
-                    principal_id=user["principal_id"],
-                    name_display=body.display_name,
-                    size=body.size_bytes,
-                    part_size=min(4 * 1024**2, settings.max_inflight_bytes),
-                    kind=body.media_kind,
-                    binding=body.source_binding,
-                    state="open",
-                    language=body.language,
-                    expires_at=datetime.now(UTC) + timedelta(days=1),
-                )
-                .returning(t.uploads)
-            )
+    # Replaying a lost response must resolve to the same transfer, including
+    # when two attempts reach different API processes concurrently.
+    uid = (
+        uuid5(
+            user["library_id"],
+            f"upload/{user['tenant_id']}/{user['principal_id']}/{idempotency_key}",
         )
-        .mappings()
-        .one()
+        if idempotency_key is not None
+        else uuid4()
     )
+    metadata = {
+        "name_display": body.display_name,
+        "size": body.size_bytes,
+        "kind": body.media_kind,
+        "binding": body.source_binding,
+        "language": body.language,
+    }
+    created = await db.execute(
+        insert(t.uploads)
+        .values(
+            **scope(user),
+            **metadata,
+            id=uid,
+            principal_id=user["principal_id"],
+            part_size=min(4 * 1024**2, settings.max_inflight_bytes),
+            state="open",
+            expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        .on_conflict_do_nothing(index_elements=[u.id])
+        .returning(t.uploads)
+    )
+    row = created.mappings().first()
+    if not row:
+        row = await owned(db, user, uid)
+        if row.state == "cancelled" or any(row[key] != value for key, value in metadata.items()):
+            raise HTTPException(409)
+        return status(row, await received(db, row))
     emit("upload.started", bytes_received=row.size)
     return status(row, [])
 

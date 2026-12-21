@@ -11,6 +11,12 @@ import {
   ShieldCheck,
   UploadCloud,
 } from "lucide-react";
+import {
+  clearTransfer,
+  hasTransfer,
+  transferRecording,
+  TransferPaused,
+} from "./transfer";
 import "./ingest.css";
 import { pairFiles, type Pair } from "./files";
 
@@ -21,13 +27,6 @@ type Entry = Pair & {
   message?: string;
   error?: string;
 };
-interface Transfer {
-  id: string;
-  received_parts: Record<string, string>;
-  part_bytes: number;
-  size_bytes: string;
-  state: string;
-}
 const enrichments = {
   scene: "Detect scenes",
   object: "Detect and track objects",
@@ -41,94 +40,6 @@ interface Props {
   root: string;
   reviewer: boolean;
   user: string;
-}
-
-async function transferRecording(
-  api: Client,
-  media: File,
-  subtitle: File | undefined,
-  language: string,
-  key: string,
-  paused: { current: boolean },
-  setProgress: (n: number) => void,
-  setStatus: (msg: string) => void,
-) {
-  let count = 0;
-  async function transfer(file: File, kind: string, parent?: string) {
-    const saved = sessionStorage.getItem(key + kind);
-    const row = saved
-      ? await api<Transfer>("/uploads/" + saved)
-      : await api<Transfer>(
-          "/uploads",
-          post({
-            display_name: file.name,
-            size_bytes: file.size,
-            media_kind: kind,
-            source_binding: parent,
-            language,
-          }),
-        );
-    sessionStorage.setItem(key + kind, row.id);
-    const digests: string[] = [];
-    if (Number(row.size_bytes) !== file.size)
-      throw Error("Reselect the original files or cancel the transfer.");
-    for (let offset = 0; offset < file.size; offset += row.part_bytes) {
-      if (paused.current)
-        throw Error("Transfer paused. Reselect the same files to resume.");
-      const part = file.slice(offset, offset + row.part_bytes);
-      const hash = await crypto.subtle.digest(
-        "SHA-256",
-        await part.arrayBuffer(),
-      );
-      const digest = Array.from(new Uint8Array(hash), (b) =>
-        b.toString(16).padStart(2, "0"),
-      ).join("");
-      const n = digests.length;
-      const previous = row.received_parts[n];
-      if (previous && previous !== digest)
-        throw Error(
-          "File contents changed. Cancel this transfer to start again.",
-        );
-      if (!previous)
-        await api("/uploads/" + row.id + "/parts/" + n, {
-          method: "PUT",
-          body: part,
-          headers: {
-            Digest: digest,
-            "Content-Range":
-              "bytes " +
-              offset +
-              "-" +
-              (offset + part.size - 1) +
-              "/" +
-              file.size,
-          },
-        });
-      digests.push(digest);
-      count += part.size;
-      setProgress(count);
-    }
-    return { id: row.id, digests };
-  }
-  setStatus("Transferring media");
-  const movie = await transfer(media, "media");
-  const sidecars: string[] = [];
-  if (subtitle) {
-    const text = await transfer(subtitle, "subtitle", movie.id);
-    await api(
-      "/uploads/" + text.id + "/complete",
-      post({ digests: text.digests }),
-    );
-    sidecars.push(text.id);
-  }
-  setStatus("Checking the recording");
-  const result = await api<{ video_id: string }>(
-    "/uploads/" + movie.id + "/complete",
-    post({ digests: movie.digests, sidecar_ids: sidecars }),
-  );
-  sessionStorage.removeItem(key + "media");
-  sessionStorage.removeItem(key + "subtitle");
-  return result.video_id;
 }
 
 export function ImportWizard({ api, root, reviewer, user }: Props) {
@@ -212,6 +123,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     }
     setActive(true);
     setError("");
+    setProgress(0);
     paused.current = false;
     try {
       setVideo(
@@ -228,23 +140,40 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
       );
       setStatus("Upload complete. Approve this recording to begin indexing.");
     } catch (e) {
-      setError((e as Error).message);
-      setStatus("Transfer interrupted");
+      if (e instanceof TransferPaused) {
+        setStatus("Transfer paused. Resume with the same files.");
+        setError("");
+      } else {
+        setError((e as Error).message);
+        setStatus("Transfer interrupted");
+      }
     } finally {
       setActive(false);
     }
   }
   async function cancel() {
     const id = sessionStorage.getItem(key + "media");
+    setActive(true);
     try {
-      if (id) await api("/uploads/" + id, { method: "DELETE" });
-      sessionStorage.removeItem(key + "media");
-      sessionStorage.removeItem(key + "subtitle");
+      if (id) {
+        try {
+          await api("/uploads/" + id, { method: "DELETE" });
+        } catch (e) {
+          if (!(e instanceof RequestError && e.status === 404)) throw e;
+        }
+      }
+      clearTransfer(key);
       setStatus("Transfer cancelled");
       setProgress(0);
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      setError(
+        e instanceof RequestError && e.status === 409
+          ? "The upload is already complete. Resume with the same files to review it."
+          : "Unable to cancel. Check the API and retry.",
+      );
+    } finally {
+      setActive(false);
     }
   }
   async function approve(id: string) {
@@ -348,7 +277,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
         setError("No supported recordings found.");
         return;
       }
-      if (sessionStorage.getItem(key + "media")) {
+      if (hasTransfer(key)) {
         setError("Resume or cancel the current upload first.");
         return;
       }
@@ -357,6 +286,8 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
       queue(pairs.map((row) => ({ ...row, id: crypto.randomUUID() })));
       return;
     }
+    if (hasTransfer(key))
+      setStatus("Reselect the original files, then choose Resume upload.");
     for (const file of Array.from(files)) {
       if (/\.(mp4|m4v|mov|mkv|webm|mp3|m4a|wav)$/i.test(file.name)) pick(file);
       else if (file.name.toLowerCase().endsWith(".srt")) attach(file);
@@ -650,7 +581,15 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             {!video && (
               <>
                 <button disabled={active} className="primary" onClick={start}>
-                  {media ? "Start upload" : "Choose recording"}
+                  {active
+                    ? "Uploading…"
+                    : hasTransfer(key)
+                      ? media
+                        ? "Resume upload"
+                        : "Reselect recording"
+                      : media
+                        ? "Start upload"
+                        : "Choose recording"}
                 </button>
                 {active ? (
                   <button
@@ -661,7 +600,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
                     Pause
                   </button>
                 ) : (
-                  sessionStorage.getItem(key + "media") && (
+                  hasTransfer(key) && (
                     <button onClick={cancel}>Cancel transfer</button>
                   )
                 )}
@@ -708,7 +647,12 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               }}
             />
           )}
-          <span role="status">{status}</span>
+          <span role="status">
+            {status ||
+              (!video && !media && hasTransfer(key)
+                ? "Reselect the same recording and any subtitles to resume in this tab."
+                : "")}
+          </span>
           {error && <p role="alert">{error}</p>}
         </section>
       </div>

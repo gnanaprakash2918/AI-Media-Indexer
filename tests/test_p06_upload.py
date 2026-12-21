@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from fastapi import HTTPException
 
@@ -41,11 +43,9 @@ def test_resume_across_api_instances(monkeypatch):
     ).json()
     root = "/api/v1/libraries/" + session["memberships"][0]["id"] + "/uploads"
     headers = {"X-CSRF": session["csrf"]}
-    upload = client.post(
-        root,
-        json={"size_bytes": 6, "media_kind": "media", "display_name": "sample"},
-        headers=headers,
-    ).json()
+    start_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    body = {"size_bytes": 6, "media_kind": "media", "display_name": "sample"}
+    upload = client.post(root, json=body, headers=start_headers).json()
     url = root + "/" + upload["id"]
 
     def put(client, index, data):
@@ -62,10 +62,19 @@ def test_resume_across_api_instances(monkeypatch):
     assert put(client, 0, b"abc").status_code == 200
     reopened = TestClient(create_app(), cookies=client.cookies)
     assert reopened.get(url).json()["received_parts"] == {"0": hashlib.sha256(b"abc").hexdigest()}
+    retry = reopened.post(root, json=body, headers=start_headers)
+    assert retry.status_code == 201
+    assert retry.json() == reopened.get(url).json()
+    for change in [{"size_bytes": 9}, {"display_name": "other"}, {"language": "es"}]:
+        assert (
+            reopened.post(root, json={**body, **change}, headers=start_headers).status_code == 409
+        )
+    assert put(reopened, 0, b"abc").status_code == 200
     assert put(reopened, 0, b"xxx").status_code == 409
     assert put(reopened, 1, b"def").status_code == 200
     assert reopened.delete(url, headers=headers).status_code == 204
     assert put(client, 0, b"abc").status_code == 409
+    assert client.post(root, json=body, headers=start_headers).status_code == 409
 
 
 def test_owner_rejects_corrupt_media_and_fixture_alias(monkeypatch):
@@ -93,7 +102,7 @@ def test_owner_rejects_corrupt_media_and_fixture_alias(monkeypatch):
             .json()
         )
         root = "/api/v1/libraries/" + session["memberships"][0]["id"]
-        headers = {"X-CSRF": session["csrf"], "Idempotency-Key": "test"}
+        headers = {"X-CSRF": session["csrf"], "Idempotency-Key": uuid4().hex}
         uid = (
             client.post(
                 root + "/uploads",

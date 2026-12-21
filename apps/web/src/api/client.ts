@@ -168,7 +168,7 @@ export function client(
     }
   };
 }
-export function post(value: unknown, key = crypto.randomUUID()) {
+export function post(value: unknown, key: string = crypto.randomUUID()) {
   return {
     method: "POST",
     headers: { "Idempotency-Key": key },

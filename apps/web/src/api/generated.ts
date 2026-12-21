@@ -2567,7 +2567,9 @@ export interface operations {
     start_api_v1_libraries__library_id__uploads_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+            };
             path: {
                 library_id: string;
             };

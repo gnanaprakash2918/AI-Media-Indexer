@@ -223,13 +223,26 @@
             "tests/test_p06_upload.py"
           ],
           "exit": 0,
-          "seconds": 5.36
+          "seconds": 8.359
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p06"
+          ],
+          "exit": 0,
+          "seconds": 37.532
         }
       ],
       "blocked_by": [
-        "Probe and preview variants, multi-stream selection, broader intake review"
+        "Preview variants, multi-stream selection, broader intake review, and long-running large media qualification remain open. Server-side creation replay requires the updated API."
       ],
-      "revision_or_diff_id": "fc3fdd8d689c2c79eed00fc838970f0d744cecf339ca48f2834f7ef6bdf645fd",
+      "revision_or_diff_id": "6ae3f6d1cc526e9ab04eb2f414d355a61443e5953f7d6930f83f802c9e3c4d66",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {
