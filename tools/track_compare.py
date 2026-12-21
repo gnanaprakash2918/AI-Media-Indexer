@@ -165,7 +165,7 @@ def voices(path, rows):
     return [vector(row) for row in rows], 0.65
 
 
-def representatives(kind, path, rows):
+def _extract(kind, path, rows):
     """Seek to sparse appearances. Keep only a bounded audio/video span in memory."""
     extract = {"face": faces, "voice": voices}[kind]
     order = sorted(range(len(rows)), key=lambda i: rows[i]["start_ms"])
@@ -193,6 +193,46 @@ def representatives(kind, path, rows):
             vectors[i] = vec
         first = stop
     return vectors, threshold
+
+
+def consensus(vectors, minimum):
+    """Average unit vectors only when a clear majority agree within one track."""
+    if len(vectors) == 1:
+        return vectors[0]
+    valid = [v for vec in vectors if (v := normalized(vec)) is not None]
+    if len(valid) <= len(vectors) // 2:
+        return None
+    matrix = np.stack(valid)
+    affinity = matrix @ matrix.T
+    # With at most three examples, two competing pairs indicate a bridge.
+    pairs = np.argwhere(np.triu(affinity >= minimum, 1))
+    if not len(pairs) or (len(valid) == 3 and len(pairs) == 2):
+        return None
+    return normalized(matrix[np.unique(pairs)].mean(axis=0))
+
+
+def representatives(kind, path, rows):
+    """Pool up to three isolated turns without splicing audio or saving vectors."""
+    if kind != "voice":
+        return _extract(kind, path, rows)
+    samples, counts = [], []
+    for row in rows:
+        spans = row.get("spans") or [(row["start_ms"], row["end_ms"])]
+        longest = sorted(
+            {(a, b) for a, b in spans if b - a >= 1000},
+            key=lambda span: (span[0] - span[1], span[0]),
+        )[:3]
+        samples.extend({"start_ms": a, "end_ms": b} for a, b in longest)
+        counts.append(len(longest))
+    if not samples:
+        return [None] * len(rows), 0.65
+    vectors, threshold = _extract(kind, path, samples)
+    output = []
+    start = 0
+    for count in counts:
+        output.append(consensus(vectors[start : start + count], 0.45))
+        start += count
+    return output, threshold
 
 
 if __name__ == "__main__":
