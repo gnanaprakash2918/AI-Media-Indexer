@@ -64,3 +64,21 @@ it("accepts a normal JSON response when the server has no streaming capability",
   });
   expect(onCaptions).not.toHaveBeenCalled();
 });
+
+it("delivers validated search progress in order before the result", async () => {
+  mockStream(
+    'event: progress\ndata: {"stage":"subtitles","elapsed_ms":2,"raw":"ignored"}\n\n',
+    'event: progress\ndata: {"stage":"invalid","elapsed_ms":-1}\n\n',
+    'event: progress\ndata: {"stage":"fusion","elapsed_ms":150}\n\n',
+    'event: result\ndata: {"items":[]}\n\n',
+  );
+  const api = client("", new AbortController().signal);
+  const onProgress = vi.fn();
+  expect(await api("/search", { ...post({}), onProgress })).toEqual({
+    items: [],
+  });
+  expect(onProgress.mock.calls).toEqual([
+    [{ stage: "subtitles", elapsed_ms: 2 }],
+    [{ stage: "fusion", elapsed_ms: 150 }],
+  ]);
+});

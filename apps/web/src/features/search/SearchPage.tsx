@@ -1,3 +1,4 @@
+import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { useViewState } from "../../app/ViewHistory";
 import { MeasuredResults, type Measurement } from "./MeasuredResults";
 import { SequenceSearch } from "./SequenceSearch";
@@ -94,7 +95,6 @@ export function SearchPage({
     items: Recording[];
     frames: number;
     cues: number;
-    limited: boolean;
   }>();
   const [video, setVideo] = useViewState(
     "SearchPage.video",
@@ -157,6 +157,7 @@ export function SearchPage({
   const [early, preview] = useState<CaptionPreview[]>([]);
   const [lookup, setLookup] = useState<Scope>();
   const [trackOffset, setTrackOffset] = useState(0);
+  const activity = useSearchActivity();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(new AbortController());
@@ -171,7 +172,6 @@ export function SearchPage({
             items,
             frames: items.reduce((n, item) => n + item.frame_count, 0),
             cues: items.reduce((n, item) => n + item.cue_count, 0),
-            limited: items.length >= 100,
           });
       })
       .catch(() => {
@@ -227,6 +227,7 @@ export function SearchPage({
   }
   function reset() {
     request.current.abort();
+    activity.clear();
     memory.current = null;
     setSubmittedSearch(null);
     setLookup(undefined);
@@ -253,6 +254,13 @@ export function SearchPage({
     request.current.abort();
     const controller = (request.current = new AbortController());
     setLookup({ ...definition, query: submitted, language: lang });
+    activity.start(
+      definition.transcript_only
+        ? "subtitles"
+        : parsePair(submitted)
+          ? "paired"
+          : "all",
+    );
     setPending(true);
     setError("");
     setResponse(undefined);
@@ -270,12 +278,24 @@ export function SearchPage({
             video_ids: definition.video_id ? [definition.video_id] : [],
           },
         }),
+        onProgress: (step) => {
+          if (!controller.signal.aborted) activity.progress(step);
+        },
         onCaptions: (items) => {
           if (!controller.signal.aborted) preview(items);
         },
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
+        const frames =
+          data.retrieval?.visual?.frame_count ?? data.retrieval?.joint?.frames;
+        const coverage = [
+          frames !== undefined
+            ? frames.toLocaleString() + " frames compared"
+            : "",
+          data.state === "partial" ? "Partial coverage" : "",
+        ].filter(Boolean);
+        activity.finish(coverage.join(" · "));
         setResponse(data);
         setTrackOffset(offset);
         memory.current = {
@@ -288,7 +308,8 @@ export function SearchPage({
         setSubmittedSearch(memory.current);
       }
     } catch (e) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        activity.finish();
         setError(
           e instanceof RequestError &&
             e.status === 422 &&
@@ -296,6 +317,7 @@ export function SearchPage({
             ? "Select All media and enter a track number or a complete ID. Try Face ID 1 or Voice ID 2."
             : (e as Error).message,
         );
+      }
     } finally {
       if (!controller.signal.aborted) {
         preview([]);
@@ -304,6 +326,24 @@ export function SearchPage({
     }
   }
   const [context] = useState(readContext);
+  const selected = video
+    ? index?.items.find((item) => item.id === video)
+    : undefined;
+  const scopeCount = video ? (selected ? 1 : 0) : (index?.items.length ?? 0);
+  const scopeLabel =
+    scopeCount && index
+      ? [
+          scopeCount.toLocaleString() +
+            (scopeCount === 1 ? " recording" : " recordings"),
+          !onlyText &&
+            (selected?.frame_count ?? index.frames).toLocaleString() +
+              " indexed frames",
+          (selected?.cue_count ?? index.cues).toLocaleString() +
+            " transcript cues",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
   const results = (
     <div
       className={response || pending ? "search-page showing" : "search-page"}
@@ -354,14 +394,12 @@ export function SearchPage({
               </option>
             ))}
           </select>
-          {index?.limited && <small>Latest 100 shown</small>}
         </div>
       )}
       {index && !video && !onlyText && !pending && !response && (
         <p className="index-summary">
           {index.frames.toLocaleString()} indexed video frames ·{" "}
           {index.cues.toLocaleString()} transcript cues
-          {index.limited && " · Most recent 100 recordings"}
           {" · "}
           <Link className="accent" to={root + "/player"}>
             Inspect index
@@ -494,6 +532,16 @@ export function SearchPage({
               </button>
             </div>
           </form>
+          <SearchActivity
+            key={activity.run?.started}
+            run={activity.run}
+            scope={scopeLabel}
+            stop={() => {
+              reset();
+              searchBox.current?.focus();
+            }}
+            failed={!!error}
+          />
           {!combined && !response && !pending && !error && (
             <div className="row examples">
               <span>Try searching for</span>
@@ -652,15 +700,6 @@ export function SearchPage({
                 </div>
               ))}
             </section>
-          )}
-          {pending && (
-            <p role="status">
-              {trackLookup
-                ? "Finding indexed tracks…"
-                : onlyText
-                  ? "Searching transcripts…"
-                  : "Comparing indexed frames and transcript cues…"}
-            </p>
           )}
           {error && <p role="alert">{error}</p>}
           {response?.overlap_clips && (

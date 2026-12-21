@@ -1,3 +1,4 @@
+import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { useViewState } from "../../app/ViewHistory";
 import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
@@ -45,28 +46,42 @@ export function FrameSearch({
     return () => active.current?.abort();
   }, []);
   const [result, setResult] = useState<VisualResult>();
+  const activity = useSearchActivity();
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);
+  function reset() {
+    active.current?.abort();
+    activity.clear();
+    remember(false);
+    wait(false);
+    warn(false);
+    setResult(undefined);
+  }
   async function search() {
+    active.current?.abort();
+    activity.start("frames");
     const ac = (active.current = new AbortController());
     remember(true);
     wait(true);
     warn(false);
     setResult(undefined);
     try {
-      setResult(
-        await api<VisualResult>("/search/frames", {
-          ...post({ query, video_id: video || null }),
-          signal: ac.signal,
-        }),
-      );
+      const data = await api<VisualResult>("/search/frames", {
+        ...post({ query, video_id: video || null }),
+        signal: ac.signal,
+      });
+      if (!ac.signal.aborted) {
+        activity.finish();
+        setResult(data);
+      }
     } catch {
       if (!ac.signal.aborted) {
         remember(false);
+        activity.finish();
         warn(true);
       }
     } finally {
-      wait(false);
+      if (!ac.signal.aborted) wait(false);
     }
   }
   return (
@@ -85,9 +100,8 @@ export function FrameSearch({
             maxLength={160}
             value={query}
             onChange={(e) => {
-              remember(false);
+              reset();
               setQuery(e.target.value);
-              setResult(undefined);
             }}
             disabled={pending}
           />
@@ -103,7 +117,12 @@ export function FrameSearch({
           SigLIP 2 compares your description with indexed frames. Open a result
           to verify it in context.
         </p>
-        {pending && <p role="status">Comparing visual embeddings locally…</p>}
+        <SearchActivity
+          key={activity.run?.started}
+          run={activity.run}
+          stop={reset}
+          failed={error}
+        />
         {error && (
           <p role="alert">
             Frame search unavailable. Check the local encoder in Settings or try

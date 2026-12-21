@@ -309,6 +309,12 @@ Edits refer to the current recording revision and chapter. If another update win
 
 ## Search while ranking runs
 
+The animated waveform shows that a request is running. The clock shows elapsed time in the browser. Press **Stop** to cancel and keep the draft. The animation follows the system setting for reduced motion.
+
+Open **Search activity** to see the steps the API started, in order. Each time is relative to the start of the server search. A step can return no matches or fall back to another method. Use the evidence and coverage shown with the results to judge the outcome. The scope totals describe the available index for the selected recordings. The final frame count reports the comparisons for that request.
+
+All media, Transcript and Scene + speech support per-step updates. Video frames and Sequence show their current operation and elapsed time. Older servers can return a single response without stage details. The interface never estimates a completion percentage or delays results for an animation.
+
 Search can show up to three early subtitle matches for ordinary text queries. These are previews while the system checks the other sources. The final ranked list replaces them. Compound visual requirements and aggregate answers bypass the preview. Changing the query or leaving search cancels the pending request.
 
-The authenticated library POST to `/search` uses the same body and request protections in both modes. With `Accept: text/event-stream`, an optional `captions` event contains an `items` list. A final `result` event contains the complete response. A stream error includes a numeric `status` when available. A client must discard any preview on failure or interruption. The default response remains JSON.
+The authenticated library POST to `/search` uses the same body and request protections in both modes. With `Accept: text/event-stream`, each `progress` event carries a fixed `stage` name and `elapsed_ms`. An optional `captions` event contains an `items` list. A final `result` event contains the complete response. A stream error includes a numeric `status` when available. A client must discard any preview on failure or interruption. The default response remains JSON.

@@ -1,3 +1,4 @@
+import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { useViewState } from "../../app/ViewHistory";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
@@ -99,6 +100,7 @@ export function SequenceSearch({
   });
   const [gap, delay] = useViewState("SequenceSearch.gap" + video, 15000);
   const [result, show] = useState<Result>();
+  const activity = useSearchActivity();
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -111,6 +113,7 @@ export function SequenceSearch({
     return () => controller.current?.abort();
   }, []);
   function reset() {
+    activity.clear();
     remember(false);
     controller.current?.abort();
     wait(false);
@@ -121,16 +124,21 @@ export function SequenceSearch({
     reset();
     remember(true);
     const request = (controller.current = new AbortController());
+    activity.start("sequence");
     wait(true);
     try {
       const data = await api<Result>("/search/sequence", {
         ...post({ first, then, gap_ms: gap, video_id: video || null }),
         signal: request.signal,
       });
-      if (!request.signal.aborted) show(data);
+      if (!request.signal.aborted) {
+        activity.finish();
+        show(data);
+      }
     } catch {
       if (!request.signal.aborted) {
         remember(false);
+        activity.finish();
         warn(true);
       }
     } finally {
@@ -176,7 +184,12 @@ export function SequenceSearch({
           and numbers belong to that recording. Use a saved name, an original
           number or a full track ID.
         </small>
-        {pending && <p role="status">Comparing events…</p>}
+        <SearchActivity
+          key={activity.run?.started}
+          run={activity.run}
+          stop={reset}
+          failed={error}
+        />
         {error && (
           <p role="alert">
             Check the selected channels and use distinct scene descriptions.

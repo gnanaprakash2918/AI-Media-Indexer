@@ -10,7 +10,14 @@ export interface CaptionPreview {
   end_ms: number;
   excerpt: string;
 }
-type Options = RequestInit & { onCaptions?: (items: CaptionPreview[]) => void };
+export interface SearchStep {
+  stage: string;
+  elapsed_ms: number;
+}
+type Options = RequestInit & {
+  onCaptions?: (items: CaptionPreview[]) => void;
+  onProgress?: (step: SearchStep) => void;
+};
 export type Client = <T>(path: string, options?: Options) => Promise<T>;
 export class RequestError extends Error {
   constructor(public status: number) {
@@ -31,7 +38,8 @@ export class RequestError extends Error {
 async function searchEvents(
   response: Response,
   signal: AbortSignal,
-  onCaptions: NonNullable<Options["onCaptions"]>,
+  onCaptions: Options["onCaptions"],
+  onProgress: Options["onProgress"],
 ) {
   if (!response.body) throw new RequestError(502);
   const reader = response.body.getReader();
@@ -54,8 +62,15 @@ async function searchEvents(
         if (event === "error") throw new RequestError(data.status);
         if (final !== undefined) throw new RequestError(502);
         if (event === "result") final = data;
+        if (
+          event === "progress" &&
+          typeof data?.stage === "string" &&
+          Number.isSafeInteger(data.elapsed_ms) &&
+          data.elapsed_ms >= 0
+        )
+          onProgress?.({ stage: data.stage, elapsed_ms: data.elapsed_ms });
         if (event === "captions" && Array.isArray(data.items))
-          onCaptions(data.items.slice(0, 3));
+          onCaptions?.(data.items.slice(0, 3));
       }
       if (done) {
         if (final === undefined || pending.trim()) throw new RequestError(502);
@@ -72,10 +87,14 @@ export function client(
   signal: AbortSignal,
   csrf?: string,
 ): Client {
-  return async <T>(path: string, { onCaptions, ...options }: Options = {}) => {
+  return async <T>(
+    path: string,
+    { onCaptions, onProgress, ...options }: Options = {},
+  ) => {
     const headers = new Headers(options.headers);
     headers.set("X-Indexer", "1");
-    if (onCaptions) headers.set("Accept", "text/event-stream");
+    const streaming = onCaptions || onProgress;
+    if (streaming) headers.set("Accept", "text/event-stream");
     if (csrf) headers.set("X-CSRF", csrf);
     if (typeof options.body === "string")
       headers.set("Content-Type", "application/json");
@@ -98,11 +117,11 @@ export function client(
       const value =
         response.status === 204
           ? undefined
-          : onCaptions &&
+          : streaming &&
               response.headers
                 .get("Content-Type")
                 ?.startsWith("text/event-stream")
-            ? await searchEvents(response, cancellation, onCaptions)
+            ? await searchEvents(response, cancellation, onCaptions, onProgress)
             : await response.json();
       cancellation.throwIfAborted();
       log(method === "GET" ? "DEBUG" : "INFO", "request.end", {

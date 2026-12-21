@@ -158,4 +158,136 @@ test("one progressive search returns a final result on the same request", async 
     page.getByRole("region", { name: "Early transcript matches" }),
   ).toHaveCount(0);
   expect(count).toBe(1);
+  const activity = page.getByRole("region", { name: "Search activity" });
+  await activity.getByRole("button", { name: /Search activity/ }).click();
+  const log = activity.getByRole("list");
+  await expect(log).toContainText("Searching transcripts");
+  await expect(log).not.toContainText("Checking voice labels");
+  await expect(
+    activity.getByRole("button", { name: "Stop search" }),
+  ).toHaveCount(0);
+});
+
+test("activity follows streamed work, respects reduced motion and stops without clearing the draft", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: "Search subtitles" });
+  await field.waitFor();
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      if (!String(input).endsWith("/search") || init?.method !== "POST")
+        return original(input, init);
+      const encoder = new TextEncoder();
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const send = (kind: string, data: unknown) =>
+              controller.enqueue(
+                encoder.encode(
+                  "event: " + kind + "\ndata: " + JSON.stringify(data) + "\n\n",
+                ),
+              );
+            send("progress", { stage: "subtitles", elapsed_ms: 4 });
+            send("progress", { stage: "ocr", elapsed_ms: 58 });
+            send("progress", { stage: "visual_query", elapsed_ms: 125 });
+            send("progress", { stage: "compare", elapsed_ms: 412 });
+            send("progress", { stage: "untrusted-label", elapsed_ms: 432 });
+            init?.signal?.addEventListener(
+              "abort",
+              () => {
+                controller.close();
+                document.body.dataset.stopped = "yes";
+              },
+              { once: true },
+            );
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    };
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await field.fill("blue lantern");
+  await field.press("Enter");
+  const panel = page.getByRole("region", { name: "Search activity" });
+  await expect(panel.getByRole("status")).toContainText(
+    "Comparing frames and captions",
+  );
+  await expect(panel).not.toContainText("untrusted-label");
+  const motion = () =>
+    panel
+      .locator(".activity-wave")
+      .evaluate((node) => getComputedStyle(node, "::after").animationName);
+  await expect.poll(motion).toBe("activity-sweep");
+  await panel.getByRole("button", { name: /Search activity/ }).click();
+  await expect(panel.getByRole("listitem")).toHaveCount(4);
+  await expect(panel).toContainText("+412 ms");
+  await expect(panel).toContainText("indexed frames");
+  await expect(panel).toContainText("transcript cues");
+  await expect(page.getByText("Latest 100 shown")).toHaveCount(0);
+  await page.screenshot({ path: "../../.local/screens/search-activity.png" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(motion).toBe("none");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(320);
+  await page.screenshot({
+    path: "../../.local/screens/search-activity-mobile.png",
+    fullPage: true,
+  });
+  await panel.getByRole("button", { name: "Stop search" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator("body")).toHaveAttribute("data-stopped", "yes");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("blue lantern");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("frame and sequence searches can be stopped without losing the input", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Video frames", exact: true }).click();
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      if (
+        !String(input).endsWith("/search/frames") &&
+        !String(input).endsWith("/search/sequence")
+      )
+        return original(input, init);
+      return new Promise<Response>((_, reject) =>
+        init?.signal?.addEventListener(
+          "abort",
+          () => reject(init.signal?.reason),
+          { once: true },
+        ),
+      );
+    };
+  });
+  const scene = page.getByLabel("Describe a scene");
+  const panel = page.getByRole("region", { name: "Search activity" });
+  await scene.fill("a boat at the station");
+  await scene.press("Enter");
+  await expect(panel.getByRole("status")).toContainText(
+    "Comparing video frames",
+  );
+  await panel.getByRole("button", { name: "Stop search" }).click();
+  await expect(scene).toBeEnabled();
+  await expect(scene).toHaveValue("a boat at the station");
+  await page.getByRole("button", { name: "Sequence", exact: true }).click();
+  await page.getByLabel("First description").fill("yellow bus");
+  const last = page.getByLabel("Then description");
+  await last.fill("train platform");
+  await page.getByRole("button", { name: "Find sequences" }).click();
+  await expect(panel.getByRole("status")).toContainText("Checking event order");
+  await panel.getByRole("button", { name: "Stop search" }).click();
+  await expect(last).toHaveValue("train platform");
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

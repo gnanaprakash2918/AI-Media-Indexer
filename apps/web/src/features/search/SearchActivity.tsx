@@ -1,0 +1,287 @@
+import { useEffect, useState } from "react";
+import {
+  Activity,
+  AudioLines,
+  Captions,
+  ChevronDown,
+  Clock3,
+  Combine,
+  Eye,
+  Fingerprint,
+  Focus,
+  Images,
+  Layers,
+  ListOrdered,
+  ScanFace,
+  ScanText,
+  Search,
+  Speech,
+  Square,
+  Tags,
+  TextSearch,
+  Video,
+} from "lucide-react";
+import type { SearchStep } from "../../api/client";
+import "./activity.css";
+
+const stages = {
+  subtitles: [
+    Captions,
+    "Searching transcripts",
+    "Looking for the words you entered in timed captions.",
+  ],
+  ocr: [
+    ScanText,
+    "Reading on-screen text",
+    "Checking words indexed from signs, titles and other visible text.",
+  ],
+  sound: [
+    AudioLines,
+    "Checking sounds",
+    "Looking for matching audio events in the sound index.",
+  ],
+  object: [
+    Tags,
+    "Checking objects",
+    "Comparing your terms with detected object labels.",
+  ],
+  mask: [
+    Focus,
+    "Checking tracked objects",
+    "Looking up names attached to object masks.",
+  ],
+  face: [
+    ScanFace,
+    "Checking face labels",
+    "Looking for matching names on saved face tracks.",
+  ],
+  voice: [
+    Speech,
+    "Checking voice labels",
+    "Looking for matching names on saved speech turns.",
+  ],
+  visual_query: [
+    Eye,
+    "Preparing visual search",
+    "Encoding the scene description for comparison with video frames.",
+  ],
+  text_query: [
+    TextSearch,
+    "Preparing semantic search",
+    "Encoding your words to find related phrases across languages.",
+  ],
+  compare: [
+    Layers,
+    "Comparing frames and captions",
+    "Looking for similar scenes and related speech.",
+  ],
+  frames: [
+    Images,
+    "Comparing video frames",
+    "Matching your description to indexed images with SigLIP 2.",
+  ],
+  semantic: [
+    TextSearch,
+    "Comparing caption meanings",
+    "Finding speech related to your query, even when the wording differs.",
+  ],
+  fusion: [
+    Combine,
+    "Combining evidence",
+    "Joining matches that point to the same moments in a recording.",
+  ],
+  rerank: [
+    ListOrdered,
+    "Reranking matches",
+    "Checking which candidates best fit the full query.",
+  ],
+  overlap: [
+    Clock3,
+    "Checking nearby tracks",
+    "Finding track intervals that overlap the matching moments.",
+  ],
+  tracks: [
+    Fingerprint,
+    "Finding track clips",
+    "Looking up matching appearances or events in the selected recordings.",
+  ],
+  joint: [
+    Layers,
+    "Matching people and scenes",
+    "Looking for speech, face tracks and visuals that occur together.",
+  ],
+  measure: [
+    Clock3,
+    "Measuring occurrences",
+    "Checking indexed intervals for your count or timing request.",
+  ],
+  sequence: [
+    Video,
+    "Checking event order",
+    "Looking for both events in one recording within your chosen time gap.",
+  ],
+  all: [
+    Search,
+    "Searching the media index",
+    "Waiting for matches from the selected recordings.",
+  ],
+  paired: [
+    Combine,
+    "Matching scene and speech",
+    "Looking for a scene during the exact words you entered.",
+  ],
+} as const;
+type Stage = keyof typeof stages;
+interface Run {
+  started: number;
+  initial: Stage;
+  steps: SearchStep[];
+  ended?: number;
+  summary?: string;
+}
+export function useSearchActivity() {
+  const [run, set] = useState<Run>();
+  function start(initial: Stage) {
+    set({ started: performance.now(), initial, steps: [] });
+  }
+  function progress(step: SearchStep) {
+    if (!Object.hasOwn(stages, step.stage)) return;
+    set((previous) =>
+      previous && !previous.ended
+        ? { ...previous, steps: [...previous.steps, step].slice(-32) }
+        : previous,
+    );
+  }
+  function finish(summary?: string) {
+    const ended = performance.now();
+    set((previous) => previous && { ...previous, ended, summary });
+  }
+  return { run, start, progress, finish, clear: () => set(undefined) };
+}
+function seconds(ms: number) {
+  return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " s";
+}
+function Timer({ started }: { started: number }) {
+  const [now, tick] = useState(performance.now());
+  useEffect(() => {
+    const interval = window.setInterval(() => tick(performance.now()), 200);
+    return () => window.clearInterval(interval);
+  }, []);
+  return (
+    <span className="activity-time" aria-hidden="true">
+      {(Math.max(0, now - started) / 1000).toFixed(1)} s
+    </span>
+  );
+}
+export function SearchActivity({
+  run,
+  stop,
+  scope,
+  failed = false,
+}: {
+  run?: Run;
+  stop: () => void;
+  scope?: string;
+  failed?: boolean;
+}) {
+  const [expanded, expand] = useState(false);
+  if (!run) return null;
+  const current = run.steps.at(-1);
+  const [Icon, title, description] =
+    stages[current ? (current.stage as Stage) : run.initial];
+  const live = run.ended === undefined;
+  const showLog = !!run.steps.length;
+  const label = failed ? "Search interrupted" : "Search activity";
+  const heading = (
+    <>
+      <Activity size={16} aria-hidden="true" />
+      <b>{label}</b>
+      {showLog && (
+        <span>
+          {run.steps.length} {run.steps.length === 1 ? "step" : "steps"}
+        </span>
+      )}
+      {!live && run.summary && (
+        <span className="activity-summary">{run.summary}</span>
+      )}
+      {!live && (
+        <span className="activity-time">
+          {seconds(run.ended! - run.started)}
+        </span>
+      )}
+      {showLog && <ChevronDown size={16} aria-hidden="true" />}
+    </>
+  );
+  return (
+    <section
+      className={"search-activity" + (live ? " is-running" : "")}
+      aria-label="Search activity"
+    >
+      {live && (
+        <div className="activity-current">
+          <div className="activity-icon" aria-hidden="true">
+            <Icon size={23} />
+          </div>
+          <div role="status" aria-atomic="true">
+            <strong>{title}</strong>
+            <span>{description}</span>
+          </div>
+          <div className="activity-controls">
+            <Timer started={run.started} />
+            <button type="button" onClick={stop} aria-label="Stop search">
+              <Square size={11} fill="currentColor" /> Stop
+            </button>
+          </div>
+          {scope && <div className="activity-scope">{scope}</div>}
+          <div className="activity-wave" aria-hidden="true">
+            {Array.from({ length: 90 }, (_, i) => (
+              <i
+                key={i}
+                style={{
+                  height:
+                    3 +
+                    Math.round(
+                      12 * Math.abs(Math.sin(i * 0.71) * Math.cos(i * 0.17)),
+                    ) +
+                    "px",
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {(showLog || !live) &&
+        (showLog ? (
+          <button
+            type="button"
+            className="activity-heading"
+            aria-expanded={expanded}
+            onClick={() => expand(!expanded)}
+          >
+            {heading}
+          </button>
+        ) : (
+          <div className="activity-heading">{heading}</div>
+        ))}
+      {showLog && expanded && (
+        <ol className="activity-log" aria-label="Steps in order">
+          {run.steps.map((step, index) => {
+            const [Glyph, name] = stages[step.stage as Stage];
+            return (
+              <li
+                key={index}
+                aria-current={live && step === current ? "step" : undefined}
+              >
+                <Glyph size={15} aria-hidden="true" />
+                <span>{name}</span>
+                <span className="activity-time">
+                  +{seconds(step.elapsed_ms)}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

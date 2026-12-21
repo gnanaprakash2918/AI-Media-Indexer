@@ -144,6 +144,21 @@ test("full ingest finds a clock and a tone together without a transcript match",
     });
     await search.press("Enter");
     const result = await searchResponse(await results);
+    const activity = page.getByRole("region", { name: "Search activity" });
+    const toggle = activity.getByRole("button", { name: /Search activity/ });
+    await expect(toggle).toContainText("frames compared");
+    await toggle.click();
+    const history = activity.getByRole("list");
+    for (const name of [
+      "Checking sounds",
+      "Checking objects",
+      "Preparing visual search",
+      "Combining evidence",
+      "Reranking matches",
+    ]) {
+      await expect(history).toContainText(name);
+    }
+    await toggle.click();
     expect(result.items).toHaveLength(0);
     const best = result.retrieval.items[0];
     expect(best.matches).toMatchObject({

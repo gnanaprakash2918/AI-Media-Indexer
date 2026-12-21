@@ -1,0 +1,220 @@
+.search-activity {
+  max-width: 730px;
+  margin: 16px auto;
+  font-size: 13px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+.search-activity.is-running {
+  border-color: var(--outline);
+}
+.activity-current {
+  padding: 18px 18px 0;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+}
+.activity-icon {
+  color: var(--accent);
+  background: var(--soft);
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+}
+.activity-current strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.activity-current [role="status"] {
+  line-height: 1.45;
+}
+.activity-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.activity-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.activity-controls button {
+  font-size: 13px;
+  gap: 7px;
+  padding: 6px 12px;
+  min-height: 34px;
+}
+.activity-scope {
+  grid-column: 1/-1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.activity-wave {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 18px;
+  margin-block: 4px 14px;
+  color: var(--accent);
+  position: relative;
+  overflow: hidden;
+}
+.activity-wave i {
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.47;
+}
+.activity-wave::after {
+  content: "";
+  position: absolute;
+  height: 100%;
+  left: 0;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 10px 2px var(--accent);
+  animation: activity-sweep 2.5s ease-in-out infinite;
+}
+@keyframes activity-sweep {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  12%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+.search-activity .activity-heading {
+  background: none;
+  border: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  width: 100%;
+  min-height: 44px;
+  color: var(--muted);
+  justify-content: flex-start;
+  border-radius: inherit;
+  font-size: 13px;
+  font-weight: 450;
+}
+.activity-heading b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.activity-heading > svg:first-child {
+  color: var(--accent);
+}
+.activity-heading > svg:last-child {
+  margin-left: auto;
+  transition: transform 0.2s ease;
+}
+.activity-heading .activity-time {
+  margin-left: auto;
+}
+.activity-heading .activity-time + svg {
+  margin-left: 0;
+}
+.activity-heading[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.search-activity button.activity-heading:hover {
+  background: var(--raised);
+}
+.activity-current + .activity-heading {
+  border-top: 1px solid var(--line);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.activity-log {
+  margin: 0;
+  padding: 6px 17px 12px;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.activity-log li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 33px;
+  line-height: 1.45;
+}
+.activity-log li svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.activity-log .activity-time {
+  margin-left: auto;
+}
+.activity-log [aria-current] {
+  color: var(--ink);
+  font-weight: 550;
+}
+.activity-log [aria-current] svg {
+  color: var(--mint);
+}
+@media (max-width: 660px) {
+  .activity-current {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 14px 0;
+  }
+  .activity-current .activity-icon {
+    width: 34px;
+    height: 34px;
+    align-self: start;
+  }
+  .activity-current .activity-controls {
+    grid-column: 1/-1;
+    justify-content: space-between;
+  }
+  .activity-wave {
+    margin-top: 0;
+  }
+  .activity-wave i {
+    width: 2px;
+  }
+  .search-activity .activity-heading {
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 12px;
+  }
+  .activity-heading .activity-summary {
+    order: 2;
+    flex-basis: 100%;
+    text-align: left;
+  }
+  .activity-heading b {
+    font-size: 12px;
+  }
+  .activity-heading > svg:first-child {
+    display: none;
+  }
+  .activity-log {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-wave::after {
+    animation: none;
+    display: none;
+  }
+  .activity-heading > svg:last-child {
+    transition: none;
+  }
+}
