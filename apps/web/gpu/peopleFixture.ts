@@ -103,6 +103,10 @@ export async function reviewAutomaticFaces(page: Page) {
     "true",
     { timeout: 15000 },
   );
+  await expect(automatic.locator("canvas")).toBeVisible();
+  expect(await automatic.locator("canvas").boundingBox()).toEqual(
+    await automatic.locator(".group-portrait").boundingBox(),
+  );
   await page.screenshot({
     path: "../../.local/screens/automatic-faces.png",
     fullPage: true,
