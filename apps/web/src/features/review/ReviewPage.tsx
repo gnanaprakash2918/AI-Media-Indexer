@@ -362,10 +362,13 @@ export function ReviewPage({
                     Show tracks
                   </button>
                 )}
-                {editable && tracks && (
+                {editable && (
                   <TrackBoxToggle
-                    checked={timeline.boxes}
-                    onChange={timeline.showBoxes}
+                    checked={tracks && timeline.boxes}
+                    onChange={(value) => {
+                      if (value) showTracks(true);
+                      timeline.showBoxes(value);
+                    }}
                   />
                 )}
               </div>

@@ -380,3 +380,176 @@ test("hide the box and name during playback without stopping the mask", async ({
   expect((await target.boundingBox())!.x).toBeGreaterThan(initial);
   await expect(page.getByRole("button", { name: "Pause video" })).toBeVisible();
 });
+
+test("follow a selected face through a gap and a later shot without creating a mask", async ({
+  page,
+}) => {
+  await enter(page);
+  await review(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const toggle = page.getByRole("switch", { name: "Box & name" });
+  await expect(toggle).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Tracking & masks", exact: true })
+    .click();
+  await expect(toggle).toBeChecked();
+  await expect(page.locator(".tracking-bar").getByRole("switch")).toBeVisible();
+  const anchor = {
+    at_ms: 1000,
+    detection_id: "one",
+    label: "Jordan",
+    box: [0.1, 0.2, 0.3, 0.5],
+  };
+  let submitted = false;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/masks") && r.method() === "POST") submitted = true;
+  });
+  await page.route("**/face-anchors?*", (r) =>
+    r.fulfill({ json: { available: true, items: [anchor] } }),
+  );
+  await page.route("**/face-follow/one?*", (r) =>
+    r.fulfill({
+      json: {
+        label: anchor.label,
+        start_ms: 0,
+        end_ms: 6000,
+        appearances: 3,
+        previous_ms: null,
+        next_ms: null,
+        samples: [200, 1000, 4000].map((at, i) => ({
+          at,
+          start: at,
+          end: at + 200,
+          fragment_id: "f" + i,
+          box: i === 2 ? [0.6, 0.3, 0.9, 0.7] : anchor.box,
+        })),
+      },
+    }),
+  );
+  await button("Select a face").click();
+  await button("Select Jordan").click();
+  const follow = page.getByRole("region", { name: "Follow face" });
+  await expect(follow).toContainText("3 appearances");
+  await expect(follow).toContainText("00:00:04.000");
+  const tag = page.getByTestId("track-name");
+  const box = page.getByTestId("track-box");
+  const first = (await box.boundingBox())!;
+  await button("Next appearance").click();
+  await expect(page.locator(".track-transport time")).toHaveText(
+    "00:00:04.000",
+  );
+  await expect(tag).toHaveText("Jordan");
+  expect((await box.boundingBox())!.x).toBeGreaterThan(first.x);
+  await expect(button("Next appearance")).toBeDisabled();
+  await toggle.click();
+  await expect(box).toHaveCount(0);
+  await toggle.click();
+  await expect(tag).toHaveText("Jordan");
+  await button("Previous appearance").click();
+  await expect(page.locator(".track-transport time")).toHaveText(
+    "00:00:01.000",
+  );
+  await button("Play from start").click();
+  await expect(button("Pause video")).toBeVisible();
+  await expect(follow).toContainText("No detection here");
+  await expect(box).toHaveCount(0);
+  await expect(tag).toHaveText("Jordan", { timeout: 5000 });
+  await button("Stop following").click();
+  await expect(box).toHaveCount(0);
+  await expect(follow).toHaveCount(0);
+  expect(submitted).toBeFalsy();
+});
+
+test("older API resolves a detection through the timeline but a revoked face stays hidden", async ({
+  page,
+}) => {
+  await enter(page);
+  await review(page);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Tracking & masks", exact: true })
+    .click();
+  const video = new URL(page.url()).searchParams.get("source");
+  expect(video).toBeTruthy();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const box = [0.1, 0.2, 0.3, 0.5];
+  await page.route("**/face-anchors?*", (r) =>
+    r.fulfill({
+      json: {
+        available: true,
+        items: [{ at_ms: 1000, detection_id: "one", label: "Jordan", box }],
+      },
+    }),
+  );
+  let registered = false;
+  await page.route("**/face-follow/one?*", (r) =>
+    r.fulfill({
+      status: registered && r.request().method() === "HEAD" ? 405 : 404,
+    }),
+  );
+  const items = [1000, 2500, 4000].map((start_ms, i) => ({
+    id: "t" + i,
+    fragment_id: "f" + i,
+    kind: "face",
+    label: "Jordan",
+    start_ms,
+    end_ms: start_ms + 200,
+  }));
+  let reads = 0;
+  await page.route("**/timeline?*", (r) => {
+    reads++;
+    return r.fulfill({
+      json: {
+        start_ms: 0,
+        end_ms: 14000,
+        more: false,
+        items,
+        samples: items.map((item, i) => ({
+          at: item.start_ms,
+          fragment_id: item.fragment_id,
+          box,
+          detection_id: i ? "other" + i : "one",
+        })),
+      },
+    });
+  });
+  await page.route("**/tracks/face", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {
+            video_id: video,
+            tracks: items.map((item, i) => ({
+              ...item,
+              state: "estimated",
+              count: 1,
+              first_ms: item.start_ms,
+              group_id: i === 1 ? "other" : "match",
+            })),
+          },
+        ],
+      },
+    }),
+  );
+  await button("Select a face").click();
+  await button("Select Jordan").click();
+  const follow = page.getByRole("region", { name: "Follow face" });
+  await expect(follow).toContainText("Using the timeline");
+  await expect(follow).toContainText("2 appearances");
+  await button("Next appearance").click();
+  await expect(page.locator(".track-transport time")).toHaveText(
+    "00:00:04.000",
+  );
+  await expect(page.getByTestId("track-name")).toHaveText("Jordan");
+  await button("Stop following").click();
+  registered = true;
+  const before = reads;
+  await button("Select a face").click();
+  await button("Select Jordan").click();
+  await expect(follow.getByRole("alert")).toContainText("unavailable");
+  await expect(page.getByTestId("track-name")).toHaveCount(0);
+  expect(reads).toBe(before);
+});

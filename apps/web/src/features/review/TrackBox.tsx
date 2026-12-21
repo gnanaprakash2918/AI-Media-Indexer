@@ -5,12 +5,13 @@ type Props = {
   box: Box;
   label: string;
   draft?: boolean;
+  hideName?: boolean;
   aspect?: number;
 };
 
 // The editor already fits the picture. In the player, match object-fit: contain
 // so the box excludes the letterboxing while the label stays in CSS pixels.
-export function TrackBox({ box, label, draft, aspect }: Props) {
+export function TrackBox({ box, label, draft, aspect, hideName }: Props) {
   const [left, top, right, bottom] = box;
   const center = ((left + right) / 2) * 100;
   const below = top < 0.13 && bottom < 0.8;
@@ -37,20 +38,22 @@ export function TrackBox({ box, label, draft, aspect }: Props) {
             height: (bottom - top) * 100 + "%",
           }}
         />
-        <span
-          className="track-name"
-          data-testid="track-name"
-          dir="auto"
-          style={{
-            left: center + "%",
-            transform: `translateX(-${center}%)`,
-            top: below
-              ? `min(${bottom * 100}%, 100% - var(--tag-height))`
-              : `max(0px, ${top * 100}% - var(--tag-height))`,
-          }}
-        >
-          {label.trim() || "Unnamed track"}
-        </span>
+        {!hideName && (
+          <span
+            className="track-name"
+            data-testid="track-name"
+            dir="auto"
+            style={{
+              left: center + "%",
+              transform: `translateX(-${center}%)`,
+              top: below
+                ? `min(${bottom * 100}%, 100% - var(--tag-height))`
+                : `max(0px, ${top * 100}% - var(--tag-height))`,
+            }}
+          >
+            {label.trim() || "Unnamed track"}
+          </span>
+        )}
       </div>
     </div>
   );

@@ -812,6 +812,17 @@
       "checks": [
         {
           "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p30_follow.py"
+          ],
+          "exit": 0,
+          "seconds": 5.219
+        },
+        {
+          "command": [
             "npm",
             "--prefix",
             "apps/web",
@@ -821,13 +832,13 @@
             "p30"
           ],
           "exit": 0,
-          "seconds": 29.25
+          "seconds": 48.328
         }
       ],
       "blocked_by": [
-        "P30 remains open for native fullscreen, rotation, non-square pixel and inverse-coordinate qualification, live permission removal, verified speaker highlights and the complete correction workflow. The overlays are previews only. P03 identity and release dependencies remain open."
+        "P30 remains open for native fullscreen, rotation, non-square pixel and inverse-coordinate qualification, live permission removal, verified speaker highlights and the complete correction workflow. The overlays are previews only. P03 identity and release dependencies remain open. The timeline fallback is limited by the original page bounds. Named deep links require the isolated GPU rerun."
       ],
-      "revision_or_diff_id": "d5dc81866fb55df13bdbe340d309d92add8512605e5a353bcfec04a5b8980912",
+      "revision_or_diff_id": "4b83532ac7ee3c741f5dbc67bcac31654ca3893ee8f1d3b94b25c26fa3681d85",
       "receipt": "docs/receipts/P30.md"
     },
     "P31": {

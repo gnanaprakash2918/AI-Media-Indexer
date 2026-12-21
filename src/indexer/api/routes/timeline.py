@@ -3,12 +3,15 @@
 from uuid import UUID
 
 from fastapi import Depends, HTTPException
+from sqlalchemy import func, select
 
 from indexer.api.deps import library, require, transaction, within
 from indexer.db import tables as t
 from indexer.policy.tracks import permitted
 
 from .masks import measured_ms, measurement_clock, measurements
+from .masks import source as recording_source
+from .track_labels import group_id
 from .tracks import published, recordings
 
 f = t.fragments.c
@@ -75,4 +78,87 @@ async def timeline(
         "start_ms": start_ms,
         "end_ms": end,
         "more": more,
+    }
+
+
+@library.get("/videos/{video_id}/face-follow/{detection_id}")
+async def follow_face(
+    video_id: UUID,
+    detection_id: UUID,
+    start_ms: int = 0,
+    user=Depends(require("review")),
+    db=Depends(transaction),
+):
+    """Resolve the selected observation against current recording-local memberships."""
+    recording = await recording_source(db, user, video_id)
+    rev = recording.id
+    if not await permitted(db, user, rev, "face"):
+        raise HTTPException(404)
+    if not 0 <= start_ms < recording.duration_ms:
+        raise HTTPException(422)
+    end = min(start_ms + 30000, recording.duration_ms)
+    d = t.detections.c
+    faces = measurements(user, rev)
+    anchor = (
+        await db.execute(faces.where(d.id == detection_id).add_columns(group_id(user)))
+    ).one_or_none()
+    if anchor is None:
+        raise HTTPException(404)
+
+    # Resolve the group before paging. A crowded shot should not evict the
+    # selected person's observations from the general timeline's first page.
+    members = (
+        published(user, rev, "face")
+        .with_only_columns(k.id)
+        .where(k.state == "estimated", group_id(user) == anchor.group_id)
+    )
+    spans = (
+        select(f.id, f.start_ms, f.end_ms)
+        .where(within(t.fragments, user), f.track_id.in_(members))
+        .subquery()
+    )
+    a = spans.c.start_ms
+    count, previous, following = (
+        await db.execute(
+            select(
+                func.count(spans.c.id),
+                func.max(a).filter(a < start_ms),
+                func.min(a).filter(a >= end),
+            )
+        )
+    ).one()
+    query = (
+        faces.add_columns(f.start_ms, f.end_ms)
+        .where(
+            f.id.in_(select(spans.c.id).where(a < end, spans.c.end_ms > start_ms)),
+            measurement_clock().between(start_ms - 201, end),
+        )
+        .order_by(d.pts, d.id)
+        .limit(2001)
+    )
+    observations = (await db.execute(query)).all()
+    if len(observations) > 2000:
+        raise HTTPException(409, "Too many simultaneous face observations")
+    samples = []
+    for item in observations:
+        at = measured_ms(item)
+        stop = min(item.end_ms, at + 200)
+        if item.start_ms <= at < end and start_ms < stop:
+            samples.append(
+                {
+                    "at": at,
+                    "end": stop,
+                    "start": item.start_ms,
+                    "fragment_id": item.fragment_id,
+                    "box": item.box["xyxy"],
+                }
+            )
+    return {
+        "label": anchor.label,
+        "appearances": count,
+        "previous_ms": previous,
+        "next_ms": following,
+        "start_ms": start_ms,
+        "end_ms": end,
+        "samples": samples,
     }

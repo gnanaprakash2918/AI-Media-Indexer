@@ -8,9 +8,37 @@ import path from "node:path";
 test("locate separate face appearances and returning voices, play clips, remove recording", async ({
   page,
 }) => {
+  test.setTimeout(720000);
   const dir = mkdtempSync(path.join(tmpdir(), "indexer-people-"));
   try {
     const { api, video, button } = await peopleFixture(page, dir);
+    await test.step("Follow the same face across a two-second absence", async () => {
+      const root = page.url().split("/jobs")[0];
+      await page.goto(root + "/tracking?source=" + video);
+      await button("Select a face").click();
+      await button("Select Face 1").click();
+      const follow = page.getByRole("region", { name: "Follow face" });
+      await expect(follow).toContainText("2 appearances");
+      const toggle = page.getByRole("switch", { name: "Box & name" });
+      await toggle.click();
+      await expect(page.locator(".selection-rect")).toHaveCount(0);
+      await toggle.click();
+      await button("Next appearance").click();
+      await expect(page.locator(".track-transport time")).toHaveText(
+        "00:00:04.000",
+      );
+      const tag = page.getByTestId("track-name");
+      await expect(tag).toHaveText("Face 1");
+      await page.locator(".tracking-desk").screenshot({
+        path: "../../.local/screens/face-follow.png",
+      });
+      await button("Play from start").click();
+      await expect(button("Pause video")).toBeVisible();
+      await expect(follow).toContainText("No detection here");
+      await expect(tag).toHaveCount(0);
+      await expect(tag).toHaveText("Face 1");
+      await button("Stop following").click();
+    });
     await page
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
@@ -390,6 +418,11 @@ test("locate separate face appearances and returning voices, play clips, remove 
       .getByRole("link", { name: "Track this face" })
       .click();
     await expect(page.getByLabel("Track name")).toHaveValue("Atlas");
+    const faceFollow = page.getByRole("region", { name: "Follow face" });
+    await expect(faceFollow).toContainText("Following Atlas");
+    await expect(
+      faceFollow.getByRole("button", { name: "Play from start" }),
+    ).toBeEnabled();
     await expect(page.getByTestId("track-name")).toHaveText("Atlas");
     await expect(page.locator(".selection-rect")).toBeVisible();
     await expect(button("Track & mask")).toBeDisabled();

@@ -149,6 +149,18 @@ uv run python -m tools.track_models edgeface
 
 For a CPU-only installation, substitute `uv pip install --python .local/people/Scripts/python.exe onnxruntime==1.23.2` for the first two lines. Use one ONNX Runtime package per environment. [Restart the API and worker](../RUN.md#restart-after-a-clustering-update). Check **Settings** for **SFace + DBSCAN + EdgeFace Base** under **Automatic face grouping** and use **Cluster Faces** in **Faces** to revisit earlier results.
 
+## Follow one face throughout a recording
+
+[See the switch and playback controls with a synthetic subject](face-follow.png).
+
+1. Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428c203/tracking), choose the recording and pause where the person is visible. Choose **Select a face** and click the outline or name. You can also open **Track this face** from a search result.
+2. Under **Follow face**, choose **Play from start** to watch the whole video. **Previous** and **Next** jump between appearances. Use **Box & name** above the video, beside **Mask style**, to hide or show the overlay during playback.
+3. The box follows one indexed face group in this recording. It disappears in gaps and returns when the group is detected again, including after a cut. If an appearance is missing, check **Review face groups** for split matches. If there are no detections, check whether face indexing finished in **Faces & voices**.
+
+If **Using the timeline** appears, the running API predates the dedicated lookup. The player uses allowed timeline samples and the current group, with limited navigation in crowded shots. Restart the API in [tab 1](../RUN.md#tab-1--storage-and-api) for the dedicated lookup.
+
+Following a face uses existing detections. Only use **Track & mask** if you also want a pixel mask for a continuous shot.
+
 ## Track an object and inspect its mask
 
 [See the editor with a synthetic moving subject](sam-tracking.png).
@@ -158,7 +170,7 @@ Open [Tracking & masks](http://localhost:5173/l/fa751975-dfad-5120-a201-52c78428
 1. Choose **Detect scenes** to measure hard cuts locally. Each scene is playable. Select a scene number to position the playhead. Long shots split into clips of up to 30 seconds.
 2. For a face, use **Track this face** on its clip. Or pause the video, choose **Select a face**, then click an outline or a face name. The editor seeks to the measured frame and fills in the box and label. If there are no detections, check the Faces index. For any other object, pause on it. Drag a box or use **Center box** and **Adjust box in pixels**. Select **Include** or **Exclude** to refine the prompt with up to 16 points. Click the picture or use **Enter a point in pixels**.
 3. Name the object, choose a direction, review the selection and choose **Track & mask**. **Until cut or loss** follows the subject through the shot. SAM carries the last accepted silhouette into overlapping windows of up to 120 native frames or five seconds. When a subject moves quickly or the mask changes abruptly, the tracker checks nearby pixels at several sizes for a distinctive match. It can retry once per missed frame using that location or the previous measured mask. Only fresh SAM predictions are shown. A cut, timestamp gap, lost target or video boundary ends the run. Use a fixed length to preview one window. CPU inference can take several seconds per frame.
-4. Use **Box & name** beside the playback controls to show or hide the moving frame and its label. You can switch it during playback without changing **Highlight**, **Blur** or **Cover**. Choose **Outline** for the box and name alone or **Off** to hide the entire preview. The selection stays visible while you draw. Frames without a mask have no mask overlay. Watch for errors at occlusions, fast motion and cuts.
+4. Use **Box & name** above the video beside **Mask style** to show or hide the moving frame and its label. You can switch it during playback without changing **Highlight**, **Blur** or **Cover**. Choose **Outline** for the box and name alone or **Off** to hide the entire preview. A manually drawn selection stays visible while you edit it. Frames without a mask have no mask overlay. Watch for errors at occlusions, fast motion and cuts.
 5. Use **Play track** for playback that stops on the last masked frame. **Refine here** opens the measured frame and its box as a new prompt. **Extend forward** and **Extend backward** start at the tracked boundary. Inspect the selection and approve the next clip. If tracking stops, **Redraw at first miss** opens the first unmasked frame in the tracking direction. The name, direction and length carry over. Draw a new box only if the target is visible and approve it separately. Each approved clip keeps its own overlay.
 6. Use **Rename** to change a saved mask name without rerunning SAM. This changes the mask label independently of the face or voice groups. **Edit as new** restores the prompt with the current name for another run. The previous result stays available until removed. Delete individual previews using the trash button. **Search** accepts `objects`, `masks`, `object named backpack` and `scenes`. Open a tracked object's title to see its overlay.
 

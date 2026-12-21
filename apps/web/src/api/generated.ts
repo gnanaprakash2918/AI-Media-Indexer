@@ -567,6 +567,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/face-follow/{detection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow Face
+         * @description Resolve the selected observation against current recording-local memberships.
+         */
+        get: operations["follow_face_api_v1_libraries__library_id__videos__video_id__face_follow__detection_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/frame": {
         parameters: {
             query?: never;
@@ -2859,6 +2879,41 @@ export interface operations {
             header?: never;
             path: {
                 video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_face_api_v1_libraries__library_id__videos__video_id__face_follow__detection_id__get: {
+        parameters: {
+            query?: {
+                start_ms?: number;
+            };
+            header?: never;
+            path: {
+                video_id: string;
+                detection_id: string;
                 library_id: string;
             };
             cookie?: never;

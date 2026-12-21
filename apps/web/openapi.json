@@ -3480,6 +3480,75 @@
         "summary": "Anchors"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/face-follow/{detection_id}": {
+      "get": {
+        "description": "Resolve the selected observation against current recording-local memberships.",
+        "operationId": "follow_face_api_v1_libraries__library_id__videos__video_id__face_follow__detection_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "detection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Detection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_ms",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Start Ms",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Face"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/frame": {
       "get": {
         "operationId": "frame_api_v1_libraries__library_id__videos__video_id__frame_get",

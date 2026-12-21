@@ -20,7 +20,7 @@ type Sample = {
   box: number[];
   detection_id: string;
 };
-type Slice = {
+export type Slice = {
   items: Span[];
   samples: Sample[];
   start_ms: number;

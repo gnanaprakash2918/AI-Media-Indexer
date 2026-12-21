@@ -240,3 +240,33 @@
   width: min(100%, 240px);
   min-width: 0;
 }
+
+.tracking-bar .track-box-toggle {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.face-follow {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.face-follow strong {
+  color: var(--mint);
+}
+.face-skip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.sam-heading {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin: 4px 0 0;
+  font-size: 15px;
+}
