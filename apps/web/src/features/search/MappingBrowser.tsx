@@ -815,17 +815,21 @@ export function MappingBrowser(props: Props) {
     .sort(
       (a, b) =>
         Number(stars.includes(b[0].group_id)) -
-          Number(stars.includes(a[0].group_id)) || count(b) - count(a),
+          Number(stars.includes(a[0].group_id)) ||
+        Number(named(b[0])) - Number(named(a[0])) ||
+        count(b) - count(a),
     );
   const total = tab === "clusters" ? clusters.length : filtered.length;
   const start = Math.min(index, Math.max(0, Math.ceil(total / 24) - 1) * 24);
   const common = { api, video, base, edit, open };
   const model = face
-    ? method === "face_dbscan_edge"
-      ? "SFace + DBSCAN + EdgeFace Base"
-      : method === "face_dbscan"
-        ? "SFace + DBSCAN"
-        : null
+    ? method === "face_query_decompose"
+      ? "ArcFace + HDBSCAN · EdgeFace + SFace"
+      : method === "face_dbscan_edge"
+        ? "SFace + DBSCAN + EdgeFace Base"
+        : method === "face_dbscan"
+          ? "SFace + DBSCAN"
+          : null
     : method === "hybrid"
       ? "Pyannote 3.0 + ERes2Net + WeSpeaker"
       : method === "main"

@@ -49,13 +49,24 @@ Open **Dashboard** and click a recording. Use the row below its thumbnail to swi
 2. Press **Ctrl+C** in every worker tab and the API tab. Leave Docker and the web app running.
 3. For a clustering-only update, rerun the `uv run uvicorn` line in tab 1,
    wait for startup, then start one worker in tab 2.
-4. Refresh the studio. Under **Settings**, check that **Automatic face grouping** shows
-   **SFace + DBSCAN + EdgeFace Base**. See [model setup](docs/ui.md#enable-edgeface-base-on-windows)
-   if the second pass is missing.
+4. Refresh the studio. Under **Settings**, check **Automatic face grouping**.
+   With `FACE_GROUPING=query-decompose` in `.env`, expect **ArcFace + HDBSCAN · EdgeFace + SFace**
+   and **SCRFD 10G** for face tracking. If you see SFace instead, check
+   [the model setup and local verification command](docs/models.md#query-decompose-face-grouping).
+   The default `hybrid` mode uses **SFace + DBSCAN + EdgeFace Base** when installed.
 5. In **Faces & voices**, choose a recording, open **Faces** and click
    **Cluster Faces**. The result shows how many tracks were compared, how many
-   groups DBSCAN found first, and how many tracks were grouped or separated.
+   groups the first pass found, and how many tracks were grouped or separated.
    Choose **Cluster Voices** in **Voices** to regroup speakers. For individual corrections open **Clip details** or **Manage clusters**.
+
+To verify the optional query-decompose models without opening a recording, use a
+PowerShell tab in the repository root. The first command checks both weights and
+runs local inference. The second prints the model selection the API will use on startup.
+
+```powershell
+.local/people/Scripts/python.exe -m tools.check_query_faces
+uv run python -c "from indexer.media.grouping import face_method; print(face_method())"
+```
 
 **Grouped** shows one card per group of two or more face tracks. **Single tracks**
 shows appearances the app has kept separate. **All tracks** counts every

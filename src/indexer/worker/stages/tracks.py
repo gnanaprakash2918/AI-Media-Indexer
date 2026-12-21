@@ -29,9 +29,10 @@ from indexer.worker.progress import environment, measure
 from indexer.worker.scheduler import commit, event, fenced, lock_library
 
 
-def face_spans(data, start, end, kind="face"):
+def face_spans(data, start, end, kind="face", *, query_face=False):
     from indexer.providers.objects import category
 
+    minimum = 0.45 if kind == "object" else 0.5 if query_face else 0.8
     tracker = Tracker(f"{kind}/{start}")
     rows: dict[str, dict] = {}
     for ms, stop, pts, num, den, cut, boxes in data:
@@ -51,7 +52,7 @@ def face_spans(data, start, end, kind="face"):
         for key, (name, box, score) in zip(keys, samples, strict=True):
             if key is None:
                 continue
-            if not (0.45 if kind == "object" else 0.8) <= score <= 1:
+            if not minimum <= score <= 1:
                 raise ValueError("Invalid detection")
             current = rows.setdefault(
                 key,
@@ -74,6 +75,9 @@ def face_spans(data, start, end, kind="face"):
                     "status": "observed",
                 }
             )
+    if query_face and kind == "face":
+        for row in rows.values():
+            row["method"] = "scrfd-10g/buffalo_l"
     return list(rows.values())
 
 
@@ -112,7 +116,7 @@ def sound_spans(data, start, end):
     return rows
 
 
-def unpack(kind, data, start, end):
+def unpack(kind, data, start, end, *, query_face=False):
     if kind == "sound":
         return sound_spans(data, start, end)
     if kind == "ocr":
@@ -120,7 +124,7 @@ def unpack(kind, data, start, end):
 
         return screen_spans(data, start, end)
     if kind in ("face", "object"):
-        return face_spans(data, start, end, kind)
+        return face_spans(data, start, end, kind, query_face=query_face)
     rows = []
     for key, a, b, overlap in data:
         if not (
@@ -303,6 +307,7 @@ async def analyze(job):
         await commit(job, scenes, publish)
         return
     rows = []
+    query_face = job.stage == "face" and grouping.face_method() == "face_query_decompose"
     provider = voice_method() if job.stage == "voice" else None
     runtime = OCR_PYTHON if job.stage == "ocr" else MAIN_VOICE if provider == "main" else PYTHON
     module = (
@@ -325,6 +330,7 @@ async def analyze(job):
             str(backend.path(row.object_ref)),
             str(start),
             str(end),
+            *(["--query-decompose"] if query_face else []),
             *(["--wespeaker"] if provider == "wespeaker" else []),
             env=environment(),
             stdout=asyncio.subprocess.PIPE,
@@ -345,7 +351,7 @@ async def analyze(job):
                         exit_code=abs(proc.returncode),
                     )
                     raise ValueError("Provider failed")
-                batch = unpack(job.stage, json.loads(data), start, end)
+                batch = unpack(job.stage, json.loads(data), start, end, query_face=query_face)
                 if provider in ("wespeaker", "main"):
                     version = "3.1" if provider == "main" else "3.0-onnx"
                     for item in batch:

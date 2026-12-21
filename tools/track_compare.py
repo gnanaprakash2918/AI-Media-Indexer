@@ -386,6 +386,45 @@ def recover_crop(image, box, detector, encoder):
     return encoder.alignCrop(patch, face)
 
 
+def measured_crops(frame, detector, encoder, rows, indices, *, legacy=False):
+    """Reacquire only the indexed YuNet observation on this decoded frame."""
+    image, found = frame_faces(frame, detector_image(frame), detector)
+    h, w = image.shape[:2]
+    if found is None:
+        found = ()
+    detail = None
+    for i in indices:
+        # Reacquire the same measured box and landmarks. Abstain on ambiguous matches.
+        matches = []
+        for face in found:
+            x, y, a, b = face[:4]
+            observed = np.clip([x / w, y / h, (x + a) / w, (y + b) / h], 0, 1)
+            if min(a, b) >= 16 and np.max(np.abs(observed - rows[i]["box"]["xyxy"])) < 0.003:
+                matches.append(face)
+        crop = None
+        if len(matches) == 1:
+            match = matches[0]
+            small = min(match[2:4]) < 24
+            source_image = image
+            # A 32 px detection in a downscaled 4K shot can contain
+            # far more detail than its detector crop. Reuse a single
+            # larger decode for all the small faces at this timestamp.
+            if min(match[2:4]) < 112 and max(frame.width, frame.height) > max(w, h):
+                if detail is None:
+                    detail = detector_image(frame, long_edge=2560)
+                match = detailed_landmarks(match, image.shape, detail.shape)
+                source_image = detail
+            if min(match[2:4]) >= 24:
+                crop = aligned_crop(source_image, match, detector, encoder, confirm=small)
+        if crop is None and not legacy and len(matches) <= 1:
+            if detail is None:
+                detail = detector_image(frame, long_edge=2560)
+            crop = recover_crop(detail, rows[i]["box"]["xyxy"], detector, encoder)
+        if crop is None:
+            continue
+        yield i, crop
+
+
 def faces(path, rows, *, legacy=False, density=False):
     import av
 
@@ -416,43 +455,7 @@ def faces(path, rows, *, legacy=False, density=False):
                 break
             if ms not in times:
                 continue
-            image, found = frame_faces(frame, detector_image(frame), detector)
-            h, w = image.shape[:2]
-            if found is None:
-                found = ()
-            detail = None
-            for i in times[ms]:
-                # Reacquire the same measured box and landmarks. Abstain on ambiguous matches.
-                matches = []
-                for face in found:
-                    x, y, a, b = face[:4]
-                    observed = np.clip([x / w, y / h, (x + a) / w, (y + b) / h], 0, 1)
-                    if (
-                        min(a, b) >= 16
-                        and np.max(np.abs(observed - rows[i]["box"]["xyxy"])) < 0.003
-                    ):
-                        matches.append(face)
-                crop = None
-                if len(matches) == 1:
-                    match = matches[0]
-                    small = min(match[2:4]) < 24
-                    source_image = image
-                    # A 32 px detection in a downscaled 4K shot can contain
-                    # far more detail than its detector crop. Reuse a single
-                    # larger decode for all the small faces at this timestamp.
-                    if min(match[2:4]) < 112 and max(frame.width, frame.height) > max(w, h):
-                        if detail is None:
-                            detail = detector_image(frame, long_edge=2560)
-                        match = detailed_landmarks(match, image.shape, detail.shape)
-                        source_image = detail
-                    if min(match[2:4]) >= 24:
-                        crop = aligned_crop(source_image, match, detector, encoder, confirm=small)
-                if crop is None and not legacy and len(matches) <= 1:
-                    if detail is None:
-                        detail = detector_image(frame, long_edge=2560)
-                    crop = recover_crop(detail, rows[i]["box"]["xyxy"], detector, encoder)
-                if crop is None:
-                    continue
+            for i, crop in measured_crops(frame, detector, encoder, rows, times[ms], legacy=legacy):
                 if primary is not None:
                     primary[i] = main_faces.encode(encoder, crop)
                 if model is None:
@@ -1322,6 +1325,13 @@ if __name__ == "__main__":
     limit = 50000 if mode == "automatic" else 512
     if not 0 < len(rows) <= limit or mode not in ("automatic", "clusters", "anchor"):
         raise ValueError("Invalid window")
+    if kind == "face" and "--query-decompose" in sys.argv[4:]:
+        from tools import query_faces
+
+        detailed = "--report" in sys.argv[4:]
+        report = query_faces.compare(path, rows, mode, ingest=not detailed)
+        print(json.dumps(report if detailed else report["groups"]))
+        sys.exit(0)
     if kind == "face" and mode == "automatic":
         report = automatic_faces(path, rows, main_only="--main-only" in sys.argv[4:])
         print(json.dumps(report if "--report" in sys.argv[4:] else report["groups"]))

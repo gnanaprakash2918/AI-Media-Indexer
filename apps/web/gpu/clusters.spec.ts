@@ -65,9 +65,15 @@ test("merge face clusters, separate a member and correct a single diarized turn"
       separated: 0,
       compared: 2,
     });
-    expect(["SFace + DBSCAN + EdgeFace Base", "SFace + DBSCAN"]).toContain(
-      comparison.model,
-    );
+    if (process.env.FACE_GROUPING === "query-decompose") {
+      expect(comparison.model).toBe("ArcFace + HDBSCAN");
+    } else {
+      expect([
+        "SFace + DBSCAN + EdgeFace Base",
+        "SFace + DBSCAN",
+        "ArcFace + HDBSCAN",
+      ]).toContain(comparison.model);
+    }
     expect(comparison.primary).toBe(1);
     await expect(page.getByText(/DBSCAN found 1 initial group/)).toBeVisible();
     await expect(

@@ -198,18 +198,30 @@ export function Settings({ api, root }: ToolProps) {
               ],
               ["RapidOCR", "Screen text", value.channels.includes("ocr")],
               [
-                value.channels.includes("edgeface") ? "EdgeFace Base" : "SFace",
+                value.channels.includes("face_query_decompose")
+                  ? "ArcFace"
+                  : value.channels.includes("edgeface")
+                    ? "EdgeFace Base"
+                    : "SFace",
                 "Face comparison",
                 value.channels.includes("face_comparison"),
               ],
               [
-                value.channels.includes("face_dbscan_edge")
-                  ? "SFace + DBSCAN + EdgeFace Base"
-                  : "SFace + DBSCAN",
+                value.channels.includes("face_query_decompose")
+                  ? "ArcFace + HDBSCAN · EdgeFace + SFace"
+                  : value.channels.includes("face_dbscan_edge")
+                    ? "SFace + DBSCAN + EdgeFace Base"
+                    : "SFace + DBSCAN",
                 "Automatic face grouping",
                 value.channels.includes("face_dbscan"),
               ],
-              ["YuNet", "Face tracking", value.channels.includes("face")],
+              [
+                value.channels.includes("face_query_decompose")
+                  ? "SCRFD 10G"
+                  : "YuNet",
+                "Face tracking",
+                value.channels.includes("face"),
+              ],
               [
                 value.channels.includes("voice_main")
                   ? "Pyannote 3.1 + WeSpeaker"

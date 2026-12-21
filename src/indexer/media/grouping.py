@@ -75,6 +75,8 @@ def samples(kind, rows):
             if not examples:
                 continue
             sample = {**examples[0], "examples": examples}
+            if "prior" in items[0]:
+                sample["prior"] = items[0]["prior"]
         keys.append(key)
         values.append({**sample, "spans": spans})
     return keys, values
@@ -98,7 +100,16 @@ def face_report(data, keys):
     if (
         not isinstance(data, dict)
         or data.get("model")
-        not in ("EdgeFace Base", "SFace", "SFace + DBSCAN", "SFace + DBSCAN + EdgeFace Base")
+        not in (
+            "ArcFace",
+            "ArcFace + HDBSCAN",
+            "ArcFace + average linkage",
+            "ArcFace + gallery",
+            "EdgeFace Base",
+            "SFace",
+            "SFace + DBSCAN",
+            "SFace + DBSCAN + EdgeFace Base",
+        )
         or "groups" not in data
         or not isinstance(indices := data.get("usable"), list)
         or len(indices) > len(keys)
@@ -117,7 +128,14 @@ class ComparisonUnavailable(Exception):
 
 
 def face_method():
-    if settings.face_grouping == "hybrid" and installed("edgeface"):
+    if (
+        settings.face_grouping == "query-decompose"
+        and installed("buffalo_l")
+        and installed("edgeface")
+        and installed("face_comparison")
+    ):
+        return "face_query_decompose"
+    if settings.face_grouping != "main" and installed("edgeface"):
         return "face_dbscan_edge"
     return "face_dbscan"
 
@@ -144,6 +162,11 @@ async def compare(kind, path, rows, check, *, report=None):
             *(["--report"] if report is not None else []),
             *(["--wespeaker"] if kind == "voice" and voice_method() != "eres2net" else []),
             *(["--corroborate"] if kind == "voice" and voice_method() == "hybrid" else []),
+            *(
+                ["--query-decompose"]
+                if kind == "face" and face_method() == "face_query_decompose"
+                else []
+            ),
             *(["--main-only"] if kind == "face" and face_method() == "face_dbscan" else []),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,

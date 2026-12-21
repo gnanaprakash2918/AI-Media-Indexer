@@ -45,6 +45,7 @@ def inspect_profile(profile: str, root: Path):
 def local_channels():
     """Report installed local providers separately from production manifests."""
     from indexer.db.session import settings
+    from indexer.media.grouping import face_method
     from indexer.policy.tracks import installed, voice_method
     from indexer.providers.grounding import available as rag_available
     from indexer.providers.local import enabled, speech_enabled
@@ -71,10 +72,11 @@ def local_channels():
             channels.append("voice_" + voice_method())
         if "face_comparison" in channels:
             channels.append("face_dbscan")
+            method = face_method()
+            if method != "face_dbscan":
+                channels.append(method)
             if installed("edgeface"):
                 channels.append("edgeface")
-                if settings.face_grouping == "hybrid":
-                    channels.append("face_dbscan_edge")
         channels.append("scene")
         if rag_available():
             channels.append("rag")

@@ -131,6 +131,9 @@ async def test_reconsider_five_automatic_groups_with_revision_history(kind, monk
         assert len(before) == 11
         if kind == "face":
             assert len(keys) == 11
+            if grouping.face_method() == "face_query_decompose":
+                assert all(type(row["prior"]) is int for row in samples)
+                assert len({row["prior"] for row in samples}) == 6
             assert all(len(row["examples"]) == 3 and len(row["spans"]) == 1 for row in samples)
             merged = auto_groups.face_changes(
                 before, [[by_key[str(i)] for i in range(10)]], set(keys)
@@ -1224,3 +1227,203 @@ def test_outlying_single_view_needs_three_confirmations_and_an_established_ancho
     assert supported_profiles(rows, groups, views, views) == [[0, 1, 2, 3, 4, 5, 8], [6, 7]]
     views[2] = views[3] = weak
     assert supported_profiles(rows, groups, views, views) == groups
+
+
+def test_query_faces_require_disjoint_tracks_and_never_group_all_noise(monkeypatch):
+    import numpy as np
+
+    from tools.query_faces import group_vectors
+
+    rows = [{"spans": [(i * 1000, i * 1000 + 400)]} for i in range(9)]
+    x, y, z, w = np.eye(4)
+    # The model runtime exercises real HDBSCAN in tools.check_query_faces.
+    monkeypatch.setattr(
+        "tools.query_faces.density", lambda bank: np.array([0, 0, 0, 1, 1, 1, -1, -1])[: len(bank)]
+    )
+    vectors = [x, x, x, y, y, y, z, w, None]
+    result = group_vectors(rows, vectors)
+    assert result["groups"] == [[0, 1, 2], [3, 4, 5]]
+    assert result["usable"] == list(range(8))
+    rows[2]["spans"].append((100, 200))
+    result = group_vectors(rows, vectors)
+    assert all(not {0, 2} <= set(g) for g in result["groups"])
+    assert group_vectors(rows[:4], [x, y, z, w])["groups"] == []
+
+
+def test_query_faces_global_noise_fallback_and_distinct_samples(monkeypatch):
+    import numpy as np
+
+    from tools.query_faces import group_vectors
+
+    rows = [{"spans": [(i * 1000, i * 1000 + 400)]} for i in range(8)]
+    x, y, z, w = np.eye(4)
+    vectors = [x, x, y, y, z, z, w, w]
+    monkeypatch.setattr("tools.query_faces.density", lambda data: np.full(len(data), -1))
+    monkeypatch.setattr(
+        "tools.query_faces.average", lambda data: np.array([0, 0, 1, 1, 2, 2, 3, 3])
+    )
+    result = group_vectors(rows, vectors)
+    assert result["model"].endswith("average linkage")
+    assert result["groups"] == [[0, 1], [2, 3], [4, 5], [6, 7]]
+    monkeypatch.setattr("tools.query_faces.density", lambda data: np.zeros(len(data), dtype=int))
+    assert group_vectors(rows[:2], [x, x])["groups"] == [[0, 1]]
+    assert group_vectors(rows[:2], [None, x])["usable"] == [1]
+    assert group_vectors(rows[:2], [x, np.zeros_like(x)])["groups"] == []
+
+
+def test_query_faces_alignment_normalization_and_ambiguous_reacquisition():
+    import numpy as np
+
+    from tools import query_faces as q
+
+    landmarks = q.TEMPLATE * 1.25 + np.array([13, 23])
+    matrix = q.transform(landmarks)
+    np.testing.assert_allclose(landmarks @ matrix[:, :2].T + matrix[:, 2], q.TEMPLATE, atol=0.001)
+    assert q.transform(np.zeros((5, 2))) is None
+    a = np.array([10, 10, 70, 70] + list(landmarks.flat) + [0.92])
+    b = np.array([11, 10, 71, 70] + list(landmarks.flat) + [0.97])
+    assert q.choose([a, b], [10, 10, 70, 70]) is None
+    assert q.choose([a], [60, 60, 130, 130]) is None
+    assert q.choose([a], [10, 10, 70, 70]) is a
+    example = np.full((112, 112, 3), [0, 128, 255], dtype=np.uint8)
+    data = q.prepare([example])
+    assert data.shape == (1, 3, 112, 112)
+    np.testing.assert_allclose(data[0, :, 0, 0], [1, 0.5 / 127.5, -1], atol=1e-6)
+
+
+def test_query_faces_support_additions_without_splitting_existing_groups():
+    import numpy as np
+
+    from tools.query_faces import combine
+
+    rows = [{"spans": [(i * 1000, i * 1000 + 400)]} for i in range(9)]
+    x, y, z = np.eye(3)
+    side = 0.66 * x + np.sqrt(1 - 0.66**2) * z
+    signals = [x, x, x, side, side, y, y, side, y]
+    established = [[0, 1, 2], [3, 4], [5, 6]]
+    proposals = [[0, 1, 3, 4, 7], [5, 6, 8]]
+    expected = [[0, 1, 2, 3, 4, 7], [5, 6, 8]]
+    assert combine(rows, established, proposals, signals) == expected
+    # A single bridge cannot connect two different established identities.
+    assert combine(rows, established, [[2, 3], [5, 8]], signals) == [[0, 1, 2], [5, 6, 8], [3, 4]]
+    rows[7]["spans"].append((0, 50))
+    result = combine(rows, established, proposals, signals)
+    assert not any(0 in g and 7 in g for g in result)
+    assert combine(rows, established, [[2, 5, 6]], signals) == established
+    assert established == [[0, 1, 2], [3, 4], [5, 6]]
+
+
+def test_scrfd_score_floor_is_specific_to_opted_in_face_worker():
+    import pytest
+
+    from indexer.worker.stages.tracks import unpack
+
+    frame = [0, 200, 0, 1, 1000, True, [[[0.05, 0.05, 0.25, 0.35], 0.6]]]
+    with pytest.raises(ValueError, match="Invalid detection"):
+        unpack("face", [frame], 0, 200)
+    rows = unpack("face", [frame], 0, 200, query_face=True)
+    assert rows[0]["method"] == "scrfd-10g/buffalo_l"
+    assert rows[0]["detections"][0]["score"] == 0.6
+    frame[-1][0][-1] = 0.49
+    with pytest.raises(ValueError, match="Invalid detection"):
+        unpack("face", [frame], 0, 200, query_face=True)
+
+
+def test_query_decompose_is_explicit_and_needs_all_models(monkeypatch):
+    from indexer.media import grouping
+
+    available = {"edgeface", "face_comparison", "buffalo_l"}
+    monkeypatch.setattr(grouping, "installed", available.__contains__)
+    for option, method in [
+        ("hybrid", "face_dbscan_edge"),
+        ("main", "face_dbscan"),
+        ("query-decompose", "face_query_decompose"),
+    ]:
+        monkeypatch.setattr(grouping.settings, "face_grouping", option)
+        assert grouping.face_method() == method
+    available.remove("buffalo_l")
+    assert grouping.face_method() == "face_dbscan_edge"
+    available.add("buffalo_l")
+    available.remove("edgeface")
+    assert grouping.face_method() == "face_dbscan"
+
+
+def test_isolated_pairs_need_arcface_support_and_do_not_bridge_appearances(monkeypatch):
+    import numpy as np
+
+    from tools.query_faces import group_vectors, supported_seeds
+
+    x, y = np.eye(2)
+    unrelated = 0.36 * x + np.sqrt(1 - 0.36**2) * y
+    related = 0.45 * x + np.sqrt(1 - 0.45**2) * y
+    assert supported_seeds([[0, 1], [2, 3]], [x, unrelated, x, related]) == [[2, 3]]
+    rows = [{"start_ms": i * 1000, "end_ms": i * 1000 + 200} for i in range(2)]
+    monkeypatch.setattr("tools.query_faces.density", lambda data: np.zeros(len(data), dtype=int))
+    assert group_vectors(rows, [x, related])["groups"] == []
+    assert group_vectors(rows, [x, unrelated], ingest=True)["groups"] == []
+    assert group_vectors(rows, [x, x], ingest=True)["groups"] == [[0, 1]]
+    rows[1] = rows[0]
+    assert group_vectors(rows, [x, x], ingest=True)["groups"] == []
+
+
+def test_query_compare_deduplicates_views_and_routes_to_review(monkeypatch):
+    import numpy as np
+
+    from tools import query_faces as q
+    from tools import track_compare as tc
+
+    box = {"xyxy": [0.2, 0.2, 0.4, 0.4]}
+    rows = [{"start_ms": i * 500, "end_ms": i * 500 + 100, "box": box} for i in range(4)]
+    measured = []
+
+    def extract(path, samples):
+        measured.extend(s["start_ms"] for s in samples)
+        x, y = np.eye(2)
+        return [(v, None, None) for v in (x, x, y, None)], 0.5
+
+    monkeypatch.setattr(q, "extract", extract)
+    monkeypatch.setattr(tc, "group_observations", lambda *a, **kw: {"groups": [], "usable": []})
+    inputs = [{**item, "examples": [item, item]} for item in rows]
+    report = q.compare("video", inputs, "automatic", ingest=True)
+    assert measured == [0, 500, 1000, 1500]
+    assert report == {
+        "model": "ArcFace + gallery",
+        "groups": [[0, 1]],
+        "usable": [0, 1, 2],
+        "compared": 3,
+        "primary": 1,
+    }
+    assert q.compare("video", inputs, "anchor") == {
+        "model": "ArcFace",
+        "groups": [1],
+        "usable": [0, 1, 2],
+    }
+    assert q.compare("video", inputs, "clusters")["groups"] == [[0, 1]]
+
+
+def test_prior_links_are_only_candidates_and_must_survive_new_measurements(monkeypatch):
+    import numpy as np
+
+    from tools import query_faces as q
+    from tools import track_compare as tc
+
+    x, y = np.eye(2)
+    rows = [{"spans": [(i * 300, i * 300 + 100)], "prior": i // 2} for i in range(6)]
+    monkeypatch.setattr(tc, "group_observations", lambda *a, **kw: {"groups": [], "usable": []})
+    monkeypatch.setattr(q, "density", lambda data: np.arange(len(data)))
+    views = [(v, None, None) for v in (x, x, x, y, y, y)]
+    rows[5]["spans"] = rows[4]["spans"]
+    assert q.fuse(rows, range(len(rows)), views)["groups"] == [[0, 1]]
+
+
+def test_large_consistent_candidate_is_not_discarded_or_joined_through_an_outlier():
+    import numpy as np
+
+    from tools.query_faces import combine
+
+    rows = [{"spans": [(i * 1000, i * 1000 + 500)]} for i in range(81)]
+    x, y = np.eye(2)
+    # One outlier must not absorb the other 80 tracks or invalidate the whole proposal.
+    assert combine(rows, [], [list(range(81))], [y] + [x] * 80) == [list(range(1, 81))]
+    rows[-1]["spans"] = rows[1]["spans"]
+    assert combine(rows, [], [list(range(81))], [y] + [x] * 80) == [list(range(1, 80))]

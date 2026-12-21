@@ -92,7 +92,7 @@ def combine(outputs, count):
     ]
 
 
-class EdgeFace:
+class OnnxModel:
     def __init__(self, path):
         self.dlls = setup()
         import onnxruntime as ort
@@ -132,17 +132,22 @@ class EdgeFace:
         model.disable_fallback()
         return model
 
-    def _infer(self, data):
+    def outputs(self, data):
         name = self.session.get_inputs()[0].name
         try:
-            embeddings = self.session.run(None, {name: data})[0]
+            embeddings = self.session.run(None, {name: data})
         except Exception:
             if self.session.get_providers()[0] != "CUDAExecutionProvider":
                 raise
             # Memory pressure must never switch to an incompatible embedding space.
             self.session = self._load(["CPUExecutionProvider"])
-            embeddings = self.session.run(None, {name: data})[0]
-        return np.asarray(embeddings)
+            embeddings = self.session.run(None, {name: data})
+        return embeddings
+
+
+class EdgeFace(OnnxModel):
+    def _infer(self, data):
+        return np.asarray(self.outputs(data)[0])
 
     def embed(self, crops):
         if not 1 <= len(crops) <= BATCH:

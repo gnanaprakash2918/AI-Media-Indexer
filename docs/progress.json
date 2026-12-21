@@ -481,7 +481,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 6.906
+          "seconds": 8.25
         },
         {
           "command": [
@@ -494,13 +494,13 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 42.391
+          "seconds": 45.937
         }
       ],
       "blocked_by": [
-        "Face fragmentation persists, including isolated appearances with weak evidence and existing split groups. Missing 828 lighting pairs, 135 three-view pairs and 28 standard pairs. Secondary detector missed 12 of 50. Generated samples are reused. Independent pose, lighting, crowd, lookalike and multilingual speaker labels, speaker boundary errors, identity switches, consent and withdrawal qualification, pyannote 3.1 and long-program throughput remain open."
+        "535 lighting pairs still missed. Portraits are synthetic and reused. Independent labeled pose, lighting, crowd, lookalike, multilingual diarization, boundary error, identity switches, consent and withdrawal qualification, pyannote 3.1, time to searchable, storage and memory per hour, and long-program throughput remain open. P03 deployment dependencies and release qualification remain open."
       ],
-      "revision_or_diff_id": "f26c18df89aaa43b46009eafa3d15df341d240c862fe1652a93df9e9e8f99eeb",
+      "revision_or_diff_id": "fcdea2998e555f13c4c17f8329877ce0258a82d59fbc4fed48fb462be5f93798",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

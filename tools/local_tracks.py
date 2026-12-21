@@ -337,7 +337,7 @@ def frame_faces(frame, image, detector, recover=True, *, probe=True):
     return detailed, np.stack(known)
 
 
-def faces(path, start, end, objects=False):
+def faces(path, start, end, objects=False, *, query_face=False):
     import av
     import cv2
 
@@ -346,6 +346,8 @@ def faces(path, start, end, objects=False):
         from tools.local_objects import Detector
 
         detector = Detector()
+    elif query_face:
+        from tools.query_faces import detect as scrfd
     else:
         from tools.main_faces import detector as create_detector
 
@@ -379,6 +381,14 @@ def faces(path, start, end, objects=False):
             if objects:
                 boxes = detector.detect(image)
                 found = None
+            elif query_face:
+                found = None
+                boxes = []
+                scale = max(frame.width, frame.height) / max(w, h)
+                for candidate in scrfd(image):
+                    x, y, right, bottom = map(float, candidate[:4])
+                    if min(right - x, bottom - y) * scale >= 32:
+                        boxes.append([[x / w, y / h, right / w, bottom / h], float(candidate[-1])])
             else:
                 # Retry immediately on a lost face, then at most once a
                 # second while the shot remains empty.
@@ -431,7 +441,7 @@ if __name__ == "__main__":
 
     detect = {
         "object": partial(faces, objects=True),
-        "face": faces,
+        "face": partial(faces, query_face=sys.argv[5:] == ["--query-decompose"]),
         "voice": partial(voices, wespeaker=wespeaker),
         "sound": sounds,
     }[kind]

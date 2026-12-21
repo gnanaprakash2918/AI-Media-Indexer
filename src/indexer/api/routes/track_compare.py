@@ -214,6 +214,11 @@ async def compare(
                 str(backend.path(row.object_ref)),
                 "anchor" if fragment else "clusters",
                 *(["--report"] if kind == "face" else []),
+                *(
+                    ["--query-decompose"]
+                    if kind == "face" and grouping.face_method() == "face_query_decompose"
+                    else []
+                ),
                 *(["--wespeaker"] if wespeaker else []),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,

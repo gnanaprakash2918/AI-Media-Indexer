@@ -724,7 +724,7 @@ test("many face tracks open on repeated groups and keep single observations avai
       json: {
         available: true,
         grouping_available: true,
-        grouping_method: "face_dbscan_edge",
+        grouping_method: "face_query_decompose",
         items: [
           {
             video_id: video,
@@ -744,7 +744,8 @@ test("many face tracks open on repeated groups and keep single observations avai
         groups: 0,
         members: 0,
         compared: 307,
-        model: "SFace + DBSCAN + EdgeFace Base",
+        model: "ArcFace + HDBSCAN",
+        primary: 32,
       },
     }),
   );
@@ -755,6 +756,9 @@ test("many face tracks open on repeated groups and keep single observations avai
   await expect(
     page.getByText(/320 face tracks. 192 in 32 groups/),
   ).toBeVisible();
+  await expect(
+    page.getByText("ArcFace + HDBSCAN · EdgeFace + SFace", { exact: false }),
+  ).toBeVisible();
   await btn("Single tracks (128)").click();
   await expect(page.locator(".map-faces article")).toHaveCount(24);
   await expect(btn("Label Face 193")).toBeVisible();
@@ -763,6 +767,7 @@ test("many face tracks open on repeated groups and keep single observations avai
   await expect(
     page.getByText(/Kept 6 edited or protected tracks unchanged/),
   ).toContainText("7 without a usable face sample");
+  await expect(page.getByText(/HDBSCAN found 32 initial groups/)).toBeVisible();
   await expect(btn("Grouped (32)")).toHaveAttribute("aria-pressed", "true");
   await expect(btn("Suggest face groups")).toBeVisible();
   await page.screenshot({ path: "../../.local/screens/grouped-recording.png" });

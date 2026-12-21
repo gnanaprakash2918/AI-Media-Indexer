@@ -86,6 +86,21 @@ def installed(kind):
         return voice_available()
     if kind == "eres2net":
         kind = "voice"
+    if kind == "buffalo_l":
+        root = Path.home() / ".insightface" / "models" / "buffalo_l"
+        packages = PYTHON.parents[1] / "Lib/site-packages"
+        try:
+            return (
+                PYTHON.is_file()
+                and all(
+                    (packages / name / "__init__.py").is_file()
+                    for name in ("onnxruntime", "hdbscan", "sklearn")
+                )
+                and (root / "det_10g.onnx").stat().st_size == 16923827
+                and (root / "w600k_r50.onnx").stat().st_size == 174383860
+            )
+        except OSError:
+            return False
     if kind == "ocr":
         from indexer.providers.ocr import MODEL_HASHES
 

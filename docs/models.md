@@ -108,9 +108,34 @@ For recordings over ten minutes with known duration, the worker streams one FFmp
 Automatic recognition can choose a language per block and stores it on each cue. An explicit language setting overrides detection. This bounds the decoded audio in memory. Text and cue metadata still accumulate. Timing jitter near a boundary, language changes inside a block, overlapping voices and drift on damaged inputs still need evaluation against human labels.
 
 
+## Query-decompose face grouping
+
+This Windows option uses the detector and recognition weights from `query-decompose` at `d85a5952ed8293c57cc95f2115364b4d1415587c`. Check the [InsightFace terms](https://github.com/deepinsight/insightface/tree/master/python-package#license). Use the supplied weights only for permitted non-commercial research or with appropriate permission. The default remains `hybrid`.
+
+Install [the people runtime and EdgeFace](ui.md#enable-edgeface-base-on-windows). From an authorized copy of [buffalo_l](https://github.com/deepinsight/insightface/releases/tag/v0.7), place `det_10g.onnx` and `w600k_r50.onnx` in `$HOME\.insightface\models\buffalo_l`. Only these two files are needed from that pack. From the repository root, run the following in PowerShell.
+
+```powershell
+uv pip install --python .local/people/Scripts/python.exe --only-binary :all: hdbscan==0.8.44
+.local/people/Scripts/python.exe -m tools.check_query_faces
+```
+
+The command verifies the pinned digests and runs a local inference and clustering check without a recording. Set one line in `.env` to `FACE_GROUPING=query-decompose`, then [restart both processes](../RUN.md#restart-after-a-clustering-update). Check the method shown in Settings. Missing dependencies select the available SFace mode. A model with a different digest cannot run. To roll back, use `FACE_GROUPING=hybrid` and restart. Switching modes leaves saved groups alone. **Cluster Faces** changes eligible groups on the selected recording. It uses existing detections so it cannot discover entirely missed faces.
+
+- New face analysis uses SCRFD at 640 pixels and a 0.50 detection floor. The tracker stores measured boxes and source timestamps. Comparisons recheck the box, align five landmarks to a 112 pixel crop and compute ArcFace, EdgeFace and SFace descriptors locally. Ambiguous detections are withheld. A missed face on an earlier recording can be recovered using YuNet.
+- Ingestion uses a chronological ArcFace gallery with a 0.55 cosine match threshold. **Cluster Faces** uses HDBSCAN with minimum cluster size 2, minimum samples 1, cosine distances and epsilon 0.30. If over half the tracks are noise, it retries with average linkage at distance 0.50. Above 4,096 tracks the gallery avoids allocating a quadratic distance matrix. Groups remain scoped to one recording. No global biometric database is created.
+- Both paths retain corroborating SFace and EdgeFace matches. An isolated pair with ArcFace similarity below 0.40 is withheld when both measurements exist. Linking two established groups requires support on both sides. A second comparison checks pose variation using ArcFace and combined SFace and EdgeFace scores. Earlier automatic groups can propose a link but must pass the new comparison again. Simultaneous appearances cannot join. Manual corrections and groups with incomplete evidence remain protected.
+
+For an optional regression test, use the 400 pinned synthetic portraits described below.
+
+```powershell
+.local/people/Scripts/python.exe -m tools.check_query_faces .local/fixtures/synthetic-test
+```
+
+On an RTX 4060 Laptop GPU system, both paths recovered four correct groups from 12 samples in a generated FFV1 video. On 400 portraits of 15 generated identities, the combined paths recovered 5,180 of 5,180 same-identity pairs under standard lighting. After downsampling and applying simulated lighting changes to the aligned crops, the previous matcher on these same crops recovered 4,367 pairs with one wrong pair. The gallery alone recovered 1,759 and the density path with average linkage recovered 1,581. Both combined paths recovered 4,645 pairs with zero wrong pairs. These samples informed the changes. They measure comparisons after detection and do not establish accuracy on unseen people, crowds, or dark video.
+
 ## Face and speaker grouping checks
 
-Detection starts at a 640 pixel long edge. On a miss the detector can retry rotated views and then a larger frame up to 1,600 pixels. It retries immediately after losing a face and limits further retries in empty footage to once per second. Motion prediction only helps associate actual measurements in the same shot. It never fills a missing observation. Matching small faces uses the same presentation timestamp and oriented frame up to 2,560 pixels. A tiny detection requires a second landmark check in the selected region. These retries add work on difficult footage. No throughput claim is implied.
+The default YuNet detector starts at a 640 pixel long edge. On a miss the detector can retry rotated views and then a larger frame up to 1,600 pixels. It retries immediately after losing a face and limits further retries in empty footage to once per second. Motion prediction only helps associate actual measurements in the same shot. It never fills a missing observation. Matching small faces uses the same presentation timestamp and oriented frame up to 2,560 pixels. A tiny detection requires a second landmark check in the selected region. These retries add work on difficult footage. No throughput claim is implied.
 
 On Windows with the installed local people environment, run these in the checkout.
 

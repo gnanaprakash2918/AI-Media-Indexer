@@ -40,7 +40,7 @@ def build(path, files):
         writer.release()
 
 
-def run(directory, *, lighting=False):
+def reference_files(directory):
     files = sorted(
         f
         for f in directory.glob("*.jpg")
@@ -54,6 +54,11 @@ def run(directory, *, lighting=False):
         digest.update(file.name.encode() + b"\0" + hashlib.sha256(file.read_bytes()).digest())
     if digest.hexdigest() != "fd4291693da418287328e99c389413de4a0c186beb2fabb1090d278f862695a7":
         raise ValueError("Unexpected test split or sample bytes")
+    return files
+
+
+def run(directory, *, lighting=False):
+    files = reference_files(directory)
     repeated = set(files[:27])
     random.Random(42).shuffle(files)
     if lighting:

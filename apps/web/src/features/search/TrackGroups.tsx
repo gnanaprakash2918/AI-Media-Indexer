@@ -271,7 +271,14 @@ export function useGroups(
           );
         if (result.primary !== undefined)
           message.push(
-            "DBSCAN found " +
+            (result.model === "ArcFace + HDBSCAN"
+              ? "HDBSCAN"
+              : result.model === "ArcFace + average linkage"
+                ? "Average linkage"
+                : result.model === "ArcFace + gallery"
+                  ? "Gallery matching"
+                  : "DBSCAN") +
+              " found " +
               result.primary +
               (result.primary === 1 ? " initial group." : " initial groups."),
           );

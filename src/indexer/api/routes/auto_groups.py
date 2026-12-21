@@ -67,7 +67,14 @@ async def snapshot(db, user, source, kind):
     # Start faces from their original tracks. An old, incorrect group must
     # not collapse unrelated faces into a single vector before comparison.
     inputs = {key: {"group_id": key} for key in tracks} if kind == "face" else tracks
-    return tracks, await observations(db, user, kind, inputs)
+    rows = await observations(db, user, kind, inputs)
+    if kind == "face" and grouping.face_method() == "face_query_decompose":
+        # Keep the comparison recording-local. No saved IDs or names leave the API.
+        previous: dict[str, int] = {}
+        for row in rows:
+            group = tracks[row["key"]]["group_id"]
+            row["prior"] = previous.setdefault(group, len(previous))
+    return tracks, rows
 
 
 def face_changes(tracks, groups, usable):
