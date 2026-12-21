@@ -481,7 +481,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 4.922
+          "seconds": 5.547
         },
         {
           "command": [
@@ -494,13 +494,13 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 21.422
+          "seconds": 26.922
         }
       ],
       "blocked_by": [
-        "Local reviewed nonpersonal source scope only. Independent grouping accuracy, production consent, real side profiles, cross-source identity linkage, replay and full-duration qualification remain open. Automatic groups have at most 1000 tracks. A new analysis replaces edits."
+        "Real profile angles, multilingual and overlapping speakers, consent-qualified identity, cluster quality and long-program drift remain open."
       ],
-      "revision_or_diff_id": "67da208e08b82edebe135e3513adf0f98b8ada17d8072b6e0185f7a29afd2a84",
+      "revision_or_diff_id": "35cbc542746bcb4e4ec45419f9deadec473b16361bf11e745df8fa6eea7189df",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

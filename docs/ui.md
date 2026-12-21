@@ -294,3 +294,9 @@ For longer lists use **Next clips** and **Previous clips** in Search. Each page 
 In Review, expand **Chapters and events** to see the chapter containing the playhead. Browse other chapters with the selector. **Current chapter** returns to the playhead. Select an interval or a representative frame to pause and seek to its exact presentation time. The highlighted interval follows playback. The panel requests the selected chapter on demand and remembers the selection in the current tab’s navigation history.
 
 Chapter boundaries use visual changes, caption pauses and time limits. The first overlapping caption supplies the excerpt. Recordings indexed before this feature get chapters on a new import or a video frame rebuild. A recording without visual embeddings can still show timed intervals without representative frames.
+
+### Choose a group preview
+
+In **Faces & voices**, find the clip you want and select **Use as group photo** or **Use as voice preview**. The gallery and cluster editor use the strongest measured face in that clip or the selected isolated turn. Choose **Reset group preview** on the selected clip to resume automatic selection. Overlapping speech and uncertain tracks are excluded.
+
+The choice refers to the existing clip within this recording. It does not copy a crop, create a voiceprint, change similarity scores, rename a group or confirm an identity. A move to a different group can invalidate the choice. Removing the underlying track erases its preview references.

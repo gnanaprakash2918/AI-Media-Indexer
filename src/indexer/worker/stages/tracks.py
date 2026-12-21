@@ -147,6 +147,13 @@ async def erase(db, user, rev, kind=None, *, selected=None):
     fragments = select(t.fragments.c.id).where(
         within(t.fragments, user), t.fragments.c.track_id.in_(tracks)
     )
+    await db.execute(
+        t.corrections.delete().where(
+            within(t.corrections, user),
+            t.corrections.c.action == "track_preview",
+            t.corrections.c.target_ref.in_(fragments),
+        )
+    )
     for table in (t.turns, t.detections):
         await db.execute(
             table.delete().where(within(table, user), table.c.fragment_id.in_(fragments))

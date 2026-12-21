@@ -36,6 +36,18 @@ test("merge face clusters, separate a member and correct a single diarized turn"
       .getByRole("link", { name: "Faces & voices", exact: true })
       .click();
     await expect(clips).toHaveCount(2);
+    {
+      const pick = clips
+        .getByRole("button", { name: "Use as group photo" })
+        .first();
+      await pick.click();
+      const reset = clips.getByRole("button", { name: "Reset group preview" });
+      await expect(reset).toHaveCount(1);
+      await reset.click();
+      await expect(reset).toHaveCount(0);
+      await expect(pick).toBeVisible();
+    }
+
     const auto = await lookup("faces");
     expect(auto[0].id).not.toBe(auto[1].id);
     expect(auto[0].group_id).toEqual(auto[1].group_id);
@@ -121,6 +133,18 @@ test("merge face clusters, separate a member and correct a single diarized turn"
     expect(await lookup("face named Lake")).toHaveLength(1);
     await button("Voices").click();
     await expect(clips).toHaveCount(5);
+    {
+      const pick = clips
+        .getByRole("button", { name: "Use as voice preview" })
+        .first();
+      await pick.click();
+      const reset = clips.getByRole("button", { name: "Reset group preview" });
+      await expect(reset).toHaveCount(1);
+      await reset.click();
+      await expect(reset).toHaveCount(0);
+      await expect(pick).toBeVisible();
+    }
+
     const gallery = page.getByRole("region", { name: "Voice groups" });
     await expect(
       gallery.getByRole("button", { name: /Voice 1.*3 clips.*Auto/ }),

@@ -134,6 +134,59 @@ async def test_reconsider_five_automatic_groups_with_revision_history(kind, monk
         latest, _ = await auto_groups.snapshot(db, owner, source, kind)
         assert set(latest) == {by_key["12"]}
         assert not auto_groups.unchanged(after, latest)
+        # A group cover is a choice of clip. It must not rename the group or
+        # mutate clustering, and it must disappear when its evidence is erased.
+        from fastapi import HTTPException
+
+        monkeypatch.setattr(tracks, "permitted", allowed)
+        monkeypatch.setattr(
+            tracks,
+            "recordings",
+            lambda *_: (
+                select(t.revisions.c.id)
+                .join(t.sources, t.sources.c.id == t.revisions.c.video_id)
+                .where(t.revisions.c.id == revision)
+            ),
+        )
+        target = by_key["3"]
+        group = await db.scalar(
+            select(track_labels.group_id(owner))
+            .select_from(t.tracks)
+            .where(t.tracks.c.id == target)
+        )
+        fragment = await db.scalar(select(t.fragments.c.id).where(t.fragments.c.track_id == target))
+        body = tracks.PreviewChoice(track_id=target, group_id=group, fragment_id=fragment)
+        key = uuid4()
+        for _ in range(2):
+            await tracks.choose_preview(video, kind, body, key, owner, db)
+        assert await tracks.preview_choices(db, owner, authorized) == {target: fragment}
+        sample = await tracks.cluster_samples(video, kind, tracks.Samples(ids=[target]), owner, db)
+        assert sample[str(target)]["start_ms"] in range(9000, 10201)
+        with pytest.raises(HTTPException):
+            await tracks.choose_preview(
+                video, kind, body.model_copy(update={"group_id": uuid4()}), uuid4(), owner, db
+            )
+        with pytest.raises(HTTPException):
+            await tracks.choose_preview(
+                video, kind, body.model_copy(update={"track_id": by_key["5"]}), uuid4(), owner, db
+            )
+        await tracks.choose_preview(
+            video, kind, body.model_copy(update={"reset": True}), uuid4(), owner, db
+        )
+        assert await tracks.preview_choices(db, owner, authorized) == {}
+        await tracks.choose_preview(video, kind, body, uuid4(), owner, db)
+        assert (
+            await db.scalar(
+                select(track_labels.revision(owner))
+                .select_from(t.tracks)
+                .where(t.tracks.c.id == target)
+            )
+            == 3
+        )
+        await worker.erase(db, owner, revision, kind, selected=[target])
+        assert not await db.scalar(
+            select(t.corrections.c.id).where(t.corrections.c.target_ref == fragment)
+        )
         await db.rollback()
 
 

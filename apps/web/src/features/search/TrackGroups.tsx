@@ -11,6 +11,7 @@ import {
   Layers3,
   Plus,
   Sparkles,
+  Star,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -26,6 +27,7 @@ export type Track = {
   first_ms: number;
   revision: number;
   automatic?: boolean;
+  preview_fragment?: string;
 };
 type Kind = "face" | "voice";
 export function labelTracks(
@@ -48,7 +50,8 @@ function cluster(tracks: Track[]) {
   const groups = new Map<string, Track[]>();
   for (const row of tracks) {
     const group = groups.get(row.group_id);
-    if (group) group.push(row);
+    if (group && row.preview_fragment) group.unshift(row);
+    else if (group) group.push(row);
     else groups.set(row.group_id, [row]);
   }
   return groups;
@@ -76,6 +79,7 @@ export function useGroups(
   const [groupMessage, inform] = useState("");
   const [saving, wait] = useState(false);
   const [problem, fail] = useState("");
+  const [previewProblem, setPreviewProblem] = useState<string>();
   const [message, notify] = useState("");
   const entry = useRef<HTMLInputElement>(null);
   const rows = selected.flatMap((id) => groups.get(id) ?? []);
@@ -113,6 +117,7 @@ export function useGroups(
     );
   }
   function controls(hit: {
+    overlap?: boolean;
     group_id: string;
     id: string;
     fragment_id: string;
@@ -123,9 +128,63 @@ export function useGroups(
     if (!first || first.state === "uncertain") return null;
     const clip = editor.clip(hit, () => choose([]));
     if (editor.open) return clip;
+    const selectedPreview = first.preview_fragment === hit.fragment_id;
+    async function usePreview() {
+      if (saving || grouping) return;
+      wait(true);
+      setPreviewProblem(undefined);
+      notify("");
+      try {
+        await api(
+          "/videos/" + video + "/tracks/" + kind + "/preview",
+          post({
+            group_id: id,
+            track_id: hit.id,
+            fragment_id: hit.fragment_id,
+            reset: selectedPreview,
+          }),
+        );
+        notify(
+          selectedPreview
+            ? "Automatic preview restored."
+            : "Group preview updated.",
+        );
+        reload();
+      } catch (e) {
+        setPreviewProblem(hit.fragment_id);
+      } finally {
+        wait(false);
+      }
+    }
     return (
       <>
         {clip}
+        {!hit.overlap && (
+          <button
+            className="match-appearances"
+            aria-pressed={selectedPreview}
+            disabled={saving || grouping}
+            onClick={usePreview}
+            title={
+              selectedPreview
+                ? "Restore the automatic preview"
+                : "Use this clip on the group card"
+            }
+          >
+            <Star size={15} fill={selectedPreview ? "currentColor" : "none"} />
+            {selectedPreview
+              ? "Reset group preview"
+              : kind === "face"
+                ? "Use as group photo"
+                : "Use as voice preview"}
+          </button>
+        )}
+        {previewProblem === hit.fragment_id && (
+          <small role="alert">
+            Couldn’t save the group preview. Refresh the recording and try
+            again.
+          </small>
+        )}
         <div className="row group-actions">
           <label>
             <input

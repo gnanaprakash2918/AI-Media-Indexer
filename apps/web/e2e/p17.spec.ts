@@ -10,6 +10,8 @@ test("loaded face portraits fill their circles in the gallery and cluster editor
     .split("/video/")[1]
     .split("/")[0];
   const id = crypto.randomUUID();
+  const fragment = crypto.randomUUID();
+  let chosen = false;
   const track = {
     id,
     group_id: id,
@@ -30,12 +32,47 @@ test("loaded face portraits fill their circles in the gallery and cluster editor
             video_id: video,
             title: "Synthetic",
             duration_ms: 8000,
-            tracks: [track],
+            tracks: [
+              { ...track, preview_fragment: chosen ? fragment : undefined },
+            ],
             job: null,
           },
         ],
       },
     }),
+  );
+  await page.route("**/tracks/face/preview", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      track_id: id,
+      group_id: id,
+      fragment_id: fragment,
+      reset: chosen,
+    });
+    chosen = !chosen;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/search", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          json: {
+            tracks: {
+              items: [
+                {
+                  ...track,
+                  kind: "face",
+                  fragment_id: fragment,
+                  video_id: video,
+                  start_ms: 0,
+                  end_ms: 1000,
+                  title: "Synthetic",
+                  overlap: false,
+                },
+              ],
+              more: false,
+            },
+          },
+        })
+      : route.continue(),
   );
   await page.route("**/tracks/face/samples", (route) =>
     route.fulfill({
@@ -55,6 +92,13 @@ test("loaded face portraits fill their circles in the gallery and cluster editor
     expect(await canvas.boundingBox()).toEqual(circle);
     await expect(canvas).toHaveCSS("opacity", "1");
   }
+  const pick = page.getByRole("button", { name: "Use as group photo" });
+  await pick.click();
+  const reset = page.getByRole("button", { name: "Reset group preview" });
+  await expect(reset).toHaveAttribute("aria-pressed", "true");
+  await reset.click();
+  await expect(pick).toBeVisible();
+  expect(chosen).toBe(false);
   await page.getByRole("button", { name: "Manage clusters" }).click();
   const tile = page.locator(".cluster-grid canvas");
   await tile.scrollIntoViewIfNeeded();

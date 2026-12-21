@@ -7,9 +7,10 @@ from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Text, and_, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
-from indexer.api.deps import latest_revision, library, require, transaction, within
+from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media import grouping
@@ -195,6 +196,123 @@ async def ensure_editable(db, user, revision, kind):
         raise HTTPException(409)
 
 
+class PreviewChoice(Contract):
+    track_id: UUID
+    group_id: UUID
+    fragment_id: UUID
+    reset: bool = False
+
+
+def preview_evidence(user, kind, query):
+    query = query.join(t.fragments, f.track_id == k.id).where(
+        within(t.fragments, user), k.state == "estimated"
+    )
+    if kind == "voice":
+        return query.join(t.turns, t.turns.c.fragment_id == f.id).where(
+            within(t.turns, user), t.turns.c.overlap_group.is_(None)
+        )
+    d = t.detections.c
+    return query.join(t.detections, d.fragment_id == f.id).where(
+        within(t.detections, user), d.status == "observed", d["class"] == "face"
+    )
+
+
+async def preview_choices(db, user, authorized):
+    """Only resolve choices still bound to the same permitted track and group."""
+    c = t.corrections.c
+    group = c.patch["group"].astext
+    query = (
+        authorized.join(t.fragments, f.track_id == k.id)
+        .join(t.corrections, c.target_ref == f.id)
+        .where(
+            within(t.fragments, user),
+            within(t.corrections, user),
+            k.state == "estimated",
+            c.action == "track_preview",
+            c.patch["track"].astext == cast(k.id, Text),
+            group == labels.group_id(user),
+        )
+        .add_columns(f.id.label("clip"), c.reason_code)
+        .ext(distinct_on(k.revision_id, group))
+        .order_by(k.revision_id, group, c.created_at.desc(), c.new_revision.desc(), c.id)
+    )
+    return {row.id: row.clip for row in await db.execute(query) if row.reason_code == "chosen"}
+
+
+@library.post("/videos/{video_id}/tracks/{kind}/preview", status_code=204)
+async def choose_preview(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    body: PreviewChoice,
+    idempotency_key: UUID = Header(),
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    source = (
+        await db.execute(
+            recordings(user, kind).where(v.id == video_id).with_for_update(of=t.revisions)
+        )
+    ).first()
+    if not source or not await permitted(db, user, source.id, kind):
+        raise HTTPException(404)
+    await ensure_editable(db, user, source.id, kind)
+    authorized = published(user, source.id, kind)
+    available = preview_evidence(user, kind, authorized).where(
+        k.id == body.track_id, f.id == body.fragment_id, labels.group_id(user) == str(body.group_id)
+    )
+    if not await db.scalar(available.limit(1)):
+        raise HTTPException(409)
+    c = t.corrections.c
+    key = f"preview/{user['library_id']}/{idempotency_key}"
+    patch = {"group": str(body.group_id), "track": str(body.track_id)}
+    reason = "reset" if body.reset else "chosen"
+    prior = (
+        await db.execute(
+            select(c.target_ref, c.reason_code, c.patch).where(
+                within(t.corrections, user),
+                c.actor == user["principal_id"],
+                c.idempotency_key == key,
+            )
+        )
+    ).first()
+    if prior:
+        if (
+            prior.target_ref != body.fragment_id
+            or prior.reason_code != reason
+            or prior.patch != patch
+        ):
+            raise HTTPException(409)
+        return
+    if (
+        body.reset
+        and (await preview_choices(db, user, authorized)).get(body.track_id) != body.fragment_id
+    ):
+        raise HTTPException(409)
+    previous = (
+        await db.scalar(
+            select(func.max(c.new_revision)).where(
+                within(t.corrections, user), c.target_ref == body.fragment_id
+            )
+        )
+        or 0
+    )
+    await db.execute(
+        t.corrections.insert().values(
+            **scope(user),
+            actor=user["principal_id"],
+            target_ref=body.fragment_id,
+            expected_revision=previous,
+            new_revision=previous + 1,
+            created_at=func.clock_timestamp(),
+            action="track_preview",
+            patch=patch,
+            reason_code=reason,
+            idempotency_key=key,
+        )
+    )
+    await event(db, user, "track.corrected", body.track_id)
+
+
 class Samples(Contract):
     ids: tuple[UUID, ...] = Field(min_length=1, max_length=24)
 
@@ -211,27 +329,27 @@ async def cluster_samples(
     source = (await db.execute(recordings(user, kind).where(v.id == video_id))).first()
     if not source or not await permitted(db, user, source.id, kind):
         raise HTTPException(404)
+    authorized = published(user, source.id, kind)
+    covers = {
+        key: value
+        for key, value in (await preview_choices(db, user, authorized)).items()
+        if key in body.ids
+    }
+    authorized = authorized.where(k.id.in_(body.ids))
     query = (
-        published(user, source.id, kind)
-        .join(t.fragments, f.track_id == k.id)
-        .where(within(t.fragments, user), k.id.in_(body.ids), k.state == "estimated")
+        preview_evidence(user, kind, authorized)
         .add_columns(f.start_ms, f.end_ms)
-        .distinct(k.id)
+        .ext(distinct_on(k.id))
     )
+    if covers:
+        query = query.order_by(k.id, f.id.in_(list(covers.values())).desc())
+    else:
+        query = query.order_by(k.id)
     if kind == "voice":
-        query = (
-            query.join(t.turns, t.turns.c.fragment_id == f.id)
-            .where(within(t.turns, user), t.turns.c.overlap_group.is_(None))
-            .order_by(k.id, (f.end_ms - f.start_ms).desc(), f.start_ms, f.id)
-        )
+        query = query.order_by((f.end_ms - f.start_ms).desc(), f.start_ms, f.id)
     else:
         d = t.detections.c
-        query = (
-            query.join(t.detections, d.fragment_id == f.id)
-            .where(within(t.detections, user), d.status == "observed", d["class"] == "face")
-            .add_columns(d.box, d.pts)
-            .order_by(k.id, d.score.desc(), d.pts)
-        )
+        query = query.add_columns(d.box, d.pts).order_by(d.score.desc(), d.pts, d.id)
     samples = {}
     for row in await db.execute(query):
         if kind == "face":
@@ -332,10 +450,17 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
                     j.stage == kind,
                     j.epoch == user["epoch"],
                 )
-                .distinct(j.revision_id)
+                .ext(distinct_on(j.revision_id))
                 .order_by(j.revision_id, j.created_at.desc(), j.id)
             )
             jobs = {row.revision_id: {"id": row.id, "state": row.state} for row in latest}
+            choices = (
+                await preview_choices(
+                    db, user, published_tracks(user, kind).where(k.revision_id.in_(eligible))
+                )
+                if kind in ("face", "voice")
+                else {}
+            )
             current = await db.execute(
                 published_tracks(user, kind)
                 .add_columns(
@@ -356,6 +481,8 @@ async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transa
             )
             for item in current.mappings():
                 entry = dict(item)
+                if item.id in choices:
+                    entry["preview_fragment"] = choices[item.id]
                 tracks.setdefault(entry.pop("revision_id"), []).append(entry)
         for row in page:
             if row.id in approved:

@@ -84,6 +84,9 @@ export function useClusterEditor(
   const offset =
     Math.min(page, Math.max(0, Math.ceil(filtered.length / 24) - 1)) * 24;
   const visible = filtered.slice(offset, offset + 24);
+  const previewKey = visible
+    .map(([, rows]) => rows[0].preview_fragment ?? "")
+    .join(",");
   const ids = visible
     .filter(([, rows]) => selectable(rows))
     .map(([, rows]) => rows[0].id)
@@ -111,7 +114,7 @@ export function useClusterEditor(
         });
     }
     return () => ac.abort();
-  }, [video, api, kind, ids]);
+  }, [video, api, kind, ids, previewKey]);
   const editor = useRef<HTMLElement>(null);
   const all = Array.from(groups.entries());
   const tracks = all.flatMap(([, group]) => group);
