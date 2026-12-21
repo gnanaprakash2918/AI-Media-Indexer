@@ -446,6 +446,11 @@ async def test_progressive_search_reuses_one_read_and_cancels_cleanly(monkeypatc
     db = AsyncMock()
     response = await search.search(body, {}, db, "text/event-stream")
     stream = response.body_iterator
+    first = await asyncio.wait_for(anext(stream), 2)
+    assert first.startswith("event: progress\n")
+    data = json.loads(first.split("data: ", 1)[1])
+    assert data == {"stage": "subtitles", "elapsed_ms": data["elapsed_ms"]}
+    assert data["elapsed_ms"] >= 0
     part = await asyncio.wait_for(anext(stream), 2)
     assert part.startswith("event: captions\n") and part.count("event: result\n") == 0
     assert json.loads(part.split("data: ", 1)[1])["items"][0]["id"] == "a"
@@ -484,7 +489,48 @@ async def test_stream_does_not_publish_unchecked_combined_hits_or_raw_errors(mon
     db = AsyncMock()
     response = await search.search(body, {}, db, "text/event-stream")
     chunks = [chunk async for chunk in response.body_iterator]
-    assert len(chunks) == 1
-    assert chunks[0].startswith("event: error\n") and "409" in chunks[0]
-    assert "private" not in chunks[0]
+    assert len(chunks) == 2 and chunks[0].startswith("event: progress\n")
+    assert chunks[1].startswith("event: error\n") and "409" in chunks[1]
+    assert "private" not in "".join(chunks)
     db.rollback.assert_awaited_once()
+
+
+async def test_progress_follows_enabled_channels_without_disclosing_query(monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import search, similar, tracks
+
+    async def transcript(*args):
+        return {"items": [], "citations": [], "state": "complete", "coverage": {}}
+
+    async def events(*args, **kwargs):
+        return {"items": [], "more": False}
+
+    monkeypatch.setattr(search, "transcript_matches", transcript)
+    monkeypatch.setattr(tracks, "matches", events)
+    monkeypatch.setattr(tracks, "overlap_clips", AsyncMock())
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+
+    async def run(body):
+        stream = await search.search(body, {}, AsyncMock(), "text/event-stream")
+        parts = [p async for p in stream.body_iterator]
+        assert parts[-1].startswith("event: result\n")
+        assert all(p.startswith("event: progress\n") and "sensitive" not in p for p in parts[:-1])
+        steps = [json.loads(p.split("data: ", 1)[1]) for p in parts[:-1]]
+        times = [step["elapsed_ms"] for step in steps]
+        assert times == sorted(times)
+        return [step["stage"] for step in steps]
+
+    assert await run(search.Search(query="sensitive")) == [
+        "subtitles",
+        "ocr",
+        "sound",
+        "object",
+        "mask",
+        "face",
+        "voice",
+        "overlap",
+    ]
+    text = search.Search(query="sensitive", filters=search.Filters(channels=("subtitle",)))
+    assert await run(text) == ["subtitles"]

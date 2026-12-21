@@ -609,13 +609,13 @@
             "tests/test_p22_rerank.py"
           ],
           "exit": 0,
-          "seconds": 5.781
+          "seconds": 7.375
         }
       ],
       "blocked_by": [
-        "Per-channel progressive results, concurrent warm latency and large catalog rendering, long-video quality and independent calibration remain open."
+        "Per-channel ranked partial results, concurrent warm latency and large catalog rendering, long-video quality and independent calibration remain open."
       ],
-      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
+      "revision_or_diff_id": "76c58bf1a6cf7aac129f111bdfde9ef51ec12f03d84232b77cbfc13ab71e614b",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

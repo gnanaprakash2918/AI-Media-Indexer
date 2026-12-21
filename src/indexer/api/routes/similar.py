@@ -285,8 +285,21 @@ def label_terms(text):
 
 @tracked
 async def multimodal(
-    body, user, db, *, video_ids=(), channels=(), literal=(), limit=12, require_overlap=False
+    body,
+    user,
+    db,
+    *,
+    video_ids=(),
+    channels=(),
+    literal=(),
+    limit=12,
+    require_overlap=False,
+    progress=None,
 ):
+    def report(stage):
+        if progress is not None:
+            progress(stage)
+
     if require_overlap:
         # Literal rows have already passed scope, exact phrase and language filters.
         video_ids = tuple({hit["video_id"] for hit in literal})
@@ -300,6 +313,7 @@ async def multimodal(
 
         from .tracks import matches
 
+        report("ocr")
         screen = await matches(
             db,
             user,
@@ -310,6 +324,7 @@ async def multimodal(
         )
         terms = label_terms(body.query)
         for kind in ("sound", "object", "mask", "face", "voice"):
+            report(kind)
             page = await matches(
                 db,
                 user,
@@ -347,6 +362,7 @@ async def multimodal(
     text_query = None
     try:
         if visual_requested:
+            report("visual_query")
             visual = await question_vector(body.query)
     except HTTPException:
         missing.add("visual")
@@ -359,6 +375,7 @@ async def multimodal(
 
     try:
         if text_requested:
+            report("text_query")
             text_query = unpack((await captions.encode([body.query], check))[0], 1, 1024)[0]
     except (RuntimeError, ValueError, OSError, KeyError, TypeError):
         missing.add("multilingual")
@@ -385,6 +402,12 @@ async def multimodal(
         .exists()
         .label("has_video")
     )
+    if visual is not None and text_query is not None:
+        report("compare")
+    elif visual is not None:
+        report("frames")
+    elif text_query is not None:
+        report("semantic")
     async for row, hits, cues, texts in scored_sources(
         db,
         user,
@@ -404,6 +427,7 @@ async def multimodal(
                 visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
         if hits or texts or row.video in signal_videos:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
+    report("fusion")
     ranked = combine(
         sources,
         limit=max(limit + 1, rerank.window_size()),
@@ -415,6 +439,8 @@ async def multimodal(
     for hit in ranked:
         hit["explanation"] = explain.combined(hit, require_overlap)
     if not require_overlap and (not channels or "subtitle" in channels):
+        if ranked:
+            report("rerank")
         ranked = await rerank.rerank(body.query, ranked, language=body.language, limit=limit)
         await check()
     fusion_summary(

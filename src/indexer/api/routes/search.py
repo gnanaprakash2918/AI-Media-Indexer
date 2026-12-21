@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from contextlib import aclosing
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -156,25 +157,41 @@ def packet(event, payload):
     return f"event: {event}\ndata: {data}\n\n"
 
 
+class SearchStream:
+    """Only fixed stage names and relative times go into the progress log."""
+
+    def __init__(self):
+        self.start = time.monotonic()
+        # At most one notification per stage and one permitted preview.
+        # Leave room for the completion sentinel even if the reader stalls.
+        self.events: asyncio.Queue[str | None] = asyncio.Queue(maxsize=32)
+
+    def report(self, stage):
+        if self.events.qsize() < self.events.maxsize - 2:
+            elapsed = round((time.monotonic() - self.start) * 1000)
+            self.events.put_nowait(packet("progress", {"stage": stage, "elapsed_ms": elapsed}))
+
+
 async def search_events(body, user, db):
-    # One producer owns the transaction and performs every permission check.
-    # Never buffer an unbounded stream or launch a second search for previews.
-    early = asyncio.get_running_loop().create_future()
+    stream = SearchStream()
 
     async def produce():
-        # A disconnected streaming response can finish normally from the
-        # dependency's perspective even when asyncpg cancelled the query.
-        # End this read explicitly so cleanup cannot commit an invalid cursor.
+        # A disconnected response may look successful to the dependency.
+        # Explicitly release the read after a cancelled database operation.
         try:
-            return await collected(body, user, db, early)
+            return await collected(body, user, db, stream)
         finally:
-            await db.rollback()
+            try:
+                await db.rollback()
+            finally:
+                stream.events.put_nowait(None)
 
     task = asyncio.create_task(produce())
     try:
-        await asyncio.wait([early, task], return_when=asyncio.FIRST_COMPLETED)
-        if early.done() and not task.done():
-            yield early.result()
+        while (event := await stream.events.get()) is not None:
+            if task.done() and event.startswith("event: captions\n"):
+                continue
+            yield event
         yield packet("result", await task)
     except HTTPException as exc:
         yield packet("error", {"status": exc.status_code})
@@ -186,8 +203,8 @@ async def search_events(body, user, db):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def collected(body, user, db, early=None):
-    result = await _search(body, user, db, early)
+async def collected(body, user, db, stream=None):
+    result = await _search(body, user, db, stream)
     retrieval = result.get("retrieval") or {}
     emit(
         "search.complete",
@@ -201,19 +218,25 @@ async def collected(body, user, db, early=None):
     return result
 
 
-async def _search(body, user, db, early=None):
+async def _search(body, user, db, stream=None):
     from . import compound
     from .measure import measure
     from .tracks import overlap_clips, query_matches, track_query
 
+    def report(stage):
+        if stream is not None:
+            stream.report(stage)
+
     filters = body.filters
     if plan := parse_measure(body.query):
+        report("measure")
         return await measure(db, user, body, plan)
     if (
         not filters.channels
         and not (filters.track_id or filters.group_id or body.offset)
         and (joint := compound.parse(body.query))
     ):
+        report("joint")
         return await compound.search(db, user, joint, body)
     parsed = track_query(body.query)
     if parsed and parsed[0] == "track" and filters.channels:
@@ -232,6 +255,7 @@ async def _search(body, user, db, early=None):
         raise HTTPException(422, "Select All media for a track ID")
     if parsed and (not filters.channels or parsed[0] == "track" or parsed[0] in filters.channels):
         kind, selector, words = parsed
+        report("tracks")
         found = await query_matches(
             db,
             user,
@@ -270,11 +294,13 @@ async def _search(body, user, db, early=None):
         if rescore
         else body
     )
+    if lookup.kind != "unsupported":
+        report("subtitles")
     result = await transcript_matches(request, user, db, lookup)
     # Do not preview the lexical side of an unsatisfied conjunction, an
     # inferred answer, a filtered-out channel or an aggregate.
     if (
-        early is not None
+        stream is not None
         and result["items"]
         and not lookup.visual
         and lookup.kind in ("exact", "terms")
@@ -282,10 +308,11 @@ async def _search(body, user, db, early=None):
     ):
         keys = ("id", "video_id", "start_ms", "end_ms", "title", "excerpt")
         clips = [{key: row[key] for key in keys} for row in result["items"][: min(body.limit, 3)]]
-        early.set_result(packet("captions", {"items": clips}))
+        stream.events.put_nowait(packet("captions", {"items": clips}))
 
     if text_only:
         if rescore and result["items"]:
+            report("rerank")
             ordered = await rerank.rerank(
                 body.query, result["items"], language=filters.language, limit=body.limit
             )
@@ -315,6 +342,7 @@ async def _search(body, user, db, early=None):
         literal=result["items"],
         limit=body.limit,
         require_overlap=bool(lookup.visual),
+        progress=report,
     )
     if lookup.visual:
         ranked["constrained"] = True
@@ -331,6 +359,7 @@ async def _search(body, user, db, early=None):
     if not filters.channels:
         if named and named["items"] and not ranked["query_shortened"]:
             result["named_clips"] = named
+        report("overlap")
         await overlap_clips(db, user, result, filters.language, include_visual=not exact)
     if (
         ranked["missing"]
