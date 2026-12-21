@@ -266,3 +266,96 @@ def test_whole_group_size_limit_never_admits_partial_groups():
     assert auto_groups.expand(tracks, [[0, 1]]) == []
     tracks.pop(1000)
     assert len(auto_groups.expand(tracks, [[0, 1]])[0]) == 1000
+
+
+def test_large_automatic_group_uses_temporally_diverse_measured_faces():
+    box = {"xyxy": [0.1, 0.2, 0.4, 0.6], "tb": [1, 1000]}
+    rows = [
+        {
+            "start_ms": i * 1000,
+            "end_ms": i * 1000 + 750,
+            "detections": [{"pts": i * 1000, "box": box, "score": 0.99 - 0.01 * i}],
+        }
+        for i in range(10)
+    ]
+    # The first five have the highest scores. Later lighting and pose
+    # changes still need a chance to contribute.
+    examples = grouping.face_examples(list(reversed(rows)))
+    assert [row["start_ms"] for row in examples] == [0, 2000, 4000, 6000, 8000]
+
+
+def test_multi_view_consensus_does_not_join_competing_identities(monkeypatch):
+    import numpy as np
+
+    from tools import track_compare as tc
+
+    a, b, c = np.eye(3)
+    assert tc.consensus([a, a, a, b, b], 0.4) is None
+    assert tc.consensus([a, a, b, b], 0.4) is None
+    assert tc.consensus([a, b, (a + b)], 0.4) is None
+    np.testing.assert_allclose(tc.consensus([a, a, a, b, c], 0.4), a)
+    # Disagreement in the first three samples alone would lose this group.
+    inputs = [{"examples": [{"start_ms": i * 1000, "end_ms": i * 1000 + 1} for i in range(5)]}]
+
+    def read(kind, path, samples):
+        assert len(samples) == 5
+        return [a, b, c, a, a], 0.55
+
+    monkeypatch.setattr(tc, "_extract", read)
+    reps, threshold = tc.representatives("face", "synthetic", inputs)
+    assert threshold == 0.55
+    np.testing.assert_allclose(reps[0], a)
+
+
+def test_view_change_keeps_distractors_and_concurrent_faces_separate():
+    import numpy as np
+
+    from tools.track_compare import clusters
+
+    angles = np.deg2rad([-32, -3, 4, 34, 124, 137, 146])
+    vectors = np.column_stack([np.cos(angles), np.sin(angles)])
+    rows = [{"start_ms": i * 500, "end_ms": i * 500 + 300} for i in range(len(vectors))]
+    rng = np.random.default_rng(97)
+    for _ in range(50):
+        order = rng.permutation(len(rows))
+        result = clusters(rows, vectors[order], 0.55)
+        assert {frozenset(order[g]) for g in result} == {frozenset(range(4)), frozenset((4, 5, 6))}
+    assert clusters(rows[:2], vectors[[0, 3]], 0.55) == []
+    rows[3]["spans"] = [(50, 200), (1500, 1800)]
+    assert all(not {0, 3}.issubset(g) for g in clusters(rows, vectors, 0.55))
+
+
+def test_separate_view_pairs_can_support_a_near_miss_but_one_view_cannot(monkeypatch):
+    import numpy as np
+
+    from tools import track_compare as tc
+
+    # Each appearance contains two different poses. The corresponding pairs
+    # agree more strongly than the two averaged embeddings.
+    x, y, pose = np.eye(3, dtype=np.float32)
+    other = 0.5 * x + np.sqrt(0.75) * y
+    measurements = [
+        np.sqrt(0.72) * mean + sign * np.sqrt(0.28) * pose
+        for mean in (x, other)
+        for sign in (-1, 1)
+    ]
+    rows = [
+        {
+            "start_ms": a,
+            "end_ms": a + 800,
+            "examples": [{"start_ms": at, "end_ms": at + 1} for at in (a, a + 600)],
+        }
+        for a in (0, 1000)
+    ]
+    monkeypatch.setattr(tc, "_extract", lambda *args: (measurements, 0.55))
+    gallery = []
+    vectors, threshold = tc.representatives("face", "synthetic", rows, views=gallery)
+    assert tc.matches(rows, vectors, threshold, "automatic") == []
+    assert tc.matches(rows, vectors, threshold, "automatic", views=gallery) == [[0, 1]]
+    assert tc.view_score(0.50, gallery[0], gallery[1][:1], 0.55) == 0.50
+    conflicting = gallery[1].copy()
+    conflicting[1] = -conflicting[0]
+    assert tc.view_score(0.50, gallery[0], conflicting, 0.55) == 0.50
+    assert tc.view_score(0.32, gallery[0], gallery[1], 0.55) == 0.32
+    rows[1]["spans"] = [(400, 1500)]
+    assert tc.matches(rows, vectors, threshold, "automatic", views=gallery) == []

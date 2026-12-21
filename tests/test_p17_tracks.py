@@ -303,3 +303,40 @@ def test_cluster_requests_reject_ambiguous_and_duplicate_selections():
         ).label
         == "River"
     )
+
+
+def test_face_motion_can_carry_a_fast_turn_but_never_crosses_gaps_or_cuts():
+    def face(x):
+        return ("face", (x, 0.1, x + 0.20, 0.4))
+
+    tracker = Tracker("motion")
+    birth = tracker.update(0, [face(0.10)])
+    assert tracker.update(0.20, [face(0.19)]) == birth
+    # A shift of 65 percent of face width would fail a stationary IoU check.
+    assert tracker.update(0.40, [face(0.32)]) == birth
+    assert tracker.update(0.60, []) == []
+    assert tracker.update(0.80, [face(0.45)]) != birth
+    current = tracker.update(1.0, [face(0.5)])
+    assert tracker.update(1.2, [face(0.55)], cut=True) != current
+    tracker = Tracker("crossing")
+    tracker.update(0, [face(0.1), face(0.5)])
+    tracker.update(0.20, [face(0.18), face(0.42)])
+    assert tracker.update(0.40, [face(0.30)]) == [None]
+
+
+def test_landmarks_preserve_pixel_centres_in_oriented_source_frame():
+    import numpy as np
+
+    from tools.track_compare import detailed_landmarks
+
+    original = np.array(
+        [10, 20, 45, 50, 15, 23, 49, 23, 32, 35, 25, 49, 36, 49, 0.93], dtype=np.float32
+    )
+    saved = original.copy()
+    detailed = detailed_landmarks(original, (640, 360, 3), (1920, 1080, 3))
+    np.testing.assert_allclose(detailed[:4], [30, 60, 135, 150])
+    np.testing.assert_allclose(detailed[4:6], [46, 70])
+    assert original[-1] == detailed[-1]
+    np.testing.assert_array_equal(saved, original)
+    restored = detailed_landmarks(detailed, (1920, 1080, 3), (640, 360, 3))
+    np.testing.assert_allclose(restored, original)

@@ -105,6 +105,79 @@ def verify(folder):
     print("Two speakers stayed distinct in 100 permutations of 12 separate phrases.")
 
 
+def paired_phrases(folder):
+    """Check speaker separation when both voices say exactly the same words."""
+    from itertools import combinations
+
+    from tools import track_compare as tc
+
+    folder = Path(folder)
+    subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            r"""$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Speech
+$texts=@(
+"The music starts after the sun sets.",
+"We decided to stay home and make dinner.",
+"Can you find the jacket that I wore at the bowling alley?",
+"My neighbor keeps a yellow bicycle in the garage.",
+"The desk is standing right next to the window.",
+"Tell me where to go so I can meet you there.",
+"Have you already packed all the bags?",
+"They collected more than thirty stones from the beach."
+)
+$rates=@(-2,1,0,2,-1,1,-2,0)
+for($i=0;$i -lt 8;$i++){
+    for($j=0;$j -lt 2;$j++){
+        $voice=New-Object System.Speech.Synthesis.SpeechSynthesizer
+        $voice.SelectVoice(@("Microsoft Hazel Desktop","Microsoft Zira Desktop")[$j])
+        $voice.Rate=$rates[$i]
+        $voice.SetOutputToWaveFile("$PWD/pair-$i-$j.wav")
+        $voice.Speak($texts[$i])
+        $voice.Dispose()
+    }
+}
+""",
+        ],
+        cwd=folder,
+        check=True,
+    )
+    rows = []
+    path = folder / "paired.wav"
+    with wave.open(str(path), "wb") as f:
+        for i in range(8):
+            for j in range(2):
+                with wave.open(str(folder / f"pair-{i}-{j}.wav"), "rb") as src:
+                    if not i and not j:
+                        f.setparams(src.getparams())
+                    rate = src.getframerate()
+                    start = round(1000 * f.getnframes() / rate)
+                    x = np.frombuffer(src.readframes(src.getnframes()), dtype="<i2").astype(float)
+                    if i in (1, 3, 5):
+                        x += np.random.default_rng(i * 2 + j).normal(0, 0.22 * x.std(), len(x))
+                    f.writeframes(np.clip(x, -32768, 32767).astype("<i2").tobytes())
+                    rows.append({"start_ms": start, "end_ms": round(1000 * f.getnframes() / rate)})
+                    f.writeframes(bytes(2 * rate))
+    vecs, thr = tc.representatives("voice", path, rows)
+    result = tc.clusters(rows, vecs, thr)
+    pairs = [(a, b) for group in result for a, b in combinations(group, 2)]
+    correct = sum(a % 2 == b % 2 for a, b in pairs)
+    print(
+        "Identical phrases across voices",
+        correct,
+        "of 56 same-speaker pairs,",
+        len(pairs) - correct,
+        "wrong pairs",
+    )
+    if correct != 56 or correct != len(pairs):
+        raise ValueError("Unexpected speaker grouping across paired phrases")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         verify(folder)
+        paired_phrases(folder)

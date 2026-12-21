@@ -31,11 +31,22 @@ def face_examples(items):
             at = round(detection["pts"] * num * 1000 / den)
             if item["start_ms"] <= at < item["end_ms"]:
                 candidates.append((rank, -detection["score"], at, box))
+    # When revisiting a large group, sample across its entire history.
+    # Neighboring high-confidence views may all have the same lighting or pose.
+    top = sorted((c for c in candidates if c[0] == 0), key=lambda r: r[2])
+    limit = 5 if len(top) >= 5 else 3
+    preferred = []
+    if len(top) > limit:
+        for part in range(limit):
+            section = top[part * len(top) // limit : (part + 1) * len(top) // limit]
+            preferred.append(min(section, key=lambda r: r[1]))
     examples: list[dict] = []
-    for _, _, at, box in sorted(candidates, key=lambda r: r[:3]):
+    for _, _, at, box in sorted(preferred, key=lambda r: r[:3]) + sorted(
+        candidates, key=lambda r: r[:3]
+    ):
         if all(abs(at - other["start_ms"]) >= 180 for other in examples):
             examples.append({"start_ms": at, "end_ms": at + 1, "box": box})
-            if len(examples) == 3:
+            if len(examples) == limit:
                 break
     return examples
 

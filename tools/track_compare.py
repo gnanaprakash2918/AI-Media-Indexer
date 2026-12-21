@@ -7,7 +7,7 @@ from functools import cache
 
 import numpy as np
 
-from tools.local_tracks import audio_window, detector_image
+from tools.local_tracks import audio_window, detector_image, frame_faces
 from tools.track_models import BASE, ready
 
 
@@ -133,7 +133,22 @@ def _seed_order(matrix, threshold):
         yield from (start + int(i) for i in np.argsort(-strength, kind="stable"))
 
 
-def clusters(rows, vectors, threshold):
+def view_score(score, left, right, threshold):
+    """A near miss between averages needs two strong, separate view matches."""
+    if score >= threshold or score < threshold - 0.08 or left is None or right is None:
+        return score
+    if min(len(left), len(right)) < 2:
+        return score
+    evidence = left @ right.T
+    strong = evidence >= threshold + 0.06
+    # Two different rows and columns must agree. A single exceptional
+    # photograph cannot carry an otherwise weak association.
+    if np.count_nonzero(strong.any(axis=0)) >= 2 and np.count_nonzero(strong.any(axis=1)) >= 2:
+        return threshold + 1e-6
+    return score
+
+
+def clusters(rows, vectors, threshold, *, views=None):
     """Form complete-link seeds, then check for corroborated splits."""
     valid = {i: v for i, vec in enumerate(vectors) if (v := normalized(vec)) is not None}
     if len(valid) < 2:
@@ -159,6 +174,16 @@ def clusters(rows, vectors, threshold):
         for i in range(base, stop):
             times = spans(order[i])
             scores = block[i - base]
+            if views and views[order[i]] is not None:
+                # Limit refinement work in a crowded recording. A large set of
+                # near ties is ambiguous, so leave those decisions to review.
+                current = scores[:i]
+                close = np.flatnonzero((current >= threshold - 0.08) & (current < threshold))
+                if 0 < len(close) <= 32:
+                    for k in close:
+                        scores[k] = view_score(
+                            scores[k], views[order[i]], views[order[k]], threshold
+                        )
             candidates = []
             for j in np.flatnonzero(scores[leaders[: len(groups)]] >= threshold):
                 group = groups[j]
@@ -192,7 +217,7 @@ def clusters(rows, vectors, threshold):
     return sorted(matches, key=lambda group: (-len(group), spans(group[0])[0][0], group[0]))
 
 
-def compare(vectors, threshold):
+def compare(vectors, threshold, *, views=None):
 
     anchor = normalized(vectors[0])
     if anchor is None:
@@ -200,7 +225,12 @@ def compare(vectors, threshold):
     scores = []
     for i, vec in enumerate(vectors[1:], 1):
         other = normalized(vec)
-        if other is not None and (score := float(anchor @ other)) >= threshold:
+        if other is None:
+            continue
+        score = float(anchor @ other)
+        if views:
+            score = view_score(score, views[0], views[i], threshold)
+        if score >= threshold:
             scores.append((score, i))
     return [i for _, i in sorted(scores, reverse=True)]
 
@@ -226,7 +256,7 @@ def face_window():
     return np.clip((1.18 - r) / 0.56, 0, 1).astype(np.float32)
 
 
-def face_vector(image, face, detector, encoder):
+def face_vector(image, face, detector, encoder, *, confirm=False):
     import cv2
 
     # Realign strongly tilted faces inside the measured region. Never switch
@@ -234,7 +264,9 @@ def face_vector(image, face, detector, encoder):
     dx, dy = face[6] - face[4], face[7] - face[5]
     tilt = float(np.degrees(np.arctan2(dy, dx)))
     crop = encoder.alignCrop(image, face)
-    if 12 <= abs(tilt) <= 65:
+    if confirm and abs(tilt) > 65:
+        return None
+    if confirm or 12 <= abs(tilt) <= 65:
         x, y, w, h = map(float, face[:4])
         center = (x + w / 2, y + h / 2)
         transform = cv2.getRotationMatrix2D(center, tilt, 128 / max(w, h))
@@ -247,8 +279,14 @@ def face_vector(image, face, detector, encoder):
             center_error = np.linalg.norm(refined[:2] + refined[2:4] / 2 - 112)
             if center_error < 22 and 85 <= max(refined[2:4]) <= 170:
                 crop = encoder.alignCrop(patch, refined)
+                confirm = False
+        if confirm:
+            return None
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY).astype(np.float32)
     mask = face_window()
+    # Remove broad spatial lighting changes from the auxiliary view only.
+    # Preserve the full-color observation for the independent first embedding.
+    gray -= cv2.GaussianBlur(gray, (0, 0), 9)
     interior = gray[mask > 0.9]
     # Keep the original evidence and a luminance-normalized, mirrored view.
     # Averaging both discourages matches that only share the same surroundings.
@@ -260,6 +298,19 @@ def face_vector(image, face, detector, encoder):
     if original is None or alternate is None:
         return None
     return normalized(original + alternate)
+
+
+def detailed_landmarks(face, detected_shape, detailed_shape):
+    """Map YuNet's box and five landmarks between the same oriented frame views."""
+    h, w = detected_shape[:2]
+    H, W = detailed_shape[:2]
+    factors = np.array([W / w, H / h], dtype=np.float32)
+    mapped = face.copy()
+    mapped[:2] *= factors
+    mapped[2:4] *= factors
+    points = mapped[4:14].reshape(5, 2)
+    points[:] = (points + 0.5) * factors - 0.5
+    return mapped
 
 
 def faces(path, rows):
@@ -280,12 +331,11 @@ def faces(path, rows):
                 break
             if ms not in times:
                 continue
-            image = detector_image(frame)
+            image, found = frame_faces(frame, detector_image(frame), detector)
             h, w = image.shape[:2]
-            detector.setInputSize((w, h))
-            _, found = detector.detect(image)
             if found is None:
                 continue
+            detail = None
             for i in times[ms]:
                 # Reacquire the same measured box and landmarks. Abstain on ambiguous matches.
                 matches = []
@@ -293,12 +343,26 @@ def faces(path, rows):
                     x, y, a, b = face[:4]
                     observed = np.clip([x / w, y / h, (x + a) / w, (y + b) / h], 0, 1)
                     if (
-                        min(a, b) >= 24
+                        min(a, b) >= 16
                         and np.max(np.abs(observed - rows[i]["box"]["xyxy"])) < 0.003
                     ):
                         matches.append(face)
                 if len(matches) == 1:
-                    vectors[i] = face_vector(image, matches[0], detector, encoder)
+                    match = matches[0]
+                    small = min(match[2:4]) < 24
+                    source_image = image
+                    # A 32 px detection in a downscaled 4K shot can contain
+                    # far more detail than its detector crop. Reuse a single
+                    # larger decode for all the small faces at this timestamp.
+                    if min(match[2:4]) < 112 and max(frame.width, frame.height) > max(w, h):
+                        if detail is None:
+                            detail = detector_image(frame, long_edge=2560)
+                        match = detailed_landmarks(match, image.shape, detail.shape)
+                        source_image = detail
+                    if min(match[2:4]) >= 24:
+                        vectors[i] = face_vector(
+                            source_image, match, detector, encoder, confirm=small
+                        )
     return vectors, 0.55
 
 
@@ -360,8 +424,14 @@ def _extract(kind, path, rows):
     return vectors, threshold
 
 
-def consensus(vectors, minimum):
+def consensus(vectors, minimum, *, eligible=None):
     """Average unit vectors only when a clear majority agree within one track."""
+
+    def pool(selected):
+        if eligible is not None:
+            eligible.extend(selected)
+        return normalized(selected.mean(axis=0))
+
     if len(vectors) == 1:
         return vectors[0]
     valid = [v for vec in vectors if (v := normalized(vec)) is not None]
@@ -369,11 +439,31 @@ def consensus(vectors, minimum):
         return None
     matrix = np.stack(valid)
     affinity = matrix @ matrix.T
+    if len(valid) > 3:
+        # Additional views can outvote one bad measurement. A second
+        # internally consistent pair or two equally good subsets is ambiguous.
+        from itertools import combinations
+
+        for size in range(len(valid), len(vectors) // 2, -1):
+            sets = [
+                group
+                for group in combinations(range(len(valid)), size)
+                if all(affinity[i, j] >= minimum for i, j in combinations(group, 2))
+            ]
+            if not sets:
+                continue
+            if len(sets) > 1:
+                return None
+            excluded = set(range(len(valid))) - set(sets[0])
+            if any(affinity[i, j] >= minimum for i, j in combinations(excluded, 2)):
+                return None
+            return pool(matrix[list(sets[0])])
+        return None
     # With at most three examples, two competing pairs indicate a bridge.
     pairs = np.argwhere(np.triu(affinity >= minimum, 1))
     if not len(pairs) or (len(valid) == 3 and len(pairs) == 2):
         return None
-    return normalized(matrix[np.unique(pairs)].mean(axis=0))
+    return pool(matrix[np.unique(pairs)])
 
 
 def speaker_windows(row):
@@ -396,12 +486,12 @@ def speaker_windows(row):
     return [(a, min(a + 10000, b)) for a, b in longest]
 
 
-def representatives(kind, path, rows):
-    """Pool up to three separate measurements of the same group in memory."""
+def representatives(kind, path, rows, *, views=None):
+    """Pool up to five face views or three isolated speech windows in memory."""
     samples, counts = [], []
     for row in rows:
         if kind == "face":
-            examples = row.get("examples", [row])[:3]
+            examples = row.get("examples", [row])[:5]
             samples.extend(examples)
             counts.append(len(examples))
             continue
@@ -418,7 +508,18 @@ def representatives(kind, path, rows):
         if kind == "face":
             # Missing landmarks are not conflicting observations.
             group = [vec for vec in group if vec is not None]
-        output.append(consensus(group, 0.40 if kind == "face" else 0.45))
+        # Retain only mutually consistent views and only until this local
+        # process exits. Rejected samples never get a second vote.
+        selected = []
+        output.append(
+            consensus(
+                group,
+                0.40 if kind == "face" else 0.45,
+                eligible=selected if views is not None else None,
+            )
+        )
+        if views is not None:
+            views.append(np.stack(selected) if len(selected) > 1 else None)
         start += count
     return output, threshold
 
@@ -434,14 +535,14 @@ def simultaneous(left, right):
     return False
 
 
-def matches(rows, vectors, threshold, mode):
+def matches(rows, vectors, threshold, mode, *, views=None):
     if mode == "automatic":
-        return clusters(rows, vectors, threshold)
+        return clusters(rows, vectors, threshold, views=views)
     # Broaden suggestions only for a human to review. No automatic write uses this floor.
     review = threshold - 0.10
     if mode == "clusters":
-        return clusters(rows, vectors, review)
-    hits = compare(vectors, review)
+        return clusters(rows, vectors, review, views=views)
+    hits = compare(vectors, review, views=views)
     if not hits:
         return hits
     return [i for i in hits if not simultaneous(rows[0].get("spans", []), rows[i].get("spans", []))]
@@ -454,5 +555,6 @@ if __name__ == "__main__":
     limit = 50000 if mode == "automatic" else 512
     if not 0 < len(rows) <= limit or mode not in ("automatic", "clusters", "anchor"):
         raise ValueError("Invalid window")
-    vectors, threshold = representatives(kind, path, rows)
-    print(json.dumps(matches(rows, vectors, threshold, mode)))
+    gallery: list | None = [] if kind == "face" else None
+    vectors, threshold = representatives(kind, path, rows, views=gallery)
+    print(json.dumps(matches(rows, vectors, threshold, mode, views=gallery)))

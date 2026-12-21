@@ -481,7 +481,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 5.547
+          "seconds": 5.735
         },
         {
           "command": [
@@ -494,13 +494,13 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 26.922
+          "seconds": 27.218
         }
       ],
       "blocked_by": [
-        "Real profile angles, multilingual and overlapping speakers, consent-qualified identity, cluster quality and long-program drift remain open."
+        "True profile and lookalike evaluation, large multi-person crossings, calibration by language and acoustic setting, per-person consent and long-program drift remain open."
       ],
-      "revision_or_diff_id": "35cbc542746bcb4e4ec45419f9deadec473b16361bf11e745df8fa6eea7189df",
+      "revision_or_diff_id": "bce0de7b0cf8f98e8dee53326ec54a8b87c977a3f41d318042f70f77a8292173",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

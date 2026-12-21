@@ -30,7 +30,7 @@ For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting
 
 ## Optional local tracking
 
-For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet and SFace for face grouping and pyannote segmentation with ERes2Net for voice grouping. Automatic comparison uses the same local weights as manual suggestions. It compares one eligible sample per track across five-minute windows in the recording, checks all intervals for overlap and requires every member to clear the similarity threshold. The current cosine thresholds are 0.55 for faces and 0.65 for voices with a minimum margin of 0.06 between competing groups. These are local heuristics with no calibrated identity guarantees. Automatic groups are capped at 1,000 tracks to keep them editable. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections. **Tracking & masks** uses [SAM 2.1 Tiny](ui.md#install-the-optional-mask-processor-on-windows) for prompted object segmentation. The five pinned SAM files occupy 155,915,242 bytes. Verify them with `uv run python -m indexer.providers.mask`. The worker creates a local model process when a run starts. Scene detection compares downscaled frames locally and requires no additional weights.
+For reviewed synthetic video, [install the tracking processors](ui.md#optional-model-setup-on-windows) in their own environments. The **Faces & voices** tool uses YuNet and SFace for face grouping and pyannote segmentation with ERes2Net for voice grouping. Automatic comparison uses the same local weights as manual suggestions. Comparison spans the recording and checks every interval for collisions. The initial automatic cosine thresholds are 0.55 for faces and 0.65 for voices. Competing groups require a margin of 0.06. A close face pair can qualify through two distinct pairs of consistent views scoring at least 0.61. A further merge of fragmented groups requires independent support across the groups and a check of each member against the rest of the proposed group without its own embedding. These are local heuristics with no calibrated identity guarantees. Automatic groups are capped at 1,000 tracks to keep them editable. Review [group controls](ui.md#automatic-face-and-voice-groups) for corrections. **Tracking & masks** uses [SAM 2.1 Tiny](ui.md#install-the-optional-mask-processor-on-windows) for prompted object segmentation. The five pinned SAM files occupy 155,915,242 bytes. Verify them with `uv run python -m indexer.providers.mask`. The worker creates a local model process when a run starts. Scene detection compares downscaled frames locally and requires no additional weights.
 
 ## Deployment boundary
 
@@ -104,3 +104,17 @@ The model outputs are category suggestions. The current cutoffs of 0.45 for obje
 For recordings over ten minutes with known duration, the worker streams one FFmpeg decode into ten-minute blocks at 16 kHz mono. Each block includes up to five seconds of audio from its neighbors. The block containing the midpoint of each recognized word owns that word. Without word timings, the same rule applies to the entire segment. Offsets come from audio sample counts on the normalized recording timeline.
 
 Automatic recognition can choose a language per block and stores it on each cue. An explicit language setting overrides detection. This bounds the decoded audio in memory. Text and cue metadata still accumulate. Timing jitter near a boundary, language changes inside a block, overlapping voices and drift on damaged inputs still need evaluation against human labels.
+
+
+## Face and speaker grouping checks
+
+Detection starts at a 640 pixel long edge. On a miss the detector can retry rotated views and then a larger frame up to 1,600 pixels. It retries immediately after losing a face and limits further retries in empty footage to once per second. Motion prediction only helps associate actual measurements in the same shot. It never fills a missing observation. Matching small faces uses the same presentation timestamp and oriented frame up to 2,560 pixels. A tiny detection requires a second landmark check in the selected region. These retries add work on difficult footage. No throughput claim is implied.
+
+On Windows with the installed local people environment, run these in the checkout.
+
+```powershell
+.local/people/Scripts/python.exe -m tools.check_face_groups
+.local/people/Scripts/python.exe -m tools.check_voice_groups
+```
+
+Both checks generate disposable fixtures. The first uses a drawn avatar, foreshortening, in-plane rotation, lighting, backgrounds, glasses, scale and a simultaneous appearance exclusion. The second uses Microsoft Hazel and Zira reading different and identical phrases with changes in speech rate and added noise. Permutations reuse the same samples. These checks cannot establish performance on distinct real faces, genuine profiles, similar speakers, overlapping speech or other languages. The labels remain anonymous estimates for one recording.

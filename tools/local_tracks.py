@@ -175,13 +175,63 @@ def cluster(spans, encode):
     return output
 
 
-def detector_image(frame):
+def detector_image(frame, long_edge=640):
     if frame.rotation % 90:
         raise ValueError("Unsupported display rotation")
-    scale = min(1, 640 / max(frame.width, frame.height))
+    scale = min(1, long_edge / max(frame.width, frame.height))
     w, h = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
     image = frame.reformat(width=w, height=h, format="bgr24").to_ndarray()
     return np.ascontiguousarray(np.rot90(image, frame.rotation // 90))
+
+
+def detect_faces(detector, image, recover=True):
+    """Retry missed rolls at the same measured frame and restore source landmarks."""
+    import cv2
+
+    h, w = image.shape[:2]
+    detector.setInputSize((w, h))
+    _, found = detector.detect(image)
+    if found is not None or not recover:
+        return found
+    # Skip blank frames and never add a second, speculative detection to
+    # a frame with an existing face.
+    if np.ptp(image[::8, ::8], axis=(0, 1)).max() < 16:
+        return None
+    for angle in (-25, 25):
+        rotation = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+        upright = cv2.warpAffine(image, rotation, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        _, candidates = detector.detect(upright)
+        if candidates is None:
+            continue
+        if len(candidates) != 1:
+            return None
+        face = candidates[0].copy()
+        x, y, a, b = face[:4]
+        if face[-1] < 0.85 or min(a, b) < 24:
+            continue
+        inverse = cv2.invertAffineTransform(rotation)
+        eyes = face[4:14].reshape(5, 2)
+        points = np.vstack((eyes, [[x, y], [x + a, y], [x + a, y + b], [x, y + b]]))
+        source = points @ inverse[:, :2].T + inverse[:, 2]
+        if np.any(source[:5] < 0) or np.any(source[:5] >= [w, h]):
+            continue
+        lower = source[5:].min(axis=0)
+        face[:4] = [*lower, *(source[5:].max(axis=0) - lower)]
+        face[4:14] = source[:5].flatten()
+        return face[None, :]
+    return None
+
+
+def frame_faces(frame, image, detector, recover=True):
+    """Keep the existing detector coordinates, retry an empty HD frame at higher resolution."""
+    found = detect_faces(detector, image, recover)
+    if found is not None or not recover or max(frame.width, frame.height) <= 640:
+        return image, found
+    if np.ptp(image[::8, ::8], axis=(0, 1)).max() < 16:
+        return image, None
+    detailed = detector_image(frame, long_edge=1600)
+    found = detect_faces(detector, detailed, recover=False)
+    return detailed, found
 
 
 def faces(path, start, end, objects=False):
@@ -204,6 +254,7 @@ def faces(path, start, end, objects=False):
         source.seek(int(start / (1000 * tb)), stream=video, backward=True)
         next_at = start
         previous = None
+        retry_at = start
         for frame in source.decode(video):
             if frame.pts is None:
                 raise ValueError("Missing timestamp")
@@ -224,8 +275,14 @@ def faces(path, start, end, objects=False):
                 boxes = detector.detect(image)
                 found = None
             else:
-                detector.setInputSize((w, h))
-                _, found = detector.detect(image)
+                # Retry immediately on a lost face, then at most once a
+                # second while the shot remains empty.
+                measured, found = frame_faces(frame, image, detector, recover=ms >= retry_at)
+                h, w = measured.shape[:2]
+                if found is not None:
+                    retry_at = ms
+                elif ms >= retry_at:
+                    retry_at = ms + 1000
                 boxes = []
             if found is not None:
                 for row in found:
