@@ -1,4 +1,5 @@
 import { useViewState } from "../../app/ViewHistory";
+import { MeasuredResults, type Measurement } from "./MeasuredResults";
 import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
 import { TrackResults, type TrackPage } from "./Tracks";
@@ -57,6 +58,7 @@ interface Saved extends Scope {
   id: string;
 }
 interface Result {
+  measure?: Measurement;
   tracks?: TrackPage;
   overlap_clips?: TrackPage;
   named_clips?: TrackPage;
@@ -483,6 +485,7 @@ export function SearchPage({
               <span>Try searching for</span>
               {[
                 '"Blue Lantern"',
+                'Count "Blue Lantern"',
                 ...(!onlyText
                   ? [
                       "Face ID 1",
@@ -551,22 +554,36 @@ export function SearchPage({
               ))}
             </div>
           )}
-          {lookup && response && !lookup.language && lookup.mode === "fast" && (
-            <Link
-              className="row accent"
-              to={root + "/agent"}
-              state={{ fresh: true }}
-              onClick={() => {
-                prepareAsk(
-                  lookup.query,
-                  lookup.video_id ?? "",
-                  !!lookup.transcript_only,
-                );
-              }}
-            >
-              <Search size={15} /> Review this search with Ask AI
-            </Link>
+          {response?.measure && lookup && (
+            <MeasuredResults
+              api={api}
+              root={root}
+              result={response.measure}
+              offset={trackOffset}
+              onPage={(offset) => submit(lookup, offset)}
+              pageSize={trackPageSize}
+            />
           )}
+          {lookup &&
+            response &&
+            !response.measure &&
+            !lookup.language &&
+            lookup.mode === "fast" && (
+              <Link
+                className="row accent"
+                to={root + "/agent"}
+                state={{ fresh: true }}
+                onClick={() => {
+                  prepareAsk(
+                    lookup.query,
+                    lookup.video_id ?? "",
+                    !!lookup.transcript_only,
+                  );
+                }}
+              >
+                <Search size={15} /> Review this search with Ask AI
+              </Link>
+            )}
           {response?.named_clips && (
             <section aria-label="Named tracks">
               <h2>Clips named {lookup?.query}</h2>
@@ -590,6 +607,7 @@ export function SearchPage({
           {lookup &&
             !onlyText &&
             response &&
+            !response.measure &&
             !response.tracks &&
             !response.retrieval && (
               <p>
@@ -714,104 +732,107 @@ export function SearchPage({
               <TrackResults api={api} root={root} page={response.tracks} />
             </section>
           )}
-          {response && !response.tracks && !response.retrieval?.constrained && (
-            <>
-              {!onlyText && <h2>Transcript matches</h2>}
-              {evidence && (
-                <section className="answer" aria-label="Subtitle evidence">
-                  <h2 className="row">
-                    <Captions size={20} />
-                    Subtitle evidence
-                  </h2>
-                  <p>
-                    The indexed subtitle reads{" "}
-                    <q dir="auto">{evidence.excerpt}</q>.
-                  </p>
-                  <AnswerBasis info={evidence.explanation} />
-                  <ClipLink
-                    hit={evidence}
-                    api={api}
-                    channel="transcript"
-                    className="citation"
-                    to={link(evidence)}
-                  >
-                    <Play size={15} /> {evidence.title}{" "}
-                    <time className="timecode">
-                      {formatElapsed(evidence.start_ms)}
-                    </time>
-                  </ClipLink>
-                  <small>
-                    This is the start of the subtitle cue. Speech timing is
-                    unverified.
-                  </small>
-                </section>
-              )}
-              <p role="status">
-                {response.items.length
-                  ? response.state === "partial"
-                    ? "Partial results"
-                    : response.items.length +
-                      (response.items.length === 1 ? " moment" : " moments")
-                  : response.state === "insufficient_evidence"
-                    ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
-                    : "No literal transcript match."}
-              </p>
-              <div className="matches">
-                {response.items.map((hit) => (
-                  <article className="panel match-card" key={hit.id}>
+          {response &&
+            !response.measure &&
+            !response.tracks &&
+            !response.retrieval?.constrained && (
+              <>
+                {!onlyText && <h2>Transcript matches</h2>}
+                {evidence && (
+                  <section className="answer" aria-label="Subtitle evidence">
+                    <h2 className="row">
+                      <Captions size={20} />
+                      Subtitle evidence
+                    </h2>
+                    <p>
+                      The indexed subtitle reads{" "}
+                      <q dir="auto">{evidence.excerpt}</q>.
+                    </p>
+                    <AnswerBasis info={evidence.explanation} />
                     <ClipLink
-                      hit={hit}
+                      hit={evidence}
                       api={api}
                       channel="transcript"
-                      aria-label={
-                        "Play moment in " +
-                        hit.title +
-                        " at " +
-                        formatElapsed(hit.start_ms)
-                      }
-                      to={link(hit)}
+                      className="citation"
+                      to={link(evidence)}
                     >
-                      <Preview
-                        api={api}
-                        video={hit.video_id}
-                        at={hit.start_ms}
-                      />
-                      <div className="row">
-                        <Captions size={17} />
-                        <h2 dir="auto">{hit.title}</h2>
-                      </div>
+                      <Play size={15} /> {evidence.title}{" "}
                       <time className="timecode">
-                        {formatElapsed(hit.start_ms)} –{" "}
-                        {formatElapsed(hit.end_ms)}
+                        {formatElapsed(evidence.start_ms)}
                       </time>
                     </ClipLink>
-                    <p className="excerpt" dir="auto" lang={hit.language}>
-                      {hit.excerpt}
-                    </p>
-                    <Clip api={api} hit={hit} channel="transcript" />
-                    <EvidenceScore
-                      info={hit.explanation}
-                      label="Why this matched"
-                    >
-                      <p>
-                        {hit.edited && "Reviewed edit of "}
-                        {response.citations
-                          .find((c) => c.id === hit.id)
-                          ?.method.startsWith("whisper")
-                          ? "Automatic transcript"
-                          : "SRT sidecar"}{" "}
-                        · {hit.language} · Cue timing ·{" "}
-                        {
-                          response.citations.find((c) => c.id === hit.id)
-                            ?.method
+                    <small>
+                      This is the start of the subtitle cue. Speech timing is
+                      unverified.
+                    </small>
+                  </section>
+                )}
+                <p role="status">
+                  {response.items.length
+                    ? response.state === "partial"
+                      ? "Partial results"
+                      : response.items.length +
+                        (response.items.length === 1 ? " moment" : " moments")
+                    : response.state === "insufficient_evidence"
+                      ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
+                      : "No literal transcript match."}
+                </p>
+                <div className="matches">
+                  {response.items.map((hit) => (
+                    <article className="panel match-card" key={hit.id}>
+                      <ClipLink
+                        hit={hit}
+                        api={api}
+                        channel="transcript"
+                        aria-label={
+                          "Play moment in " +
+                          hit.title +
+                          " at " +
+                          formatElapsed(hit.start_ms)
                         }
+                        to={link(hit)}
+                      >
+                        <Preview
+                          api={api}
+                          video={hit.video_id}
+                          at={hit.start_ms}
+                        />
+                        <div className="row">
+                          <Captions size={17} />
+                          <h2 dir="auto">{hit.title}</h2>
+                        </div>
+                        <time className="timecode">
+                          {formatElapsed(hit.start_ms)} –{" "}
+                          {formatElapsed(hit.end_ms)}
+                        </time>
+                      </ClipLink>
+                      <p className="excerpt" dir="auto" lang={hit.language}>
+                        {hit.excerpt}
                       </p>
-                    </EvidenceScore>
-                  </article>
-                ))}
-              </div>
-            </>
-          )}
+                      <Clip api={api} hit={hit} channel="transcript" />
+                      <EvidenceScore
+                        info={hit.explanation}
+                        label="Why this matched"
+                      >
+                        <p>
+                          {hit.edited && "Reviewed edit of "}
+                          {response.citations
+                            .find((c) => c.id === hit.id)
+                            ?.method.startsWith("whisper")
+                            ? "Automatic transcript"
+                            : "SRT sidecar"}{" "}
+                          · {hit.language} · Cue timing ·{" "}
+                          {
+                            response.citations.find((c) => c.id === hit.id)
+                              ?.method
+                          }
+                        </p>
+                      </EvidenceScore>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
         </>
       )}
     </div>

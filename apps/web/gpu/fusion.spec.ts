@@ -127,6 +127,10 @@ test("full ingest finds a clock and a tone together without a transcript match",
     expect((await lookup("sounds with sine wave")).tracks.items[0].kind).toBe(
       "sound",
     );
+    const intervals = (await lookup('count sound "Sine wave"')).measure;
+    expect(intervals.count).toBeGreaterThan(0);
+    expect(intervals.total_ms).toBeGreaterThan(0);
+    expect(intervals.clips[0].video_id).toBe(video);
     const clocks = (await lookup("detected objects with clock")).tracks.items;
     expect(clocks[0].kind).toBe("object");
     expect(clocks[0].box.xyxy).toHaveLength(4);

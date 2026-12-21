@@ -23,6 +23,7 @@ import {
   ExternalLink,
   AudioLines,
   SkipForward,
+  Repeat,
 } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
@@ -175,6 +176,8 @@ function Player({
   );
   const [at, seek] = useState(from);
   const [playing, setPlaying] = useState(false);
+  const [looping, setLooping] = useState(false);
+  const repeat = useRef(false);
   const [audio, isAudio] = useState(false);
   const [error, fail] = useState(false);
   const { start, end } = bounds ?? { start: from, end: to };
@@ -243,6 +246,13 @@ function Player({
     function update() {
       const now = node.currentTime * 1000;
       if (now >= end || node.ended) {
+        if (repeat.current) {
+          const replay = node.ended;
+          node.currentTime = start / 1000;
+          seek(start);
+          if (replay) node.play().catch(() => setPlaying(false));
+          return;
+        }
         node.pause();
         if (now > end) node.currentTime = end / 1000;
         seek(end);
@@ -272,6 +282,32 @@ function Player({
         close();
       }}
       aria-label="Clip preview"
+      onKeyDown={(e) => {
+        if (
+          !bounds ||
+          start === end ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.altKey ||
+          e.target instanceof HTMLInputElement
+        )
+          return;
+        switch (e.key.toLowerCase()) {
+          case "j":
+            goTo(Math.max(start, at - 5000));
+            break;
+          case "k":
+            if (playing) media.current?.pause();
+            else play();
+            break;
+          case "l":
+            goTo(Math.min(end, at + 5000));
+            break;
+          default:
+            return;
+        }
+        e.preventDefault();
+      }}
     >
       <header className="row">
         <strong dir="auto">{hit.title}</strong>
@@ -314,6 +350,18 @@ function Player({
                 ) : (
                   <Play size={18} />
                 )}
+              </button>
+              <button
+                className="clip-repeat"
+                aria-label="Loop clip"
+                aria-pressed={looping}
+                title="Loop clip · J and L skip 5 seconds, K plays or pauses"
+                onClick={() => {
+                  repeat.current = !looping;
+                  setLooping(!looping);
+                }}
+              >
+                <Repeat size={16} />
               </button>
               <div className="clip-track">
                 <div className="clip-rail" aria-hidden="true">

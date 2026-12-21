@@ -65,9 +65,15 @@ The English query parser recognizes a speech clause followed by a simultaneous v
 
 **Why this ranked** shows the visual phrases, per-clause similarities and rank contributions. The player opens the shared interval. **Ask AI** can additionally inspect up to three candidate clips. It outlines the selected face only where the detector measured that face. For an action such as a strike it checks three frames in order within the shared interval, including the ranked frame. Missing measurements leave the action unconfirmed. A second pass checks the proposed description and outcome. Neither pass receives the saved aliases or caption. Review the clip to confirm what happened, especially for a precise outcome, brand or venue. Negative conditions, arbitrary word order and cross-recording identification are unsupported.
 
+## Count or measure indexed moments
+
+In Search, try `Count "Blue Lantern"`, `How many times did the alarm sound?`, `duration of voice "River"`, `last appearance of Atlas` or `all occurrences of screen text "EXIT"`. You can also use `first`, `last`, `count` or `duration of` with `object`, `mask`, `face`, `sound` or `voice` followed by a quoted label. Use **All media** for tracks and clear the subtitle language filter. Choose a recording to narrow the search.
+
+Matching intervals are counted before pagination. Overlapping spans merge within each recording. Touching spans remain distinct. First and last refer to each recording separately. Text results count matching cues, so two mentions within the same cue count once. Track labels come from published detectors or reviewer names. Missing coverage is unknown. Play any interval to check the evidence.
+
 ## Play clips and find faces or voices
 
-Select the thumbnail or title of a result, its **Play clip** button or an answer citation to watch it without leaving search. Use **Close clip**, Escape or browser Back to dismiss the preview and keep your results.
+Select the thumbnail or title of a result, its **Play clip** button or an answer citation to watch it without leaving search. **Loop clip** repeats just the preview. Press **J** or **L** to move five seconds within its bounds and **K** to pause or play. Use **Close clip**, Escape or browser Back to dismiss the preview and keep your results.
 
 **Match** marks the evidence on the timeline. **Playback** includes two extra seconds on each side by default, trimmed at the start and end of the recording. For example, a match from 4.000 to 5.300 seconds plays from 2.000 to 7.300 seconds. Search shows the playback range on **Play clip** when the recording duration is already available. The player checks access and duration again when opened. **Jump to match** skips the lead-in. **Open recording** keeps the original evidence time.
 

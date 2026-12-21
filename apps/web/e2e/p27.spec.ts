@@ -109,6 +109,19 @@ test("Play and replay a bounded cue without losing the search", async ({
   await dialog.getByRole("button", { name: "Pause clip" }).click();
   await dialog.getByRole("button", { name: "Jump to match" }).click();
   await expect(movie).toHaveJSProperty("currentTime", 4);
+  const repeat = dialog.getByRole("button", { name: "Loop clip" });
+  await repeat.click();
+  await expect(repeat).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("j");
+  await expect(movie).toHaveJSProperty("currentTime", 2);
+  await page.keyboard.press("l");
+  await expect(movie).toHaveJSProperty("currentTime", 7);
+  await page.keyboard.press("k");
+  await expect
+    .poll(() => movie.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeLessThan(4);
+  await expect(movie).toHaveJSProperty("paused", false);
+  await repeat.click();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(result).toBeFocused();
@@ -365,4 +378,66 @@ test("Search hands Ask the submitted scope and a new library clears recent quest
   await expect(page.getByLabel("Question", { exact: true })).toHaveValue("");
   await expect(page.getByText("Recent questions")).toHaveCount(0);
   await expect(page.locator(".agent-answer")).toHaveCount(0);
+});
+
+test("Measure all indexed intervals before paging and play the evidence", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const recording = page.getByLabel("Recording", { exact: true });
+  const item = recording
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first();
+  await item.waitFor({ state: "attached" });
+  await recording.selectOption((await item.getAttribute("value"))!);
+  const box = page.getByRole("searchbox");
+  async function run(q: string) {
+    await box.fill(q);
+    const result = page.waitForResponse(
+      (r) => r.url().endsWith("/search") && r.request().method() === "POST",
+    );
+    await box.press("Enter");
+    const response = await result;
+    expect(response.status()).toBe(200);
+    return (await response.json()).measure;
+  }
+  const expected = await run('How many times was "Blue Lantern" said?');
+  expect(expected).toMatchObject({
+    count: 1,
+    total_ms: 1300,
+    recordings: 1,
+    more: false,
+  });
+  const panel = page.getByRole("region", { name: "Indexed matches" });
+  await expect(page.getByText(/No visual results/)).toHaveCount(0);
+  await expect(panel.getByRole("heading")).toHaveText("1 matching interval");
+  await expect(panel.getByText("00:00:04.000 – 00:00:05.300")).toBeVisible();
+  await panel.getByRole("button", { name: /Play clip/ }).click();
+  await expect(
+    page.getByRole("slider", { name: "Clip position" }),
+  ).toHaveAttribute("min", "2000");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: "../../.local/screens/intervals-mobile.png",
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await run('last "Blue Lantern"');
+  await expect(panel.getByRole("heading")).toHaveText(
+    "Last match in each recording",
+  );
+  await run('duration of "Blue Lantern"');
+  await expect(panel.getByRole("heading")).toContainText("00:00:01.300");
+  await run('count "not-in-this-recording"');
+  await expect(panel.getByRole("heading")).toHaveText("0 matching intervals");
+  await run('count voice "Absent"');
+  await expect(panel.getByRole("heading")).toHaveText(
+    "No searchable index for this selection",
+  );
 });

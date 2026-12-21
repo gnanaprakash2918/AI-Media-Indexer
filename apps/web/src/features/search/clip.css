@@ -155,3 +155,20 @@ a[aria-haspopup="dialog"]:hover h2 {
   overflow-wrap: anywhere;
   padding-block: 4px 10px;
 }
+
+.clip-controls .clip-repeat {
+  padding-inline: 9px;
+}
+.clip-controls .clip-repeat[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+  border-color: var(--accent);
+}
+@media (max-width: 440px) {
+  .clip-player .clip-controls {
+    gap: 7px;
+  }
+  .clip-controls .clip-track {
+    min-width: 50px;
+  }
+}
