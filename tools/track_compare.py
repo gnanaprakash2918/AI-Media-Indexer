@@ -767,6 +767,16 @@ def attach_supported_faces(rows, groups, edge, sface):
     return sorted(result, key=lambda g: (-len(g), main_faces.spans(rows[g[0]])[0][0], g[0]))
 
 
+def sufficient_coverage(edge, sface):
+    """Outliers require direct support for every track and repeated support for 90%."""
+    supported = (edge >= 0.30) & (sface >= 0.26)
+    for side in (supported, supported.T):
+        matches = np.count_nonzero(side, axis=1)
+        if matches.min() == 0 or 10 * np.count_nonzero(matches < 2) > len(side):
+            return False
+    return True
+
+
 def match_pose_groups(rows, active, edge, sface):
     """Check similar individual views when frontal views dilute a group average."""
     active = sorted(active, key=lambda g: -len(g))
@@ -803,6 +813,9 @@ def match_pose_groups(rows, active, edge, sface):
         e, s = across(edge), across(sface)
         if e.min() < 0.10 or e.mean() < 0.30 or s.mean() < 0.26:
             return False
+        # A later pose check must not bypass a failed outlier check.
+        if e.min() < 0.17 and not sufficient_coverage(e, s):
+            return False
         both = (e >= 0.53) & (s >= 0.40)
         return all(
             np.count_nonzero(side.any(axis=1)) >= min(2, len(side)) for side in (both, both.T)
@@ -828,20 +841,34 @@ def match_pose_groups(rows, active, edge, sface):
     return [g for g in result if g]
 
 
-def reconcile_views(rows, groups, edge, sface):
+# Allow a softer cross-view match only after at least one group exists.
+# Independent support and collision checks still apply. This does not
+# change the threshold for linking two isolated tracks.
+GROUP_EDGE_FLOOR = 0.40
+GROUP_WEIGHTED_FLOOR = 0.375
+
+
+def reconcile_views(rows, groups, edge, sface, *, expanded=True, groups_only=False):
     """Merge split appearances with direct support in both encoders, never a chain."""
     assigned = {i for g in groups for i in g}
     valid = {i for i in range(len(rows)) if edge[i] is not None and sface[i] is not None}
     held = [g for g in groups if not valid.issuperset(g)]
     active = [g for g in groups if valid.issuperset(g)]
-    active.extend([i] for i in sorted(valid - assigned))
+    if not groups_only:
+        active.extend([i] for i in sorted(valid - assigned))
     if not 2 <= len(active) <= 4096:
         return groups
 
     def time(i):
         return main_faces.spans(rows[i])[0][0], i
 
-    def join(a, b):
+    minimum = GROUP_EDGE_FLOOR if expanded else 0.46
+    median = GROUP_EDGE_FLOOR if expanded else 0.45
+    weighted = GROUP_WEIGHTED_FLOOR if expanded else 0.425
+    competing = GROUP_EDGE_FLOOR if expanded else 0.44
+    direct = 0.40 if expanded else 0.42
+
+    def join(a, b, *, dense=False):
         if max(len(a), len(b)) < 2 or len(a) + len(b) > 1000:
             return False
         if not main_faces.disjoint(rows, a + b):
@@ -853,13 +880,69 @@ def reconcile_views(rows, groups, edge, sface):
         ec, sc = cosine(edge), cosine(sface)
         # Direct similarities are not length-normalized group prototypes. One
         # exceptional pair must not compensate for an otherwise weak match.
-        if ec.min() < 0.17 or np.median(ec) < 0.45 or sc.mean() < 0.32:
+        if np.median(ec) < median or sc.mean() < 0.32:
             return False
-        both = (ec >= 0.42) & (sc >= 0.33)
+        both = (ec >= direct) & (sc >= 0.33)
+        if dense or ec.min() < 0.17:
+            # A single poor comparison can otherwise veto hundreds of
+            # consistent ones. Require broad support, including for outliers.
+            if not expanded or min(ec.shape) < 4 or np.count_nonzero(ec < 0.17) * 50 > ec.size:
+                return False
+            if np.count_nonzero(both) * 2 < ec.size:
+                return False
+            if not sufficient_coverage(ec, sc):
+                return False
         for side, g in ((both, a), (both.T, b)):
             if np.count_nonzero(side.any(axis=1)) < min(2, len(g)):
                 return False
         return True
+
+    if groups_only:
+        # A small, slightly closer match can otherwise occupy a time interval
+        # that blocks many independent observations. Consider well-supported
+        # groups first and check all members again after every union.
+        large = [i for i, g in enumerate(active) if len(g) >= 4]
+        if len(large) > 1:
+            means = np.stack([np.mean([sface[k] for k in active[i]], axis=0) for i in large])
+            proposals = []
+            for start in range(0, len(large), 64):
+                for n, scores in enumerate(means[start : start + 64] @ means.T, start):
+                    candidates = np.flatnonzero(scores >= 0.32)
+                    if len(candidates) > 64:
+                        continue
+                    i = large[n]
+                    for m in candidates:
+                        j = large[m]
+                        weight = len(active[i]) * len(active[j])
+                        if i < j and weight >= 64 and join(active[i], active[j], dense=True):
+                            proposals.append((weight, i, j))
+            # Competing, simultaneous destinations cannot support the same face.
+            neighbors = {i: [] for i in large}
+            for _, i, j in proposals:
+                neighbors[i].append(j)
+                neighbors[j].append(i)
+            blocked = {
+                i
+                for i, candidates in neighbors.items()
+                if len(candidates) > 8
+                or not main_faces.disjoint(rows, [k for j in candidates for k in active[j]])
+            }
+            owner = {i: i for i in large}
+            for _, i, j in sorted(proposals, reverse=True):
+                a, b = owner[i], owner[j]
+                if (
+                    i in blocked
+                    or j in blocked
+                    or a == b
+                    or not join(active[a], active[b], dense=True)
+                ):
+                    continue
+                active[a] = sorted(active[a] + active[b], key=time)
+                active[b] = []
+                for k in large:
+                    if owner[k] == b:
+                        owner[k] = a
+            active = [g for g in active if g]
 
     for _ in range(12):
         if len(active) < 2:
@@ -884,13 +967,13 @@ def reconcile_views(rows, groups, edge, sface):
                 if i < largest:
                     ranked[i] = -2
                 j = int(ranked.argmax())
-                if ranked[j] < 0.425 or ec[j] < 0.46 or sc[j] < 0.32:
+                if ranked[j] < weighted or ec[j] < minimum or sc[j] < 0.32:
                     continue
                 rivals = np.flatnonzero(ranked >= ranked[j] - 0.045)
                 if len(rivals) > 8 or any(
                     k != j
                     and (
-                        e[k] @ e[j] < 0.44
+                        e[k] @ e[j] < competing
                         or s[k] @ s[j] < 0.32
                         or not main_faces.disjoint(rows, active[k] + active[j])
                     )
@@ -932,6 +1015,35 @@ def extend_face_groups(original, adjusted):
     return [group for group in original if group[0] not in replaced] + additions
 
 
+def conflicting_faces(tracks, usable):
+    """Confirm contradictory measurements for separation only, never assignment."""
+    if len(tracks) > 4096:
+        return set()
+    candidates = []
+    for i, track in enumerate(tracks):
+        if i in usable or len(track) != 2 or any(e is None for _, e in track):
+            continue
+        (a, b), (c, d) = track
+        if b @ d <= 0.10 and a @ c <= 0.25:
+            candidates.append(i)
+    if not candidates:
+        return set()
+
+    references = [(k, s, e) for k in usable for s, e in tracks[k] if e is not None]
+    if len(references) < 6:
+        return set()
+    owners, sface, edge = (np.stack(parts) for parts in zip(*references, strict=True))
+    separate = set()
+    for i in candidates:
+        matches = []
+        for s, e in tracks[i]:
+            strong = (sface @ s >= 0.40) & (edge @ e >= 0.54)
+            matches.append(set(owners[strong].tolist()))
+        if min(map(len, matches)) >= 3 and matches[0].isdisjoint(matches[1]):
+            separate.add(i)
+    return separate
+
+
 def group_observations(rows, owners, pairs, *, use_edge):
     observations = []
     tracks = [[] for _ in rows]
@@ -959,11 +1071,25 @@ def group_observations(rows, owners, pairs, *, use_edge):
     if not use_edge:
         return report
 
-    groups, usable = group_tracks(rows, tracks, primary, rescue_three=not retry)
+    groups, usable, vectors, sface = group_tracks(rows, tracks, primary, rescue_three=not retry)
     if retry:
-        adjusted, measured = group_tracks(rows, alternate, primary, rescue_three=True)
+        adjusted, measured, lights, _ = group_tracks(rows, alternate, primary, rescue_three=True)
         groups = extend_face_groups(groups, adjusted)
+    # Start with the established grouping. A softer comparison may only
+    # extend whole groups, never remove a strong match or seed a weak pair.
+    # Give independently supported groups priority over any lone track
+    # that could preempt their match by occupying the same time interval.
+    alternatives = (vectors, lights) if retry else (vectors,)
+    for groups_only in (True, False):
+        if groups_only and len(groups) < 2:
+            continue
+        for descriptors in alternatives:
+            groups = reconcile_views(rows, groups, descriptors, sface, groups_only=groups_only)
+    if retry:
         usable.update(i for group in groups for i in group if i in measured)
+    # Missing measurements still freeze their groups. A measured contradiction
+    # can stand alone without holding the rest of a prior automatic group back.
+    usable.update(conflicting_faces(tracks, usable))
     report["groups"] = sorted(
         groups, key=lambda g: (-len(g), main_faces.spans(rows[g[0]])[0][0], g[0])
     )
@@ -1023,11 +1149,11 @@ def group_tracks(rows, tracks, primary, *, rescue_three):
                 continue
         groups.append(group)
     supported = attach_supported_faces(rows, groups, vectors, sface_means)
-    confirmed = reconcile_views(rows, supported, vectors, sface_means)
+    confirmed = reconcile_views(rows, supported, vectors, sface_means, expanded=False)
     usable = {i for i, v in enumerate(vectors) if v is not None} | {
         i for group in held for i in group
     }
-    return confirmed, usable
+    return confirmed, usable, vectors, sface_means
 
 
 def corroborate_speakers(rows, primary, vectors, secondary):

@@ -983,3 +983,178 @@ def test_lighting_retry_reuses_the_original_and_only_encodes_changed_reflections
     assert pairs[0].original is pairs[0].balanced
     assert not np.array_equal(pairs[1].original, pairs[1].balanced)
     assert np.isclose(np.linalg.norm(pairs[1].balanced), 1)
+
+
+def test_repeated_groups_with_moderate_similarity_can_reunite_across_four_angles():
+    from itertools import permutations
+
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    basis = np.eye(5)
+    groups = [[i, i + 1] for i in range(0, 8, 2)]
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(8)]
+
+    def evidence(order, similarity):
+        # Within each view two tracks match. Between views there are several
+        # equally plausible candidates, each corroborated by both encoders.
+        return [
+            np.sqrt(similarity) * basis[4] + np.sqrt(1 - similarity) * basis[i]
+            for i in order
+            for _ in range(2)
+        ]
+
+    for order in permutations(range(4)):
+        edge = evidence(order, 0.415)
+        second = evidence(order, 0.36)
+        assert reconcile_views(rows, groups, edge, second) == [list(range(8))]
+        assert reconcile_views(rows, groups, edge, evidence(order, 0.30)) == groups
+    rows[7]["spans"].append((10, 30))
+    result = reconcile_views(rows, groups, edge, second)
+    assert all(not {0, 7}.issubset(g) for g in result)
+
+
+def test_group_threshold_cannot_join_two_weak_singles_or_override_an_unmeasured_member():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    x, y = np.eye(2)
+    view = 0.414 * x + np.sqrt(1 - 0.414**2) * y
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(4)]
+    edge = [x, x, view, view]
+    assert reconcile_views(rows[:2], [], [x, view], [x, view]) == []
+    prior = [[0, 1], [2, 3]]
+    assert reconcile_views(rows, prior, [None, x, view, view], edge) == prior
+
+
+def test_one_weak_pair_needs_independent_matches_for_every_track_on_both_sides():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    front, side, stranger = np.eye(3)
+    left, right = [0.73 * front + sign * np.sqrt(1 - 0.73**2) * side for sign in (-1, 1)]
+    groups = [list(range(8)), list(range(8, 16))]
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(16)]
+    recordings = [front] * 7 + [left] + [front] * 7 + [right]
+    assert left @ right < 0.17
+    assert reconcile_views(rows, groups, recordings, recordings) == [list(range(16))]
+    # A whole unmatched track, including one supported in only one model, blocks it.
+    other = recordings[:-1] + [stranger]
+    assert reconcile_views(rows, groups, other, recordings) == groups
+    assert reconcile_views(rows, groups, recordings, other) == groups
+    rows[14]["spans"].append((50, 95))
+    assert reconcile_views(rows, groups, recordings, recordings) == groups
+
+
+def test_independently_confirmed_conflicting_views_can_be_separated_but_never_assigned(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda xs: [-1] * len(xs))
+    a, b, c = np.eye(3)
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(7)]
+    owners = [0, 0, 1, 2, 3, 4, 5, 6]
+
+    def check(first, second, others):
+        return tc.group_observations(rows, owners, [first, second] + others, use_edge=True)
+
+    others = [(a, a)] * 3 + [(b, b)] * 3
+    report = check((a, a), (b, b), others)
+    # The appearance is positively inconsistent. Leaving it separate allows
+    # the correctly measured remainder of an old automatic group to regroup.
+    assert report["groups"] == [[1, 2, 3], [4, 5, 6]]
+    assert report["usable"] == list(range(7))
+    old = {i: {"group_id": i // 2} for i in range(7)}
+    from indexer.api.routes.auto_groups import face_changes
+
+    assert face_changes(old, report["groups"], set(report["usable"])) == [[1, 2, 3], [4, 5, 6], [0]]
+    assert 0 not in check((a, a), (a, b), others)["usable"]
+    assert 0 not in check((a, a), (c, c), others)["usable"]
+    assert 0 not in check((a, a), (b, b), others[:-1] + [(c, c)])["usable"]
+    assert 0 not in check((None, None), (b, None), others)["usable"]
+
+
+def test_soft_join_preserves_original_group_and_reports_light_only_evidence(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+    from tools.edgeface import LightingPair
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda xs: [-1] * len(xs))
+    x, y, z = np.eye(3)
+    dim = 0.41 * x + np.sqrt(1 - 0.41**2) * y
+    support = 0.37 * x + np.sqrt(1 - 0.37**2) * y
+    pairs = [
+        (x, LightingPair(x, x)),
+        (x, LightingPair(x, x)),
+        (support, LightingPair(z, dim)),
+        (support, LightingPair(-z, dim)),
+    ]
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(3)]
+    result = tc.group_observations(rows, [0, 1, 2, 2], pairs, use_edge=True)
+    assert result["groups"] == [[0, 1, 2]]
+    assert result["usable"] == [0, 1, 2]
+
+
+def test_confirmed_groups_merge_before_a_lonely_view_can_block_their_timeline(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda xs: [-1] * len(xs))
+    x, y, z = np.eye(3)
+    other = 0.415 * x + np.sqrt(1 - 0.415**2) * y
+    single = 0.445 * x + np.sqrt(1 - 0.445**2) * z
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(5)]
+    rows[4]["spans"] = [(405, 490)]
+    # One isolated match is closer to the first group but co-occurs with
+    # the second. Both groups have multiple independent observations.
+    pairs = [(x, x), (x, x), (other, other), (other, other), (single, single)]
+    report = tc.group_observations(rows, range(5), pairs, use_edge=True)
+    assert report["groups"] == [[0, 1, 2, 3]]
+
+
+def test_large_consistent_groups_get_priority_over_a_smaller_overlapping_match(monkeypatch):
+    import numpy as np
+
+    from tools import main_faces
+    from tools import track_compare as tc
+
+    monkeypatch.setattr(main_faces, "cluster_faces", lambda xs: [-1] * len(xs))
+    x, y, z = np.eye(3)
+    other = 0.415 * x + np.sqrt(1 - 0.415**2) * y
+    extra = 0.450 * x + np.sqrt(1 - 0.450**2) * z
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(19)]
+    rows[16]["spans"] = [(1600, 1650)]
+    descriptors = [x] * 8 + [other] * 8 + [extra] * 3
+    report = tc.group_observations(rows, range(19), [(v, v) for v in descriptors], use_edge=True)
+    assert report["groups"] == [list(range(16)), [16, 17, 18]]
+
+
+def test_dense_group_requires_some_support_for_every_view_and_repeats_for_nine_in_ten():
+    import numpy as np
+
+    from tools.track_compare import reconcile_views
+
+    x, y, z = np.eye(3)
+    side = 0.23 * x + np.sqrt(1 - 0.23**2) * y
+    opposite = np.sqrt(1 - 0.11**2) * x - 0.11 * y
+    near = 0.8 * x + 0.6 * y
+    observations = [x] * 11 + [side] + [x] * 4 + [opposite, near]
+    rows = [{"spans": [(i * 200, i * 200 + 100)]} for i in range(18)]
+    groups = [list(range(12)), list(range(12, 18))]
+
+    def join(evidence):
+        return reconcile_views(rows, groups, evidence, evidence, groups_only=True)
+
+    assert join(observations) == [list(range(18))]
+    observations[11] = 0.23 * x + np.sqrt(1 - 0.23**2) * z
+    observations[16] = np.sqrt(1 - 0.11**2) * x - 0.11 * z
+    assert join(observations) == groups

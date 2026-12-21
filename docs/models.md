@@ -148,7 +148,13 @@ If redetection misses an indexed face, the hybrid comparison retries the recorde
 
 The next pass looks for split groups. At least one side must have two tracks. It compares the original track vectors across the two groups, requiring median EdgeFace similarity of at least 0.45 and mean SFace similarity of at least 0.32. Each side needs two supporting tracks, or one for a singleton. Conflicting times, weak matches and incompatible close competitors can block a merge. Both sides of a proposed group merge are checked for competing matches, including later shots. The pass runs for at most 12 rounds, skips comparisons above 4,096 active groups and limits merged groups to 1,000 tracks. There is no target number of people.
 
-A final comparison looks for matching side views in groups dominated by frontal views. Group averages nominate a destination only when both encoders favor it by clear margins. Established groups must choose each other. At least two tracks on each side, or the only track for a singleton, must have direct matches scoring at least 0.53 in EdgeFace and 0.40 in SFace on the same pairs. Overlapping times or weak group evidence block a merge. New members cannot act as witnesses in this pass.
+Another comparison looks for matching side views in groups dominated by frontal views. Group averages nominate a destination only when both encoders favor it by clear margins. Established groups must choose each other. At least two tracks on each side, or the only track for a singleton, must have direct matches scoring at least 0.53 in EdgeFace and 0.40 in SFace on the same pairs. Overlapping times or weak group evidence block a merge. New members cannot act as witnesses in this pass.
+
+After the strict pass, the hybrid matcher checks whether whole groups can join. The EdgeFace proposal threshold drops from 0.46 to 0.40 in this step. For ordinary proposals, the median EdgeFace score must reach 0.40, the mean SFace score 0.32 and the weighted score 0.375. Independent tracks must support the same matches in both models. The worker compares established groups before trying to add isolated tracks. This prevents an early addition from occupying a time interval that would block a stronger group match. The initial 0.54 threshold for two isolated tracks stays in place. Lowering that first threshold to 0.50 on the validation lighting sample introduced a cross-person pair and reduced the number of correct pairs.
+
+A single weak pair can otherwise block a comparison between large groups. If a score falls below 0.17, the expanded pass requires at least four tracks on each side, at most 2% of pairs below 0.17 and at least half the pairs reaching 0.40 in EdgeFace and 0.33 in SFace. Every track needs a direct match in the other group with scores of at least 0.30 and 0.26 respectively. At least 90% of tracks on each side need two such matches. For established groups with at least 64 cross-group comparisons, the worker first prioritizes pairs that pass these coverage checks, the median EdgeFace check and the mean SFace check. This priority pass ranks by number of comparisons and does not require a weighted score. The worker checks the combined evidence again after each merge. Overlapping appearances still block a merge.
+
+An automatic track with exactly two measured faces can be separated when both encoders strongly disagree between the views and each view has strong matches to at least three other tracks with no shared match. It stays separate for review. Missing measurements alone continue to protect the original group. Grouping skips manually edited groups.
 
 ### Synthetic comparison
 
@@ -163,8 +169,9 @@ The source was [Synthetic Identity Faces by willalexm](https://huggingface.co/da
 | Combined grouping with two-encoder support for isolated views | 27 | 5,131 | 0 | 15 |
 | With direct comparisons across split groups at 30db9ac | 27 | 5,152 | 0 | 15 |
 | With selective light balancing and matching side views | 27 | 5,152 | 0 | 15 |
+| With priority for established groups and a lower threshold | 27 | 5,152 | 0 | 15 |
 
-All 400 portraits produced one usable detection. The latest two-model extraction took 42.42 seconds on Windows with an RTX 4060 Laptop GPU while other checks were running. This excludes video creation, initial detection and clustering. It does not measure isolated throughput. Dim or side-lit faces can require one additional reflected input per crop and an extra grouping pass. The previous EdgeFace-only pipeline at `d7d8b41` recovered 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The combined method missed 28 pairs on this sample. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
+All 400 portraits produced one usable detection. The latest two-model extraction took 36.99 seconds on Windows with an RTX 4060 Laptop GPU. This excludes video creation, initial detection and clustering. It does not measure isolated throughput. Dim or side-lit faces can require one additional reflected input per crop and an extra grouping pass. The previous EdgeFace-only pipeline at `d7d8b41` recovered 5,040 pairs, with no wrong pairs, in 28.75 seconds including clustering. The combined method missed 28 pairs on this sample. A separate constructed regression in `tests/test_p17_regroup.py` exercises 27 weak EdgeFace observations for which only the SFace neighbors can establish a group.
 
 The benchmark reuses images across pairs and has now been used to check multiple implementations. The source filters generated identities with a recognition model. These numbers cannot establish performance on private footage, crowded scenes, severe occlusion or any other product.
 
@@ -181,12 +188,12 @@ The second command aligns the same generated portraits before reducing them to 2
 
 The single-view run treats each measured face as its own track. The three-view run uses the supplied synthetic labels to build 128 short tracks of similar poses, then shuffles those tracks. Only descriptors and simulated intervals reach the grouping algorithm. The table shows true matches on this reused sample. No cross-person pairs were observed in these baseline or final runs.
 
-| Correctly grouped pairs | Baseline at 30db9ac | Selective balancing and pose checks |
-| --- | ---: | ---: |
-| Single views | 3,534 / 5,153 | 3,975 / 5,153 |
-| Single views across head positions | 1,456 / 2,129 | 1,626 / 2,129 |
-| Three-view tracks | 291 / 488 | 353 / 488 |
-| Three-view tracks across head positions | 104 / 178 | 134 / 178 |
+| Correctly grouped pairs | Baseline at 30db9ac | Selective balancing and pose checks | With group priority and lower threshold |
+| --- | ---: | ---: | ---: |
+| Single views | 3,534 / 5,153 | 3,975 / 5,153 | 4,034 / 5,153 |
+| Single views across head positions | 1,456 / 2,129 | 1,626 / 2,129 | 1,643 / 2,129 |
+| Three-view tracks | 291 / 488 | 353 / 488 | 353 / 488 |
+| Three-view tracks across head positions | 104 / 178 | 134 / 178 | 134 / 178 |
 
 The final three-view check could use 109 of the 128 tracks. These runs reuse generated labels and vary the images after detection. They do not test finding faces in dark video, real occlusions, or identity accuracy on an independent labeled recording.
 
