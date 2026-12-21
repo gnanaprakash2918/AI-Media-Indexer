@@ -951,13 +951,13 @@
             "tests/test_p34_inventory.py"
           ],
           "exit": 0,
-          "seconds": 4.266
+          "seconds": 5.14
         }
       ],
       "blocked_by": [
-        "Independent human labels, real long recordings, language and provider qualification, citation checks and the locked 500-question set remain open."
+        "Static coverage leaves 34 open signatures, 87 partial mappings and three out of the local profile. Runtime parity, locked human labels and live qualification remain open."
       ],
-      "revision_or_diff_id": "77e6241feb4c8ab86230633cb526c1bfb1454e05f75f933609d423011750bd0f",
+      "revision_or_diff_id": "4b653c51609451efcaac2167f29e7d9dbd415c00ebf86898e5a3b2c0383474d3",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {

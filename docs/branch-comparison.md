@@ -1,17 +1,17 @@
 # Branch comparison and integration record
 
-The starting point for this review was `complete-revamp` at `ef7ca88`. [The revision list](branch-heads.json) pins all 11 local branches and all nine origin heads checked against `git ls-remote --heads origin`. Local and remote main resolve to the same commit. The review branches contain the isolated pack work. No divergent histories were merged.
+The comparison uses `complete-revamp` at `61b9068` on 21 December 2026. See the [two-plan crosswalk](adr/0001-product-contract.md) for the deployment decisions and missing acceptance evidence. [The revision list](branch-heads.json) pins all 11 local branches and all nine origin heads checked against `git ls-remote --heads origin`. Local and remote main resolve to the same commit. The review branches contain the isolated pack work. No divergent histories were merged.
 
-[Source inventory](branch-features.csv) contains 1,406 distinct path and Git blob combinations across 19 revisions. [Route inventory](branch-routes.csv) groups 236 static route signatures by feature family. Each row links a signature to the matching refs and source paths. A shared path, route name or symbol does not establish equivalent behavior. Compare the files using `git show <sha>:<path>` or inspect the exact version with `git cat-file -p <blob>`. Run `uv run python -m tools.branch_inventory` to regenerate both tables from the pinned refs. Use `--refresh` only when intentionally replacing the snapshot.
+[Source inventory](branch-features.csv) contains 1,524 distinct path and Git blob combinations across 19 revisions. [Route inventory](branch-routes.csv) groups 246 static route signatures by feature family. Each row links a signature to the matching refs and source paths. A shared path, route name or symbol does not establish equivalent behavior. Compare the files using `git show <sha>:<path>` or inspect the exact version with `git cat-file -p <blob>`. Run `uv run python -m tools.branch_inventory` to regenerate both tables from the pinned refs. Use `--refresh` only when intentionally replacing the snapshot.
 
-The scanner reads application and test source, styles, selected infrastructure manifests and scripts. Python extraction uses the syntax tree with a fallback for unparseable files. The other languages use patterns. The inventory excludes binary weights, video, database files, documentation, editor metadata and installed dependencies. Dynamic registration, nested router prefixes, inline behavior and runtime readiness require separate checks. The route table includes 65 signatures in the starting checkout. That count includes pages and shared handlers. The 171 other signatures include alternate spellings and incompatible services. The **workflow or gap** column gives the reason for each decision.
+The scanner reads application and test source, styles, selected infrastructure manifests and scripts. Python extraction uses the syntax tree with a fallback for unparseable files. The other languages use patterns. The inventory excludes binary weights, video, database files, documentation, editor metadata and installed dependencies. Dynamic registration, nested router prefixes, inline behavior and runtime readiness require separate checks. Test-only handlers remain in the source inventory and are excluded from product routes. The route table includes 80 signatures in the starting checkout. That count includes pages and shared handlers. The 166 other signatures include alternate spellings and incompatible services. The **workflow or gap** column gives the reason for each decision.
 
 | Review | Count | Meaning |
 | --- | ---: | --- |
-| in baseline | 65 | Static signature present at the pinned integration revision |
-| related | 39 | An existing or newly added local workflow serves a similar purpose |
-| partial | 86 | Some of the behavior is available with a narrower input, output or operating scope |
-| open | 43 | No corresponding workflow was established |
+| in baseline | 80 | Static signature present at the pinned integration revision |
+| related | 42 | An existing or newly added local workflow serves a similar purpose |
+| partial | 87 | Some of the behavior is available with a narrower input, output or operating scope |
+| open | 34 | No corresponding workflow was established |
 | excluded | 3 | Camera and re-identification services outside the reviewed local profile |
 
 These counts describe static signatures. They cannot measure completed features or establish runtime compatibility. The scanner emits an unreviewed result for unfamiliar families. The inventory test checks the branch set, signature uniqueness and consistency with the decision table.
@@ -22,8 +22,8 @@ Counts below are files and route signatures at the pinned revisions. The two cou
 
 | Refs | Files | Routes | Distinct work and decision |
 | --- | ---: | ---: | --- |
-| complete-revamp | 265 | 65 | Keep the single-owner workspace, uploads, policy reviews, jobs, local providers, clip player, search, correction history, graph, tracking and erasure. This is the integration target. |
-| origin/complete-revamp | 185 | 38 | Earlier contracts, migration chain and P00–P39 harness. Keep the current implementations and receipts. |
+| complete-revamp | 353 | 80 | Keep the single-owner workspace, uploads, policy reviews, jobs, local providers, clip player, search, correction history, graph, tracking and erasure. This is the integration target. |
+| origin/complete-revamp | 317 | 76 | Shared owner workspace, local models, policy checks, migration chain and P00–P39 harness. Keep the current implementations and receipts. |
 | main and origin/main | 39 | 0 | CLI scan, metadata, transcription, file sidecars, semantic search and agent tools. Batch upload accepts folder selections and matches sibling sidecars. Automatic filesystem discovery, promptable CLI agents and a remote tool server remain separate. |
 | review/pack-M | 48 | 0 | Long-media CLI sampling, span checks and recovery work. Native timestamp handling exists locally. Full-rate 120-hour validation remains open. |
 | origin/sprint-2-docker-transcribe and review/pack-S | 22 / 23 | 0 | Container transcription and alternate audio providers. Current local speech uses Whisper. No equivalence claim for alternate ASR models. |
@@ -33,7 +33,7 @@ Counts below are files and route signatures at the pinned revisions. The two cou
 | origin/arch-revamp and review/pack-A | 219 / 221 | 72 / 72 | Chunk ownership, distributed worker coordination, audio events and resource scheduling. Retain the current lease and publish path. Celery deployment and distributed fan-in are unverified. |
 | origin/arch-revamp-experiment and review/pack-X | 191 / 193 | 69 / 69 | Repository separation and warm provider ownership. Keep one local encoder process with a memory check before loading a second model. No second service stack was installed. |
 | origin/revamp and review/hybrid | 133 / 191 | 42 / 42 | Temporal ranking, snap, duplicates, privacy, masks, stream ingestion, sparse scheduling and active-speaker evidence. Use exact half-open support, timed links and per-source diversity. Live surveillance, continuous streams and verified active-speaker links remain open. |
-| new-revamp | 117 | 51 | HAVEN and V-RAG search, graph traversal, speaker-aware timeline, event editing, export and agent transports. Current scope includes timed clips, bounded queries and track context. Iterative agents, entity editing and redacted exports need separate validation. |
+| new-revamp | 117 | 51 | HAVEN and V-RAG search, graph traversal, speaker-aware timeline, event editing, export and agent transports. Current scope includes timed clips, bounded queries and track context. General agent workflows, entity editing and redacted exports need separate validation. |
 
 ## Shared features and gaps
 
@@ -42,10 +42,10 @@ Counts below are files and route signatures at the pinned revisions. The two cou
 | Workspace | Dashboard, library selector, settings, one automatic local owner | Additional interactive user pickers conflict with the single-owner requirement. |
 | Import | Ingest media, multiple files, folder queue, resumable upload, sidecar, speech, periodic and scene-change frames, rebuild controls | No unrestricted folder crawl, remote fetch or continuous stream intake. |
 | Jobs | Progress, attempts, event history, pause, resume, cancel | Full crash recovery and multi-host resource isolation need load tests. |
-| Retrieval | All media, Transcript, Video frames, Scene + speech, saved scopes, two-stage Sequence | General plans with negative evidence, arbitrary multi-step chains, learned reranking and streaming agents remain incomplete. |
-| Player | Preview, clip playback, frame seek, cue correction, sampled face boxes, voice turns, mask previews, frame-index inspection | Sprite generation, a complete editor and every old timeline view remain open. |
+| Retrieval | All media, Transcript, Video frames, Scene + speech, saved scopes, reranking, corrective retrieval, two-stage Sequence, interval count, duration and first or last occurrence | General plans with negative evidence, arbitrary multi-step chains, learned reranking and streaming agents remain incomplete. |
+| Player | Preview, bounded clip playback, adjustable context, frame seek, editable chapter events, cue correction, sampled face boxes, voice turns, mask previews, frame-index inspection | Sprite generation, a complete editor and every old timeline view remain open. |
 | Tracking | Tracking & masks, approved screen text, scenes, tracked object labels and playable fragments | No claim of model equivalence across SAM versions, full-video propagation or export-quality coverage. |
-| Identity | Faces & voices, reviewed per-recording labels, SFace and speaker comparison, group suggestions, reviewed group removal, diarization, overlapping captions | Cross-video identity merges and verified speaker attribution require current opt-in and independent verification. |
+| Identity | Faces & voices, reviewed per-recording labels, SFace and speaker comparison, group suggestions, reviewed group removal, selectable photos and voice previews, diarization, overlapping captions | Cross-video identity merges and verified speaker attribution require current opt-in and independent verification. |
 | Links | Evidence graph and Sequence search | Timing overlap provides context. It cannot validate speaker identity, friendship or absence. |
 | Providers | Local CUDA speech and embedding runtimes, local CPU OCR, optional face, speaker and mask packages | Alternative model councils, visual caption models, audio event encoders, vLLM serving and language qualification remain open. |
 | Automation | Local question and evidence workflow | Network agent interoperability, remote MCP, A2A and arbitrary external actions remain separate. |

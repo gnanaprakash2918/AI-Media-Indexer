@@ -9,9 +9,33 @@ import re
 EXCEPTIONS = (
     (
         "Automation",
+        r"/libraries/[^/]+/agent/query$",
+        "related",
+        "Library-scoped Ask AI query under the versioned router. Older response formats differ",
+    ),
+    (
+        "Automation",
+        r"/agent/status$",
+        "partial",
+        "Settings shows provider availability. No general agent tool registry",
+    ),
+    (
+        "Automation",
+        r"/agent/chat$|/search/agentic$",
+        "partial",
+        "Local Ask AI with bounded evidence retrieval and follow-up controls. No open-ended agent runtime",
+    ),
+    (
+        "Automation",
         r"/ask$",
         "partial",
         "Ask returns grounded local evidence. No remote agent loop",
+    ),
+    (
+        "Editing",
+        r"/events.*(merge|split)",
+        "partial",
+        "Split at the playhead or merge adjacent navigation events within one chapter. Original observations are retained",
     ),
     ("Editing", r"/transcripts/", "related", "Correct subtitle and review revision history"),
     ("Editing", r"/exports", "partial", "Preview and download reviewed text only"),
@@ -29,9 +53,15 @@ EXCEPTIONS = (
     ),
     (
         "Identity",
-        r"^DELETE |/main$",
+        r"/main$",
+        "related",
+        "Choose or reset a face photo or isolated voice preview in the group. No change to the matching model",
+    ),
+    (
+        "Identity",
+        r"^DELETE ",
         "open",
-        "No individual biometric erasure or choice of cluster exemplar",
+        "No cross-recording biometric erasure endpoint",
     ),
     (
         "Identity",
@@ -74,7 +104,7 @@ EXCEPTIONS = (
         "Player",
         r"sprites|hierarchy|summary|^PATCH ",
         "open",
-        "No sprite service, full event hierarchy, automatic summary or general event editor",
+        "Chapter navigation is available. No sprite service, automatic summary or general event editor",
     ),
     ("Player", r"subtitles", "related", "Timed SRT and VTT through reviewed transcript export"),
     ("Player", r"^DELETE ", "related", "Remove recording from the dashboard"),

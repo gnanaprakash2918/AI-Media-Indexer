@@ -22,3 +22,13 @@ def test_branch_review_is_complete_for_the_pinned_routes():
         assert state == row["review"] and state != "unreviewed"
         assert note == row["workflow or gap"]
         assert (state == "in baseline") == baseline
+
+
+def test_test_double_endpoints_are_excluded_from_the_route_comparison():
+    with ROUTES.open(encoding="utf8", newline="") as src:
+        routes = {row["route"]: row for row in csv.DictReader(src)}
+    assert "POST /failure/{key}" not in routes
+    assert routes["POST /libraries/{library_id}/agent/query"]["review"] == "related"
+    for kind in ("faces", "voices"):
+        assert routes[f"POST /{kind}/cluster/{{cluster_id}}/main"]["review"] == "related"
+    assert routes["POST /events/merge"]["review"] == "partial"

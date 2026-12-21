@@ -157,7 +157,8 @@ def safe(cell):
 def summarize(rows):
     entries: dict[str, tuple[set[str], set[str]]] = defaultdict(lambda: (set(), set()))
     for path, _, refs, routes, *_ in rows:
-        if not routes:
+        # Test-only handlers remain in the source inventory but are never product endpoints.
+        if not routes or "tests" in Path(path).parts or Path(path).name.startswith("test_"):
             continue
         for route in routes.split(" | "):
             if route.endswith("(router root)"):
