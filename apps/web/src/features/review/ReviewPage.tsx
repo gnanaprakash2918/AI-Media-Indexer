@@ -75,10 +75,11 @@ export function ReviewPage({
     undefined,
   );
   const [pending, setPending] = useState(false);
-  const frameToken = useRef(0);
+  const frameQueue = useRef<string[] | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
+    setPending(false);
     setData(undefined);
     setError("");
     Promise.all([
@@ -94,53 +95,83 @@ export function ReviewPage({
       .catch(() => {
         if (!controller.signal.aborted) setError("This item is unavailable");
       });
-    return () => controller.abort();
+    return () => {
+      frameQueue.current = null;
+      controller.abort();
+    };
   }, [api, video, at]);
   async function step(direction: string) {
+    // Keep distinct key presses while a seek is pending. Moving the playhead
+    // manually or navigating away invalidates the entire request chain.
+    if (frameQueue.current) {
+      if (direction !== "refine" && frameQueue.current[0] !== "refine")
+        frameQueue.current.push(direction);
+      return;
+    }
+    const queue = [direction];
+    frameQueue.current = queue;
     media.current?.pause();
+    let position = media.current
+      ? Math.floor(media.current.currentTime * 1000 + 1e-6)
+      : clock;
     setBracket("");
     setError("");
-    const token = ++frameToken.current;
     setPending(true);
     try {
-      const result = await api<{
-        elapsed_ms: number;
-        brackets?: { lower: number | null; upper: number; present: boolean }[];
-      }>(
-        "/videos/" +
-          video +
-          "/frame?at_ms=" +
-          clock +
-          "&direction=" +
-          direction,
-      );
-      if (token !== frameToken.current) return;
-      if (result.brackets) {
-        const change = result.brackets.find(
-          (b) => b.present && b.lower !== null,
+      while (queue.length) {
+        const result = await api<{
+          elapsed_ms: number;
+          brackets?: {
+            lower: number | null;
+            upper: number;
+            present: boolean;
+          }[];
+        }>(
+          "/videos/" +
+            video +
+            "/frame?at_ms=" +
+            position +
+            "&direction=" +
+            queue[0],
         );
-        setBracket(
-          change && change.lower !== null
-            ? formatElapsed(change.lower) +
-                " – " +
-                formatElapsed(change.upper) +
-                " · " +
-                (change.upper - change.lower) +
-                " ms"
-            : "No measured onset in this window",
-        );
-      } else seek(result.elapsed_ms);
+        if (frameQueue.current !== queue) return;
+        if (result.brackets) {
+          const change = result.brackets.find(
+            (b) => b.present && b.lower !== null,
+          );
+          setBracket(
+            change && change.lower !== null
+              ? formatElapsed(change.lower) +
+                  " – " +
+                  formatElapsed(change.upper) +
+                  " · " +
+                  (change.upper - change.lower) +
+                  " ms"
+              : "No measured onset in this window",
+          );
+          break;
+        }
+        position = result.elapsed_ms;
+        applySeek(position);
+        queue.shift();
+      }
     } catch {
-      if (token === frameToken.current)
+      if (frameQueue.current === queue)
         setError("No frame available at this position.");
     } finally {
-      if (token === frameToken.current) setPending(false);
+      if (frameQueue.current === queue) {
+        frameQueue.current = null;
+        setPending(false);
+      }
     }
   }
   function seek(ms: number) {
-    frameToken.current++;
+    frameQueue.current = null;
     setPending(false);
     setBracket("");
+    applySeek(ms);
+  }
+  function applySeek(ms: number) {
     if (!media.current || !data || ms < 0 || ms >= data.manifest.duration_ms)
       return;
     media.current.currentTime = ms / 1000;
@@ -150,7 +181,7 @@ export function ReviewPage({
     function onKey(e: KeyboardEvent) {
       if (
         !data ||
-        pending ||
+        (e.repeat && frameQueue.current !== null) ||
         e.altKey ||
         e.metaKey ||
         e.ctrlKey ||

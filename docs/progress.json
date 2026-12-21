@@ -797,13 +797,13 @@
             "p29"
           ],
           "exit": 0,
-          "seconds": 11.922
+          "seconds": 22.532
         }
       ],
       "blocked_by": [
-        "Group suggestions are recording-local and require confirmation. Comparisons cover at most 512 tracks per five-minute window. Personal identity and ground truth evaluation are open."
+        "Recording-local group suggestions still require review. Comparison covers at most 512 tracks per five-minute window. Identity ground truth, diarization overlap, lane visibility and waveform paging through hour 100 remain open."
       ],
-      "revision_or_diff_id": "f3fbad98b177ed3e21b0996fb2773954d3e3b6151428e0976cd27bdb1ff2de45",
+      "revision_or_diff_id": "b194bbfb9ff47839488f491e812aec79d32b9bb47991d7b9b229d407ee2849e3",
       "receipt": "docs/receipts/P29.md"
     },
     "P30": {
