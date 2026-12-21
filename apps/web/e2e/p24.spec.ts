@@ -179,3 +179,25 @@ test("recover and delete an owner recording, including evidence and media", asyn
   expect(await hits()).toHaveLength(0);
   expect(await graph()).not.toContain(id);
 });
+
+test("dashboard defers heavy tools until opened", async ({ page }) => {
+  const loaded: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      /\/(ReviewPage|TrackingPage|Explorer|SearchPage|Tracks)\.tsx$/.test(path)
+    )
+      loaded.push(path);
+  });
+  await enter(page);
+  expect(loaded).toEqual([]);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Search", exact: true })
+    .click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search subtitles" }),
+  ).toBeVisible();
+  expect(loaded).toContain("/src/features/search/SearchPage.tsx");
+  expect(loaded).not.toContain("/src/features/graph/Explorer.tsx");
+});

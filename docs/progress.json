@@ -655,13 +655,13 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 23.516
+          "seconds": 34.375
         }
       ],
       "blocked_by": [
-        "Arbitrary codecs, original stream selection, long recordings and production media permissions remain open."
+        "Long queues, assistive-technology review, cold networking and large-library performance remain open."
       ],
-      "revision_or_diff_id": "8ba910e38b713b84e120cef41d1c2c2321cb9e0a80abdb70838222a169755625",
+      "revision_or_diff_id": "c8b47f624bd49bc7c59a111830d483ac4e6cc2fca2c059f2dab095217f14f9b6",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {
