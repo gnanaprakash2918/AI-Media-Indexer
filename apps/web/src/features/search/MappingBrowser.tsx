@@ -61,7 +61,7 @@ const count = (rows: Track[]) => rows.reduce((n, t) => n + t.count, 0);
 const named = (t: Track) => t.label !== t.original;
 const version = ({ id, revision }: Track) => ({ id, revision });
 const editable = (rows: Track[]) => rows.every((t) => t.state === "estimated");
-function Pager({
+export function Pager({
   offset,
   more,
   move,
@@ -156,8 +156,8 @@ function Actions({
   return (
     <div className="map-actions">
       <button
-        title="Rename"
-        aria-label={"Rename " + rows[0].label}
+        title={hit ? "Rename this segment only" : "Rename"}
+        aria-label={(hit ? "Rename segment of " : "Rename ") + rows[0].label}
         onClick={() => edit({ ...common, action: "name" })}
       >
         <Pencil size={16} />
@@ -183,6 +183,7 @@ type CollectionProps = {
   api: Client;
   video: string;
   base: string;
+  groups: Props["groups"];
   edit: (e: Edit) => void;
   open: (id?: string) => void;
 };
@@ -234,22 +235,18 @@ function Voices({
   api,
   page,
   tracks,
+  groups,
   open,
   edit,
 }: {
   api: Client;
   page: TrackPage;
   tracks: Track[];
+  groups: Props["groups"];
   open: MappingProps["open"];
   edit: CollectionProps["edit"];
 }) {
   const byId = new Map(tracks.map((t) => [t.id, t]));
-  // Use the same representative as the cluster header, even on later pages.
-  const groupLabels = new Map<string, string>();
-  for (const t of tracks) {
-    if (!groupLabels.has(t.group_id) || t.preview_fragment)
-      groupLabels.set(t.group_id, t.original);
-  }
   return (
     <div className="map-table">
       <table aria-label="Voice segments">
@@ -271,6 +268,8 @@ function Voices({
           {page.items.map((hit) => {
             const row = byId.get(hit.id);
             if (!row) return null;
+            // Include every member, even those on another page of clips.
+            const group = row.state === "estimated" && groups.get(row.group_id);
             return (
               <tr key={hit.fragment_id}>
                 <td title={hit.title}>{hit.title}</td>
@@ -280,21 +279,28 @@ function Voices({
                   </time>
                 </td>
                 <td>
-                  {row.state === "estimated" ? (
+                  {group ? (
                     <button
                       className="map-id"
                       title={row.original + " · " + row.id}
                       onClick={() => open(row.group_id)}
                     >
-                      {groupLabels.get(row.group_id)}
+                      {group[0].original}
                     </button>
                   ) : (
                     <small>Unassigned</small>
                   )}
                 </td>
                 <td>
-                  {named(row) ? (
-                    <strong className="map-name">{row.label}</strong>
+                  {group ? (
+                    <button
+                      className="voice-name"
+                      title="Name all clips in this voice group"
+                      onClick={() => edit({ action: "name", rows: group })}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                      {named(group[0]) ? group[0].label : "Name voice"}
+                    </button>
                   ) : (
                     <small>{hit.overlap ? "Overlap" : "Unnamed"}</small>
                   )}
@@ -470,7 +476,7 @@ function Clusters({
     </div>
   );
 }
-function MappingDialog({
+export function MappingDialog({
   api,
   video,
   base,
@@ -480,7 +486,8 @@ function MappingDialog({
   close,
   finish,
   open,
-}: Pick<Props, "api" | "video" | "kind" | "groups" | "open"> & {
+}: Pick<Props, "api" | "video" | "kind" | "groups"> & {
+  open?: MappingProps["open"];
   base: string;
   item: Edit;
   close: () => void;
@@ -501,8 +508,12 @@ function MappingDialog({
       ? single
         ? kind === "face"
           ? "Label Face"
-          : "Rename Speaker"
-        : "Rename " + noun + " Cluster"
+          : "Name this segment"
+        : kind === "voice"
+          ? named(first)
+            ? "Rename voice"
+            : "Name voice"
+          : "Rename " + noun + " Cluster"
       : action === "delete"
         ? "Delete " +
           (single ? (hit ? "voice segment" : "face") : "cluster") +
@@ -644,7 +655,7 @@ function MappingDialog({
               type="button"
               onClick={() => {
                 close();
-                open(first.group_id);
+                open?.(first.group_id);
               }}
             >
               View clips
@@ -690,10 +701,18 @@ function MappingDialog({
                 )}
                 {(!move || target === "new") && (
                   <>
+                    {kind === "voice" && action === "name" && (
+                      <p>
+                        {single
+                          ? "This change applies to this segment only."
+                          : `This name applies to ${count(rows)} ${count(rows) === 1 ? "clip" : "clips"} in this recording.`}
+                      </p>
+                    )}
                     <label>
                       {kind === "face" ? "Name" : "Speaker Name"}
                       <input
                         autoFocus
+                        autoComplete="off"
                         list="mapping-names"
                         required={!move}
                         maxLength={64}
@@ -821,7 +840,7 @@ export function MappingBrowser(props: Props) {
     );
   const total = tab === "clusters" ? clusters.length : filtered.length;
   const start = Math.min(index, Math.max(0, Math.ceil(total / 24) - 1) * 24);
-  const common = { api, video, base, edit, open };
+  const common = { api, video, base, edit, open, groups };
   const model = face
     ? method === "face_query_decompose"
       ? "ArcFace + HDBSCAN · EdgeFace + SFace"

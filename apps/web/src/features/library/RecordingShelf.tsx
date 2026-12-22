@@ -54,6 +54,7 @@ type Props = ToolProps & {
   all?: boolean;
   kind?: Artifact;
   reviewPage?: boolean;
+  voices?: boolean;
 };
 
 // Keep one selected recording in the URL. Deliberately drop playheads, tracks
@@ -66,6 +67,7 @@ export function RecordingShelf({
   all,
   kind,
   reviewPage,
+  voices,
 }: Props) {
   const { pathname, search } = useLocation();
   const permissions = useContext(RecordingAccess);
@@ -115,6 +117,7 @@ export function RecordingShelf({
                 aria-label="Browse all recordings"
                 aria-current={!source}
                 to={pathname + "?source="}
+                state={voices ? { fresh: true, voices: true } : undefined}
               >
                 <Library size={18} />
                 All recordings
@@ -129,6 +132,7 @@ export function RecordingShelf({
                 title={v.title}
                 aria-current={v.id === source}
                 to={href(v.id)}
+                state={voices ? { fresh: true, voices: true } : undefined}
               >
                 <Preview
                   api={api}

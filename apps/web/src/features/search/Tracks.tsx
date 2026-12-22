@@ -55,6 +55,8 @@ export type Hit = {
 };
 export type TrackPage = { items: Hit[]; more: boolean };
 const active = ["ready", "retry_wait", "running"];
+export const indexingTracks = (item: Source) =>
+  !!item.job && active.includes(item.job.state);
 
 export function Tracks({ api, root }: ToolProps) {
   const [params, set] = useSearchParams();
@@ -98,21 +100,10 @@ export function Tracks({ api, root }: ToolProps) {
   );
 }
 
-function Collection({
-  api,
-  root,
-  kind,
-  source,
-  choose,
-}: ToolProps & {
-  kind: Kind;
-  source: string | null;
-  choose: (source: string) => void;
-}) {
+export function useTrackCatalog(api: Client, kind: Kind) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, fail] = useState(false);
   const [attempt, refresh] = useState(0);
-  const faces = kind === "face";
   useEffect(() => {
     const ac = new AbortController();
     let id: number | undefined;
@@ -124,7 +115,7 @@ function Collection({
         if (ac.signal.aborted) return;
         setCatalog(result);
         fail(false);
-        if (result.items.some((v) => v.job && active.includes(v.job.state)))
+        if (result.items.some(indexingTracks))
           id = window.setTimeout(load, 1600);
       } catch {
         if (!ac.signal.aborted) {
@@ -139,11 +130,26 @@ function Collection({
       clearTimeout(id);
     };
   }, [api, kind, attempt]);
+  return { catalog, error, reload: () => refresh((n) => n + 1) };
+}
+
+function Collection({
+  api,
+  root,
+  kind,
+  source,
+  choose,
+}: ToolProps & {
+  kind: Kind;
+  source: string | null;
+  choose: (source: string) => void;
+}) {
+  const { catalog, error, reload } = useTrackCatalog(api, kind);
+  const faces = kind === "face";
   if (error)
     return (
       <p role="alert">
-        Unable to load recordings.{" "}
-        <button onClick={() => refresh((n) => n + 1)}>Retry</button>
+        Unable to load recordings. <button onClick={reload}>Retry</button>
       </p>
     );
   if (!catalog) return <p role="status">Loading recordings…</p>;
@@ -190,7 +196,7 @@ function Collection({
             kind={kind}
             source={selected}
             available={catalog.available}
-            reload={() => refresh((n) => n + 1)}
+            reload={reload}
           />
         ) : (
           <p role="status">
@@ -211,7 +217,7 @@ function Collection({
           source={selected}
           groupingAvailable={catalog.grouping_available}
           groupingMethod={catalog.grouping_method}
-          reload={() => refresh((n) => n + 1)}
+          reload={reload}
           kind={kind}
         />
       )}

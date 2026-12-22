@@ -1,5 +1,5 @@
-import { RecordingShelf } from "../library/RecordingShelf";
-import { useSearchParams } from "react-router-dom";
+import { RecordingAccess, RecordingShelf } from "../library/RecordingShelf";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { useViewState } from "../../app/ViewHistory";
 import { MeasuredResults, type Measurement } from "./MeasuredResults";
@@ -11,8 +11,8 @@ import { readContext } from "./clipBounds";
 import { AnswerBasis, EvidenceScore, type Explanation } from "./EvidenceScore";
 import { Related, type Results } from "./Related";
 import { FrameSearch } from "./FrameSearch";
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { VoiceSearch } from "./VoiceSearch";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   Search,
   Captions,
@@ -92,6 +92,8 @@ export function SearchPage({
   prepareAsk: (question: string, video: string, transcript: boolean) => void;
 }) {
   const [params, changeSource] = useSearchParams();
+  const location = useLocation();
+  const { review } = useContext(RecordingAccess);
   const requested = params.get("source");
   const [submittedSearch, setSubmittedSearch] =
     useViewState<SearchState | null>(
@@ -113,17 +115,20 @@ export function SearchPage({
   const tabs = [
     "All media",
     "Transcript",
+    "Voices",
     "Video frames",
     "Scene + speech",
     "Sequence",
   ] as const;
   const [tab, selectTab] = useViewState<(typeof tabs)[number]>(
     "SearchPage.tab",
-    pair
-      ? "Scene + speech"
-      : submittedSearch?.transcript_only
-        ? "Transcript"
-        : "All media",
+    location.state?.voices
+      ? "Voices"
+      : pair
+        ? "Scene + speech"
+        : submittedSearch?.transcript_only
+          ? "Transcript"
+          : "All media",
   );
   const combined = tab === "Scene + speech",
     onlyText = tab === "Transcript",
@@ -191,7 +196,7 @@ export function SearchPage({
       .catch(() => {
         if (!controller.signal.aborted) setNotice("Saved searches unavailable");
       });
-    if (submittedSearch)
+    if (submittedSearch && tab !== "Voices")
       void submit(submittedSearch, submittedSearch.offset ?? 0);
     return () => {
       controller.abort();
@@ -357,7 +362,11 @@ export function SearchPage({
       : undefined;
   const results = (
     <div
-      className={response || pending ? "search-page showing" : "search-page"}
+      className={
+        response || pending || tab === "Voices"
+          ? "search-page showing"
+          : "search-page"
+      }
     >
       <h1 className="search-heading">
         Find moments <span>in your library.</span>
@@ -372,6 +381,7 @@ export function SearchPage({
           root={root}
           source={video}
           items={index.items}
+          voices={tab === "Voices"}
           all
         />
       )}
@@ -388,9 +398,11 @@ export function SearchPage({
             {t}
           </button>
         ))}
-        <Link className="track-link" to={root + "/people" + scoped}>
-          Faces &amp; voices <ArrowUpRight size={15} />
-        </Link>
+        {review && (
+          <Link className="track-link" to={root + "/people" + scoped}>
+            Faces &amp; voices <ArrowUpRight size={15} />
+          </Link>
+        )}
       </div>
       {(!!index?.items.length || !!video) && (
         <div className="recording-filter">
@@ -404,7 +416,7 @@ export function SearchPage({
               if (requested !== null)
                 changeSource(
                   { source: e.target.value },
-                  { state: { fresh: true } },
+                  { state: { fresh: true, voices: tab === "Voices" } },
                 );
             }}
           >
@@ -422,17 +434,24 @@ export function SearchPage({
           </select>
         </div>
       )}
-      {index && !video && !onlyText && !pending && !response && (
-        <p className="index-summary">
-          {index.frames.toLocaleString()} indexed video frames ·{" "}
-          {index.cues.toLocaleString()} transcript cues
-          {" · "}
-          <Link className="accent" to={root + "/player"}>
-            Inspect index
-          </Link>
-        </p>
-      )}
-      {tab === "Sequence" ? (
+      {index &&
+        !video &&
+        !onlyText &&
+        tab !== "Voices" &&
+        !pending &&
+        !response && (
+          <p className="index-summary">
+            {index.frames.toLocaleString()} indexed video frames ·{" "}
+            {index.cues.toLocaleString()} transcript cues
+            {" · "}
+            <Link className="accent" to={root + "/player"}>
+              Inspect index
+            </Link>
+          </p>
+        )}
+      {tab === "Voices" ? (
+        <VoiceSearch key={video} video={video} api={api} root={root} />
+      ) : tab === "Sequence" ? (
         <SequenceSearch key={video} video={video} api={api} root={root} />
       ) : visual ? (
         <FrameSearch

@@ -48,7 +48,7 @@ export function labelTracks(
   );
 }
 
-function cluster(tracks: Track[], kind: Kind) {
+export function cluster(tracks: Track[], kind: Kind) {
   const groups = new Map<string, Track[]>();
   for (const row of tracks) {
     // Unassigned turns remain playable in All Segments. They are not speakers.

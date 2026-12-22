@@ -205,6 +205,15 @@
 .map-table {
   overflow-x: auto;
 }
+.map-table .voice-name {
+  max-width: 18ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  gap: 6px;
+  padding: 5px 9px;
+  font-size: 13px;
+  color: var(--accent);
+}
 .map-table table {
   width: 100%;
   text-align: left;

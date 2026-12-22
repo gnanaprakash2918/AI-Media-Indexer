@@ -96,6 +96,16 @@ Select the thumbnail or title of a result, its **Play clip** button or an answer
 
 Choose **Settings → Clip previews** or **Clip settings** in the player. Set **Seconds before match** and **Seconds after match** independently from 0 to 60, with up to three decimal places. Changes save automatically in this browser. A single frame has one timestamp. Setting both values to 0 holds that frame still. **Reset to 2 seconds** restores both defaults. Changing playback leaves the index, search scores, citations and ratings unchanged.
 
+### Search by voice
+
+Open **Search → Voices**. Reviewers can browse voice groups in one recording or across the library. Type part of a saved name, an original number such as `Voice ID 7` or a full track or group ID. Press Enter for a single match. If several groups match, choose one by recording title and short ID. Select **Play clip** to check the audio.
+
+Choose **Name voice** or **Rename voice** to change the whole group. Enter a local alias under **Speaker Name** and select **Save**. You can also do this in the **Name** column of **Faces & voices → Voices → All Segments**. The pencil in **Actions** changes just one segment. Reusing another group's name in the same recording offers **Merge**. Check the clips before merging. The same name in two recordings leaves the groups separate.
+
+With a group open, enter a phrase and choose **Filter clips**. This checks the text of overlapping captions. The timing alone cannot prove who said a word. Clear the field to see every clip again. Choose **All voices** to switch groups. Viewers can search for saved names and play approved results without opening the review tools.
+
+Existing groups need no new indexing. If you skipped voice separation, choose **Faces & voices → Voices → Separate voices** on a recording with audio. Unassigned speech remains available in **All Segments**.
+
 ### Automatic face and voice groups
 
 When you approve face tracking or voice separation, the worker groups repeated appearances or speaker turns across the recording. The [query-decompose option](models.md#query-decompose-face-grouping) uses SCRFD, ArcFace and two additional face encoders. The default groups measured SFace observations with DBSCAN, then uses EdgeFace Base when installed to check matching appearances across shots. It compares separate speech windows with the [selected speaker encoder](models.md#speaker-models-on-windows). Low-confidence, conflicting and overlapping observations cannot establish a match. The models use local files and discard comparison vectors. A group is an estimate within one recording. Face groups and voice groups stay independent.

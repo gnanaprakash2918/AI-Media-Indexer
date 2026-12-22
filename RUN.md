@@ -57,6 +57,12 @@ If the indicator stays on **Reconnecting**, check the API in tab 3 with `Invoke-
 
 Open **Dashboard** and click a recording. Use the row below its thumbnail to switch between frames, transcript, faces, voices, masks, scenes, detected objects, screen text, sounds, graph and jobs. Choose **All recordings** in Search to return to library-wide results. See [the recording controls](docs/ui.md#browse-a-single-recording).
 
+## Name and find a voice
+
+1. Open **Search → Voices** and choose a recording. If it has no voice groups yet, use **Faces & voices → Voices → Separate voices** for that recording.
+2. Select a group such as **Voice 1** and play a clip. Choose **Name voice**, enter a local alias such as **River** and choose **Save**. The name applies to the whole group without reindexing.
+3. Choose **All voices** and type the name. Select the matching recording to hear the clips. Use **Filter clips** to narrow them by [transcript words](docs/ui.md#search-by-voice).
+
 ## Follow several faces
 
 Choose **Tracking & masks**, select a recording, pause on someone and choose **Select a face**. Use **Add a face** to pick each additional person. Start playback and use the color switches in the list, or **Box & name** for everyone. [See the controls](docs/ui.md#follow-faces-throughout-a-recording).
