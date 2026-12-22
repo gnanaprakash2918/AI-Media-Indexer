@@ -75,12 +75,21 @@ async def checked(provider: Provider, batch: dict[str, bytes], context: Context)
         raise PermissionError
     if not batch:
         return {}
+    # timeout_at only delivers cancellation on the next event-loop iteration.
+    # An immediate provider can finish a whole batch without yielding control.
+    clock = asyncio.get_running_loop().time
+    if clock() >= context.deadline:
+        raise TimeoutError
     results = {}
     async with asyncio.timeout_at(context.deadline):
         async for key, result in provider.infer(batch, context):
+            if clock() >= context.deadline:
+                raise TimeoutError
             if key not in batch or key in results:
                 raise ValueError("Unbound result")
             results[key] = result
+    if clock() >= context.deadline:
+        raise TimeoutError
     if results.keys() != batch.keys():
         raise ValueError("Partial response")
     return results

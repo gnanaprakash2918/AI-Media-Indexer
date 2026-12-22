@@ -2,7 +2,33 @@ import asyncio
 
 import pytest
 
-from indexer.providers.registry import Pool
+from indexer.providers.registry import Context, Pool, checked
+
+
+async def test_expired_requests_never_start_inference():
+    calls = []
+
+    class Immediate:
+        async def infer(self, batch, ctx):
+            calls.append(ctx.trace_id)
+            yield "item", "result"
+
+    now = asyncio.get_running_loop().time()
+    context = Context(
+        tenant_id="tenant",
+        library_id="library",
+        epoch=1,
+        purpose="search",
+        trace_id="expired",
+        deadline=now - 1,
+        max_bytes=4,
+    )
+    with pytest.raises(TimeoutError):
+        await checked(Immediate(), {"item": b"data"}, context)
+    assert calls == []
+    current = context.model_copy(update={"trace_id": "active", "deadline": now + 60})
+    assert await checked(Immediate(), {"item": b"data"}, current) == {"item": "result"}
+    assert calls == ["active"]
 
 
 async def test_lazy():
@@ -62,7 +88,7 @@ async def test_local_capabilities_are_current_and_scoped(monkeypatch):
     from indexer.api.routes.session import capabilities
     from indexer.db.session import settings
     from indexer.policy import tracks
-    from indexer.providers import local, mask
+    from indexer.providers import grounding, local, mask
     from indexer.providers.capabilities import inspect_profile
 
     monkeypatch.setattr(settings, "auth_mode", "local")
@@ -70,6 +96,7 @@ async def test_local_capabilities_are_current_and_scoped(monkeypatch):
     monkeypatch.setattr(local, "enabled", lambda channel: True)
     monkeypatch.setattr(local, "speech_enabled", lambda: True)
     monkeypatch.setattr(mask, "installed", lambda: True)
+    monkeypatch.setattr(grounding, "available", lambda: True)
     monkeypatch.setattr(tracks, "installed", lambda kind: kind == "face")
     actor = {"role": "reviewer", "epoch": 0}
     channels = (await capabilities(actor))["channels"]
@@ -81,10 +108,12 @@ async def test_local_capabilities_are_current_and_scoped(monkeypatch):
         "reranker",
         "face",
         "scene",
+        "rag",
         "mask",
     ]
     assert inspect_profile("fixture", settings.model_root)[0] == channels
     monkeypatch.setattr(local, "enabled", lambda channel: channel == "image")
+    monkeypatch.setattr(grounding, "available", lambda: False)
     assert (await capabilities(actor))["channels"] == [
         "subtitle",
         "speech",
