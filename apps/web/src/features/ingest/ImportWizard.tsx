@@ -25,6 +25,8 @@ import "./ingest.css";
 import { pairFiles, type Pair } from "./files";
 import { downloadVideo, type ImportedVideo } from "./link";
 import { VideoLinkInput } from "./VideoLinkInput";
+import { CaptionPreview, useCaptionPreview } from "./CaptionPreview";
+import { languageName } from "../review/language";
 
 type Entry = Pair & {
   id: string;
@@ -71,7 +73,13 @@ export function ImportWizard({
   const unfinished = useRef<HTMLElement>(null);
   const [libraryCount, setLibraryCount] = useState<number>();
   const [pending, setPending] = useState<
-    { id: string; title: string; job_id?: string; resumable?: Recoverable[] }[]
+    {
+      id: string;
+      title: string;
+      job_id?: string;
+      resumable?: Recoverable[];
+      has_captions?: boolean;
+    }[]
   >([]);
   const [pendingFailed, setPendingFailed] = useState(false);
   function showList(section: HTMLElement | null) {
@@ -109,6 +117,14 @@ export function ImportWizard({
   const [error, setError] = useState("");
   const [active, setActive] = useState(false);
   const [video, setVideo] = useState("");
+  const previewId =
+    video &&
+    (downloaded?.subtitle_source ||
+      (!linkMode && subtitle) ||
+      pending.find((row) => row.id === video)?.has_captions)
+      ? video
+      : "";
+  const preview = useCaptionPreview(api, previewId);
   const [selection, chooseAnalysis] = useViewState<{
     video: string;
     items: string[];
@@ -265,6 +281,7 @@ export function ImportWizard({
           expected_revision: 0,
           analyses: selected,
           adapt_to_streams: true,
+          ...(previewId && { use_whisper: preview.whisper }),
         }),
       );
       navigate(root + "/jobs/" + result.job_id);
@@ -287,6 +304,30 @@ export function ImportWizard({
   }
   const size = (media?.size ?? 0) + (subtitle?.size ?? 0);
   const locked = !!video || active;
+  const reopened = video && pending.find((row) => row.id === video);
+  function transcriptPlan() {
+    if (previewId) {
+      if (!preview.sample)
+        return "Review the caption sample before choosing a transcript.";
+      if (!preview.whisper)
+        return "Search will use these captions and skip Whisper.";
+      return access?.speech
+        ? "Whisper will transcribe the audio for search. You can view both tracks in the player."
+        : "Local speech recognition is unavailable.";
+    }
+    if (subtitle)
+      return "Index the supplied subtitles and preserve the original audio.";
+    if (linkMode && !downloaded) {
+      const plan =
+        language === "und"
+          ? "Use the audio language or an unambiguous caption language to find subtitles."
+          : "Look for " + languageName(language) + " subtitles.";
+      return plan + " Preview available captions before indexing.";
+    }
+    return access?.speech
+      ? "Whisper large-v3-turbo transcribes speech automatically."
+      : "For recordings with audio, attach an SRT. Local speech recognition is unavailable.";
+  }
   function change(id: string, patch: Partial<Entry>) {
     queue((current) =>
       current.map((entry) =>
@@ -595,7 +636,12 @@ export function ImportWizard({
         }}
       >
         <section className="panel card">
-          {linkMode ? (
+          {reopened ? (
+            <h2>
+              <FileVideo size={19} />
+              {reopened.title}
+            </h2>
+          ) : linkMode ? (
             <VideoLinkInput
               address={address}
               downloaded={downloaded}
@@ -633,40 +679,59 @@ export function ImportWizard({
               </label>
             </>
           )}
-          <h2>
-            <Captions size={19} />
-            Subtitles · Optional
-          </h2>
-          <label
-            key={subtitle ? "attached-srt" : "empty-srt"}
-            className={"file-field" + (subtitle ? " attached" : "")}
-          >
-            {subtitle ? <CheckCircle2 size={27} /> : <Captions size={28} />}
-            <b>{subtitle?.name ?? "Choose or drop an SRT file"}</b>
-            <small>
-              {linkMode
-                ? "UTF-8 SRT up to 4 MiB for this video."
-                : media
-                  ? "For " + media.name
-                  : "Timestamps link each line to the video."}
-            </small>
-            <input
-              aria-label="Subtitle file"
-              disabled={locked}
-              type="file"
-              accept=".srt"
-              onChange={(e) => choose(e.target.files)}
+          {previewId ? (
+            <CaptionPreview
+              preview={preview}
+              source={downloaded?.subtitle_source}
+              speech={!!access?.speech}
+              disabled={active}
             />
-          </label>
-          {subtitle && (
-            <button
-              disabled={locked}
-              onClick={() => {
-                attach(undefined);
-              }}
-            >
-              Remove subtitles
-            </button>
+          ) : downloaded || reopened ? (
+            <p>
+              {subtitle
+                ? "Attached subtitles · " + subtitle.name
+                : reopened
+                  ? "No subtitles attached."
+                  : "No usable captions were found on the site."}
+            </p>
+          ) : (
+            <>
+              <h2>
+                <Captions size={19} />
+                Subtitles · Optional
+              </h2>
+              <label
+                key={subtitle ? "attached-srt" : "empty-srt"}
+                className={"file-field" + (subtitle ? " attached" : "")}
+              >
+                {subtitle ? <CheckCircle2 size={27} /> : <Captions size={28} />}
+                <b>{subtitle?.name ?? "Choose or drop an SRT file"}</b>
+                <small>
+                  {linkMode
+                    ? "A UTF-8 SRT up to 4 MiB takes priority over site captions."
+                    : media
+                      ? "For " + media.name
+                      : "Timestamps link each line to the video."}
+                </small>
+                <input
+                  aria-label="Subtitle file"
+                  disabled={locked}
+                  type="file"
+                  accept=".srt"
+                  onChange={(e) => choose(e.target.files)}
+                />
+              </label>
+              {subtitle && (
+                <button
+                  disabled={locked}
+                  onClick={() => {
+                    attach(undefined);
+                  }}
+                >
+                  Remove subtitles
+                </button>
+              )}
+            </>
           )}
           {video &&
             reviewer &&
@@ -685,13 +750,7 @@ export function ImportWizard({
             <Settings2 size={19} />
             Local indexing
           </h2>
-          <p>
-            {subtitle
-              ? "Index the supplied subtitles and preserve the original audio."
-              : access?.speech
-                ? "Whisper large-v3-turbo transcribes speech automatically."
-                : "For recordings with audio, attach an SRT. Local speech recognition is unavailable."}
-          </p>
+          <p>{transcriptPlan()}</p>
           {access && (
             <p>
               {access.local_retrieval
@@ -699,23 +758,25 @@ export function ImportWizard({
                 : "Visual indexing is unavailable. Video frames will not be searchable."}
             </p>
           )}
-          <label>
-            Source language
-            <select
-              disabled={locked}
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-            >
-              <option value="und">Detect automatically</option>
-              <option value="en">English</option>
-              <option value="hi">Hindi</option>
-              <option value="te">Telugu</option>
-              <option value="kn">Kannada</option>
-              <option value="ml">Malayalam</option>
-              <option value="ta">தமிழ்</option>
-              <option value="ar">العربية</option>
-            </select>
-          </label>
+          {!reopened && (
+            <label>
+              Source language
+              <select
+                disabled={locked}
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+              >
+                <option value="und">Detect automatically</option>
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+                <option value="te">Telugu</option>
+                <option value="kn">Kannada</option>
+                <option value="ml">Malayalam</option>
+                <option value="ta">தமிழ்</option>
+                <option value="ar">العربية</option>
+              </select>
+            </label>
+          )}
           <hr />
           <h2>
             <ShieldCheck size={19} />
@@ -796,7 +857,11 @@ export function ImportWizard({
                 <button
                   className="primary"
                   onClick={() => approve(video)}
-                  disabled={active}
+                  disabled={
+                    active ||
+                    (!!previewId &&
+                      (!preview.sample || (preview.whisper && !access.speech)))
+                  }
                 >
                   Approve and index
                 </button>

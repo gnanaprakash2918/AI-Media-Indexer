@@ -39,6 +39,154 @@ test("video link intake validates public URLs, cancels and returns to files", as
   await expect(url).toHaveCount(0);
 });
 
+test("preview site captions and choose Whisper even when the language matches", async ({
+  page,
+}) => {
+  await page.route("**/capabilities", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), speech: true },
+    });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Video link" }).click();
+  await expect(
+    page.getByText(/audio language or an unambiguous caption language/),
+  ).toBeVisible();
+  await page.getByLabel("Source language").selectOption("ta");
+  await expect(page.getByText(/Look for Tamil subtitles/)).toBeVisible();
+  const decisions: boolean[] = [];
+  for (const [language, useWhisper] of [
+    ["ta", true],
+    ["en", true],
+    ["ta", false],
+  ] as const) {
+    const id = crypto.randomUUID();
+    await page.route(
+      "**/uploads/link",
+      (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+          url: "https://example.org/movie",
+          language: "ta",
+        });
+        return route.fulfill({
+          status: 201,
+          json: {
+            title: "Sample",
+            video_id: id,
+            size_bytes: "100",
+            state: "restricted",
+            subtitle_source: "automatic",
+            subtitle_language: language,
+          },
+        });
+      },
+      { times: 1 },
+    );
+    await page.route("**/videos/" + id + "/source-captions", (route) =>
+      route.fulfill({
+        json: {
+          preview: true,
+          language,
+          prefer_whisper: language === "en",
+          has_audio: true,
+          items: [
+            {
+              id: "source-0",
+              start_ms: 4250,
+              end_ms: 5530,
+              language,
+              text: "Caption sample",
+            },
+          ],
+        },
+      }),
+    );
+    await page.route("**/videos/" + id + "/review", (route) => {
+      decisions.push(route.request().postDataJSON().use_whisper);
+      return route.fulfill({ status: 422 });
+    });
+    await page
+      .getByRole("textbox", { name: "Video URL" })
+      .fill("https://example.org/movie");
+    await page.getByRole("button", { name: "Download video" }).click();
+    await expect(page.getByText("Caption sample")).toBeVisible();
+    await expect(page.getByText(/00:00:04.250/)).toBeVisible();
+    await expect(page.getByLabel("Subtitle file")).toHaveCount(0);
+    const whisper = page.getByRole("radio", { name: "Use Whisper" });
+    if (language === "en") {
+      await expect(whisper).toBeChecked();
+      await expect(
+        page.getByText(/language could not be matched/),
+      ).toBeVisible();
+    } else {
+      await expect(
+        page.getByRole("radio", { name: "Use these captions" }),
+      ).toBeChecked();
+      if (useWhisper) await whisper.check();
+    }
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 850 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+    await page.getByRole("button", { name: "Approve and index" }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await page.getByRole("button", { name: "Start again" }).click();
+    await expect(page.getByText("Caption sample")).toHaveCount(0);
+  }
+  expect(decisions).toEqual([true, true, false]);
+});
+
+test("an unfinished import can retry the preview and cannot transcribe silent video", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.route("**/intake", (route) =>
+    route.fulfill({
+      json: { items: [{ id, title: "Pending sample", has_captions: true }] },
+    }),
+  );
+  await page.route("**/videos/" + id + "/source-captions", (route) =>
+    route.fulfill({
+      json: {
+        preview: true,
+        language: "ta",
+        prefer_whisper: true,
+        has_audio: false,
+        items: [
+          {
+            id: "source-0",
+            start_ms: 0,
+            end_ms: 1500,
+            language: "ta",
+            text: "Recovered captions",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    "**/videos/" + id + "/source-captions",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Review upload" }).click();
+  const approve = page.getByRole("button", { name: "Approve and index" });
+  await expect(approve).toBeDisabled();
+  await page.getByRole("button", { name: "Retry preview" }).click();
+  await expect(page.getByText("Recovered captions")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Use Whisper" })).toBeDisabled();
+  await expect(
+    page.getByRole("radio", { name: "Use these captions" }),
+  ).toBeChecked();
+  await expect(approve).toBeEnabled();
+  await expect(page.getByLabel("Source language")).toHaveCount(0);
+});
+
 test("a YouTube link uses the current library, subtitles and explicit approval", async ({
   page,
 }) => {

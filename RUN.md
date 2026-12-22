@@ -50,9 +50,10 @@ With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 ## Index a YouTube video or another hosted recording
 
 1. Open **Ingest media → Video link**. Paste a public video URL you have permission to download and index.
-2. Choose a source language or leave automatic detection on. Attach an SRT file if you have one. For recordings with audio, you need either an SRT or local speech recognition.
+2. Choose the recording’s **Source language** or leave automatic detection on. The downloader looks for matching site subtitles, then original automatic captions. Attaching your own SRT takes priority.
 3. Choose **Download video** and keep the tab open. The local API uses yt-dlp to save a copy for review.
-4. Check the title and selected analyses. If you have reviewed the recording and any subtitles and confirmed they contain no personal data, choose **Approve and index**. Follow the job in **Jobs**.
+4. Check **Caption preview** for the language and up to eight timed lines. Choose **Use these captions** to skip transcription or **Use Whisper** to transcribe the audio locally. When the language is uncertain or different, Whisper is selected by default for recordings with audio. Without usable captions, audio requires local speech recognition.
+5. Check the title and selected analyses. If you have reviewed the recording and any subtitles and confirmed they contain no personal data, choose **Approve and index**. Follow the job in **Jobs**.
 
 This works for one recording at a time, up to 2 GiB and 24 hours. Use a public
 link that plays without signing in. Playlists and live streams are unsupported.

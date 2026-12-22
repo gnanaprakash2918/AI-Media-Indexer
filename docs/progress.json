@@ -679,7 +679,7 @@
             "tests/test_p24_library.py"
           ],
           "exit": 0,
-          "seconds": 4.656
+          "seconds": 3.406
         },
         {
           "command": [
@@ -692,13 +692,13 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 42.094
+          "seconds": 42.422
         }
       ],
       "blocked_by": [
         "Full intake wizard, interval consent, large-library and long-queue qualification, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted hosted download starts over."
       ],
-      "revision_or_diff_id": "eef22bb28cfe2f576a2741772c7ff827df205d03d42badee4b645f827b2327b3",
+      "revision_or_diff_id": "5b08902b59a539769f9a5313f7a1abc29f6c78ee1791b833bbe904c562e008c3",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {
