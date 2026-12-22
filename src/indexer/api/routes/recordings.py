@@ -16,6 +16,8 @@ from indexer.providers.local import enabled, speech_enabled
 from indexer.storage.purge import schedule, sweep
 from indexer.worker.scheduler import enqueue, event
 
+from .jobs import resumable_jobs
+
 
 def ingest_analysis():
     # These jobs read the committed rendition and only write inside a fenced
@@ -89,21 +91,52 @@ async def reindex(
 async def pending(user=Depends(require("review")), db=Depends(transaction)):
     if settings.auth_mode != "local":
         raise HTTPException(404)
-    rows = await db.execute(
-        select(t.sources.c.id, t.sources.c.title, t.sources.c.state, t.jobs.c.id.label("job_id"))
-        .join(t.revisions, t.revisions.c.video_id == t.sources.c.id)
-        .join(t.uploads, t.uploads.c.revision_id == t.revisions.c.id)
-        .outerjoin(t.jobs, t.jobs.c.revision_id == t.revisions.c.id)
+    latest_job = (
+        select(t.jobs.c.id)
         .where(
-            within(t.sources, user),
-            t.sources.c.state.in_(["restricted", "reviewed"]),
-            t.uploads.c.kind == "media",
-            t.uploads.c.principal_id == user["principal_id"],
+            within(t.jobs, user),
+            t.jobs.c.epoch == user["epoch"],
+            t.jobs.c.revision_id == t.revisions.c.id,
         )
-        .order_by(t.sources.c.created_at.desc())
-        .limit(100)
+        .order_by(t.jobs.c.created_at.desc(), t.jobs.c.id)
+        .limit(1)
+        .scalar_subquery()
     )
-    return {"items": rows.mappings().all()}
+    rows = (
+        await db.execute(
+            select(
+                t.sources.c.id,
+                t.sources.c.title,
+                t.sources.c.state,
+                t.revisions.c.id.label("revision"),
+                latest_job.label("job_id"),
+            )
+            .join(t.revisions, t.revisions.c.video_id == t.sources.c.id)
+            .join(t.uploads, t.uploads.c.revision_id == t.revisions.c.id)
+            .where(
+                within(t.sources, user),
+                latest_revision(user),
+                t.sources.c.state.in_(["restricted", "reviewed"]),
+                t.uploads.c.kind == "media",
+                t.uploads.c.principal_id == user["principal_id"],
+            )
+            .order_by(t.sources.c.created_at.desc(), t.sources.c.id)
+            .limit(100)
+        )
+    ).all()
+    recovery = await resumable_jobs(db, user, [row.revision for row in rows])
+    return {
+        "items": [
+            {
+                "id": row.id,
+                "title": row.title,
+                "state": row.state,
+                "job_id": row.job_id,
+                "resumable": recovery.get(row.revision, []),
+            }
+            for row in rows
+        ]
+    }
 
 
 @library.delete("/videos/{video_id}", status_code=204)

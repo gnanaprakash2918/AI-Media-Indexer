@@ -672,6 +672,17 @@
       "checks": [
         {
           "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p24_library.py"
+          ],
+          "exit": 0,
+          "seconds": 4.656
+        },
+        {
+          "command": [
             "npm",
             "--prefix",
             "apps/web",
@@ -681,13 +692,13 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 51.765
+          "seconds": 42.094
         }
       ],
       "blocked_by": [
-        "Full intake wizard, interval consent, large libraries, long queues, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted download starts over."
+        "Full intake wizard, interval consent, large-library and long-queue qualification, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted hosted download starts over."
       ],
-      "revision_or_diff_id": "0005de1a96ca660c45bb58d8e9c44ed7c3bb778cd4d42f440d36ce6877dadadb",
+      "revision_or_diff_id": "eef22bb28cfe2f576a2741772c7ff827df205d03d42badee4b645f827b2327b3",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {

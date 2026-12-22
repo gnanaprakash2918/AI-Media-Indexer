@@ -25,11 +25,56 @@ class Action(BaseModel):
 
 def recording_access(user):
     # Only the local reviewer sees filenames and recording associations.
-    return settings.auth_mode == "local" and user["role"] == "reviewer"
+    return settings.auth_mode == "local" and user.get("role") == "reviewer"
 
 
 def interrupted():
     return (j.state == "running") & (j.expiry <= func.now())
+
+
+async def resumable_jobs(db, user, revisions):
+    """Find recoverable stages for one page of authorized recordings."""
+    if not revisions or not recording_access(user):
+        return {}
+    # Rank before filtering so a successful rebuild supersedes an older failure.
+    # Mask jobs follow independent selections, even on the same revision.
+    rank = func.row_number().over(
+        partition_by=(j.revision_id, j.stage), order_by=(j.created_at.desc(), j.id)
+    )
+    page = (
+        select(
+            j.revision_id,
+            j.id,
+            j.stage,
+            j.state,
+            j.revision,
+            interrupted().label("expired"),
+            rank.label("run"),
+        )
+        .where(within(t.jobs, user), j.epoch == user["epoch"], j.revision_id.in_(revisions))
+        .subquery()
+    )
+    p = page.c
+    rows = await db.execute(
+        select(page)
+        .where(
+            (p.state == "paused")
+            | p.expired
+            | ((p.state == "failed") & ((p.run == 1) | (p.stage == "mask")))
+        )
+        .order_by(p.stage, p.id)
+    )
+    result: dict = {}
+    for row in rows:
+        result.setdefault(row.revision_id, []).append(
+            {
+                "id": row.id,
+                "stage": row.stage,
+                "revision": row.revision,
+                "state": "interrupted" if row.expired else row.state,
+            }
+        )
+    return result
 
 
 def listing(user):

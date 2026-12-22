@@ -1,6 +1,8 @@
 import { useViewState } from "../../app/ViewHistory";
 import { useState, useRef, useEffect } from "react";
 import { DeleteRecording } from "../library/DeleteRecording";
+import { Recordings } from "../library/Home";
+import { Recovery, type Recoverable } from "../jobs/Recovery";
 import { Link, useNavigate } from "react-router-dom";
 import { post, RequestError, type Client } from "../../api/client";
 import {
@@ -8,6 +10,7 @@ import {
   CheckCircle2,
   FileVideo,
   Link2,
+  Library,
   Settings2,
   ShieldCheck,
   UploadCloud,
@@ -42,6 +45,8 @@ interface Props {
   api: Client;
   root: string;
   reviewer: boolean;
+  snapshot: number;
+  canRead: boolean;
   user: string;
 }
 
@@ -53,11 +58,27 @@ interface Capabilities {
   channels?: string[];
 }
 
-export function ImportWizard({ api, root, reviewer, user }: Props) {
+export function ImportWizard({
+  api,
+  root,
+  reviewer,
+  user,
+  snapshot,
+  canRead,
+}: Props) {
   const [access, setAccess] = useState<Capabilities>();
+  const library = useRef<HTMLElement>(null);
+  const unfinished = useRef<HTMLElement>(null);
+  const [libraryCount, setLibraryCount] = useState<number>();
   const [pending, setPending] = useState<
-    { id: string; title: string; job_id?: string }[]
+    { id: string; title: string; job_id?: string; resumable?: Recoverable[] }[]
   >([]);
+  const [pendingFailed, setPendingFailed] = useState(false);
+  function showList(section: HTMLElement | null) {
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+  }
+  const [retryPending, refreshPending] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -105,12 +126,16 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     if (!access?.local_import || !reviewer || video) return;
     const ac = new AbortController();
     api<{ items: typeof pending }>("/intake", { signal: ac.signal })
-      .then((r) => setPending(r.items))
+      .then((r) => {
+        if (ac.signal.aborted) return;
+        setPendingFailed(false);
+        setPending(r.items);
+      })
       .catch(() => {
-        if (!ac.signal.aborted) setPending([]);
+        if (!ac.signal.aborted) setPendingFailed(true);
       });
     return () => ac.abort();
-  }, [access, api, reviewer, video]);
+  }, [access, api, reviewer, video, snapshot, retryPending]);
   const [progress, setProgress] = useState(0);
   const paused = useRef(false);
   useEffect(() => {
@@ -447,7 +472,9 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
                   disabled={!approved || !reviewer || !access?.local_import}
                   onClick={runBatch}
                 >
-                  Upload and index {ready.length} recordings
+                  {ready.some((row) => row.message)
+                    ? "Resume batch"
+                    : "Upload and index " + ready.length + " recordings"}
                 </button>
               )}
               {active && (
@@ -477,7 +504,27 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   }
   return (
     <section className="ingest">
-      <h1>Ingest media</h1>
+      <div className="row ingest-heading">
+        <h1>Ingest media</h1>
+        {canRead && (
+          <button
+            className="end"
+            disabled={active || libraryCount == null}
+            onClick={() => showList(library.current)}
+          >
+            <Library size={17} /> View library
+            {libraryCount != null && " (" + libraryCount + ")"}
+          </button>
+        )}
+        {!video && !pendingFailed && pending.length > 0 && (
+          <button
+            disabled={active}
+            onClick={() => showList(unfinished.current)}
+          >
+            Unfinished imports ({pending.length})
+          </button>
+        )}
+      </div>
       <p>
         {access?.link_import && reviewer
           ? "Add files or download a video from YouTube and other supported sites. Indexing runs locally."
@@ -799,8 +846,35 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           {error && <p role="alert">{error}</p>}
         </section>
       </div>
-      {!video && pending.length > 0 && (
-        <section className="panel card" style={{ marginTop: 20 }}>
+      {canRead && (
+        <section
+          className="ingest-library"
+          ref={library}
+          tabIndex={-1}
+          aria-label="Library recordings"
+          inert={active}
+        >
+          <Recordings
+            api={api}
+            root={root}
+            snapshot={snapshot}
+            ingest
+            onCount={setLibraryCount}
+          />
+        </section>
+      )}
+      {!video && pendingFailed && (
+        <p role="alert">
+          Could not load unfinished imports.{" "}
+          <button onClick={() => refreshPending((n) => n + 1)}>Retry</button>
+        </p>
+      )}
+      {!video && !pendingFailed && pending.length > 0 && (
+        <section
+          className="panel card ingest-unfinished"
+          tabIndex={-1}
+          ref={unfinished}
+        >
           <h2>Unfinished imports</h2>
           {pending.map((row) => (
             <div className="row job-entry" key={row.id}>
@@ -828,6 +902,13 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
                 api={api}
                 recording={row}
                 done={() => setPending((p) => p.filter((r) => r.id !== row.id))}
+              />
+              <Recovery
+                api={api}
+                root={root}
+                title={row.title}
+                jobs={row.resumable}
+                disabled={active}
               />
             </div>
           ))}

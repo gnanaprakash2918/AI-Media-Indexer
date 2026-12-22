@@ -80,6 +80,40 @@
   display: grid;
   gap: 10px;
 }
+.recording-slot {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.recording-slot .recording-entry {
+  flex: 1;
+}
+.recording-recovery {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: var(--r-control);
+  background: var(--soft);
+}
+.recording-recovery a {
+  overflow-wrap: anywhere;
+}
+.recording-recovery .row {
+  flex-wrap: wrap;
+}
+.recording-recovery button {
+  font-size: 13px;
+  margin-left: auto;
+}
+.recording-slot .recording-entry:not(:has(.delete-recording)) .reindex-video {
+  right: 14px;
+}
+.rows
+  .recording-entry:has(.reindex-video):not(:has(.delete-recording))
+  .recording {
+  padding-right: 124px;
+}
 .recording {
   display: grid;
   grid-template-columns:
@@ -117,6 +151,11 @@
   top: 19px;
 }
 @media (max-width: 960px) {
+  .rows
+    .recording-entry:has(.reindex-video):not(:has(.delete-recording))
+    .recording {
+    padding-right: 64px;
+  }
   .rows .recording-entry:has(.reindex-video) .recording {
     padding-right: 104px;
   }

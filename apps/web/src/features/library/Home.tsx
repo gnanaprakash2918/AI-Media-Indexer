@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { DeleteRecording } from "./DeleteRecording";
+import { Recovery, type Recoverable } from "../jobs/Recovery";
 import { useReindex } from "./useReindex";
 import { Preview } from "./Preview";
 import "./library.css";
@@ -26,21 +27,47 @@ interface Video {
   frame_count: number;
   clip_count?: number | null;
   can_reindex?: boolean;
+  resumable?: Recoverable[];
   cue_count: number;
 }
-export function Home({
+
+function formatLabel(title: string) {
+  const extension = title.match(/\.(mp4|m4v|mov|mkv|webm|mp3|m4a|wav)$/i);
+  return extension ? extension[1].toUpperCase() + " · " : "";
+}
+type LibraryProps = {
+  api: Client;
+  snapshot: number;
+  root: string;
+  canImport?: boolean;
+  onDelete?: () => void;
+};
+
+export function Home(props: LibraryProps) {
+  return (
+    <>
+      <div className="row dash-heading">
+        <h1>Dashboard</h1>
+        {props.canImport && (
+          <Link className="primary end" to={props.root + "/import"}>
+            <UploadCloud size={18} /> Ingest media
+          </Link>
+        )}
+      </div>
+      <Recordings {...props} />
+    </>
+  );
+}
+
+export function Recordings({
   api,
   snapshot,
   root,
   canImport,
   onDelete,
-}: {
-  api: Client;
-  snapshot: number;
-  root: string;
-  canImport: boolean;
-  onDelete?: () => void;
-}) {
+  ingest = false,
+  onCount,
+}: LibraryProps & { ingest?: boolean; onCount?: (count: number) => void }) {
   const [list, setList] = useViewState(
     "Home.list",
     () => localStorage.getItem("layout") !== "grid",
@@ -54,26 +81,23 @@ export function Home({
     const cancel = new AbortController();
     setFailed(false);
     api<{ items: Video[] }>("/videos", { signal: cancel.signal })
-      .then((r) => setRows(r.items))
+      .then((r) => {
+        if (!cancel.signal.aborted) {
+          setRows(r.items);
+          onCount?.(r.items.length);
+        }
+      })
       .catch(() => {
         if (!cancel.signal.aborted) setFailed(true);
       });
     return () => cancel.abort();
-  }, [api, attempt, snapshot]);
+  }, [api, attempt, snapshot, onCount]);
   const filtered = rows?.filter((v) =>
     v.title.toLowerCase().includes(filter.toLowerCase()),
   );
   return (
     <>
-      <div className="row dash-heading">
-        <h1>Dashboard</h1>
-        {canImport && (
-          <Link className="primary end" to={root + "/import"}>
-            <UploadCloud size={18} /> Ingest media
-          </Link>
-        )}
-      </div>
-      {rows && rows.length > 0 && (
+      {!ingest && rows && rows.length > 0 && (
         <section className="summary" aria-label="Visible recording summary">
           <div>
             <FileVideo />
@@ -107,7 +131,10 @@ export function Home({
         </section>
       )}
       <div className="row library-tools">
-        <h2>Recordings</h2>
+        <h2>
+          {ingest ? "Library recordings" : "Recordings"}
+          {ingest && rows && !failed ? " (" + rows.length + ")" : ""}
+        </h2>
         <label className="filter end">
           <Search size={16} />
           <input
@@ -166,55 +193,63 @@ export function Home({
           {error && <p role="alert">{error}</p>}
           <div className={list ? "recordings rows" : "recordings cards"}>
             {filtered.map((v) => (
-              <div key={v.id} className="recording-entry">
-                <Link
-                  className="recording"
-                  to={root + "/video/" + v.id + "/review"}
-                >
-                  <Preview
-                    api={api}
-                    video={v.id}
-                    at={Math.floor(v.duration_ms / 2)}
-                  />
-                  <div className="info">
-                    <h2 dir="auto">{v.title}</h2>
-                    <small>
-                      {v.title.split(".").pop()?.toUpperCase()} ·{" "}
-                      {v.frame_count ?? 0} frames ·{" "}
-                      {v.clip_count != null &&
-                        v.clip_count.toLocaleString() + " clips · "}
-                      {v.cue_count ?? 0} cues
-                    </small>
-                  </div>
-                  <small className="timecode">
-                    {formatElapsed(v.duration_ms).slice(0, -4)}
-                  </small>
-                  <span className="indexed">
-                    <ScanSearch size={15} />
-                    {v.frame_count
-                      ? "Visual search"
-                      : v.cue_count
-                        ? "Transcript"
-                        : "Playback"}
-                  </span>
-                  <ChevronRight size={17} />
-                </Link>
-                {v.can_reindex && (
-                  <button
-                    type="button"
-                    className="reindex-video"
-                    aria-label={"Reindex video " + v.title}
-                    title="Reindex video and keep transcript corrections"
-                    disabled={!!busy}
-                    onClick={() => start(v.id, "all")}
+              <div key={v.id} className="recording-slot">
+                <div className="recording-entry">
+                  <Link
+                    className="recording"
+                    to={root + "/video/" + v.id + "/review"}
                   >
-                    <RefreshCw size={15} />
-                    <span>{busy === v.id ? "Starting…" : "Reindex"}</span>
-                  </button>
-                )}
-                {onDelete && (
-                  <DeleteRecording api={api} recording={v} done={onDelete} />
-                )}
+                    <Preview
+                      api={api}
+                      video={v.id}
+                      at={Math.floor(v.duration_ms / 2)}
+                    />
+                    <div className="info">
+                      <h2 dir="auto">{v.title}</h2>
+                      <small>
+                        {formatLabel(v.title)}
+                        {v.frame_count ?? 0} frames ·{" "}
+                        {v.clip_count != null &&
+                          v.clip_count.toLocaleString() + " clips · "}
+                        {v.cue_count ?? 0} cues
+                      </small>
+                    </div>
+                    <small className="timecode">
+                      {formatElapsed(v.duration_ms).slice(0, -4)}
+                    </small>
+                    <span className="indexed">
+                      <ScanSearch size={15} />
+                      {v.frame_count
+                        ? "Visual search"
+                        : v.cue_count
+                          ? "Transcript"
+                          : "Playback"}
+                    </span>
+                    <ChevronRight size={17} />
+                  </Link>
+                  {v.can_reindex && (
+                    <button
+                      type="button"
+                      className="reindex-video"
+                      aria-label={"Reindex video " + v.title}
+                      title="Reindex video and keep transcript corrections"
+                      disabled={!!busy}
+                      onClick={() => start(v.id, "all")}
+                    >
+                      <RefreshCw size={15} />
+                      <span>{busy === v.id ? "Starting…" : "Reindex"}</span>
+                    </button>
+                  )}
+                  {onDelete && (
+                    <DeleteRecording api={api} recording={v} done={onDelete} />
+                  )}
+                </div>
+                <Recovery
+                  api={api}
+                  root={root}
+                  jobs={v.resumable}
+                  title={v.title}
+                />
               </div>
             ))}
           </div>

@@ -22,6 +22,7 @@ import {
 import { post, type Client, RequestError } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 import { Preview } from "../library/Preview";
+import { labels } from "./Recovery";
 import "./jobs.css";
 
 interface Job {
@@ -66,21 +67,6 @@ const filters: Record<string, string[]> = {
   Paused: ["paused"],
   "Needs attention": ["failed"],
   Finished: ["committed", "cancelled"],
-};
-const labels: Record<string, string> = {
-  mask: "SAM 2.1 object tracking",
-  scene: "Scene segmentation",
-  sound: "Sound recognition",
-  object: "Object detection",
-  ocr: "On-screen text recognition",
-  face: "Face tracking",
-  voice: "Speaker diarization",
-  transcribe: "Whisper transcription",
-  reindex: "Refresh transcript and frames",
-  frames: "Frame indexing",
-  embeddings: "Rebuild search index",
-  subtitle: "Subtitle indexing",
-  playback: "Video processing",
 };
 function jobLabel(job: Job) {
   if (

@@ -23,6 +23,7 @@ from indexer.search.parse import parse_subtitles
 from indexer.search.track_ids import TrackRef
 from indexer.telemetry import emit, tracked
 
+from .jobs import resumable_jobs
 from .review import projected_revision, projected_text
 
 
@@ -101,6 +102,7 @@ async def video_page(db, user, rows, generation):
         else set()
     )
     clip_space = clips.active_space()
+    recovery = await resumable_jobs(db, user, allowed)
     rebuildable = set()
     if user.get("role") == "reviewer" and clips.allowed() and enabled():
         candidates = [row.revision for row in rows if row.has_video and row.revision in allowed]
@@ -117,6 +119,7 @@ async def video_page(db, user, rows, generation):
                     "frame_count": 0,
                     "clip_count": 0 if clip_space and row.has_video else None,
                     "can_reindex": row.revision in rebuildable,
+                    "resumable": recovery.get(row.revision, []),
                     "cue_count": 0,
                 }
             )

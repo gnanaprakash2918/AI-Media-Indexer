@@ -69,6 +69,7 @@ export function Workspace({
     invalidate();
   }
   const [snapshot, refreshSnapshot] = useState(0);
+  const [recordingVersion, refreshRecordings] = useState(0);
   // Scope derived data to the published index without replacing the player,
   // search session, upload form or event stream on each publication.
   const { graph, conversation } = useMemo(
@@ -93,6 +94,16 @@ export function Workspace({
     };
     window.addEventListener("storage", changed);
     const events = new EventSource("/api/v1" + prefix + "/events");
+    // Coalesce replayed completions, failures and pauses. Only the recording
+    // lists need new rows. Keep selected files, filters and search mounted.
+    let pendingRefresh: number | undefined;
+    events.addEventListener("job.progress", () => {
+      if (controller.signal.aborted || pendingRefresh !== undefined) return;
+      pendingRefresh = window.setTimeout(() => {
+        pendingRefresh = undefined;
+        refreshRecordings((version) => version + 1);
+      }, 500);
+    });
     events.onopen = () => log("DEBUG", "stream.open");
     events.onerror = () => {
       if (!controller.signal.aborted && document.visibilityState === "visible")
@@ -116,6 +127,7 @@ export function Workspace({
       }
     });
     return () => {
+      clearTimeout(pendingRefresh);
       window.removeEventListener("storage", changed);
       events.close();
       controller.abort();
@@ -131,7 +143,7 @@ export function Workspace({
               library.actions.includes("read") ? (
                 <Home
                   api={api}
-                  snapshot={snapshot}
+                  snapshot={snapshot + recordingVersion}
                   root={root}
                   canImport={library.actions.includes("import")}
                   onDelete={
@@ -155,6 +167,8 @@ export function Workspace({
                   <ImportWizard
                     api={api}
                     root={root}
+                    snapshot={snapshot + recordingVersion}
+                    canRead={library.actions.includes("read")}
                     reviewer={library.actions.includes("review")}
                     user={session.principal_id}
                   />

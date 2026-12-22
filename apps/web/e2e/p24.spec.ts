@@ -2,6 +2,126 @@ import { test, expect } from "@playwright/test";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
+
+test("ingest lists the whole library separately from imports and resumes only interrupted stages", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    class Stream extends EventTarget {
+      changed = () => this.dispatchEvent(new MessageEvent("job.progress"));
+      constructor() {
+        super();
+        window.addEventListener("stage-changed", this.changed);
+      }
+      close() {
+        window.removeEventListener("stage-changed", this.changed);
+      }
+    }
+    Object.defineProperty(window, "EventSource", { value: Stream });
+  });
+  const records = Array.from({ length: 24 }, (_, index) => ({
+    id: crypto.randomUUID(),
+    title: index === 0 ? "Hosted video" : "Saved " + index + ".mp4",
+    duration_ms: 9000,
+    frame_count: 9,
+    clip_count: 4,
+    cue_count: 0,
+    can_reindex: true,
+    resumable:
+      index === 0
+        ? [{ id: "failed", stage: "embeddings", revision: 9, state: "failed" }]
+        : index === 23
+          ? [
+              {
+                id: "interrupted",
+                stage: "face",
+                revision: 11,
+                state: "interrupted",
+              },
+            ]
+          : [],
+  }));
+  const pending = {
+    id: crypto.randomUUID(),
+    title: "Unpublished.mp4",
+    job_id: "paused",
+    resumable: [
+      { id: "paused", stage: "playback", revision: 5, state: "paused" },
+    ],
+  };
+  await page.route("**/libraries/*/videos", (route) =>
+    route.fulfill({ json: { items: records } }),
+  );
+  await page.route("**/libraries/*/intake", (route) =>
+    route.fulfill({ json: { items: [pending] } }),
+  );
+  await page.route("**/videos/*/playback", (route) => route.abort());
+  const calls: unknown[] = [];
+  await page.route("**/jobs/*/actions", (route) => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({ json: { state: "ready" } });
+  });
+  await page.route(/\/jobs\/(failed|paused|interrupted)$/, (route) =>
+    route.fulfill({
+      json: {
+        id: "recovered",
+        stage: "embeddings",
+        state: "ready",
+        revision: 10,
+        attempts: 1,
+        created_at: "2026-12-19T12:00:00Z",
+      },
+    }),
+  );
+  await enter(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Ingest media" })
+    .click();
+  const saved = page.getByRole("region", { name: "Library recordings" });
+  await page.getByRole("button", { name: "View library (24)" }).click();
+  await expect(
+    saved.getByRole("heading", { name: "Hosted video" }),
+  ).toBeInViewport();
+  await expect(saved.locator(".info small").first()).not.toContainText(
+    "HOSTED VIDEO",
+  );
+  await expect(saved.locator(".recording-entry")).toHaveCount(24);
+  await expect(saved.getByRole("button", { name: /Resume/ })).toHaveCount(2);
+  await expect(saved.getByText("Unpublished.mp4")).toHaveCount(0);
+  await saved.getByLabel("Filter recordings").fill("Saved 23.");
+  await expect(saved.locator(".recording-entry")).toHaveCount(1);
+  await page
+    .getByLabel("Media file", { exact: true })
+    .setInputFiles(path.resolve("../../.local/fixtures/lantern.mp4"));
+  records[23].clip_count = 6;
+  await page.evaluate(() => window.dispatchEvent(new Event("stage-changed")));
+  await expect(saved.getByText(/6 clips/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Start upload" }),
+  ).toBeVisible();
+  await expect(saved.getByLabel("Filter recordings")).toHaveValue("Saved 23.");
+  await saved.getByRole("button", { name: /Resume/ }).click();
+  await expect(page).toHaveURL(/\/jobs\/interrupted$/);
+  await page.goBack();
+  await expect(saved.getByLabel("Filter recordings")).toHaveValue("Saved 23.");
+  await saved.getByLabel("Filter recordings").clear();
+  await saved
+    .getByRole("button", { name: /Resume Rebuild search index/ })
+    .click();
+  await expect(page).toHaveURL(/\/jobs\/failed$/);
+  await page.goBack();
+  await page
+    .locator(".job-entry")
+    .getByRole("button", { name: /Resume/ })
+    .click();
+  await expect(page).toHaveURL(/\/jobs\/paused$/);
+  expect(calls).toEqual([
+    { action: "resume", expected_revision: 11 },
+    { action: "retry", expected_revision: 9 },
+    { action: "resume", expected_revision: 5 },
+  ]);
+});
 test("Complete the library and intake screens", async ({ page }) => {
   await enter(page);
   await page

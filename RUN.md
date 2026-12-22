@@ -70,6 +70,18 @@ Reindexing uses the saved media, including downloaded videos. It rebuilds frames
 the enabled clip index and any transcript embeddings. It keeps manual corrections,
 works on silent videos and leaves the existing index available until publication.
 
+## Find library videos and resume indexing
+
+On **Ingest media**, choose **View library** to browse all published recordings
+you can access. Use **Unfinished imports** for recordings still awaiting
+review or their first index. Unreviewed media requires **Review upload**.
+
+On a paused, failed or interrupted stage, choose **Resume** to return it to
+the queue and follow progress in **Jobs**. The worker can restart the affected
+stage from the saved recording. Completed stages remain available. If a worker
+exits unexpectedly, allow up to a minute for its claim to expire. An available
+worker can pick up the job automatically.
+
 ## Resume an interrupted upload
 
 Keep the same tab open. A dropped request retries four times. Once **Resume upload** appears, click it. After a refresh, choose **Reselect recording**, select the original file and the same SRT if supplied, then choose **Resume upload**. The browser checks each saved part and sends only missing parts. The server keeps the transfer for 24 hours from its start.

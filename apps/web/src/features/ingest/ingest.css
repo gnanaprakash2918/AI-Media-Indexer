@@ -1,6 +1,20 @@
 .ingest > p {
   margin: -10px 0 28px;
 }
+.ingest-heading {
+  margin-bottom: 22px;
+}
+.ingest-heading h1 {
+  margin: 0;
+}
+.ingest-library,
+.ingest-unfinished {
+  margin-block: 28px;
+  scroll-margin-top: 88px;
+}
+.ingest-library .library-tools {
+  flex-wrap: wrap;
+}
 .ingest > p code {
   color: var(--ink);
 }
