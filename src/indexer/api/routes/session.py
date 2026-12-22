@@ -24,6 +24,10 @@ from indexer.providers.capabilities import local_channels
 
 from .links import link_import_enabled
 
+# Commit session creation and rotation before sending the cookie or redirect.
+# The next request may arrive on another connection immediately.
+issue_transaction = Depends(transaction, scope="function")
+
 
 @router.get("/auth/config")
 def auth_config() -> dict[str, Literal["local", "fixture", "oidc"]]:
@@ -110,7 +114,7 @@ async def issue(db, request, response, subject):
 
 
 @router.post("/local/session")
-async def open_local(request: Request, response: Response, db=Depends(transaction)) -> Session:
+async def open_local(request: Request, response: Response, db=issue_transaction) -> Session:
     if (
         settings.profile != "fixture"
         or settings.auth_mode != "local"
@@ -126,7 +130,7 @@ async def open_local(request: Request, response: Response, db=Depends(transactio
 
 @router.post("/fixture/session", include_in_schema=False)
 async def login(
-    actor: Actor, request: Request, response: Response, db=Depends(transaction)
+    actor: Actor, request: Request, response: Response, db=issue_transaction
 ) -> Session:
     if (
         settings.profile != "fixture"
@@ -212,7 +216,7 @@ def configure_oidc(app):
         return await client.authorize_redirect(request, callback_url)
 
     @app.get("/api/v1/auth/callback")
-    async def callback(request: Request, db=Depends(transaction)):
+    async def callback(request: Request, db=issue_transaction):
         try:
             token = await client.authorize_access_token(request)
         except (AuthlibBaseError, JoseError):

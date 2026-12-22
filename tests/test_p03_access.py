@@ -17,6 +17,37 @@ from tools.seed import identity, seed
 pytestmark = pytest.mark.usefixtures("fixture_accounts")
 
 
+@pytest.mark.parametrize("mode", ["local", "fixture"])
+async def test_session_is_usable_as_soon_as_the_cookie_is_sent(monkeypatch, mode):
+    await seed()
+    monkeypatch.setattr(settings, "auth_mode", mode)
+    base = "http://127.0.0.1/api/v1/"
+    observed = []
+
+    async def observe(scope, receive, send):
+        async def check(message):
+            if message["type"] == "http.response.start" and message["status"] == 200:
+                # A second connection can use the cookie before the first
+                # request finishes unwinding its dependencies.
+                cookie = httpx.Headers(message["headers"])["set-cookie"].split(";", 1)[0]
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app), base_url=base
+                ) as reader:
+                    result = await reader.get("session", headers={"Cookie": cookie})
+                    observed.append(result.status_code)
+            await send(message)
+
+        await app(scope, receive, check)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=observe), base_url=base
+    ) as client:
+        body = {"alias": "reviewer"} if mode == "fixture" else None
+        response = await client.post(f"{mode}/session", headers={"X-Indexer": "1"}, json=body)
+        response.raise_for_status()
+    assert observed == [200]
+
+
 def test_local_owner(monkeypatch):
     asyncio.run(seed())
     client = TestClient(app, client=("127.0.0.1", 54321))
