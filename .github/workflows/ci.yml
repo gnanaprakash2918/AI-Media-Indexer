@@ -24,10 +24,11 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src/indexer
       - run: uv run python -m tools.dev init
-      - run: docker compose --env-file .env -f infra/compose.yaml up -d --wait
-      - run: docker compose --env-file .env -f infra/compose.yaml wait bucket
+      - run: docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
+      - run: docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
       - run: uv run alembic upgrade head
       - run: uv run alembic upgrade head
+      - run: uv run alembic check
       - run: uv run python -m tools.dev seed
       - run: uv run python -m tools.make_fixture --out .local/fixtures
       - run: uv run python -m tools.openapi
@@ -41,7 +42,16 @@ jobs:
       - run: docker build -f infra/api.Dockerfile -t indexer-api:ci .
       - run: docker build -f infra/worker.Dockerfile -t indexer-worker:ci .
       - run: docker build -f infra/web.Dockerfile -t indexer-web:ci .
-      - run: docker run --rm --read-only indexer-api:ci python -c "from indexer.api.main import app"
+      - name: Verify offline API startup with synthetic identity settings
+        run: >-
+          docker run --rm --network none --read-only
+          -e PROFILE=base -e AUTH_MODE=oidc
+          -e OIDC_ISSUER=https://login.test
+          -e OIDC_CALLBACK=https://app.test/api/v1/auth/callback
+          -e OIDC_METADATA=https://login.test/.well-known/openid-configuration
+          -e SESSION_SECRET=synthetic-isolated-local-check-only
+          -e OIDC_CLIENT_ID=synthetic -e OIDC_CLIENT_SECRET=fixture
+          indexer-api:ci python -c "from indexer.api.main import app; assert app.state.oidc_issuer == 'https://login.test'"
       - run: docker run --rm --read-only indexer-worker:ci ffmpeg -version
       - run: docker run --rm --read-only --tmpfs /tmp --add-host api:127.0.0.1 indexer-web:ci nginx -t
   qualification:

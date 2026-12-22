@@ -25,8 +25,8 @@ Use Git, Docker Compose, FFmpeg with libx264 and FFprobe. From the repository ro
 
 ```sh
 uv run python -m tools.dev init
-docker compose --env-file .env -f infra/compose.yaml up -d --wait
-docker compose --env-file .env -f infra/compose.yaml wait bucket
+docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
+docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
 uv run alembic upgrade head
 uv run python -m tools.make_fixture --out .local/fixtures
 uv run python -m tools.dev seed

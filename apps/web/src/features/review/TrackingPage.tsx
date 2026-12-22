@@ -487,7 +487,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     const shown: VideoFrameRequestCallback = (_, meta) => {
       // A callback queued before a paused seek may still describe the old frame.
       // The seeked event owns the paused clock.
-      if (!v.paused && !v.seeking) handleTime(Math.round(meta.mediaTime * 1000));
+      if (!v.paused && !v.seeking)
+        handleTime(Math.round(meta.mediaTime * 1000));
       id = v.requestVideoFrameCallback(shown);
     };
     id = v.requestVideoFrameCallback(shown);

@@ -381,6 +381,18 @@ observations = evidence(
     col("provider_key"),
     col("provenance"),
     Index("observation_time", "library_id", "revision_id", "start_ms", "id"),
+    # Migration 004 creates both expressions explicitly after table.create().
+    # Describe them for schema comparison without emitting duplicate DDL.
+    Index(
+        "observation_terms",
+        text("to_tsvector('simple'::regconfig, text)"),
+        postgresql_using="gin",
+    ).ddl_if(callable_=lambda *args, **kwargs: False),
+    Index(
+        "observation_range",
+        text("int8range(start_ms, end_ms, '[)'::text)"),
+        postgresql_using="gist",
+    ).ddl_if(callable_=lambda *args, **kwargs: False),
 )
 links = scoped(
     4,

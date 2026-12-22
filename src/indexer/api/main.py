@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from indexer.db.session import engine, settings
@@ -53,6 +55,16 @@ def create_app() -> FastAPI:
     app.include_router(library)
 
     app.add_middleware(RequestLog)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, error):
+        # Validation inputs, messages and even dictionary keys may contain private text.
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": [{"loc": ["request"], "msg": "Invalid request", "type": "value_error"}]
+            },
+        )
 
     @app.get("/health/live")
     def health() -> dict[str, str]:
