@@ -70,8 +70,10 @@ test("compare original subtitles with Whisper without interrupting playback", as
     .getByRole("main")
     .getByRole("link", { name: "Tracking & masks", exact: true })
     .click();
-  await expect(picker).toBeVisible();
+  // Both pages have a caption picker while only tracking has this timeline.
+  await expect(page.getByLabel("Tracking position")).toHaveValue("4000");
   await picker.selectOption("both");
+  await expect(picker).toHaveValue("both");
   await expect(caption).toContainText("Original line");
   await expect(caption).toContainText("Blue Lantern");
   expect(

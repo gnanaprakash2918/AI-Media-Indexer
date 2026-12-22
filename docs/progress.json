@@ -810,13 +810,13 @@
             "p28"
           ],
           "exit": 0,
-          "seconds": 18.843
+          "seconds": 20.562
         }
       ],
       "blocked_by": [
         "Live provider delivery, language tag accuracy, long-recording behavior, display scaling beyond the tested viewports and assistive-technology validation remain open."
       ],
-      "revision_or_diff_id": "c56dc2df97a6d893bc0813cc95a171dce62a387c99d680df7b935522d1dba331",
+      "revision_or_diff_id": "d84c8a4d22d8476e5c28dbc1be432e7d2b3d82db967aa5c5fdfb73b98659d9f2",
       "receipt": "docs/receipts/P28.md"
     },
     "P29": {
