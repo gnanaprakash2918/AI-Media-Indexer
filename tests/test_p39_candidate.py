@@ -1,4 +1,7 @@
 import io
+import json
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -6,6 +9,36 @@ import pytest
 
 from tools import release
 from tools.release import allowed, state
+
+
+def test_architecture_handoff_is_navigable():
+    guide = Path("docs/architecture.md")
+    content = guide.read_text(encoding="utf-8")
+    assert allowed(guide.as_posix())
+    assert "(docs/architecture.md)" in Path("README.md").read_text(encoding="utf-8")
+    for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", content):
+        if "://" not in target:
+            assert (guide.parent / target).exists(), target
+    for name in ("architecture.svg", "indexing-benchmark.svg"):
+        path = guide.with_name(name)
+        assert f"({name})" in content and allowed(path.as_posix())
+        svg = ET.parse(path).getroot()
+        assert svg.findtext("{*}title") and svg.findtext("{*}desc")
+
+
+def test_architecture_http_inventory():
+    paths = json.loads(Path("apps/web/openapi.json").read_bytes())["paths"]
+    library = "/api/v1/libraries/{library_id}"
+    prefixes = {"Root": "", "Library": library, "Video": library + "/videos/{video_id}"}
+    documented = set()
+    for row in Path("docs/architecture.md").read_text(encoding="utf-8").splitlines():
+        if not row.startswith("| "):
+            continue
+        scope = row.split("|")[1].strip()
+        if scope in prefixes:
+            for method, suffix in re.findall(r"`(GET|POST|PUT|DELETE) (/[^\s`]+)`", row):
+                documented.add((method.lower(), prefixes[scope] + suffix))
+    assert documented == {(method, path) for path, methods in paths.items() for method in methods}
 
 
 def test_manifest_tracks_the_migration_head(tmp_path):

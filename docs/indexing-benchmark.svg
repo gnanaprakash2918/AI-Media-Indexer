@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1800 1130" role="img" aria-labelledby="title desc">
+  <title id="title">AI Media Indexer — local architecture</title>
+  <desc id="desc">The React studio sends uploads to FastAPI for approval. A local worker
+  publishes transcript and visual embeddings to PostgreSQL before running selected CPU jobs.
+  Local files hold the media. Search combines evidence from the same recording and instant.
+  A reviewer can start a separate SAM mask from a clip. On a 75-second synthetic video, core
+  search was ready in 33 seconds and all automatic jobs took 5 minutes 52 seconds.</desc>
+  <defs>
+    <style>
+      text{font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#182336;font-size:19px}
+      .brand{font-size:42px;font-weight:730;letter-spacing:-1.6px}
+      .subtitle{font-size:29px;font-weight:460;letter-spacing:-.6px;fill:#566479}
+      .step{font-weight:720;letter-spacing:2px;font-size:17px;fill:#485770}
+      .num{font-weight:720;font-size:17px;fill:#6255ce;letter-spacing:.4px}
+      .title{font-weight:690;font-size:26px;letter-spacing:-.75px}
+      .label{font-weight:620;font-size:20px;letter-spacing:-.35px}
+      .body{fill:#495970;letter-spacing:-.25px}
+      .note{font-size:17px;fill:#516077;letter-spacing:-.15px}
+      .small{font-size:15px;letter-spacing:1.4px;font-weight:720}
+      .panel{fill:white;stroke:#d1d9e6;stroke-width:1.6}
+      .rule{stroke:#dce2ed;stroke-width:1.4}
+      .icon{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+      .arrow{stroke:#536581;stroke-width:2.6;fill:none;marker-end:url(#arrow)}
+      .prompt{stroke:#995714;stroke-width:2.6;stroke-dasharray:7 5;fill:none;marker-end:url(#amber)}
+      .purple{fill:#5a48c5}.teal{fill:#08756f}.white{fill:#fff}.light{fill:#ccd7ec}
+      .mono{font-variant-numeric:tabular-nums}
+    </style>
+    <marker id="arrow" orient="auto" markerWidth="13" markerHeight="14" refX="11" refY="7" markerUnits="userSpaceOnUse">
+      <path d="M0 0 12 7 0 14Z" fill="#536581"/>
+    </marker>
+    <marker id="amber" orient="auto" markerWidth="13" markerHeight="14" refX="11" refY="7" markerUnits="userSpaceOnUse">
+      <path d="M0 0 12 7 0 14Z" fill="#995714"/>
+    </marker>
+    <linearGradient id="db" x2="0.85" y2="1">
+      <stop stop-color="#202d49"/><stop offset="1" stop-color="#131e34"/>
+    </linearGradient>
+    <linearGradient id="disk">
+      <stop stop-color="#7f71ee"/><stop offset=".5" stop-color="#bbb4ff"/><stop offset="1" stop-color="#8377f2"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#e3e4ff"/><stop offset="1" stop-color="#b4acfa"/>
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1" fill="#dce2ed"/>
+    </pattern>
+    <!-- Line icons share a 24-unit grid. -->
+    <g id="wave" class="icon"><path d="M2 10v4m4-8v12m4-16v20m4-15v10m4-13v16m4-11v6"/></g>
+    <g id="image" class="icon">
+      <rect x="2.5" y="3.5" width="19" height="17" rx="3"/>
+      <circle cx="8" cy="9" r="1.7"/><path d="m3 18 5-4 3 2 5-6 5 6"/>
+    </g>
+    <g id="shield" class="icon"><path d="m12 2 9 3v6q0 7-9 11-9-4-9-11V5zM8 12l3 3 5-6"/></g>
+    <g id="film" class="icon">
+      <rect x="2" y="3" width="20" height="18" rx="2"/>
+      <path d="M6 3v18M18 3v18M2 9h4m12 0h4M2 15h4m12 0h4"/>
+    </g>
+    <g id="cube" class="icon"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7 5l9 5"/></g>
+    <g id="ocr" class="icon"><path d="M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M8 8h8m-4 0v8m-2 0h4"/></g>
+    <g id="face" class="icon">
+      <circle cx="12" cy="12" r="9.5"/><path d="M8.5 9v1m7-1v1M8 14q4 5 8 0"/>
+    </g>
+    <g id="sound" class="icon"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8m3-11q7 7 0 14"/></g>
+    <g id="glass" class="icon"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6"/></g>
+    <g id="graph" class="icon">
+      <path d="m7 10 9-4m-9 8 9 4"/><circle cx="5" cy="12" r="3"/>
+      <circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/>
+    </g>
+    <g id="layers" class="icon"><path d="m2 8 10-5 10 5-10 5zm0 5 10 5 10-5M2 17l10 5 10-5"/></g>
+    <g id="check" class="icon"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 3 3 5-6"/></g>
+    <g id="chip" class="icon">
+      <rect x="4" y="4" width="16" height="16" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/>
+      <path d="M9 1v3m6-3v3M9 20v3m6-3v3M1 9h3m-3 6h3m16-6h3m-3 6h3"/>
+    </g>
+    <g id="ridges">
+      <rect width="124" height="75" rx="9" fill="url(#sky)"/>
+      <circle cx="94" cy="21" r="10" fill="#fff7d6"/>
+      <path fill="#9c94ec" d="m0 52 29-28 36 32 18-18 41 24v4q0 9-9 9H9q-9 0-9-9Z"/>
+      <path fill="#6253ce" d="m0 61 38-19 25 14 35-11 26 12v9q0 9-9 9H9q-9 0-9-9Z"/>
+      <path fill="#392f82" d="m0 64 33-7 38 10 53-10v9q0 9-9 9H9q-9 0-9-9Z"/>
+    </g>
+    <g id="diskLayer">
+      <path d="M0 0v17c0 22 106 22 106 0V0" fill="url(#disk)"/>
+      <ellipse cx="53" rx="53" ry="16" fill="#d5d1ff"/>
+      <circle cx="88" cy="16" r="2.8" fill="#283355"/>
+    </g>
+  </defs>
+
+  <rect width="1800" height="1130" fill="#fff"/>
+  <rect y="119" width="1800" height="788" fill="#f7f9fc"/>
+  <rect y="119" width="1800" height="788" fill="url(#dots)" opacity=".72"/>
+  <path class="rule" d="M0 119h1800M0 907h1800"/>
+  <!-- The mark is the studio's existing playback icon. -->
+  <g transform="translate(60 30) scale(1.82)">
+    <rect width="32" height="32" rx="9" fill="#939aff"/>
+    <path d="M6 11V6h5m10 0h5v5m0 10v5h-5M11 26H6v-5" fill="none" stroke="#101633" stroke-width="2.25" stroke-linejoin="round"/>
+    <path d="M12 9.5v13L23 16Z" fill="#101633"/>
+  </g>
+  <text x="138" y="74" class="brand">AI Media Indexer</text>
+  <path d="M508 36v47" stroke="#cbd4e1" stroke-width="2"/>
+  <text x="538" y="71" class="subtitle">Local architecture</text>
+  <path d="M1317 61h50" class="arrow"/>
+  <text x="1382" y="68" class="body">Data flow</text>
+  <path d="M1524 61h50" class="prompt"/>
+  <text x="1589" y="68" class="body">On demand</text>
+
+  <!-- Column headings -->
+  <g transform="translate(0 171)">
+    <text x="60" class="num">01</text><text x="99" class="step">INGEST</text>
+    <text x="450" class="num">02</text><text x="491" class="step">INDEXING WORKER</text>
+    <text x="1034" class="num">03</text><text x="1075" class="step">STORAGE</text>
+    <text x="1408" class="num">04</text><text x="1450" class="step">SEARCH &amp; REVIEW</text>
+  </g>
+
+  <!-- Ingest and file storage -->
+  <g id="ingest">
+    <rect x="60" y="202" width="322" height="292" rx="22" class="panel"/>
+    <g transform="translate(122 225)">
+      <rect x="8" y="-5" width="124" height="75" rx="10" fill="#e5e4fa" stroke="#cbc9f3"/>
+      <use xlink:href="#ridges"/>
+      <circle cx="62" cy="38" r="17" fill="#191d41" fill-opacity=".86"/>
+      <path d="M58 30v16l13-8Z" fill="white"/>
+      <rect x="104" y="30" width="95" height="52" rx="12" fill="#17354a" stroke="#fff" stroke-width="3"/>
+      <path d="M117 53v6m5-11v16m5-23v30m5-21v12m5-18v24m5-21v18m5-12v6m5-16v26m5-20v14m5-24v34m5-27v20m5-12v4m5-10v16m5-12v8" stroke="#74ebcd" stroke-linecap="round" stroke-width="2.4"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="221" y="348" class="title">React studio</text>
+      <text x="221" y="378" class="body">Video or audio, optional SRT</text>
+    </g>
+    <path d="M84 400h274" class="rule"/>
+    <use xlink:href="#shield" x="86" y="426" color="#5a48c5"/>
+    <text x="123" y="441" class="label">FastAPI approval</text>
+    <text x="123" y="469" class="note">Review and queue jobs</text>
+
+    <rect x="60" y="552" width="322" height="310" rx="22" class="panel"/>
+    <g transform="translate(158 588)">
+      <path d="M0 14Q0 4 10 4h34l13 13h58q11 0 11 11v55H0Z" fill="#596a87"/>
+      <rect x="9" y="23" width="108" height="56" rx="7" fill="#e0e7f1"/>
+      <rect x="5" y="32" width="116" height="50" rx="6" fill="white"/>
+      <path d="M-4 49Q-5 39 6 39h114q11 0 10 10l-5 37q-1 10-11 10H12q-10 0-11-10Z" fill="#c9d7ed"/>
+      <path d="M52 55v25l22-12.5Z" fill="#445975"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="221" y="732" class="title">Local files</text>
+      <text x="221" y="769" class="body">Original media</text>
+      <text x="221" y="799" class="body">FFmpeg playback copy</text>
+      <text x="221" y="829" class="body">Saved mask images</text>
+    </g>
+  </g>
+
+  <!-- The primary job commits before any selected analysis runs. -->
+  <g id="worker">
+    <rect x="450" y="202" width="516" height="292" rx="22" fill="#f2f0ff" stroke="#bcb5f3" stroke-width="1.8"/>
+    <text x="479" y="248" class="title">Core index</text>
+    <rect x="839" y="220" width="98" height="36" rx="12" fill="#dfdbff"/>
+    <use xlink:href="#chip" transform="translate(852 228) scale(.82)" color="#5642bb"/>
+    <text x="881" y="244" class="small purple">GPU</text>
+    <text x="479" y="282" class="body">Prepare playback and publish the first results</text>
+    <path d="M479 305h458" stroke="#d4cff6" stroke-width="1.4"/>
+    <use xlink:href="#wave" transform="translate(480 337) scale(1.2)" color="#5a48c5"/>
+    <text x="527" y="345" class="label">Speech → Whisper large-v3-turbo</text>
+    <text x="527" y="374" class="body">Transcript or supplied SRT → BGE-M3</text>
+    <use xlink:href="#image" transform="translate(480 417) scale(1.2)" color="#5a48c5"/>
+    <text x="527" y="425" class="label">Visual embeddings</text>
+    <text x="527" y="454" class="body">SigLIP 2 · 1–5 frames/s for motion and cuts</text>
+
+    <rect x="450" y="552" width="516" height="310" rx="22" fill="#effaf8" stroke="#96d4cb" stroke-width="1.8"/>
+    <text x="479" y="597" class="title">Selected analyses</text>
+    <rect x="839" y="570" width="98" height="36" rx="12" fill="#d2f2ec"/>
+    <use xlink:href="#chip" transform="translate(852 578) scale(.82)" color="#08756f"/>
+    <text x="881" y="594" class="small teal">CPU</text>
+    <path d="M479 620h458" stroke="#c3e4df" stroke-width="1.4"/>
+    <g color="#08756f">
+      <use xlink:href="#cube" x="480" y="635"/><use xlink:href="#ocr" x="480" y="671"/>
+      <use xlink:href="#face" x="480" y="707"/><use xlink:href="#wave" x="480" y="743"/>
+      <use xlink:href="#sound" x="480" y="779"/><use xlink:href="#film" x="480" y="815"/>
+    </g>
+    <g font-weight="580">
+      <text x="519" y="654">Objects</text><text x="519" y="690">Screen text</text>
+      <text x="519" y="726">Face tracks</text><text x="519" y="762">Speaker diarization</text>
+      <text x="519" y="798">Sound events</text><text x="519" y="834">Scene cuts</text>
+    </g>
+    <g text-anchor="end">
+      <text x="937" y="654" class="body">YOLOX-S</text><text x="937" y="690" class="body">PP-OCRv4</text>
+      <text x="937" y="726" class="body">YuNet</text><text x="937" y="762" class="body">pyannote + ERes2Net</text>
+      <text x="937" y="798" class="body">Zipformer</text><text x="937" y="834" class="body">Frame differences</text>
+    </g>
+  </g>
+
+  <!-- Both publication paths write evidence on the same source clock. -->
+  <g id="store">
+    <rect x="1034" y="202" width="306" height="494" rx="22" fill="url(#db)"/>
+    <g transform="translate(1134 257)">
+      <use xlink:href="#diskLayer" y="48"/>
+      <use xlink:href="#diskLayer" y="24"/>
+      <use xlink:href="#diskLayer"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="1187" y="383" class="title white">PostgreSQL</text>
+      <text x="1187" y="416" class="light">Shared media timeline</text>
+    </g>
+    <path d="M1063 445h248" stroke="#42506b" stroke-width="1.5"/>
+    <g color="#b2acff">
+      <use xlink:href="#layers" x="1059" y="471"/>
+      <use xlink:href="#wave" x="1059" y="518"/>
+      <use xlink:href="#graph" x="1059" y="565"/>
+      <use xlink:href="#shield" x="1059" y="612"/>
+    </g>
+    <text x="1095" y="490" class="white">Frame &amp; text vectors</text>
+    <text x="1095" y="537" class="white">Timed captions</text>
+    <text x="1095" y="584" class="white">Tracks &amp; labels</text>
+    <text x="1095" y="631" class="white">Jobs &amp; permissions</text>
+  </g>
+
+  <g id="retrieval">
+    <rect x="1408" y="202" width="332" height="250" rx="22" class="panel"/>
+    <use xlink:href="#glass" transform="translate(1433 223) scale(1.23)" color="#5a48c5"/>
+    <text x="1477" y="248" class="title">Hybrid search</text>
+    <text x="1433" y="284" class="body">Text, scene or track ID</text>
+    <path d="M1433 303h282" class="rule"/>
+    <text x="1433" y="337" class="label">Align by source and time</text>
+    <text x="1433" y="368" class="body">Reciprocal rank fusion</text>
+    <path d="M1433 389h282" class="rule"/>
+    <use xlink:href="#check" x="1433" y="406" color="#08756f"/>
+    <text x="1469" y="425" class="note">Ask checks sources and retries</text>
+
+    <rect x="1408" y="506" width="332" height="190" rx="22" class="panel"/>
+    <g transform="translate(1433 530)">
+      <rect width="282" height="56" rx="9" fill="#182540"/>
+      <path d="M16 19v18l15-9Z" fill="white"/>
+      <g transform="translate(45 8) scale(.52 .53)">
+        <use xlink:href="#ridges"/><use xlink:href="#ridges" x="132"/>
+      </g>
+      <rect x="181" y="8" width="56" height="40" rx="4" fill="#234962"/>
+      <path d="M188 25v6m5-10v14m5-18v22m5-15v8m5-18v28m5-22v16m5-19v22m5-14v6m5-10v14" stroke="#70e4ca" stroke-linecap="round" stroke-width="2.5"/>
+      <rect x="241" y="8" width="32" height="40" rx="4" fill="#395374"/>
+      <path d="M128-3v62" stroke="#ffbf68" stroke-width="3"/>
+      <path d="m121-3 7 9 7-9Z" fill="#ffbf68"/>
+    </g>
+    <text x="1433" y="630" class="title">Playable clips</text>
+    <text x="1433" y="664" class="body">Scores, sources &amp; graph</text>
+  </g>
+
+  <!-- Tracking requires the reviewer's selection, separate from automatic jobs. -->
+  <g id="mask">
+    <rect x="1034" y="750" width="706" height="112" rx="22" fill="#fff8ed" stroke="#e6c28c" stroke-width="1.8"/>
+    <g transform="translate(1061 777)">
+      <path d="M0 14V0h14m28 0h14v14m0 28v14H42m-28 0H0V42" fill="none" stroke="#995714" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M13 24 27 9 44 19 41 41 22 47 10 36Z" fill="#ffd599" stroke="#a7611c" stroke-width="2"/>
+      <circle cx="27" cy="28" r="5" fill="#995714"/>
+    </g>
+    <text x="1146" y="795" class="title">SAM 2.1 Tiny</text>
+    <text x="1146" y="830" class="body">Select a target to segment and track it across frames.</text>
+  </g>
+
+  <!-- Connectors and publication order -->
+  <path class="arrow" d="M382 439h61"/>
+  <path class="arrow" d="M221 494v55"/>
+  <path class="arrow" d="M382 707h65"/>
+  <path class="arrow" d="M708 494v55"/>
+  <text x="725" y="529" class="note">Once search is ready</text>
+  <path class="arrow" d="M966 327h65"/>
+  <path class="arrow" d="M966 600h65"/>
+  <path class="arrow" d="M1340 327h65"/>
+  <path class="arrow" d="M1574 452v51"/>
+  <path class="prompt" d="M1574 696v51"/>
+  <path class="prompt" d="M1187 750v-51"/>
+
+  <!-- Measured stage costs, grouped by work type. Values are rounded to seconds. -->
+  <g id="timing" class="mono">
+    <text x="60" y="965" class="title">Baseline time</text>
+    <text x="264" y="964" class="body">75 s synthetic video · 1080p at 30 fps · Ryzen 7 7435HS + RTX 4060 Laptop</text>
+    <text x="1740" y="965" text-anchor="end" class="title">5 min 52 s total</text>
+    <clipPath id="bar"><rect x="60" y="997" width="1680" height="22" rx="8"/></clipPath>
+    <g clip-path="url(#bar)">
+      <rect x="60" y="997" width="155" height="22" fill="#7360df"/>
+      <rect x="219" y="997" width="688" height="22" fill="#117d79"/>
+      <rect x="911" y="997" width="540" height="22" fill="#57bfb6"/>
+      <rect x="1455" y="997" width="285" height="22" fill="#8e9eb7"/>
+    </g>
+    <g transform="translate(0 1071)">
+      <circle cx="69" cy="-7" r="8" fill="#7360df"/>
+      <text x="91" class="body">Core search ready</text><text x="279" class="label">33 s</text>
+      <circle cx="499" cy="-7" r="8" fill="#117d79"/>
+      <text x="521" class="body">Object detection</text><text x="697" class="label">145 s</text>
+      <circle cx="961" cy="-7" r="8" fill="#57bfb6"/>
+      <text x="983" class="body">Screen text (OCR)</text><text x="1171" class="label">114 s</text>
+      <circle cx="1413" cy="-7" r="8" fill="#8e9eb7"/>
+      <text x="1435" class="body">Other analyses</text><text x="1594" class="label">60 s</text>
+    </g>
+  </g>
+</svg>

@@ -6,11 +6,13 @@ For color-coded API, worker, web and browser diagnostics, see [logging and troub
 
 Open **Faces & voices** to [review automatic groups](docs/ui.md#automatic-face-and-voice-groups). Face tracking and voice separation group similar tracks locally within each approved recording. For older indexes, **Group similar** compares untouched tracks and preserves manual edits.
 
-## Local architecture
+## Architecture
 
-[![From upload to playable clips, including the core index, six optional analyses and prompted mask tracking](docs/architecture.svg)](docs/architecture.svg)
+Read the [end-to-end architecture](docs/architecture.md) for the request and worker flows, data model, permissions, search ranking, review, recovery and HTTP inventory. It traces the **Blue Lantern** fixture from upload to a cited moment and separates local behavior from open release work.
 
-Frame and transcript search become available when the core job commits. Each selected analysis adds results as it finishes. The timings show one synthetic 75-second video with all six analyses enabled. They exclude upload and on-demand mask tracking.
+[![How the studio, API, worker and private stores turn a reviewed recording into a searchable, playable moment](docs/architecture.svg)](docs/architecture.svg)
+
+The [indexing benchmark](docs/indexing-benchmark.svg) shows one synthetic 75-second video with all six analyses enabled. Its timings exclude upload and on-demand mask tracking.
 
 ## Setup
 
