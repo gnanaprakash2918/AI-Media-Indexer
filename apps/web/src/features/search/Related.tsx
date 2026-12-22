@@ -3,6 +3,7 @@ import { ObjectLookup } from "../search/ObjectLookup";
 import { Clip, ClipLink, timeSpan } from "./Clip";
 import { matchEnd, type Timing } from "./clipBounds";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
+import { section } from "./resultOrder";
 import { Link } from "react-router-dom";
 import type { VisualResult } from "./FrameSearch";
 import { ScanSearch } from "lucide-react";
@@ -53,7 +54,7 @@ interface Scene extends Timing {
   alignment?: "overlap" | "single";
   excerpt?: string;
 }
-export function Related({
+export function relatedSections({
   api,
   root,
   result,
@@ -75,129 +76,148 @@ export function Related({
   const reranked = mixed.some((s) => s.explanation?.rerank);
   const scenes = reranked ? result.items : mixed;
   const hasEvents = scenes.some((s) => eventTypes.some((k) => s.matches[k]));
-  const visualPanel = frames && !result.constrained && (
-    <section className="visual-results" aria-label="Visual matches">
-      <div className="row">
-        <ScanSearch size={20} />
-        <h2>Visual matches</h2>
-        <small className="end">SigLIP 2</small>
-      </div>
-      {frames.frame_count ? (
-        <>
-          <p role="status">
-            {frames.frame_count.toLocaleString()} frames searched across{" "}
-            {frames.video_count}{" "}
-            {frames.video_count === 1 ? "recording" : "recordings"}
-            {language ? " · Language filters apply to transcripts only" : ""}
-          </p>
-          <div className="frame-strip">
-            {frames.items.map((hit) => (
-              <article key={hit.video_id + "/" + hit.start_ms}>
-                <ClipLink
-                  hit={hit}
-                  api={api}
-                  channel="visual"
-                  className="frame-match"
-                  to={
-                    root +
-                    "/video/" +
-                    hit.video_id +
-                    "/review?at=" +
-                    hit.start_ms
-                  }
-                >
-                  <Preview api={api} video={hit.video_id} at={hit.start_ms} />
-                  <time>{formatElapsed(hit.start_ms)}</time>
-                  <b dir="auto">{hit.title}</b>
-                  {!hit.explanation && (
-                    <small>Visual similarity {hit.score.toFixed(3)}</small>
-                  )}
-                </ClipLink>
-                <EvidenceScore info={hit.explanation} />
-                <Clip api={api} hit={hit} channel="visual" />
-                <ObjectLookup />
-              </article>
-            ))}
-          </div>
-        </>
-      ) : (
-        <p role="status">No searchable video frames in this selection.</p>
-      )}
-      {!!frames.unindexed_video_count && (
-        <p>
-          {frames.unindexed_video_count}{" "}
-          {frames.unindexed_video_count === 1 ? "video has" : "videos have"} no
-          current frame index.{" "}
-          <Link className="accent" to={root + "/player"}>
-            Open a video to index its frames
-          </Link>
-        </p>
-      )}
-    </section>
-  );
-  return (
+  const visualPanel =
+    frames && !result.constrained
+      ? section("visual", frames.items, (rows, first) => (
+          <section className="visual-results" aria-label="Visual matches">
+            <div className="row">
+              <ScanSearch size={20} />
+              <h2>Visual matches</h2>
+              <small className="end">SigLIP 2</small>
+            </div>
+            {frames.frame_count ? (
+              <>
+                {first && (
+                  <p role="status">
+                    {frames.frame_count.toLocaleString()} frames searched across{" "}
+                    {frames.video_count}{" "}
+                    {frames.video_count === 1 ? "recording" : "recordings"}
+                    {language
+                      ? " · Language filters apply to transcripts only"
+                      : ""}
+                  </p>
+                )}
+                <div className="frame-strip">
+                  {rows.map((hit) => (
+                    <article key={hit.video_id + "/" + hit.start_ms}>
+                      <ClipLink
+                        hit={hit}
+                        api={api}
+                        channel="visual"
+                        className="frame-match"
+                        to={
+                          root +
+                          "/video/" +
+                          hit.video_id +
+                          "/review?at=" +
+                          hit.start_ms
+                        }
+                      >
+                        <Preview
+                          api={api}
+                          video={hit.video_id}
+                          at={hit.start_ms}
+                        />
+                        <time>{formatElapsed(hit.start_ms)}</time>
+                        <b dir="auto">{hit.title}</b>
+                        {!hit.explanation && (
+                          <small>
+                            Visual similarity {hit.score.toFixed(3)}
+                          </small>
+                        )}
+                      </ClipLink>
+                      <EvidenceScore info={hit.explanation} />
+                      <Clip api={api} hit={hit} channel="visual" />
+                      <ObjectLookup />
+                    </article>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p role="status">No searchable video frames in this selection.</p>
+            )}
+            {first && !!frames.unindexed_video_count && (
+              <p>
+                {frames.unindexed_video_count}{" "}
+                {frames.unindexed_video_count === 1
+                  ? "video has"
+                  : "videos have"}{" "}
+                no current frame index.{" "}
+                <Link className="accent" to={root + "/player"}>
+                  Open a video to index its frames
+                </Link>
+              </p>
+            )}
+          </section>
+        ))
+      : null;
+  const combined = section("combined", scenes, (rows, first) => (
     <>
-      {result.more_screen_text && !result.limited_channels?.length && (
-        <p>
-          Screen text ranking uses the first 100 matching intervals. Narrow the
-          search to a recording to see more.
-        </p>
-      )}
-      {result.query_shortened && (
-        <p>
-          Similarity search used the first 160 characters. Transcript lookup
-          used the full query.
-        </p>
-      )}
-      {!hasEvents && !reranked && visualPanel}
-      {!!result.limited_channels?.length && (
-        <p role="status">
-          Showing a limited selection of {result.limited_channels.join(", ")}{" "}
-          matches. Narrow the recording or search the channel directly.
-        </p>
-      )}
-      {result.missing.length > 0 && (
-        <p>Unavailable channels · {result.missing.join(", ")}</p>
-      )}
-      {result.joint && (
-        <section className="paired-summary" aria-label="Shared moment">
-          <div className="row signal-labels">
-            <span className="alignment">Voice · {result.joint.voice}</span>
-            <span className="alignment">Topic · {result.joint.topic}</span>
-            <span className="alignment">Face · {result.joint.face}</span>
-          </div>
-          <p>Visual details · {result.joint.scene}</p>
-          <p role="status">
-            {scenes.length
-              ? `${scenes.length} candidate ${scenes.length === 1 ? "clip" : "clips"} · ${result.joint.frames} aligned ${result.joint.frames === 1 ? "frame" : "frames"}`
-              : result.joint.frames
-                ? "The tracks and topic overlap, but the sampled images did not support every visual clause."
-                : "No joint match. Check the face and voice labels, caption wording and frame index."}
-          </p>
-          <small>
-            Only overlapping evidence from one recording qualifies. Play the
-            clip to check the speaker, clothing, action and location.{" "}
-            <Link className="accent" to={root + "/people"}>
-              Review faces &amp; voices
-            </Link>
-          </small>
-        </section>
-      )}
-      {result.constrained && !result.joint && (
-        <div role="status" className="paired-summary">
-          {scenes.length
-            ? `${scenes.length} ranked clips · ${frames?.frame_count?.toLocaleString() ?? 0} indexed frames searched`
-            : "No indexed frame overlapped a matching caption."}
-          {result.has_more && " Showing the highest ranked clips."}
-          {!!frames?.unindexed_video_count && (
+      {first && (
+        <>
+          {result.more_screen_text && !result.limited_channels?.length && (
             <p>
-              {frames.unindexed_video_count} recordings lack a current frame
-              index.
+              Screen text ranking uses the first 100 matching intervals. Narrow
+              the search to a recording to see more.
             </p>
           )}
-        </div>
+          {result.query_shortened && (
+            <p>
+              Similarity search used the first 160 characters. Transcript lookup
+              used the full query.
+            </p>
+          )}
+          {!!result.limited_channels?.length && (
+            <p role="status">
+              Showing a limited selection of{" "}
+              {result.limited_channels.join(", ")} matches. Narrow the recording
+              or search the channel directly.
+            </p>
+          )}
+          {result.missing.length > 0 && (
+            <p>Unavailable channels · {result.missing.join(", ")}</p>
+          )}
+          {result.joint && (
+            <section className="paired-summary" aria-label="Shared moment">
+              <div className="row signal-labels">
+                <span className="alignment">Voice · {result.joint.voice}</span>
+                <span className="alignment">Topic · {result.joint.topic}</span>
+                <span className="alignment">Face · {result.joint.face}</span>
+              </div>
+              <p>Visual details · {result.joint.scene}</p>
+              <p role="status">
+                {scenes.length
+                  ? `${scenes.length} candidate ${scenes.length === 1 ? "clip" : "clips"} · ${result.joint.frames} aligned ${result.joint.frames === 1 ? "frame" : "frames"}`
+                  : result.joint.frames
+                    ? "The tracks and topic overlap, but the sampled images did not support every visual clause."
+                    : "No joint match. Check the face and voice labels, caption wording and frame index."}
+              </p>
+              <small>
+                Only overlapping evidence from one recording qualifies. Play the
+                clip to check the speaker, clothing, action and location.{" "}
+                <Link className="accent" to={root + "/people"}>
+                  Review faces &amp; voices
+                </Link>
+              </small>
+            </section>
+          )}
+          {result.constrained && !result.joint && (
+            <div role="status" className="paired-summary">
+              {scenes.length
+                ? `${scenes.length} ranked clips · ${frames?.frame_count?.toLocaleString() ?? 0} indexed frames searched`
+                : "No indexed frame overlapped a matching caption."}
+              {result.has_more && " Showing the highest ranked clips."}
+              {!!frames?.unindexed_video_count && (
+                <p>
+                  {frames.unindexed_video_count} recordings lack a current frame
+                  index.
+                </p>
+              )}
+            </div>
+          )}
+        </>
       )}
-      {scenes.length > 0 && (
+      {rows.length > 0 && (
         <>
           <h2>
             {result.joint
@@ -216,7 +236,7 @@ export function Related({
                 : "Play the clip to check what appears on screen."}
           </small>
           <div className="cards">
-            {scenes.map((item) => {
+            {rows.map((item) => {
               const { frame, transcript, keyword, ocr } = item.matches;
               const events = eventTypes.filter((kind) => item.matches[kind]);
               const at =
@@ -336,7 +356,7 @@ export function Related({
           </div>
         </>
       )}
-      {(hasEvents || reranked) && visualPanel}
     </>
-  );
+  ));
+  return visualPanel ? [combined, visualPanel] : [combined];
 }

@@ -1,4 +1,5 @@
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
+import { ranked } from "./resultOrder";
 import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
@@ -210,7 +211,7 @@ export function SequenceSearch({
             {result.visual && "Review visual suggestions in the clip."}
           </p>
           <div className="cards">
-            {result.items.map((hit) => (
+            {ranked(result.items).map((hit) => (
               <article key={hit.video_id + hit.start_ms} className="panel card">
                 <ClipLink
                   api={api}

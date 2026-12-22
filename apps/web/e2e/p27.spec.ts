@@ -1,6 +1,89 @@
 import { searchResponse } from "./searchResponse";
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
+
+test("All media shows higher confidence first across result types and breaks ties by relevance", async ({
+  page,
+}) => {
+  await enter(page);
+  const recording = await page
+    .getByRole("link", { name: /lantern.mp4/ })
+    .first()
+    .getAttribute("href");
+  const video_id = recording!.split("/video/")[1].split("/")[0];
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const hit = (
+    title: string,
+    confidence: number,
+    score: number,
+    start_ms: number,
+  ) => ({
+    video_id,
+    title,
+    id: title,
+    start_ms,
+    end_ms: start_ms + 600,
+    excerpt: title,
+    language: "en",
+    score,
+    rank_score: score,
+    explanation: {
+      confidence,
+      score,
+      reason: "terms",
+      metric: "fusion",
+      signals: [],
+      votes: [],
+    },
+    matches: { transcript: { at: start_ms, score } },
+  });
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "complete",
+        citations: [],
+        items: [hit("Exact phrase", 3, 1, 4000)],
+        retrieval: {
+          missing: [],
+          items: [
+            hit("Weak", 0, 0.95, 0),
+            hit("Related", 1, 0.8, 1000),
+            hit("Second", 2, 0.2, 2000),
+            hit("First", 2, 0.6, 3000),
+          ],
+          visual: {
+            frame_count: 120,
+            video_count: 1,
+            items: [hit("Still", 1, 0.4, 5000)],
+          },
+        },
+      },
+    }),
+  );
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill("sort these moments");
+  await box.press("Enter");
+  const badges = page.locator(".search-page .evidence-level");
+  await expect(badges).toHaveText(
+    [3, 2, 2, 1, 1, 0].map((level) => "Confidence " + level + "/3"),
+  );
+  await expect(page.locator(".cards .card h2")).toHaveText([
+    "First",
+    "Second",
+    "Related",
+    "Weak",
+  ]);
+  await expect(page.getByText(/120 frames searched/)).toHaveCount(1);
+  await page.locator(".cards .card").first().getByRole("link").first().click();
+  await page.getByRole("button", { name: "Close clip" }).click();
+  await expect(page.locator(".cards .card h2")).toHaveText([
+    "First",
+    "Second",
+    "Related",
+    "Weak",
+  ]);
+});
+
 test("Present results, explanations and grounded answers", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();

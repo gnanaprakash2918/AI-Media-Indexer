@@ -19,6 +19,7 @@ import { Clip, ClipLink } from "../search/Clip";
 import { formatElapsed } from "../review/clock";
 import { moment, type ToolProps, useLoad, type Video } from "./RecordingTool";
 import { EvidenceScore, AnswerBasis } from "../search/EvidenceScore";
+import { ranked } from "../search/resultOrder";
 import { TrackIdentity } from "../search/TrackIdentity";
 import "./ask.css";
 
@@ -223,7 +224,7 @@ export function Ask({
     mode(t.scope);
     input.current?.focus();
   }
-  const hits = result?.items ?? [];
+  const hits = ranked(result?.items ?? []);
   const ordered = citation
     ? [citation, ...hits.filter((h) => h !== citation)]
     : hits;

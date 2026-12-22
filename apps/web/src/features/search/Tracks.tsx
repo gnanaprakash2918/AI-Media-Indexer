@@ -1,5 +1,6 @@
 import { RecordingAccess, RecordingShelf } from "../library/RecordingShelf";
 import { useViewState } from "../../app/ViewHistory";
+import { ranked } from "./resultOrder";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracks.css";
 import { TrackIdentity } from "./TrackIdentity";
@@ -680,7 +681,7 @@ export function TrackResults({
     );
   return (
     <div className="track-results">
-      {page.items.map((hit) => (
+      {ranked(page.items).map((hit) => (
         <article key={hit.fragment_id} className="panel track-result">
           <ClipLink
             api={api}

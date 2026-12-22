@@ -750,7 +750,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.265
+          "seconds": 4.375
         },
         {
           "command": [
@@ -763,13 +763,13 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 47.688
+          "seconds": 42.562
         }
       ],
       "blocked_by": [
         "Not verified against personal recordings or translated questions. Long-library UI performance, independent precision labels and human review remain open."
       ],
-      "revision_or_diff_id": "f97f806ae59e68016dd60f0fe9bdc9f4f1fc1b82a7666f4d6b15fe7d9b4ede78",
+      "revision_or_diff_id": "e76506701e51a77e09bc38c894ee8b8bd6e9518b3e4c09b9d650e826283c2bd8",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

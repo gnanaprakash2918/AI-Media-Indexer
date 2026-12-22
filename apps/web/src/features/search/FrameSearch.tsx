@@ -1,4 +1,5 @@
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
+import { ranked } from "./resultOrder";
 import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
@@ -141,7 +142,7 @@ export function FrameSearch({
               : "No indexed frames yet. Open a recording and select Index video frames."}
           </p>
           <div className="cards">
-            {result.items.map((r) => (
+            {ranked(result.items).map((r) => (
               <article
                 className="panel card"
                 key={r.video_id + ":" + r.start_ms}

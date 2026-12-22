@@ -340,6 +340,8 @@ Open **Why this clip**, **Why this matched** or **Why this ranked** on a result.
 
 **Rerank score** compares the strongest candidates for this request. Expand the details to see the original position, the initial score and which second pass ran. **Local MiniLM** checks relevant text against the query. **Indexed signals only** uses the existing matches. Joint searches check how well the weakest requested visual detail ranked. Individual score scales differ. See [second-pass ranking](evaluation.md#local-second-pass-ranking).
 
+Search shows the highest confidence first, from **3/3** down to **0/3**, across transcript, scene, frame and track results. Within a result type, ties use the rerank score when available or the original comparable score. Equal scores keep their original order. Clips without a confidence rating come last.
+
 **Confidence** uses a four-level evidence scale. A score of 0/3 means the check failed or similarity was nonpositive. A score of 1/3 marks a suggestion, 2/3 marks a matching condition, and 3/3 marks a checked source. For an exact quote, 3/3 means the text appears in the current caption. Playback is still needed to check whether the caption accurately reflects speech. The evidence level cannot establish who spoke or turned up in a scene. See [score calculations](evaluation.md#auditing-result-scores).
 
 ## Find clips by face or voice ID
