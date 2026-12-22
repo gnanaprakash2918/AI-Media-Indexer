@@ -188,7 +188,7 @@
             "typecheck"
           ],
           "exit": 0,
-          "seconds": 7.359
+          "seconds": 19.328
         },
         {
           "command": [
@@ -201,13 +201,13 @@
             "p05"
           ],
           "exit": 0,
-          "seconds": 23.36
+          "seconds": 30.547
         }
       ],
       "blocked_by": [
         "Full route and locale accessibility review, production identity and offline recovery qualification remain open."
       ],
-      "revision_or_diff_id": "ac9a649faacb4370d0b90a026964c714f8ca081806bfe891c42876438211dfa1",
+      "revision_or_diff_id": "fb1447c817e161ce23d32f2fe396541388c32e98cfc5439478be8e83f883ada6",
       "receipt": "docs/receipts/P05.md"
     },
     "P06": {

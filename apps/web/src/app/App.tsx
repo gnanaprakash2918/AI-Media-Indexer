@@ -59,7 +59,10 @@ export function App() {
       });
       if (!controller.signal.aborted) setSession(result);
     } catch {
-      if (!controller.signal.aborted) setError(true);
+      if (!controller.signal.aborted) {
+        setSession(undefined);
+        setError(true);
+      }
     } finally {
       if (!controller.signal.aborted) check(false);
     }

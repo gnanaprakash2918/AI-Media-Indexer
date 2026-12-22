@@ -1,4 +1,27 @@
 import { test, expect } from "@playwright/test";
+import { indexFixture } from "./studio";
+
+// The history cases need searchable media even on the first CI run, before P07.
+test.beforeAll(() => {
+  test.setTimeout(90000);
+  indexFixture();
+});
+
+test("failed history revalidation removes the previous library and navigation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await expect(page.getByLabel("Search subtitles")).toBeVisible();
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByLabel("Library", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+});
+
 test("the workspace opens once and keeps late results out of another library", async ({
   page,
 }) => {

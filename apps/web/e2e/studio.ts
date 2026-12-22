@@ -1,4 +1,22 @@
 import { expect, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+
+export function indexFixture() {
+  execFileSync(
+    "uv",
+    [
+      "run",
+      "python",
+      "-m",
+      "tools.dev",
+      "smoke",
+      "--base",
+      "http://127.0.0.1:18000",
+    ],
+    { cwd: "../..", stdio: "inherit", timeout: 80000 },
+  );
+}
+
 export async function enter(page: Page) {
   await page.goto("/");
   await expect(
