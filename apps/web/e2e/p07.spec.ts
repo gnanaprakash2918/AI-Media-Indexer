@@ -73,7 +73,10 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
     .getByRole("searchbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
-  await page.locator('a[href*="/video/' + videoId + '/review"]').click();
+  await page
+    .getByRole("link", { name: "Play moment in lantern.mp4 at 00:00:04.000" })
+    .and(page.locator('a[href*="/video/' + videoId + '/review"]'))
+    .click();
   const preview = page.getByRole("dialog", { name: "Clip preview" });
   await expect(preview.locator("video")).toHaveJSProperty("paused", false);
   await preview.getByRole("link", { name: "Open recording" }).click();

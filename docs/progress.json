@@ -259,7 +259,7 @@
             "tests/test_p07_subtitles.py"
           ],
           "exit": 0,
-          "seconds": 6.437
+          "seconds": 3.5
         },
         {
           "command": [
@@ -272,13 +272,13 @@
             "p07"
           ],
           "exit": 0,
-          "seconds": 24.829
+          "seconds": 62.031
         }
       ],
       "blocked_by": [
         "Production intake, arbitrary codecs, provider failures during publication and long-running recovery remain open."
       ],
-      "revision_or_diff_id": "ef207a9da9ed53a85cb02cd27f8a18dabff66a0b79117fa39384d11473322a71",
+      "revision_or_diff_id": "0005de1a96ca660c45bb58d8e9c44ed7c3bb778cd4d42f440d36ce6877dadadb",
       "receipt": "docs/receipts/P07.md"
     },
     "P08": {
