@@ -66,6 +66,22 @@ Keep the same tab open. A dropped request retries four times. Once **Resume uplo
 
 If the indicator stays on **Reconnecting**, check the API in tab 3 with `Invoke-RestMethod 'http://127.0.0.1:18001/health/ready'`. If the API is down, run the `uv run uvicorn` line from tab 1. Keep the worker running. Check **Unfinished imports** before starting over if the connection dropped during the final check. For a batch, stay on the queue and run the remaining entries again. Already queued jobs are skipped.
 
+## Search for an action
+
+Use **Search → All media** for a quick search across captions, frames and tracks.
+For a visual action, select a recording and switch to **Video clips**. Describe the
+action and run the search. The first request can take a minute while the GPU
+loads the local models. Open a result to play the four-second interval with
+your usual preview context.
+
+Clip search requires the [local clip models and an index for the selected model](docs/models.md#local-video-clip-embeddings).
+It ranks overlapping windows and checks up to eight candidates against the full
+description. Clips pass when the model favors yes over no. The ranking score
+combines the strength of that verdict with the original retrieval rank.
+An empty result means none of the checked clips
+passed. A brief action can still occur between sampled frames. **Video frames**
+provides a denser set of still images for manual review.
+
 ## Open a video's artifacts
 
 Open **Dashboard** and click a recording. Use the row below its thumbnail to switch between frames, transcript, faces, voices, masks, scenes, detected objects, screen text, sounds, graph and jobs. Choose **All recordings** in Search to return to library-wide results. See [the recording controls](docs/ui.md#browse-a-single-recording).

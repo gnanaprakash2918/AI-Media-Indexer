@@ -118,6 +118,7 @@ export function SearchPage({
     "Transcript",
     "Voices",
     "Video frames",
+    "Video clips",
     "Scene + speech",
     "Sequence",
   ] as const;
@@ -133,7 +134,7 @@ export function SearchPage({
   );
   const combined = tab === "Scene + speech",
     onlyText = tab === "Transcript",
-    visual = tab === "Video frames";
+    visual = tab === "Video frames" || tab === "Video clips";
   const [scene, setScene] = useViewState("SearchPage.scene", pair?.[1] ?? "");
 
   const [saved = [], setSaved] = useSearchResult<Saved[]>("saved");
@@ -615,7 +616,8 @@ export function SearchPage({
         <SequenceSearch key={video} video={video} api={api} root={root} />
       ) : visual ? (
         <FrameSearch
-          key={video}
+          key={tab + video}
+          clips={tab === "Video clips"}
           api={api}
           root={root}
           initial={query}

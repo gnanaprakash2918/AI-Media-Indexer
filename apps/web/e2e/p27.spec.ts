@@ -2,6 +2,73 @@ import { searchResponse } from "./searchResponse";
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
 
+test("clip search keeps verified moments on Back and separates no match from missing coverage", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const recording = page.getByRole("combobox", {
+    name: "Recording",
+    exact: true,
+  });
+  const id = await recording
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first()
+    .getAttribute("value");
+  await recording.selectOption(id!);
+  let searches = 0;
+  await page.route("**/search/clips", (route) => {
+    searches++;
+    expect(route.request().postDataJSON().video_id).toBe(id);
+    return route.fulfill({
+      json: {
+        clip_count: searches === 3 ? 0 : 7,
+        checked: searches === 3 ? 0 : 6,
+        unindexed_video_count: searches === 3 ? 1 : 0,
+        model: "test",
+        items:
+          searches === 1
+            ? [
+                {
+                  title: "lantern.mp4",
+                  video_id: id,
+                  start_ms: 2000,
+                  clip_start_ms: 2000,
+                  end_ms: 6000,
+                  score: 0.83,
+                },
+              ]
+            : [],
+      },
+    });
+  });
+  await page
+    .getByRole("button", { name: "Video clips", exact: true })
+    .click();
+  const field = page.getByLabel("Describe an action");
+  await field.fill("turning on a light");
+  await field.press("Enter");
+  await expect(page.getByText(/6 checked/)).toBeVisible();
+  await page.getByRole("link", { name: /Clip score 0.830/ }).click();
+  await page
+    .getByRole("dialog", { name: "Clip preview" })
+    .getByRole("link", { name: "Open recording" })
+    .click();
+  await expect(page).toHaveURL(/review/);
+  await page.goBack();
+  await expect(field).toHaveValue("turning on a light");
+  await expect(page.getByText(/6 checked/)).toBeVisible();
+  expect(searches).toBe(1);
+  await field.fill("moving a boat");
+  await field.press("Enter");
+  await expect(page.getByText(/No checked clip matched/)).toBeVisible();
+  await field.fill("green field");
+  await field.press("Enter");
+  await expect(page.getByText(/No indexed clips/)).toBeVisible();
+  await expect(page.getByText(/No checked clip matched/)).toHaveCount(0);
+});
+
 test("All media shows higher confidence first across result types and breaks ties by relevance", async ({
   page,
 }) => {

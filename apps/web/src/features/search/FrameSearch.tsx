@@ -5,7 +5,7 @@ import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { useState, useEffect, useRef } from "react";
 import { Search } from "lucide-react";
-import { post, type Client } from "../../api/client";
+import { post, RequestError, type Client } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 
@@ -23,22 +23,65 @@ export interface VisualResult {
     explanation?: Explanation;
   }[];
 }
+
+interface ClipResult extends Omit<VisualResult, "frame_count"> {
+  clip_count: number;
+  checked: number;
+  model: string;
+}
+
+function ClipSummary({ result }: { result: ClipResult }) {
+  if (!result.clip_count)
+    return (
+      <p role="status">
+        No indexed clips in this selection. Index video clips or use Video
+        frames.
+      </p>
+    );
+  return (
+    <div role="status">
+      <p>
+        {result.clip_count.toLocaleString()} clips searched · {result.checked}{" "}
+        checked · {result.items.length} matched
+      </p>
+      {!result.items.length && (
+        <p>
+          No checked clip matched the full description. Try a broader
+          description or search individual frames.
+        </p>
+      )}
+      {!!result.unindexed_video_count && (
+        <p>
+          Recordings without a clip index were skipped (
+          {result.unindexed_video_count}).
+        </p>
+      )}
+      <small>
+        {result.model} · Qwen3-VL reranker. Scores show relative relevance.
+        Confirm the action in the preview.
+      </small>
+    </div>
+  );
+}
 export function FrameSearch({
   api,
   root,
   initial = "",
   video,
+  clips = false,
 }: {
   api: Client;
   root: string;
   initial?: string;
   video?: string;
+  clips?: boolean;
 }) {
-  const [query, setQuery] = useViewState("FrameSearch.query" + video, () =>
+  const slot = clips ? "clips" : "frames";
+  const [query, setQuery] = useViewState(slot + ".query" + video, () =>
     initial.replace(/["“”]/g, "").slice(0, 160),
   );
   const [submitted, remember] = useViewState(
-    "frameSearch.submitted" + video,
+    slot + ".submitted" + video,
     false,
   );
   const active = useRef<AbortController | null>(null);
@@ -46,31 +89,31 @@ export function FrameSearch({
     if (submitted && !result) void search();
     return () => active.current?.abort();
   }, []);
-  const [result, setResult] = useSearchResult<VisualResult>(
-    "frames",
+  const [result, setResult] = useSearchResult<VisualResult | ClipResult>(
+    slot,
     JSON.stringify([video, query]),
   );
-  const activity = useSearchActivity("frames", !!result);
+  const activity = useSearchActivity(slot, !!result);
   const [pending, wait] = useState(false);
-  const [error, warn] = useState(false);
+  const [error, warn] = useState("");
   function reset() {
     active.current?.abort();
     activity.clear();
     remember(false);
     wait(false);
-    warn(false);
+    warn("");
     setResult(undefined);
   }
   async function search() {
     active.current?.abort();
-    activity.start("frames");
+    activity.start(slot);
     const ac = (active.current = new AbortController());
     remember(true);
     wait(true);
-    warn(false);
+    warn("");
     setResult(undefined);
     try {
-      const data = await api<VisualResult>("/search/frames", {
+      const data = await api<VisualResult | ClipResult>("/search/" + slot, {
         ...post({ query, video_id: video || null }),
         signal: ac.signal,
       });
@@ -78,11 +121,19 @@ export function FrameSearch({
         activity.finish();
         setResult(data);
       }
-    } catch {
+    } catch (e) {
       if (!ac.signal.aborted) {
         remember(false);
         activity.finish();
-        warn(true);
+        warn(
+          !clips
+            ? "Frame search unavailable. Check the local encoder in Settings or try a shorter description."
+            : e instanceof RequestError && e.status === 429
+              ? "Another local video check is running. Try again when it finishes."
+              : e instanceof RequestError && e.status === 409
+                ? "The library changed. Search again to check the current clips."
+                : "Clip search is unavailable. Check the local clip models and CLIP_MODEL setting, or use Video frames.",
+        );
       }
     } finally {
       if (!ac.signal.aborted) wait(false);
@@ -99,8 +150,12 @@ export function FrameSearch({
       >
         <div className="search-field">
           <input
-            aria-label="Describe a scene"
-            placeholder="Describe a scene, object or setting"
+            aria-label={clips ? "Describe an action" : "Describe a scene"}
+            placeholder={
+              clips
+                ? "Describe an action, like someone pouring tea"
+                : "Describe a scene, object or setting"
+            }
             maxLength={160}
             value={query}
             onChange={(e) => {
@@ -111,61 +166,71 @@ export function FrameSearch({
           />
           <button
             className="primary"
-            aria-label="Search frames"
+            aria-label={clips ? "Search clips" : "Search frames"}
             disabled={!query.trim() || pending}
           >
             <Search size={20} />
           </button>
         </div>
         <p>
-          SigLIP 2 compares your description with indexed frames. Open a result
-          to verify it in context.
+          {clips
+            ? "Search overlapping four-second clips. The local model checks actions across multiple frames. This takes longer than frame search."
+            : "SigLIP 2 compares your description with indexed frames. Open a result to verify it in context."}
         </p>
         <SearchActivity
           key={activity.run?.started}
           run={activity.run}
           stop={reset}
-          failed={error}
+          failed={!!error}
         />
-        {error && (
-          <p role="alert">
-            Frame search unavailable. Check the local encoder in Settings or try
-            a shorter description.
-          </p>
-        )}
+        {error && <p role="alert">{error}</p>}
       </form>
       {result && (
         <>
-          <p role="status">
-            {result.frame_count
-              ? result.frame_count + " frames searched · Closest matches"
-              : "No indexed frames yet. Open a recording and select Index video frames."}
-          </p>
+          {"clip_count" in result ? (
+            <ClipSummary result={result} />
+          ) : (
+            <p role="status">
+              {result.frame_count
+                ? result.frame_count + " frames searched · Closest matches"
+                : "No indexed frames yet. Open a recording and select Index video frames."}
+            </p>
+          )}
           <div className="cards">
-            {ranked(result.items).map((r) => (
-              <article
-                className="panel card"
-                key={r.video_id + ":" + r.start_ms}
-              >
-                <ClipLink
-                  hit={r}
-                  api={api}
-                  channel="visual"
-                  to={
-                    root + "/video/" + r.video_id + "/review?at=" + r.start_ms
-                  }
+            {ranked(result.items).map((item) => {
+              const r = clips ? { ...item, match_end_ms: item.end_ms } : item;
+              return (
+                <article
+                  className="panel card"
+                  key={r.video_id + ":" + r.start_ms}
                 >
-                  <Preview api={api} video={r.video_id} at={r.start_ms} />
-                  <h2 style={{ marginTop: 12 }}>{r.title}</h2>
-                  <time>{formatElapsed(r.start_ms)}</time>{" "}
-                  {!r.explanation && (
-                    <small>· Similarity {r.score.toFixed(3)}</small>
-                  )}
-                </ClipLink>
-                <EvidenceScore info={r.explanation} />
-                <Clip api={api} hit={r} channel="visual" />
-              </article>
-            ))}
+                  <ClipLink
+                    hit={r}
+                    api={api}
+                    channel="visual"
+                    to={
+                      root + "/video/" + r.video_id + "/review?at=" + r.start_ms
+                    }
+                  >
+                    <Preview api={api} video={r.video_id} at={r.start_ms} />
+                    <h2 style={{ marginTop: 12 }}>{r.title}</h2>
+                    <time>
+                      {formatElapsed(r.start_ms)}
+                      {clips && " – " + formatElapsed(r.end_ms)}
+                    </time>{" "}
+                    {clips ? (
+                      <small>· Clip score {r.score.toFixed(3)}</small>
+                    ) : (
+                      !r.explanation && (
+                        <small>· Similarity {r.score.toFixed(3)}</small>
+                      )
+                    )}
+                  </ClipLink>
+                  <EvidenceScore info={r.explanation} />
+                  <Clip api={api} hit={r} channel="visual" />
+                </article>
+              );
+            })}
           </div>
         </>
       )}

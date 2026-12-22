@@ -76,6 +76,11 @@ const stages = {
     "Comparing frames and captions",
     "Looking for similar scenes and related speech.",
   ],
+  clips: [
+    Video,
+    "Checking actions in video clips",
+    "Comparing your description with short clips, then checking the strongest candidates across several frames.",
+  ],
   frames: [
     Images,
     "Comparing video frames",
