@@ -682,6 +682,33 @@
             "title": "State",
             "type": "string"
           },
+          "subtitle_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Language"
+          },
+          "subtitle_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "uploaded",
+                  "host",
+                  "automatic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Source"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1180,6 +1207,17 @@
           "expected_revision": {
             "title": "Expected Revision",
             "type": "integer"
+          },
+          "use_whisper": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Whisper"
           }
         },
         "required": [
@@ -1423,6 +1461,75 @@
           "value"
         ],
         "title": "Signal",
+        "type": "object"
+      },
+      "SourceCaptions": {
+        "properties": {
+          "has_audio": {
+            "title": "Has Audio",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCue"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "prefer_whisper": {
+            "title": "Prefer Whisper",
+            "type": "boolean"
+          },
+          "preview": {
+            "title": "Preview",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "preview",
+          "language",
+          "prefer_whisper",
+          "has_audio",
+          "items"
+        ],
+        "title": "SourceCaptions",
+        "type": "object"
+      },
+      "SourceCue": {
+        "properties": {
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "start_ms",
+          "end_ms",
+          "text",
+          "language"
+        ],
+        "title": "SourceCue",
         "type": "object"
       },
       "Step": {
@@ -4470,6 +4577,57 @@
           }
         },
         "summary": "Similar"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/source-captions": {
+      "get": {
+        "description": "Only the uploader can preview a restricted SRT or compare it with published speech.",
+        "operationId": "source_captions_api_v1_libraries__library_id__videos__video_id__source_captions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceCaptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Source Captions"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/timeline": {

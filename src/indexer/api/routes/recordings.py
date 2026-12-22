@@ -110,6 +110,16 @@ async def pending(user=Depends(require("review")), db=Depends(transaction)):
                 t.sources.c.state,
                 t.revisions.c.id.label("revision"),
                 latest_job.label("job_id"),
+                select(t.uploads.c.id)
+                .where(
+                    within(t.uploads, user),
+                    t.uploads.c.revision_id == t.revisions.c.id,
+                    t.uploads.c.kind.in_(("subtitle", "alternate_subtitle")),
+                    t.uploads.c.principal_id == user["principal_id"],
+                )
+                .correlate(t.revisions)
+                .exists()
+                .label("has_captions"),
             )
             .join(t.revisions, t.revisions.c.video_id == t.sources.c.id)
             .join(t.uploads, t.uploads.c.revision_id == t.revisions.c.id)
@@ -132,6 +142,7 @@ async def pending(user=Depends(require("review")), db=Depends(transaction)):
                 "title": row.title,
                 "state": row.state,
                 "job_id": row.job_id,
+                "has_captions": row.has_captions,
                 "resumable": recovery.get(row.revision, []),
             }
             for row in rows

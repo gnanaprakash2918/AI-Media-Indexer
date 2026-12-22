@@ -9,6 +9,25 @@ With local storage and the loopback owner, `GET /capabilities` returns
 `X-CSRF`, a fresh `Idempotency-Key` and a JSON body containing `url`, optional
 `language` and optional `subtitle` (UTF-8 SRT text up to 4 MiB). Retry a lost
 reply with the same key and body. Success returns a restricted recording.
+The response includes `subtitle_source` (`uploaded`, `host`, `automatic` or
+`null`) and `subtitle_language`. A supplied SRT takes priority. Otherwise
+yt-dlp tries published subtitles and then original automatic captions in
+the requested language. A generic language such as `ta` also accepts `ta-IN`.
+With `language=und`, the API uses the selected audio or recording language,
+then an unambiguous original track or the sole available caption language.
+It skips machine translations marked by YouTube. Direct SRT and WebVTT
+tracks up to 4 MiB are normalized to UTF-8 SRT and checked against the saved
+video duration. If no track matches, the API keeps one available alternative
+and defaults to Whisper for recordings with audio.
+
+The local uploader can preview up to eight cues (350 characters each) through
+`GET /videos/{video_id}/source-captions` before review. Set `use_whisper` on
+the review request to override the default. Choosing Whisper preserves the
+original SRT as an alternate track and indexes the speech transcript. Only
+the selected track is searched and editable. After publication the same
+endpoint returns the saved alternate for comparison, subject to current
+playback and search access. Silent recordings need no transcription.
+
 Use the normal review action to start indexing. Only import material you
 are authorized to download and process.
 

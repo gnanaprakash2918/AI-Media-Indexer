@@ -103,10 +103,16 @@ def test_youtube_selection_download_and_merge_with_synthetic_responses(tmp_path,
     )
     video_url = "https://example.org/video.mp4"
     audio_url = "https://example.org/tone.m4a"
+    caption_url = "https://example.org/subs?lang=ta"
     metadata = {
         "id": "abcdefghijk",
         "title": "Synthetic video",
         "duration": 14,
+        "subtitles": {
+            "en": [{"ext": "srt", "url": "https://example.org/english"}],
+            "ta-IN": [{"ext": "vtt", "url": caption_url}],
+        },
+        "automatic_captions": {"ta-orig": [{"ext": "vtt", "url": "https://example.org/asr"}]},
         "formats": [
             {"format_id": "1", "url": video_url, "vcodec": "avc1", "acodec": "none"},
             {"format_id": "2", "url": audio_url, "vcodec": "none", "acodec": "aac"},
@@ -114,13 +120,22 @@ def test_youtube_selection_download_and_merge_with_synthetic_responses(tmp_path,
     }
 
     def respond(self, request):
+        if request.url == caption_url:
+            content = (
+                b"WEBVTT\n\n00:00:04.000 --> 00:00:05.300 align:start\n<c>Blue</c> &amp; green\n"
+            )
+            return Response(io.BytesIO(content), request.url, {})
         path = {video_url: movie, audio_url: audio}[request.url]
         return Response(io.BytesIO(path.read_bytes()), request.url, {})
 
     monkeypatch.setattr(YoutubeIE, "_real_extract", lambda self, url: metadata.copy())
     monkeypatch.setattr(YoutubeDL, "urlopen", respond)
     url = "https://www.youtube.com/watch?v=abcdefghijk&list=PLexample"
-    assert hosted.fetch(url, tmp_path) == "Synthetic video"
+    assert hosted.fetch(url, tmp_path, language="ta") == "Synthetic video"
+    side = hosted.read_captions(tmp_path, 14000)
+    assert side.language == "ta" and side.source == "host"
+    assert side.data == b"1\n00:00:04,000 --> 00:00:05,300\nBlue & green\n"
+    assert hosted.read_captions(tmp_path, 2000) is None
     tracks = probe(hosted.remux(tmp_path))["streams"]
     assert {s["codec_type"] for s in tracks} == {"video", "audio"}
     metadata["is_live"] = True
@@ -129,6 +144,77 @@ def test_youtube_selection_download_and_merge_with_synthetic_responses(tmp_path,
     metadata.update(_type="playlist", entries=[])
     with pytest.raises(ValueError):
         hosted.fetch(url, tmp_path)
+
+
+def test_caption_languages_follow_audio_and_ignore_translations():
+    from yt_dlp import YoutubeDL
+
+    srt = "1\n00:00:01,000 --> 00:00:01,800\nTest"
+    en = {"ext": "srt", "data": srt}
+    ta = {"ext": "vtt", "data": "WEBVTT\n\n00:01.000 --> 00:02.000\nTest\n"}
+    info = {
+        "subtitles": {"en": [en]},
+        "automatic_captions": {
+            "ta-orig": [ta],
+            "hi": [{"ext": "vtt", "url": "https://example.org/watch?lang=ta&tlang=hi"}],
+        },
+    }
+    with YoutubeDL({"quiet": True}) as ydl:
+        alternate = hosted.find_captions(ydl, info, "hi")
+        assert alternate.language == "ta" and not alternate.matches
+        assert hosted.find_captions(ydl, info, "und").language == "ta"
+        assert hosted.find_captions(ydl, info, "ta").source == "automatic"
+        info["requested_formats"] = [{"acodec": "none"}, {"acodec": "aac", "language": "en-US"}]
+        assert hosted.find_captions(ydl, info, "und").language == "en"
+        assert hosted.find_captions(ydl, info, "ta").language == "ta"
+        info["requested_formats"][-1]["language"] = "te"
+        assert not hosted.find_captions(ydl, info, "und").matches
+        assert not hosted.find_captions(ydl, {"subtitles": {"en": [en], "ta": [ta]}}, "und").matches
+
+
+def test_rolling_auto_captions_keep_timing_and_skip_repeated_line():
+    from indexer.media.hosted_subtitles import to_srt
+    from indexer.media.subtitles import parse
+
+    vtt = """WEBVTT
+Kind: captions
+Language: ta
+
+00:00:01.000 --> 00:00:02.000 align:start position:0%
+வணக்கம்<00:00:01.200><c> உலகம்</c>
+
+00:00:02.000 --> 00:00:03.500
+வணக்கம் உலகம்
+அடுத்த வரி
+"""
+    data = to_srt(vtt.encode(), "vtt", automatic=True)
+    assert list(parse(data.decode())) == [(1000, 2000, "வணக்கம் உலகம்"), (2000, 3500, "அடுத்த வரி")]
+
+
+def test_bad_captions_do_not_break_video_or_contact_private_hosts(monkeypatch):
+    from yt_dlp import YoutubeDL
+    from yt_dlp.networking.exceptions import TransportError
+
+    requests = []
+
+    def fail(self, request):
+        requests.append(request.url)
+        raise TransportError("unavailable")
+
+    monkeypatch.setattr(YoutubeDL, "urlopen", fail)
+    info = {
+        "subtitles": {
+            "en": [
+                {"ext": "srt", "url": "http://127.0.0.1/subtitle.srt"},
+                {"ext": "srt", "url": "https://example.org/missing.srt"},
+                {"ext": "vtt", "data": "WEBVTT\n\ninvalid"},
+                {"ext": "srt", "data": "1\n00:00:00,000 --> 00:00:01,000\n" + "x" * 4_194_304},
+            ]
+        }
+    }
+    with YoutubeDL({"quiet": True}) as ydl:
+        assert hosted.find_captions(ydl, info, "en") is None
+        assert requests == ["https://example.org/missing.srt"]
 
 
 async def test_child_disallows_non_public_dns_result_and_aborts(tmp_path):
@@ -177,7 +263,7 @@ def test_link_failures_recheck_authority_and_remove_staging(local_owner, monkeyp
     monkeypatch.setattr(settings, "auth_mode", "local")
     for problem, status in [(hosted.TooLarge, 413), (ValueError, 422), (TimeoutError, 504)]:
 
-        async def fail(url, folder, disconnected, exc=problem):
+        async def fail(url, folder, disconnected, *, language, exc=problem):
             (folder / "video.part").write_bytes(b"partial")
             raise exc(url)
 
@@ -186,7 +272,7 @@ def test_link_failures_recheck_authority_and_remove_staging(local_owner, monkeyp
         assert response.status_code == status and "secret" not in response.text
         assert not list(settings.media_root.iterdir())
 
-    async def sign_out(url, folder, disconnected):
+    async def sign_out(url, folder, disconnected, *, language):
         movie, _ = make(folder)
         client.post("/api/v1/session/logout").raise_for_status()
         return movie, "Expired"
@@ -201,7 +287,8 @@ def test_link_to_review_search_playback_and_deletion(local_owner, monkeypatch):
     key = uuid4().hex
     calls = []
 
-    async def download(url, folder, disconnected):
+    async def download(url, folder, disconnected, *, language):
+        assert language is None
         calls.append(url)
         movie, _ = make(folder)
         return movie, "Lantern from the web"
@@ -227,6 +314,7 @@ def test_link_to_review_search_playback_and_deletion(local_owner, monkeypatch):
     assert response.status_code == 201 and "private" not in response.text
     result = response.json()
     assert result["title"] == "Lantern from the web" and result["state"] == "restricted"
+    assert result["subtitle_source"] == "uploaded" and result["subtitle_language"] == "en"
     assert send().json() == result
     assert send(language="hi").status_code == 409
     assert send(url="https://example.org/video.mp4").status_code == 409
@@ -260,3 +348,137 @@ def test_link_to_review_search_playback_and_deletion(local_owner, monkeypatch):
     assert hits.json()["items"][0]["video_id"] == result["video_id"]
     assert client.delete(video).status_code == 204
     assert client.get(video + "/playback").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "track,choice,whisper",
+    [
+        ("ta", None, False),
+        ("ta", True, True),
+        ("en", None, True),
+        ("en", False, False),
+        (None, None, True),
+    ],
+)
+def test_link_audio_uses_matching_host_captions_or_whisper(
+    local_owner, monkeypatch, track, choice, whisper
+):
+    from indexer.api.routes import uploads
+    from indexer.worker.stages import index as stages
+
+    client, root, csrf = local_owner
+    client.headers.update({"X-CSRF": csrf, "Idempotency-Key": uuid4().hex})
+    phrase = uuid4().hex
+
+    async def download(url, folder, disconnected, *, language):
+        assert language == "ta"
+        movie, _ = make(folder)
+        target = folder / "with-audio.mp4"
+        await asyncio.to_thread(
+            subprocess.run,
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-i",
+                str(movie),
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=14",
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                str(target),
+            ],
+            check=True,
+            timeout=20,
+        )
+        if track:
+            (folder / "captions.meta").write_text(
+                f"automatic {track} {int(track == 'ta')}", encoding="ascii"
+            )
+            cues = ["1\n00:00:04,000 --> 00:00:05,300\nSite " + phrase]
+            cues.extend(
+                f"{i - 4}\n00:00:{i:02},000 --> 00:00:{i:02},500\nLater" for i in range(6, 14)
+            )
+            (folder / "captions.srt").write_bytes("\n\n".join(cues).encode())
+        return target, "Hosted fixture"
+
+    def recognize(target, language, duration):
+        assert whisper and language == "ta"
+        return language, [(4000, 5300, "Speech " + phrase)]
+
+    monkeypatch.setattr(hosted, "download", download)
+    monkeypatch.setattr(uploads, "speech_enabled", lambda: whisper)
+    monkeypatch.setattr(stages, "recognize", recognize)
+    body = {"url": "https://example.org/video", "language": "ta"}
+    result = client.post(root + "/uploads/link", json=body).raise_for_status().json()
+    assert result["subtitle_source"] == ("automatic" if track else None)
+    assert result["subtitle_language"] == track
+    assert client.post(root + "/uploads/link", json=body).json() == result
+    video = root + "/videos/" + result["video_id"]
+    assert client.get(video + "/playback").status_code == 404
+    captions = video + "/source-captions"
+    if track:
+        sample = client.get(captions).raise_for_status().json()
+        assert len(sample["items"]) == 8
+        assert sample["preview"] and sample["prefer_whisper"] == (track != "ta")
+        assert sample["items"][0]["text"] == "Site " + phrase
+        assert sample["has_audio"] and sample["language"] == track
+        other = next(
+            m
+            for m in client.get("/api/v1/session").json()["memberships"]
+            if not root.endswith(m["id"])
+        )
+        assert (
+            client.get(captions.replace(root, "/api/v1/libraries/" + other["id"])).status_code
+            == 404
+        )
+    approved = (
+        client.post(
+            video + "/review",
+            json={
+                "decision": "reviewed_local_nonpersonal",
+                "expected_revision": 0,
+                "use_whisper": choice,
+            },
+            headers={"Idempotency-Key": uuid4().hex},
+        )
+        .raise_for_status()
+        .json()
+    )
+
+    async def run():
+        job = await claim("test-caption", UUID(approved["job_id"]))
+        assert job.stage == ("transcribe" if whisper else "subtitle")
+        await index(job)
+
+    asyncio.run(run())
+    primary = client.get(video + "/window").raise_for_status().json()["items"][0]
+    assert primary["text"] == ("Speech " if whisper else "Site ") + phrase
+    assert primary["language"] == ("ta" if whisper else track)
+    manifest = client.get(video + "/playback").raise_for_status().json()
+    if track and whisper:
+        assert manifest["alternate_language"] == track
+        secondary = client.get(captions).raise_for_status().json()
+        assert len(secondary["items"]) == 9
+        assert not secondary["preview"] and secondary["items"][0]["text"] == "Site " + phrase
+    else:
+        assert not manifest.get("alternate_language")
+    hits = (
+        client.post(
+            root + "/search", json={"query": '"' + phrase + '"', "language": primary["language"]}
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert hits["items"][0]["video_id"] == result["video_id"]
+    assert client.delete(video).status_code == 204
+    assert client.get(captions).status_code == 404

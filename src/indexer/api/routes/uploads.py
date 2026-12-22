@@ -19,12 +19,16 @@ from sqlalchemy.dialects.postgresql import insert
 from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
+from indexer.media.hosted_subtitles import MAX_SUBTITLE_BYTES
 from indexer.media.intake import inspect_upload
+from indexer.media.probe import probe
+from indexer.media.subtitles import parse
 from indexer.policy import tracks
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, speech_enabled
 from indexer.search.coverage import coverage
 from indexer.storage import store
+from indexer.storage.local import Local
 from indexer.telemetry import emit, tracked
 from indexer.worker.scheduler import enqueue
 
@@ -48,6 +52,7 @@ class Review(BaseModel):
     expected_revision: int
     analyses: tuple[tracks.Kind, ...] = Field(default=(), max_length=len(tracks.METHODS))
     adapt_to_streams: bool = Field(default=False, strict=True)
+    use_whisper: bool | None = Field(default=None, strict=True)
 
 
 def approved_analyses(body: Review, streams: set[str]):
@@ -397,11 +402,16 @@ async def review(
         raise HTTPException(412)
     if source.state != "restricted":
         raise HTTPException(409)
-    side = await db.scalar(
-        select(u.expected_digest).where(
-            within(t.uploads, user), u.revision_id == rev.id, u.kind == "subtitle"
+    attached = (
+        await db.execute(
+            select(u.id, u.kind, u.expected_digest).where(
+                within(t.uploads, user),
+                u.revision_id == rev.id,
+                u.kind.in_(("subtitle", "alternate_subtitle")),
+            )
         )
-    )
+    ).one_or_none()
+    side = attached.expected_digest if attached else None
     streams: set[str] = set()
     if body.decision == "reviewed_local_nonpersonal":
         if settings.auth_mode != "local" or not await db.scalar(
@@ -420,9 +430,32 @@ async def review(
         duration = info["duration_ms"]
         streams = {s["codec_type"] for s in info["streams"]}
         audio = "audio" in streams
+        if body.use_whisper is True and not audio:
+            raise HTTPException(422, "No audio track to transcribe")
+        if body.use_whisper is False and not attached:
+            raise HTTPException(422, "No captions attached")
+        if attached:
+            # Keep the source file in either case. Only an active subtitle
+            # is consumed by the worker instead of speech recognition.
+            use_speech = (
+                body.use_whisper
+                if body.use_whisper is not None
+                else (audio and attached.kind == "alternate_subtitle")
+            )
+            kind = "alternate_subtitle" if use_speech else "subtitle"
+            if use_speech:
+                side = None
+            if kind != attached.kind:
+                await db.execute(
+                    t.uploads.update()
+                    .where(within(t.uploads, user), u.id == attached.id, u.revision_id == rev.id)
+                    .values(kind=kind)
+                )
         if not side and audio and not speech_enabled():
             raise HTTPException(503, "Attach an SRT or install local speech recognition")
     else:
+        if body.use_whisper is not None:
+            raise HTTPException(422)
         # The synthetic test path still verifies both server-owned digests.
         manifest = json.loads(Path(".local/fixtures/manifest.json").read_text())
         if rev.content_digest != manifest[".mp4"] or side != manifest[".srt"]:
@@ -507,6 +540,105 @@ async def media(
     return Response(data, status_code=206 if raw else 200, headers=headers, media_type=row.mime)
 
 
+class SourceCue(BaseModel):
+    id: str
+    start_ms: int
+    end_ms: int
+    text: str
+    language: str
+
+
+class SourceCaptions(BaseModel):
+    preview: bool
+    language: str
+    prefer_whisper: bool
+    has_audio: bool
+    items: list[SourceCue]
+
+
+def read_source_cues(row, preview):
+    backend = store()
+    if not 0 < row.size <= MAX_SUBTITLE_BYTES:
+        raise ValueError("Invalid subtitle size")
+    data = backend.read_range(row.object_ref, 0, row.size, backend.stat(row.object_ref)[1])
+    if hashlib.sha256(data).hexdigest() != row.expected_digest:
+        raise ValueError("Changed subtitle")
+    result = []
+    for i, (start, end, text) in enumerate(parse(data.decode("utf-8-sig"))):
+        if preview and i >= 8:
+            break
+        result.append(
+            SourceCue(
+                id=f"source-{i}",
+                start_ms=start,
+                end_ms=end,
+                text=text[:350] if preview else text,
+                language=row.language,
+            )
+        )
+    return result
+
+
+@library.get("/videos/{video_id}/source-captions")
+async def source_captions(
+    video_id: UUID, user=Depends(require("review")), db=Depends(transaction)
+) -> SourceCaptions:
+    """Only the uploader can preview a restricted SRT or compare it with published speech."""
+    if (
+        settings.auth_mode != "local"
+        or settings.object_backend != "local"
+        or settings.profile != "fixture"
+    ):
+        raise HTTPException(404)
+    rev, source = t.revisions.c, t.sources.c
+    row = (
+        await db.execute(
+            select(
+                t.uploads,
+                source.state.label("source_state"),
+                source.review_version,
+                rev.object_ref.label("video_ref"),
+            )
+            .join(t.revisions, rev.id == u.revision_id)
+            .join(t.sources, source.id == rev.video_id)
+            .where(
+                within(t.uploads, user),
+                within(t.sources, user),
+                latest_revision(user),
+                source.id == video_id,
+                u.principal_id == user["principal_id"],
+                u.state == "complete",
+                u.kind.in_(("subtitle", "alternate_subtitle")),
+            )
+        )
+    ).one_or_none()
+    if not row:
+        raise HTTPException(404)
+    preview = row.source_state == "restricted" and row.review_version == 0
+    if not preview and (
+        row.source_state != "published"
+        or row.kind != "alternate_subtitle"
+        or not await decide(db, user, row.revision_id, "playback", None, user["epoch"])
+        or not await decide(db, user, row.revision_id, "search", None, user["epoch"])
+    ):
+        raise HTTPException(404)
+    try:
+        items = await asyncio.to_thread(read_source_cues, row, preview)
+        audio = True
+        if preview:
+            info = await asyncio.to_thread(probe, Local(settings.media_root).path(row.video_ref))
+            audio = any(stream["codec_type"] == "audio" for stream in info["streams"])
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        raise HTTPException(422, "Caption track unavailable") from None
+    return SourceCaptions(
+        preview=preview,
+        language=row.language,
+        prefer_whisper=row.kind == "alternate_subtitle",
+        has_audio=audio,
+        items=items,
+    )
+
+
 @library.get("/videos/{video_id}/playback")
 async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(transaction)):
     row = (
@@ -523,15 +655,23 @@ async def playback(video_id: UUID, user=Depends(require("read")), db=Depends(tra
     ).first()
     if not row or not await decide(db, user, row.revision, "playback", None, user["epoch"]):
         raise HTTPException(404)
+    searchable = await decide(db, user, row.revision, "search", None, user["epoch"])
+    alternate = None
+    if searchable and user.get("role") == "reviewer" and settings.auth_mode == "local":
+        alternate = await db.scalar(
+            select(u.language).where(
+                within(t.uploads, user),
+                u.revision_id == row.revision,
+                u.kind == "alternate_subtitle",
+                u.principal_id == user["principal_id"],
+            )
+        )
     return {
         "asset_id": row.id,
         "mime": row.mime,
         "speech": speech_enabled(),
-        **(
-            await coverage(db, user, row.revision)
-            if await decide(db, user, row.revision, "search", None, user["epoch"])
-            else {}
-        ),
+        **(await coverage(db, user, row.revision) if searchable else {}),
+        "alternate_language": alternate,
         "local_retrieval": enabled(),
         "revision_id": row.revision,
         "duration_ms": row.duration_ms,

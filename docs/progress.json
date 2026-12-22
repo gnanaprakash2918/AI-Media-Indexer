@@ -224,7 +224,7 @@
             "tests/test_p06_links.py"
           ],
           "exit": 0,
-          "seconds": 19.109
+          "seconds": 34.875
         },
         {
           "command": [
@@ -237,13 +237,13 @@
             "p06"
           ],
           "exit": 0,
-          "seconds": 33.844
+          "seconds": 32.75
         }
       ],
       "blocked_by": [
-        "Preview variants, multi-stream selection, broader intake review, long-running large media and broad third-party host qualification remain open. Hosted intake requires the updated local API and local storage."
+        "Live third-party caption availability, language label accuracy, preview variants, multi-stream selection, long-running large media and wider review qualification remain open."
       ],
-      "revision_or_diff_id": "7faf6dc176ebb174ce8959d63c25962b844dff73b1ecfe4d7e3fb7ae96117d09",
+      "revision_or_diff_id": "a5589f7459b6df9fc448b97de94af2ad1c18d31af449c072954f88b7c25d1327",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {

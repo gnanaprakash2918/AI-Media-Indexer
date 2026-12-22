@@ -2,12 +2,16 @@
 
 import asyncio
 import ipaddress
+import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from indexer.media.hosted_subtitles import MAX_SUBTITLE_BYTES, Captions, candidates, to_srt
+from indexer.media.subtitles import parse
 
 MAX_BYTES = 2 * 1024**3
 TIMEOUT = 1800
@@ -81,7 +85,65 @@ def guard(event, args):
         raise PermissionError("External downloader disabled")
 
 
-def fetch(url: str, folder: Path) -> str:
+def find_captions(ydl, info, language):
+    from yt_dlp.networking import Request
+    from yt_dlp.networking.exceptions import RequestError
+    from yt_dlp.webvtt import ParseError
+
+    visited: set[str] = set()
+    for source, selected, track, matches in candidates(info, language):
+        try:
+            inline = track.get("data")
+            if inline is not None:
+                data = inline.encode("utf-8") if isinstance(inline, str) else inline
+                if not isinstance(data, bytes):
+                    continue
+            else:
+                address = track.get("url") or ""
+                validate_url(address)
+                if address in visited or len(visited) >= 4:
+                    continue
+                visited.add(address)
+                headers = track.get("http_headers") or info.get("http_headers") or {}
+                request = Request(
+                    address,
+                    headers={
+                        k: v
+                        for k, v in headers.items()
+                        if k.lower() in ("user-agent", "referer", "origin", "accept-language")
+                    },
+                    extensions={"timeout": 8},
+                )
+                # Use the same guarded Python transport as the media download.
+                with ydl.urlopen(request) as response:
+                    data = response.read(MAX_SUBTITLE_BYTES + 1)
+            return Captions(
+                source, selected, to_srt(data, track["ext"], source == "automatic"), matches
+            )
+        except (ValueError, OSError, RequestError, ParseError, OverflowError):
+            # A missing or malformed optional track must not lose the video.
+            continue
+    return None
+
+
+def read_captions(folder, duration_ms):
+    """Validate against the final media clock before bypassing transcription."""
+    path = folder / "captions.srt"
+    if not path.is_file() or not 0 < path.stat().st_size <= MAX_SUBTITLE_BYTES:
+        return None
+    try:
+        data = path.read_bytes()
+        source, language, matched = (folder / "captions.meta").read_text(encoding="ascii").split()
+        if source not in ("host", "automatic"):
+            return None
+        if any(end > duration_ms for _, end, _ in parse(data.decode())):
+            return None
+        return Captions(source, language, data, matched == "1")
+    except (OSError, ValueError):
+        return None
+
+
+def fetch(url: str, folder: Path, language: str | None = "und") -> str:
     from yt_dlp import YoutubeDL
 
     class PublicVideo(YoutubeDL):
@@ -108,6 +170,9 @@ def fetch(url: str, folder: Path) -> str:
     options = {
         "js_runtimes": {"node": {"path": node}} if node else {},
         "noplaylist": True,
+        "writesubtitles": language is not None,
+        "writeautomaticsub": language is not None,
+        "extractor_args": {"youtube": {"skip": ["translated_subs"]}},
         "quiet": True,
         "noprogress": True,
         "no_warnings": True,
@@ -153,6 +218,11 @@ def fetch(url: str, folder: Path) -> str:
             used += target.stat().st_size
             if used > MAX_BYTES:
                 raise TooLarge
+        if language and (side := find_captions(ydl, info, language)):
+            (folder / "captions.meta").write_text(
+                f"{side.source} {side.language} {int(side.matches)}", encoding="ascii"
+            )
+            (folder / "captions.srt").write_bytes(side.data)
         # The generic extractor can derive a title from a signed path or URL.
         title = info.get("title") or ""
         if info.get("direct") or "://" in title or not title.strip():
@@ -200,7 +270,9 @@ def remux(folder: Path) -> Path:
     return target
 
 
-async def download(url: str, folder: Path, disconnected) -> tuple[Path, str]:
+async def download(
+    url: str, folder: Path, disconnected, *, language: str | None = "und"
+) -> tuple[Path, str]:
     validate_url(url)
     env = {k: os.environ[k] for k in ("SYSTEMROOT", "PATH", "TEMP", "TMP") if k in os.environ}
     env["YTDLP_NO_PLUGINS"] = "1"
@@ -216,7 +288,8 @@ async def download(url: str, folder: Path, disconnected) -> tuple[Path, str]:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     ) as child:
-        finished = asyncio.create_task(asyncio.to_thread(child.communicate, url.encode()))
+        payload = json.dumps({"url": url, "language": language}).encode()
+        finished = asyncio.create_task(asyncio.to_thread(child.communicate, payload))
         try:
             async with asyncio.timeout(TIMEOUT):
                 while not finished.done():
@@ -239,7 +312,8 @@ async def download(url: str, folder: Path, disconnected) -> tuple[Path, str]:
 if __name__ == "__main__":
     sys.addaudithook(guard)
     try:
-        title = fetch(sys.stdin.buffer.read().decode(), Path.cwd())
+        payload = json.load(sys.stdin.buffer)
+        title = fetch(payload["url"], Path.cwd(), payload["language"])
         Path("title").write_text(title, encoding="utf-8")
     except TooLarge:
         raise SystemExit(2) from None

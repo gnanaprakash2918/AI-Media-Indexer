@@ -17,6 +17,7 @@ from indexer.api.deps import current, library, require, scope, within
 from indexer.db import tables as t
 from indexer.db.session import engine, settings
 from indexer.media import hosted
+from indexer.media.hosted_subtitles import MAX_SUBTITLE_BYTES, Captions, SubtitleSource
 from indexer.media.probe import probe
 from indexer.storage.base import new_key
 from indexer.storage.local import Local
@@ -38,7 +39,9 @@ def link_import_enabled():
 class VideoLink(BaseModel, extra="forbid"):
     url: str = Field(min_length=1, max_length=4096, repr=False)
     language: str = Field(default="und", min_length=1, max_length=30)
-    subtitle: str | None = Field(default=None, min_length=1, max_length=4 * 1024**2, repr=False)
+    subtitle: str | None = Field(
+        default=None, min_length=1, max_length=MAX_SUBTITLE_BYTES, repr=False
+    )
 
 
 class ImportedVideo(BaseModel):
@@ -46,6 +49,15 @@ class ImportedVideo(BaseModel):
     title: str
     size_bytes: str
     state: Literal["restricted"] = "restricted"
+    subtitle_source: SubtitleSource | None = None
+    subtitle_language: str | None = None
+
+
+SUBTITLE_NAMES: dict[SubtitleSource, str] = {
+    "host": "host.srt",
+    "automatic": "automatic.srt",
+    "uploaded": "subtitles.srt",
+}
 
 
 async def replay(db, user, uid, video):
@@ -63,7 +75,25 @@ async def replay(db, user, uid, video):
     if row:
         if row.video_id != video:
             raise HTTPException(409)
-        return ImportedVideo(video_id=video, title=row.name_display, size_bytes=str(row.size))
+        side = (
+            await db.execute(
+                select(t.uploads.c.name_display, t.uploads.c.language).where(
+                    within(t.uploads, user),
+                    t.uploads.c.binding == uid,
+                    t.uploads.c.kind.in_(("subtitle", "alternate_subtitle")),
+                    t.uploads.c.principal_id == user["principal_id"],
+                )
+            )
+        ).one_or_none()
+        return ImportedVideo(
+            video_id=video,
+            title=row.name_display,
+            size_bytes=str(row.size),
+            subtitle_source=next(
+                (k for k, v in SUBTITLE_NAMES.items() if side and v == side.name_display), None
+            ),
+            subtitle_language=side.language if side else None,
+        )
 
 
 def inspect_video(path):
@@ -76,13 +106,13 @@ def inspect_video(path):
     ):
         raise ValueError("Expected a short recording")
     with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+        return hashlib.file_digest(source, "sha256").hexdigest(), info["duration_ms"]
 
 
-async def record(db, user, uid, video, title, language, files, created):
+async def record(db, user, uid, video, files, created):
     backend = Local(settings.media_root)
     revision = None
-    for kind, path, checksum in files:
+    for kind, path, checksum, title, language in files:
         key = new_key("source")
         target = backend.path(key)
         target.parent.mkdir(exist_ok=True, parents=True)
@@ -98,7 +128,7 @@ async def record(db, user, uid, video, title, language, files, created):
                 **scope(user),
                 id=uid if kind == "media" else uuid4(),
                 principal_id=user["principal_id"],
-                name_display=title if kind == "media" else "subtitles.srt",
+                name_display=title,
                 size=size,
                 part_size=min(4 * 1024**2, settings.max_inflight_bytes),
                 kind=kind,
@@ -136,8 +166,10 @@ async def import_link(
         hosted.validate_url(body.url)
     except ValueError:
         raise HTTPException(422, "Use a public HTTP or HTTPS video link") from None
-    subtitle = body.subtitle.encode() if body.subtitle else None
-    if subtitle and len(subtitle) > 4 * 1024**2:
+    subtitle = (
+        Captions("uploaded", body.language, body.subtitle.encode()) if body.subtitle else None
+    )
+    if subtitle and len(subtitle.data) > MAX_SUBTITLE_BYTES:
         raise HTTPException(413)
     if _downloading.locked():
         raise HTTPException(429)
@@ -146,8 +178,15 @@ async def import_link(
         with TemporaryDirectory(dir=settings.media_root) as scratch:
             folder = Path(scratch)
             try:
-                path, title = await hosted.download(body.url, folder, request.is_disconnected)
-                checksum = await asyncio.to_thread(inspect_video, path)
+                path, title = await hosted.download(
+                    body.url,
+                    folder,
+                    request.is_disconnected,
+                    language=None if subtitle else body.language,
+                )
+                checksum, duration = await asyncio.to_thread(inspect_video, path)
+                if subtitle is None:
+                    subtitle = await asyncio.to_thread(hosted.read_captions, folder, duration)
             except hosted.TooLarge:
                 raise HTTPException(413) from None
             except (TimeoutError, subprocess.TimeoutExpired):
@@ -156,14 +195,28 @@ async def import_link(
                 raise HTTPException(422, "No supported recording found") from None
             except OSError:
                 raise HTTPException(503) from None
-            files = [("media", path, checksum)]
+            files = [("media", path, checksum, title, body.language)]
             if subtitle:
                 side = folder / "subtitles.srt"
-                await asyncio.to_thread(side.write_bytes, subtitle)
-                files.append(("subtitle", side, hashlib.sha256(subtitle).hexdigest()))
+                await asyncio.to_thread(side.write_bytes, subtitle.data)
+                files.append(
+                    (
+                        "subtitle" if subtitle.matches else "alternate_subtitle",
+                        side,
+                        hashlib.sha256(subtitle.data).hexdigest(),
+                        SUBTITLE_NAMES[subtitle.source],
+                        subtitle.language,
+                    )
+                )
             if await request.is_disconnected():
                 raise HTTPException(499)
-            result = ImportedVideo(video_id=video, title=title, size_bytes=str(path.stat().st_size))
+            result = ImportedVideo(
+                video_id=video,
+                title=title,
+                size_bytes=str(path.stat().st_size),
+                subtitle_source=subtitle.source if subtitle else None,
+                subtitle_language=subtitle.language if subtitle else None,
+            )
             created: list[Path] = []
             try:
                 async with engine.begin() as db:
@@ -172,7 +225,7 @@ async def import_link(
                         raise HTTPException(403)
                     if prior := await replay(db, user, uid, video):
                         return prior
-                    await record(db, user, uid, video, title, body.language, files, created)
+                    await record(db, user, uid, video, files, created)
             except BaseException:
                 for target in created:
                     target.unlink(missing_ok=True)

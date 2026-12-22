@@ -777,6 +777,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/source-captions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Source Captions
+         * @description Only the uploader can preview a restricted SRT or compare it with published speech.
+         */
+        get: operations["source_captions_api_v1_libraries__library_id__videos__video_id__source_captions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/timeline": {
         parameters: {
             query?: never;
@@ -1351,6 +1371,10 @@ export interface components {
              * @constant
              */
             state: "restricted";
+            /** Subtitle Language */
+            subtitle_language?: string | null;
+            /** Subtitle Source */
+            subtitle_source?: ("uploaded" | "host" | "automatic") | null;
             /** Title */
             title: string;
             /**
@@ -1564,6 +1588,8 @@ export interface components {
             decision: "reviewed_synthetic_nonpersonal" | "reviewed_local_nonpersonal";
             /** Expected Revision */
             expected_revision: number;
+            /** Use Whisper */
+            use_whisper?: boolean | null;
         };
         /** Samples */
         Samples: {
@@ -1670,6 +1696,32 @@ export interface components {
             retry?: boolean;
             /** Value */
             value: number;
+        };
+        /** SourceCaptions */
+        SourceCaptions: {
+            /** Has Audio */
+            has_audio: boolean;
+            /** Items */
+            items: components["schemas"]["SourceCue"][];
+            /** Language */
+            language: string;
+            /** Prefer Whisper */
+            prefer_whisper: boolean;
+            /** Preview */
+            preview: boolean;
+        };
+        /** SourceCue */
+        SourceCue: {
+            /** End Ms */
+            end_ms: number;
+            /** Id */
+            id: string;
+            /** Language */
+            language: string;
+            /** Start Ms */
+            start_ms: number;
+            /** Text */
+            text: string;
         };
         /** Step */
         Step: {
@@ -3484,6 +3536,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_captions_api_v1_libraries__library_id__videos__video_id__source_captions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceCaptions"];
                 };
             };
             /** @description Validation Error */
