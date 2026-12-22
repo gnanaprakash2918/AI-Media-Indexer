@@ -23,6 +23,7 @@ dependencies = [
  "regex",
  "prometheus-client",
  "cryptography>=51.0.1",
+ "yt-dlp[default]>=2026.12.12",
 ]
 [dependency-groups]
 dev = [

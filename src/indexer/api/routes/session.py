@@ -22,6 +22,8 @@ from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.providers.capabilities import local_channels
 
+from .links import link_import_enabled
+
 
 @router.get("/auth/config")
 def auth_config() -> dict[str, Literal["local", "fixture", "oidc"]]:
@@ -164,6 +166,7 @@ async def capabilities(user=Depends(require("read"))):
         "local_retrieval": "frame" in channels,
         "speech": "speech" in channels,
         "local_import": settings.auth_mode == "local" and settings.profile == "fixture",
+        "link_import": link_import_enabled() and "import" in actions[user["role"]],
         "languages": [],
     }
 

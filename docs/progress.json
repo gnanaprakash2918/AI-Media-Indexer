@@ -220,10 +220,11 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p06_upload.py"
+            "tests/test_p06_upload.py",
+            "tests/test_p06_links.py"
           ],
           "exit": 0,
-          "seconds": 10.625
+          "seconds": 15.468
         },
         {
           "command": [
@@ -236,13 +237,13 @@
             "p06"
           ],
           "exit": 0,
-          "seconds": 36.328
+          "seconds": 29.235
         }
       ],
       "blocked_by": [
-        "Preview variants, multi-stream selection, broader intake review, and long-running large media qualification remain open. Server-side creation replay requires the updated API."
+        "Preview variants, multi-stream selection, broader intake review, long-running large media and broad third-party host qualification remain open. Hosted intake requires the updated local API and local storage."
       ],
-      "revision_or_diff_id": "b2c7597f639fb19395f49ec4f6a2ff0eb82eb3654895be035ff412c242d5925c",
+      "revision_or_diff_id": "90bf45db4a0b0c2310ec5d4dfb7792439d9d93a13bd956f3c7b5861af99090db",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {

@@ -430,6 +430,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/uploads/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Link */
+        post: operations["import_link_api_v1_libraries__library_id__uploads_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/uploads/{uid}": {
         parameters: {
             query?: never;
@@ -1307,6 +1324,24 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** ImportedVideo */
+        ImportedVideo: {
+            /** Size Bytes */
+            size_bytes: string;
+            /**
+             * State
+             * @default restricted
+             * @constant
+             */
+            state: "restricted";
+            /** Title */
+            title: string;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
         /** Library */
         Library: {
             /** Actions */
@@ -1666,6 +1701,18 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VideoLink */
+        VideoLink: {
+            /**
+             * Language
+             * @default und
+             */
+            language: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Url */
+            url: string;
         };
         /** Vote */
         Vote: {
@@ -2588,6 +2635,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_link_api_v1_libraries__library_id__uploads_link_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportedVideo"];
                 };
             };
             /** @description Validation Error */

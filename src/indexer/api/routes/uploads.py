@@ -262,6 +262,28 @@ def assemble(parts, size):
     return key, version, checksum.hexdigest()
 
 
+async def register_media(db, user, title, size, key, version, checksum, *, video_id=None):
+    video = await db.scalar(
+        t.sources.insert()
+        .values(**scope(user), id=video_id or uuid4(), title=title, kind="file", state="restricted")
+        .returning(t.sources.c.id)
+    )
+    revision = await db.scalar(
+        t.revisions.insert()
+        .values(
+            **scope(user),
+            video_id=video,
+            version=1,
+            object_ref=key,
+            object_version=version,
+            size=size,
+            content_digest=checksum,
+        )
+        .returning(t.revisions.c.id)
+    )
+    return video, revision
+
+
 @library.post("/uploads/{uid}/complete")
 async def complete(
     uid: UUID,
@@ -317,23 +339,8 @@ async def complete(
     key, version, checksum = await asyncio.to_thread(assemble, parts, row.size)
     video = revision = None
     if row.kind == "media":
-        video = await db.scalar(
-            t.sources.insert()
-            .values(**scope(user), title=row.name_display, kind="file", state="restricted")
-            .returning(t.sources.c.id)
-        )
-        revision = await db.scalar(
-            t.revisions.insert()
-            .values(
-                **scope(user),
-                video_id=video,
-                version=1,
-                object_ref=key,
-                object_version=version,
-                size=row.size,
-                content_digest=checksum,
-            )
-            .returning(t.revisions.c.id)
+        video, revision = await register_media(
+            db, user, row.name_display, row.size, key, version, checksum
         )
         await db.execute(
             t.uploads.update().where(u.id.in_(body.sidecar_ids)).values(revision_id=revision)

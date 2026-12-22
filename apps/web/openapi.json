@@ -670,6 +670,36 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ImportedVideo": {
+        "properties": {
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "string"
+          },
+          "state": {
+            "const": "restricted",
+            "default": "restricted",
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "title",
+          "size_bytes"
+        ],
+        "title": "ImportedVideo",
+        "type": "object"
+      },
       "Library": {
         "properties": {
           "actions": {
@@ -1519,6 +1549,42 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VideoLink": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "default": "und",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Language",
+            "type": "string"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "maxLength": 4194304,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "url": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "VideoLink",
         "type": "object"
       },
       "Vote": {
@@ -2965,6 +3031,67 @@
           }
         },
         "summary": "Start"
+      }
+    },
+    "/api/v1/libraries/{library_id}/uploads/link": {
+      "post": {
+        "operationId": "import_link_api_v1_libraries__library_id__uploads_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedVideo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Link"
       }
     },
     "/api/v1/libraries/{library_id}/uploads/{uid}": {

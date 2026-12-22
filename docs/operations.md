@@ -2,6 +2,31 @@
 
 Use the isolated fixture instructions in [README](../README.md). Never expose the development ports. Ports 5432, 6333 and 9000 are loopback-only PostgreSQL, Qdrant and SeaweedFS S3. The default fixture uses local disk for media. Keep .env, .local and the Compose volumes private and together. An empty installation needs a fresh Compose project and unused ports. Do not reuse an existing project's database with newly generated credentials.
 
+## Hosted video intake
+
+With local storage and the loopback owner, `GET /capabilities` returns
+`link_import` for importers. Send a library-scoped `POST /uploads/link` with
+`X-CSRF`, a fresh `Idempotency-Key` and a JSON body containing `url`, optional
+`language` and optional `subtitle` (UTF-8 SRT text up to 4 MiB). Retry a lost
+reply with the same key and body. Success returns a restricted recording.
+Use the normal review action to start indexing. Only import material you
+are authorized to download and process.
+
+Run `uv sync --locked` and keep FFmpeg, FFprobe and Node 24 on the API's PATH.
+The locked [yt-dlp package](https://github.com/yt-dlp/yt-dlp#dependencies)
+includes the YouTube JavaScript components. The API contacts the host and
+its media servers. It sends the URL to a temporary child over stdin and
+discards extractor diagnostics. Browser cookies and custom yt-dlp plugins
+are disabled. Only public HTTP(S) connections on ports 80 and 443 are
+allowed. Keep the development services bound to loopback.
+
+Each API process handles one download at a time. The download timeout is
+30 minutes. The combined streams and the remuxed video are each limited to
+2 GiB. Allow space for both during import. A single recording can run up to
+24 hours. Playlists, live streams and protected media are unsupported.
+The download runs while the request is open. After an interruption check
+unfinished imports before retrying. An incomplete download starts over.
+
 ## Optional identity provider
 
 The local workspace still opens as its single loopback owner. A separate deployment using `AUTH_MODE=oidc` needs `OIDC_ISSUER` (the exact HTTPS issuer), `OIDC_METADATA`, `OIDC_CALLBACK`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and a private `SESSION_SECRET`. Use separate credentials, database and origin for each environment. Register the HTTPS callback ending in `/api/v1/auth/callback`. The broker must support the authorization code flow with [PKCE S256](https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.1). Only pre-provisioned `issuer|subject` principals with active library memberships can access data. Local fixture principals cannot cross into this mode.
