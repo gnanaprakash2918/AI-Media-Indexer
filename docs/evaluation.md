@@ -4,6 +4,35 @@ Use recording groups for splits, keeping edits, extracts and dubs together. Free
 
 The local test covers duplicate hits, missing IDs, wrong-video ranking and abstentions. A second reviewer, 500 held-out questions, per-language reports, verified claims and latency measurements remain required for qualification. No language or model quality is certified.
 
+## Local clip retrieval comparison
+
+On 22 December 2026, the [local clip benchmark](models.md#local-video-clip-embeddings)
+encoded 145 overlapping windows from one reviewed recording on an 8 GB RTX
+4060 Laptop GPU. One user-labelled action supplied a positive time and an
+unrelated time. Each rank below is the position of the first window containing
+that time. Both models also retrieved the correct colour and shape in four
+synthetic controls. The controls use static images and measure no motion.
+
+| Model | Positive rank | Unrelated rank | Encoding after warm-up | Cold batch of 3 queries |
+| --- | ---: | ---: | ---: | ---: |
+| EmbeddingGemma 2 | 1 | 70 | 77.20 s | 20.88 s |
+| Qwen3-VL-Embedding-2B | 1 | 63 | 58.09 s | 25.80 s |
+
+The independent frame search already ranked the requested action first.
+Combining it with captions originally ranked it second. The updated fast
+ranking compares each similarity with its own channel median and restored
+first place. Both clip encoders retrieved the same positive interval.
+The local comparison used 768 components from each encoder in separate
+spaces. Raw similarities across these models have different scales.
+
+The Qwen3-VL reranker scored the positive interval at 0.524 and a different,
+unlabelled interval at 0.530. Both passed its yes-over-no test. The revised
+ordering uses 90% of the verdict score and 10% of the reciprocal square root
+of retrieval rank after gating. Neither encoder's shortlist produced an
+accepted result for an implausible control or a second unconfirmed query.
+This experiment guided tuning. Independent accuracy, false-positive rates
+and optimal thresholds still require a labelled, held-out collection.
+
 ## Checking the Ask AI evidence selector
 
 Run `uv run python -m eval.grounding` from the checkout with local owner mode, local retrieval and the [verified model](models.md#ask-ai-and-corrective-retrieval). This uses the real selector and verifier with fixed public sentences and generated images. It makes no API or library requests. One process stays warm for these eight packets. Only the first includes model startup. Use the GPU browser suite for playback, retrieval, permission and end-to-end checks.
