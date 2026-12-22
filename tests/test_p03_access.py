@@ -48,6 +48,8 @@ def test_access():
 
     staff = login("reviewer")
     assert len(staff["memberships"]) == 2
+    remote = TestClient(app, cookies=client.cookies, client=("192.0.2.1", 54321))
+    assert remote.get("/api/v1/session").status_code == 401
     other = staff["memberships"][1]["id"]
     viewer = login("viewer")
     assert len(viewer["memberships"]) == 1
@@ -168,7 +170,8 @@ def test_owner_requires_current_personal_binding_and_purpose_specific_grant():
     asyncio.run(exercise())
 
 
-def test_withdrawal_invalidates_context_and_schedules_purge_once():
+@pytest.mark.parametrize("partial_denial", [False, True])
+def test_withdrawal_invalidates_context_and_schedules_purge_once(partial_denial):
     async def exercise():
         await seed()
         app = create_app()
@@ -183,8 +186,16 @@ def test_withdrawal_invalidates_context_and_schedules_purge_once():
             app.dependency_overrides[transaction] = isolated
             await db.execute(t.tenants.insert().values(id=tenant))
             await db.execute(
-                t.libraries.insert().values(id=library, tenant_id=tenant, title="Withdrawal test")
+                t.libraries.insert().values(
+                    id=library, tenant_id=tenant, title="Withdrawal test", epoch=int(partial_denial)
+                )
             )
+            if partial_denial:
+                await db.execute(
+                    t.denials.insert().values(
+                        **scope, opaque_subject_ref=str(person), purpose="export", epoch=1
+                    )
+                )
             for role in ("viewer", "reviewer"):
                 await db.execute(
                     t.memberships.insert().values(
@@ -254,7 +265,10 @@ def test_withdrawal_invalidates_context_and_schedules_purge_once():
                 after = (await client.get(permissions)).raise_for_status().json()
                 assert after["withdrawn"] and int(after["epoch"]) == int(before["epoch"]) + 1
                 assert (await client.get(saved)).json()["items"] == []
-                for table in (t.denials, t.invalidations, t.purge_tasks, t.outbox):
+                assert sorted(
+                    await db.scalars(select(t.denials.c.purpose).where(within(t.denials, scope)))
+                ) == (["all", "export"] if partial_denial else ["all"])
+                for table in (t.invalidations, t.purge_tasks, t.outbox):
                     assert (
                         await db.scalar(
                             select(func.count()).select_from(table).where(within(table, scope))

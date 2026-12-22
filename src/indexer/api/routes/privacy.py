@@ -19,17 +19,21 @@ async def participant(db, user):
     )
 
 
+async def full_withdrawal(db, user, who):
+    # A purpose-specific restriction must not suppress a later withdrawal of all grants.
+    return await db.scalar(
+        select(t.denials.c.id).where(
+            within(t.denials, user),
+            t.denials.c.opaque_subject_ref == str(who),
+            t.denials.c.purpose == "all",
+        )
+    )
+
+
 @library.get("/me/permissions")
 async def permissions(user=Depends(require("read")), db=Depends(transaction)):
     who = await participant(db, user)
-    withdrawn = bool(
-        who
-        and await db.scalar(
-            select(t.denials.c.id).where(
-                within(t.denials, user), t.denials.c.opaque_subject_ref == str(who)
-            )
-        )
-    )
+    withdrawn = bool(who and await full_withdrawal(db, user, who))
     return {"bound": bool(who), "withdrawn": withdrawn, "epoch": str(user["epoch"])}
 
 
@@ -44,11 +48,7 @@ async def withdraw(
     who = await participant(db, user)
     if not who:
         raise HTTPException(404)
-    prior = await db.scalar(
-        select(t.denials.c.id).where(
-            within(t.denials, user), t.denials.c.opaque_subject_ref == str(who)
-        )
-    )
+    prior = await full_withdrawal(db, user, who)
     if prior:
         return {"id": prior, "state": "restricted"}
     epoch += 1

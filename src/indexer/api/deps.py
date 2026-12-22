@@ -35,9 +35,13 @@ async def current(request: Request, db=Depends(transaction)):
         .join(t.principals)
         .where(t.sessions.c.id == sid, t.sessions.c.expires_at > func.now())
     )
+    if settings.auth_mode in ("local", "fixture") and (
+        settings.profile != "fixture"
+        or not request.client
+        or request.client.host not in ("127.0.0.1", "::1")
+    ):
+        raise HTTPException(401)
     if settings.auth_mode == "local":
-        if not request.client or request.client.host not in ("127.0.0.1", "::1"):
-            raise HTTPException(401)
         statement = statement.where(t.principals.c.subject_ref == LOCAL_OWNER)
     elif settings.auth_mode == "oidc":
         issuer = getattr(request.app.state, "oidc_issuer", None)

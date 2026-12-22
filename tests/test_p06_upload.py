@@ -60,7 +60,7 @@ def test_resume_across_api_instances(monkeypatch):
         )
 
     assert put(client, 0, b"abc").status_code == 200
-    reopened = TestClient(create_app(), cookies=client.cookies)
+    reopened = TestClient(create_app(), cookies=client.cookies, client=("127.0.0.1", 9999))
     assert reopened.get(url).json()["received_parts"] == {"0": hashlib.sha256(b"abc").hexdigest()}
     retry = reopened.post(root, json=body, headers=start_headers)
     assert retry.status_code == 201
