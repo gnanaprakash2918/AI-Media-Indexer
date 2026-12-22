@@ -301,6 +301,8 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
   const src = "/api/v1/libraries/" + root.split("/").pop() + "/media/" + asset;
   const base = "/videos/" + video.id + "/masks";
   const movie = useRef<HTMLVideoElement>(null);
+  const pendingSeek = useRef<number | undefined>(undefined);
+  const metadataReady = useRef(false);
   const [at, time] = useViewState("TrackingPage.at" + video.id, start);
   const returning = useRestoredView("TrackingPage.at" + video.id);
   const [resumeAt] = useState(at);
@@ -483,7 +485,9 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     if (!v.requestVideoFrameCallback) return;
     let id = 0;
     const shown: VideoFrameRequestCallback = (_, meta) => {
-      if (!v.seeking) handleTime(Math.round(meta.mediaTime * 1000));
+      // A callback queued before a paused seek may still describe the old frame.
+      // The seeked event owns the paused clock.
+      if (!v.paused && !v.seeking) handleTime(Math.round(meta.mediaTime * 1000));
       id = v.requestVideoFrameCallback(shown);
     };
     id = v.requestVideoFrameCallback(shown);
@@ -498,6 +502,13 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
     const target = Math.min(video.duration_ms - 1, Math.max(0, ms));
     scrub(true);
     time(target);
+    // A mask or timeline selection can arrive before the video knows its clock.
+    // Apply the newest requested time once metadata is available.
+    if (!metadataReady.current) {
+      pendingSeek.current = target;
+      return;
+    }
+    pendingSeek.current = undefined;
     // Move inside the measured frame even when its PTS rounded down to a millisecond.
     v.currentTime = target === 0 ? 0 : (target + 0.5) / 1000;
   }
@@ -835,8 +846,12 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 src={src}
                 onLoadedMetadata={(e) => {
                   const v = e.currentTarget;
+                  metadataReady.current = true;
                   resize([v.videoWidth, v.videoHeight]);
-                  seek(returning ? resumeAt : (result?.frames[0].at ?? start));
+                  seek(
+                    pendingSeek.current ??
+                      (returning ? resumeAt : (result?.frames[0].at ?? start)),
+                  );
                 }}
                 onPlay={() => playingNow(true)}
                 onPause={() => playingNow(false)}

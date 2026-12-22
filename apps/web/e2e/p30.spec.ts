@@ -82,6 +82,76 @@ test("open the tracking editor at the player position, refine and clear a prompt
   );
 });
 
+test("late video metadata preserves the mask selected before the first frame", async ({
+  page,
+}) => {
+  await enter(page);
+  await review(page);
+  let loadVideo!: () => void;
+  let loadMask!: () => void;
+  const videoReady = new Promise<void>((resolve) => (loadVideo = resolve));
+  const maskReady = new Promise<void>((resolve) => (loadMask = resolve));
+  await page.route("**/media/*", async (route) => {
+    await videoReady;
+    await route.continue();
+  });
+  await page.route("**/videos/*/masks", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        items: [
+          {
+            id: "waiting",
+            label: "Delayed mask",
+            state: "committed",
+            start_ms: 400,
+            end_ms: 440,
+            prompt: { reverse: true, duration_ms: 500 },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/videos/*/masks/waiting", async (route) => {
+    await maskReady;
+    await route.fulfill({
+      json: {
+        reason: "lost",
+        frames: [
+          {
+            at: 400,
+            end: 440,
+            pts: "400",
+            box: [0.1, 0.2, 0.5, 0.6],
+            png: tinyMask,
+          },
+        ],
+      },
+    });
+  });
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Tracking & masks", exact: true })
+    .click();
+  const mask = page.waitForRequest("**/videos/*/masks/waiting");
+  await page.getByRole("button", { name: "Delayed mask", exact: true }).click();
+  await mask;
+  loadVideo();
+  const video = page.getByTestId("mask-canvas").locator("video");
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThan(0);
+  loadMask();
+  await expect(page.getByText(/Last reliable mask/)).toBeVisible();
+  await expect(page.locator(".track-transport time")).toHaveText(
+    "00:00:00.400",
+  );
+  await expect(page.getByTestId("tracked-pixels")).toHaveAttribute(
+    "data-pts",
+    "400",
+  );
+});
+
 for (const reverse of [false, true]) {
   test(`redraw at the first missing ${reverse ? "backward" : "forward"} frame`, async ({
     page,
