@@ -55,6 +55,8 @@ With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 4. Check **Caption preview** for the language and up to eight timed lines. Choose **Use these captions** to skip transcription or **Use Whisper** to transcribe the audio locally. When the language is uncertain or different, Whisper is selected by default for recordings with audio. Without usable captions, audio requires local speech recognition.
 5. Check the title and selected analyses. If you have reviewed the recording and any subtitles and confirmed they contain no personal data, choose **Approve and index**. Follow the job in **Jobs**.
 
+If you choose Whisper when an SRT is available, open **Caption track** in the player, clip preview or tracking view. Switch between **Whisper**, **Original** and **Both tracks**. Search, corrections and transcript export use the indexed Whisper transcript. The saved original stays read-only.
+
 This works for one recording at a time, up to 2 GiB and 24 hours. Use a public
 link that plays without signing in. Playlists and live streams are unsupported.
 If **Video link** is missing after an update, restart the API with the last

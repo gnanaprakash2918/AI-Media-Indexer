@@ -105,6 +105,7 @@ export function useLoad<T>(api: Client, path: string) {
   return { value, error };
 }
 export interface Manifest {
+  alternate_language?: string | null;
   asset_id: string;
   frame_count: number;
   mime: string;

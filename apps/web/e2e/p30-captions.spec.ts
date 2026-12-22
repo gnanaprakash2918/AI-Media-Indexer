@@ -108,6 +108,62 @@ test("the clip toggle uses timed cues and works without pausing or clearing sear
   ).toHaveValue('"Blue Lantern"');
 });
 
+test("clip previews can compare the original track and keep playing if it becomes unavailable", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.route("**/videos/*/playback", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), alternate_language: "ta" },
+    });
+  });
+  await page.route("**/videos/*/source-captions", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.route(
+    "**/videos/*/source-captions",
+    (route) =>
+      route.fulfill({
+        json: {
+          preview: false,
+          language: "ta",
+          prefer_whisper: true,
+          has_audio: true,
+          items: [
+            {
+              id: "source-0",
+              start_ms: 3000,
+              end_ms: 5500,
+              language: "ta",
+              text: "Original clip line",
+            },
+          ],
+        },
+      }),
+    { times: 1 },
+  );
+  const dialog = await openClip(page);
+  const picker = dialog.getByRole("combobox", { name: "Caption track" });
+  await dialog.getByRole("slider", { name: "Clip position" }).fill("4000");
+  await picker.selectOption("both");
+  const caption = dialog.locator(".caption");
+  await expect(caption).toContainText("Original clip line");
+  await expect(caption).toContainText("Blue Lantern");
+  await page.setViewportSize({ width: 320, height: 840 });
+  expect(
+    await dialog.evaluate((el) => el.clientWidth >= el.scrollWidth),
+  ).toBeTruthy();
+  await picker.selectOption("whisper");
+  await expect(caption).not.toContainText("Original clip line");
+  await picker.selectOption("both");
+  await expect(dialog.getByText("Original captions unavailable")).toBeVisible();
+  await expect(caption).toContainText("Blue Lantern");
+  await expect(caption).not.toContainText("Original clip line");
+  await expect(dialog.locator("video")).toHaveJSProperty("currentTime", 4);
+});
+
 test("audio previews show overlapping multilingual cues, then clear them when access fails", async ({
   page,
 }) => {

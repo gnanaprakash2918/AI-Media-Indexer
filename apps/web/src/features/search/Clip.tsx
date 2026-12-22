@@ -1,4 +1,9 @@
-import { CaptionButton, TimedCaptions, useCaptions } from "../review/Captions";
+import {
+  CaptionButton,
+  TimedCaptions,
+  useCaptions,
+  useCaptionTracks,
+} from "../review/Captions";
 import { log } from "../../telemetry";
 import "./clip.css";
 import {
@@ -186,6 +191,8 @@ function Player({
   const repeat = useRef(false);
   const [audio, isAudio] = useState(false);
   const captions = useCaptions();
+  const [alternate, setAlternate] = useState<string | null>();
+  const captionTracks = useCaptionTracks(api, hit.video_id, alternate);
   const [error, fail] = useState(false);
   const { start, end } = bounds ?? { start: from, end: to };
 
@@ -207,17 +214,21 @@ function Player({
     log("DEBUG", "preview.open");
     const abort = new AbortController();
     setBounds(null);
+    setAlternate(undefined);
     fail(false);
-    api<{ asset_id: string; duration_ms: number; mime: string }>(
-      "/videos/" + hit.video_id + "/playback",
-      { signal: abort.signal },
-    )
+    api<{
+      asset_id: string;
+      duration_ms: number;
+      mime: string;
+      alternate_language?: string | null;
+    }>("/videos/" + hit.video_id + "/playback", { signal: abort.signal })
       .then((data) => {
         if (abort.signal.aborted) return;
         const timing = { start_ms: from, end_ms: to };
         if (!id || !clipBounds(timing, context, data.duration_ms))
           throw Error();
         isAudio(data.mime.startsWith("audio/"));
+        setAlternate(data.alternate_language);
         node.onloadedmetadata = () => {
           // A browser may report a slightly shorter duration than the container.
           const duration = Math.min(
@@ -296,7 +307,8 @@ function Player({
           e.metaKey ||
           e.ctrlKey ||
           e.altKey ||
-          e.target instanceof HTMLInputElement
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLSelectElement
         )
           return;
         switch (e.key.toLowerCase()) {
@@ -323,6 +335,7 @@ function Player({
           <X size={18} />
         </button>
       </header>
+      {!error && captionTracks.picker}
       <div
         className={"clip-stage" + (audio ? " audio-only" : "")}
         hidden={error}
@@ -338,6 +351,7 @@ function Player({
         {audio && <AudioLines size={58} />}
         {captions && bounds && !error && (
           <TimedCaptions
+            tracks={captionTracks}
             api={api}
             video={hit.video_id}
             at={at}

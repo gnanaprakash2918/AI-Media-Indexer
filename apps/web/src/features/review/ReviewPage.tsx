@@ -1,4 +1,9 @@
-import { CaptionButton, CaptionLines, useCaptions } from "./Captions";
+import {
+  CaptionButton,
+  CaptionLines,
+  useCaptions,
+  useCaptionTracks,
+} from "./Captions";
 import { CatalogShelf } from "../library/RecordingShelf";
 import {
   useInvalidateResults,
@@ -22,7 +27,7 @@ import { PlayerTracks, useTimeline } from "./PlayerTracks";
 import { CueTrack } from "./CueTrack";
 import "./review.css";
 import { Compare } from "./Compare";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   useNavigate,
   useParams,
@@ -49,6 +54,7 @@ interface Props {
   prefix: string;
 }
 interface Playback {
+  alternate_language?: string | null;
   local_retrieval: boolean;
   frame_count: number;
   clip_count?: number | null;
@@ -80,6 +86,25 @@ export function ReviewPage({
   const [data, setData] = useState<{ manifest: Playback; cues: Cue[] }>();
   const [error, setError] = useState("");
   const captions = useCaptions();
+  const captionTracks = useCaptionTracks(
+    api,
+    video,
+    data?.manifest.alternate_language,
+  );
+  const { mode, originals } = captionTracks;
+  const displayCues = useMemo<Cue[]>(() => {
+    const primary = data?.cues ?? [];
+    if (mode === "whisper") return primary;
+    const source = originals.map((c) => ({
+      ...c,
+      version: 0,
+      provenance: "original",
+    }));
+    return mode === "original"
+      ? source
+      : [...primary, ...source].sort((a, b) => a.start_ms - b.start_ms);
+  }, [mode, originals, data?.cues]);
+  const canEditTranscript = editable && mode === "whisper";
   const [filter, setFilter] = useViewState("ReviewPage.filter" + video, "");
   const [bracket, setBracket] = useState("");
   const [selected, setSelected] = useViewState<string | undefined>(
@@ -223,15 +248,14 @@ export function ReviewPage({
     media,
   );
   const editorCue = data?.cues.find((c) => c.id === selected) ?? data?.cues[0];
-  const visibleCues =
-    data?.cues.filter(
-      (c) =>
-        c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()) ||
-        timeline
-          .overlap(c)
-          .toLocaleLowerCase()
-          .includes(filter.toLocaleLowerCase()),
-    ) ?? [];
+  const visibleCues = displayCues.filter(
+    (c) =>
+      c.text.toLocaleLowerCase().includes(filter.toLocaleLowerCase()) ||
+      timeline
+        .overlap(c)
+        .toLocaleLowerCase()
+        .includes(filter.toLocaleLowerCase()),
+  );
   const active = (cue: Cue) => cue.start_ms <= clock && clock < cue.end_ms;
   const transcript = (
     <section className="panel card transcript">
@@ -254,7 +278,7 @@ export function ReviewPage({
           key={c.id}
           aria-pressed={active(c)}
           onClick={() => {
-            setSelected(c.id);
+            if (c.provenance !== "original") setSelected(c.id);
             seek(c.start_ms);
           }}
         >
@@ -263,6 +287,11 @@ export function ReviewPage({
             {formatElapsed(c.start_ms)} – {formatElapsed(c.end_ms)}
           </time>
           <span dir="auto" lang={c.language}>
+            {mode === "both" && (
+              <small className="cue-voices">
+                {c.provenance === "original" ? "Original" : "Whisper"}
+              </small>
+            )}
             {timeline.overlap(c) && (
               <small className="cue-voices">
                 Overlapping speech · {timeline.overlap(c)}
@@ -333,7 +362,7 @@ export function ReviewPage({
                   }}
                 />
                 {timeline.overlay}
-                {captions && <CaptionLines at={clock} cues={data.cues} />}
+                {captions && <CaptionLines at={clock} cues={displayCues} />}
               </div>
               <div className="transport row">
                 <div className="times timecode">
@@ -369,6 +398,7 @@ export function ReviewPage({
                   +5 s
                 </button>
                 <CaptionButton />
+                {captionTracks.picker}
                 {editable && (
                   <button
                     aria-pressed={tracks}
@@ -390,7 +420,7 @@ export function ReviewPage({
               <CueTrack
                 duration={data.manifest.duration_ms}
                 clock={clock}
-                cues={data.cues}
+                cues={displayCues}
                 seek={seek}
               />
               {video && editable && tracks && (
@@ -409,11 +439,15 @@ export function ReviewPage({
                 Evidence
               </h2>
               <p>
-                {data.cues.length === 0
-                  ? "No transcript available"
-                  : data.cues[0].provenance === "asr"
-                    ? "Whisper · Automatic transcript · Estimated timing"
-                    : "Supplied subtitles · Cue timing"}
+                {mode === "original"
+                  ? "Original subtitles · Read only"
+                  : mode === "both"
+                    ? "Whisper and original subtitles · Search uses Whisper"
+                    : data.cues.length === 0
+                      ? "No transcript available"
+                      : data.cues[0].provenance === "asr"
+                        ? "Whisper · Automatic transcript · Estimated timing"
+                        : "Supplied subtitles · Cue timing"}
               </p>
               <form
                 className="jump"
@@ -462,8 +496,8 @@ export function ReviewPage({
                   corrected={data.cues.some((c) => c.version > 0)}
                 />
               )}
-              {editable && editorCue && <hr />}
-              {editable && data.cues.length > 1 && (
+              {canEditTranscript && editorCue && <hr />}
+              {canEditTranscript && data.cues.length > 1 && (
                 <select
                   aria-label="Subtitle to correct"
                   value={editorCue?.id}
@@ -476,7 +510,7 @@ export function ReviewPage({
                   ))}
                 </select>
               )}
-              {editable &&
+              {canEditTranscript &&
                 data.cues
                   .filter((c) => c.id === editorCue?.id)
                   .map((c) => (
@@ -499,7 +533,7 @@ export function ReviewPage({
                   ))}
             </aside>
           </div>
-          {editable && video && data.cues.length > 0 && (
+          {canEditTranscript && video && data.cues.length > 0 && (
             <TranscriptExport
               key={
                 "export:" + video + ":" + data.cues.map((c) => c.version).join()

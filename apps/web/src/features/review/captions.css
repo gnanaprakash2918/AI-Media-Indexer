@@ -1,3 +1,20 @@
+.caption-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+.caption-track select {
+  max-width: 100%;
+  font-size: 13px;
+  min-height: 36px;
+  padding: 7px 10px;
+}
+.clip-player .caption-track {
+  padding: 0 18px 10px;
+}
 .caption-button {
   display: inline-flex;
   align-items: center;

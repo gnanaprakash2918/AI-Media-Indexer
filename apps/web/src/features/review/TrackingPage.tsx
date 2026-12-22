@@ -1,4 +1,9 @@
-import { CaptionButton, TimedCaptions, useCaptions } from "./Captions";
+import {
+  CaptionButton,
+  TimedCaptions,
+  useCaptions,
+  useCaptionTracks,
+} from "./Captions";
 import { useRestoredView, useViewState } from "../../app/ViewHistory";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracking.css";
@@ -92,7 +97,13 @@ export function TrackingPage(props: Selected) {
         </Link>
       </p>
     );
-  return <Editor {...props} asset={value.asset_id} />;
+  return (
+    <Editor
+      {...props}
+      asset={value.asset_id}
+      alternate={value.alternate_language}
+    />
+  );
 }
 
 type Scene = {
@@ -290,9 +301,16 @@ function RecordingAnalysis({
   );
 }
 
-function Editor({ video, api, root, asset }: Selected & { asset: string }) {
+function Editor({
+  video,
+  api,
+  root,
+  asset,
+  alternate,
+}: Selected & { asset: string; alternate?: string | null }) {
   const [params] = useSearchParams();
   const captions = useCaptions();
+  const captionTracks = useCaptionTracks(api, video.id, alternate);
   const first = Number(params.get("at") ?? 0);
   const start =
     Number.isSafeInteger(first) && first >= 0 && first < video.duration_ms
@@ -805,6 +823,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
               />
             </div>
             <CaptionButton />
+            {captionTracks.picker}
             <select
               aria-label="Mask style"
               value={mode}
@@ -949,6 +968,7 @@ function Editor({ video, api, root, asset }: Selected & { asset: string }) {
                 ))}
               {captions && (
                 <TimedCaptions
+                  tracks={captionTracks}
                   api={api}
                   video={video.id}
                   at={at}

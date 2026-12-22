@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Client } from "../../api/client";
+import type { components } from "../../api/generated";
+import { languageName } from "./language";
 import "./captions.css";
 
 const preference = "captions";
@@ -70,11 +72,90 @@ type Cue = {
   language?: string;
 };
 type CaptionPage = { items: Cue[] };
+type Original = components["schemas"]["SourceCue"];
+type Mode = "whisper" | "original" | "both";
+const empty: Original[] = [];
 
-export function CaptionLines({ cues, at }: { cues: Cue[]; at: number }) {
-  const active = cues.filter(
-    (c) => c.start_ms <= at && at < c.end_ms && c.text?.trim(),
-  );
+export function useCaptionTracks(
+  api: Client,
+  video: string | undefined,
+  language?: string | null,
+) {
+  const [choice, choose] = useState<{
+    api: Client;
+    video: string;
+    mode: Mode;
+  }>();
+  const [result, save] = useState<{
+    api: Client;
+    video: string;
+    items?: Original[];
+  }>();
+  const available = !!video && !!language;
+  const mode =
+    available && choice?.video === video && choice.api === api
+      ? choice.mode
+      : "whisper";
+  const requested = mode !== "whisper";
+  useEffect(() => {
+    save(undefined);
+    if (!requested || !video) return;
+    const controller = new AbortController();
+    api<components["schemas"]["SourceCaptions"]>(
+      "/videos/" + video + "/source-captions",
+      { signal: controller.signal },
+    )
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data.preview || !data.items.length)
+          throw new Error("Original track unavailable");
+        save({ api, video, items: data.items });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) save({ api, video });
+      });
+    return () => controller.abort();
+  }, [api, video, requested, language]);
+  const current =
+    requested && result?.video === video && result?.api === api
+      ? result
+      : undefined;
+  const picker = available ? (
+    <div className="caption-track">
+      <select
+        aria-label="Caption track"
+        value={mode}
+        onChange={(e) => {
+          choose({ api, video, mode: e.target.value as Mode });
+          setCaptions(true);
+        }}
+      >
+        <option value="whisper">Whisper</option>
+        <option value="original">Original · {languageName(language)}</option>
+        <option value="both">Both tracks</option>
+      </select>
+      {requested && !current?.items && (
+        <small role="status">
+          {current ? "Original captions unavailable" : "Loading captions…"}
+        </small>
+      )}
+    </div>
+  ) : null;
+  return { mode, originals: current?.items ?? empty, picker };
+}
+
+export function CaptionLines({
+  cues,
+  at,
+  extra = empty,
+}: {
+  cues: Cue[];
+  at: number;
+  extra?: Cue[];
+}) {
+  const showing = (c: Cue) =>
+    c.start_ms <= at && at < c.end_ms && c.text?.trim();
+  const active = [...cues.filter(showing), ...extra.filter(showing)];
   if (!active.length) return null;
   return (
     <div className="caption" aria-live="off">
@@ -95,13 +176,16 @@ export function TimedCaptions({
   at,
   from = 0,
   end,
+  tracks,
 }: {
   api: Client;
   video: string;
   at: number;
   from?: number;
   end: number;
+  tracks?: Pick<ReturnType<typeof useCaptionTracks>, "mode" | "originals">;
 }) {
+  const originalOnly = tracks?.mode === "original";
   const start =
     from +
     Math.floor(Math.max(0, Math.min(at, end - 1) - from) / 30000) * 30000;
@@ -115,6 +199,10 @@ export function TimedCaptions({
   useEffect(() => {
     const ac = new AbortController();
     fail("");
+    if (originalOnly) {
+      show(undefined);
+      return;
+    }
     api<CaptionPage>(url, { signal: ac.signal })
       .then((data) => {
         if (!ac.signal.aborted)
@@ -126,7 +214,8 @@ export function TimedCaptions({
         fail(url);
       });
     return () => ac.abort();
-  }, [api, video, url, start, stop]);
+  }, [api, video, url, start, stop, originalOnly]);
+  if (originalOnly) return <CaptionLines cues={tracks.originals} at={at} />;
   if (failed === url)
     return (
       <small className="caption caption-unavailable" role="status">
@@ -141,5 +230,5 @@ export function TimedCaptions({
     at >= page.stop
   )
     return null;
-  return <CaptionLines cues={page.items} at={at} />;
+  return <CaptionLines cues={page.items} at={at} extra={tracks?.originals} />;
 }

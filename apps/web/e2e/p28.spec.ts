@@ -1,5 +1,84 @@
 import { test, expect } from "@playwright/test";
 import { enter, review } from "./studio";
+
+test("compare original subtitles with Whisper without interrupting playback", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.route("**/videos/*/playback", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), alternate_language: "ta" },
+    });
+  });
+  let reads = 0;
+  await page.route("**/videos/*/source-captions", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        preview: false,
+        language: "ta",
+        prefer_whisper: true,
+        has_audio: true,
+        items: [
+          {
+            id: "source-0",
+            start_ms: 3000,
+            end_ms: 5350,
+            language: "ta",
+            text: "Original line",
+          },
+        ],
+      },
+    });
+  });
+  await review(page);
+  await page.getByRole("button", { name: "Jump to cue 1" }).click();
+  const video = page.locator("video");
+  await expect(video).toHaveJSProperty("currentTime", 4);
+  const picker = page.getByRole("combobox", { name: "Caption track" });
+  await expect(picker).toHaveValue("whisper");
+  await expect(picker).toContainText("Tamil");
+  expect(reads).toBe(0);
+  const caption = page.locator(".caption");
+  const transcript = page.locator(".transcript");
+  await expect(caption).toContainText("Blue Lantern");
+  await picker.selectOption("original");
+  await expect(caption).toContainText("Original line");
+  await expect(transcript).toContainText("Original line");
+  await expect(transcript).not.toContainText("Blue Lantern");
+  await expect(page.getByLabel("Subtitle to correct")).toHaveCount(0);
+  await picker.selectOption("both");
+  await expect(caption).toContainText("Original line");
+  await expect(caption).toContainText("Blue Lantern");
+  await expect(transcript).toContainText("Whisper");
+  await expect(transcript).toContainText("Original line");
+  await expect(video).toHaveJSProperty("currentTime", 4);
+  expect(reads).toBe(1);
+  await page.setViewportSize({ width: 320, height: 840 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.getByRole("button", { name: "Captions", exact: true }).click();
+  await expect(caption).toHaveCount(0);
+  await expect(transcript).toContainText("Original line");
+  await picker.selectOption("whisper");
+  await expect(transcript).not.toContainText("Original line");
+  await expect(caption).toContainText("Blue Lantern");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Tracking & masks", exact: true })
+    .click();
+  await expect(picker).toBeVisible();
+  await picker.selectOption("both");
+  await expect(caption).toContainText("Original line");
+  await expect(caption).toContainText("Blue Lantern");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
 test("Build the review player and source clock", async ({ page }) => {
   await enter(page);
   await review(page);
