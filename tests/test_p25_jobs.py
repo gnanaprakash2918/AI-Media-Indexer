@@ -12,6 +12,199 @@ from indexer.worker.scheduler import enqueue
 from tools.seed import identity, seed
 
 
+async def test_resume_after_worker_exit_requeues_only_an_expired_attempt(monkeypatch):
+    from datetime import timedelta
+
+    from sqlalchemy import func, select
+
+    from indexer.api.routes.jobs import Action, action
+
+    await seed()
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    scope = {"tenant_id": identity("tenantStudio"), "library_id": identity("Studio")}
+    owner = dict(scope, epoch=1, role="reviewer")
+    async with engine.connect() as db:
+        job = await enqueue(db, owner, 1, "embeddings", str(uuid4()))
+        jobs_table = t.jobs
+        revision = await db.scalar(
+            jobs_table.update()
+            .where(jobs_table.c.id == job)
+            .values(
+                state="running", token=1, owner="worker", expiry=func.now() + timedelta(minutes=2)
+            )
+            .returning(jobs_table.c.revision)
+        )
+        await db.execute(
+            t.attempts.insert().values(**scope, job_id=job, token=1, outcome="running")
+        )
+        resume = Action(action="resume", expected_revision=revision)
+        with pytest.raises(HTTPException) as denied:
+            await action(job, resume, owner, db)
+        assert denied.value.status_code == 409
+        await db.execute(
+            jobs_table.update()
+            .where(jobs_table.c.id == job)
+            .values(expiry=func.now() - timedelta(minutes=2))
+        )
+        assert (await job_info(job, owner, db))["interrupted"]
+        assert (await action(job, resume, owner, db))["state"] == "ready"
+        assert (
+            await db.scalar(select(t.attempts.c.outcome).where(t.attempts.c.job_id == job))
+            == "expired"
+        )
+        with pytest.raises(HTTPException) as stale:
+            await action(job, resume, owner, db)
+        assert stale.value.status_code == 409
+
+
+async def test_reindex_silent_video_tracks_only_the_selected_clip_model(monkeypatch, tmp_path):
+    from contextlib import asynccontextmanager
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    import numpy as np
+    from sqlalchemy import select
+
+    from indexer.api.routes import recordings, search
+    from indexer.providers import clips
+    from indexer.search.coverage import coverage
+    from indexer.storage.local import Local
+    from indexer.worker import scheduler
+    from indexer.worker.stages import index
+
+    await seed()
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    monkeypatch.setattr(settings, "object_backend", "local")
+    monkeypatch.setattr(settings, "local_retrieval", True)
+    monkeypatch.setattr(settings, "clip_model", "gemma")
+    for module in (recordings, search, index):
+        monkeypatch.setattr(module, "enabled", lambda *args: True)
+    storage = Local(tmp_path)
+    key = storage.promote(storage.put_staged(BytesIO(b"synthetic")))
+    size, version = storage.stat(key)
+    monkeypatch.setattr(index, "store", lambda: storage)
+    scope = {"tenant_id": identity("tenantStudio"), "library_id": identity("Studio")}
+    video, revision, generation = uuid4(), uuid4(), uuid4()
+    async with engine.connect() as db:
+        # Keep the route, worker and reader on one rollback-only test transaction.
+        @asynccontextmanager
+        async def begin():
+            yield db
+
+        for module in (scheduler, index):
+            monkeypatch.setattr(module, "engine", SimpleNamespace(begin=begin))
+        await db.execute(
+            t.generations.insert().values(
+                **scope, id=generation, state="active", model_set="fixture"
+            )
+        )
+        epoch = await db.scalar(
+            t.libraries.update()
+            .where(t.libraries.c.id == scope["library_id"])
+            .values(active_generation_id=generation)
+            .returning(t.libraries.c.epoch)
+        )
+        owner = dict(scope, epoch=epoch, role="reviewer")
+        await db.execute(
+            t.sources.insert().values(
+                **scope, id=video, title="Silent", kind="video", state="published"
+            )
+        )
+        await db.execute(
+            t.revisions.insert().values(
+                **scope,
+                id=revision,
+                video_id=video,
+                version=1,
+                object_ref=str(revision),
+                object_version="1",
+                size=size,
+                content_digest="0" * 64,
+                duration_ms=6000,
+            )
+        )
+        await db.execute(
+            t.renditions.insert().values(
+                **scope,
+                revision_id=revision,
+                object_ref=key,
+                version=version,
+                size=size,
+                mime="video/mp4",
+            )
+        )
+        await db.execute(
+            t.reviews.insert(),
+            [
+                dict(
+                    **scope,
+                    revision_id=revision,
+                    start_ms=0,
+                    end_ms=6000,
+                    modality="all",
+                    decision="nonpersonal",
+                    reviewer=identity("reviewer"),
+                    purpose=purpose,
+                    epoch=epoch,
+                )
+                for purpose in ("search", "process")
+            ],
+        )
+        vector = np.eye(1, 768, dtype="<f4").tobytes()
+        await db.execute(
+            t.frame_batches.insert().values(
+                **scope,
+                revision_id=revision,
+                ordinal=0,
+                times_ms=[0],
+                space=clips.space("qwen"),
+                embeddings=vector,
+            )
+        )
+
+        async def dashboard(user):
+            return next(
+                row for row in (await search.videos(user, db))["items"] if row["id"] == video
+            )
+
+        before = await dashboard(owner)
+        assert before["can_reindex"] and before["clip_count"] == before["cue_count"] == 0
+        assert not (await dashboard(dict(owner, role="viewer")))["can_reindex"]
+        body = recordings.Reindex(embeddings_only=True)
+        queued = await recordings.reindex(video, body, uuid4(), owner, db)
+        assert await recordings.reindex(video, body, uuid4(), owner, db) == queued
+        job = await scheduler.claim("test", queued["job_id"])
+        assert job.stage == "embeddings"
+
+        async def frames(path, duration, progress, cuts, sink):
+            sink.append(([0], vector))
+
+        async def encode(model, path, duration, progress, sink):
+            assert model == "gemma" and path == storage.path(key)
+            live = await job_info(job.id, owner, db)
+            assert live["step"] == "job.clips" and live["clip_count"] == 0
+            sink.append(([0, 2000], vector * 2))
+
+        monkeypatch.setattr(index.vision, "encode", frames)
+        monkeypatch.setattr(clips, "encode", encode)
+        await index.index(job)
+        result = await job_info(job.id, owner, db)
+        assert result["state"] == "committed" and result["clip_count"] == 2
+        after = await dashboard(owner)
+        assert after["clip_count"] == 2 and after["frame_count"] == 1
+        assert (await coverage(db, owner, revision))["clip_count"] == 2
+        monkeypatch.setattr(settings, "clip_model", "qwen")
+        assert (await dashboard(owner))["clip_count"] == 1
+        monkeypatch.setattr(settings, "clip_model", "off")
+        assert (await dashboard(owner)).get("clip_count") is None
+        assert (
+            await db.scalar(
+                select(t.renditions.c.object_ref).where(t.renditions.c.revision_id == revision)
+            )
+            == key
+        )
+
+
 async def test_reconnect_resets_a_lost_cursor_and_rechecks_role(monkeypatch):
     from contextlib import asynccontextmanager
     from datetime import timedelta

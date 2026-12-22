@@ -51,6 +51,7 @@ interface Props {
 interface Playback {
   local_retrieval: boolean;
   frame_count: number;
+  clip_count?: number | null;
   speech: boolean;
   mime: string;
   asset_id: string;

@@ -37,6 +37,7 @@ interface Job {
   id: string;
   revision: number;
   state: string;
+  interrupted?: boolean;
   stage: string;
   attempts: number;
   title?: string;
@@ -46,6 +47,7 @@ interface Job {
   step?: string;
   cue_count?: number;
   frame_count?: number;
+  clip_count?: number | null;
   created_at: string;
   started_at?: string;
   finished_at?: string;
@@ -91,6 +93,8 @@ function jobLabel(job: Job) {
       "frames",
     ].includes(job.stage)
   ) {
+    if (job.state === "running" && job.step === "job.clips")
+      return "Indexing video clips";
     if (job.state === "running" && job.step === "job.frames")
       return "Indexing video frames with SigLIP 2";
     if (job.state === "committed" && job.frame_count) {
@@ -98,7 +102,15 @@ function jobLabel(job: Job) {
         job.stage === "frames" || !job.cue_count
           ? "Video index"
           : "Video and transcript index";
-      return title + " · " + job.frame_count.toLocaleString() + " frames";
+      return (
+        title +
+        " · " +
+        job.frame_count.toLocaleString() +
+        " frames" +
+        (job.clip_count
+          ? " · " + job.clip_count.toLocaleString() + " clips"
+          : "")
+      );
     }
   }
   return labels[job.stage] ?? job.stage;
@@ -153,10 +165,14 @@ const activeWork: Record<string, string> = {
   playback: "Checking media streams",
 };
 function activity(row: Job) {
+  if (row.interrupted) return "Worker interrupted · Resume indexing";
   if (row.state === "ready") return "Waiting for an analysis slot";
   if (row.state === "retry_wait") return "Waiting to retry";
-  if (row.state === "failed") return "Stopped · Open the job to retry";
+  if (row.state === "failed") return "Stopped · Resume to retry this stage";
   if (row.state !== "running") return row.state;
+  if (row.step === "job.clips") return "Encoding overlapping four-second clips";
+  if (row.stage === "embeddings" && row.step === "job.preparing")
+    return "Checking the saved recording";
   if (row.step === "job.clustering")
     return row.stage === "face"
       ? "Grouping matching face appearances"
@@ -171,16 +187,17 @@ function activity(row: Job) {
           ? "BGE-M3 · Encoding transcript cues"
           : (activeWork[row.stage] ?? jobLabel(row));
 }
+const progressUnits: Record<string, string> = {
+  "job.frames": "frames",
+  "job.clips": "clips",
+  "job.embedding": "embeddings",
+};
 function LiveProgress({ job }: { job: Job }) {
   const m = job.measurement;
   const measured =
     m &&
     m.total > 0 &&
-    (job.step === "job.frames"
-      ? m.unit === "frames"
-      : job.step === "job.embedding"
-        ? m.unit === "embeddings"
-        : job.step === "job.analyzing");
+    (job.step === "job.analyzing" || m.unit === progressUnits[job.step ?? ""]);
   return (
     <div className="live-index">
       <div className="row">
@@ -283,25 +300,21 @@ function Details({
   const blocked = tasks.some((t) =>
     ["failed", "cancelled", "paused"].includes(t.state),
   );
+  const clips =
+    !tracking &&
+    (j.step === "job.clips" ||
+      (complete ? !!j.clip_count : j.clip_count != null));
   const vision =
     !tracking &&
-    (!!j.frame_count || j.step === "job.frames" || j.stage === "frames");
-  const stage = complete
-    ? vision
-      ? 5
-      : 4
-    : j.step === "job.publishing"
-      ? vision
-        ? 4
-        : 3
-      : j.step === "job.frames"
-        ? 3
-        : j.step === "job.analyzing" || j.step === "job.embedding"
-          ? 2
-          : 1;
+    (clips ||
+      !!j.frame_count ||
+      j.step === "job.frames" ||
+      j.stage === "frames");
   const steps = [
     ["Upload verified", "Recording and permissions checked"],
-    ["Prepare playback", "Check streams and preserve audio"],
+    j.stage === "embeddings" || j.stage === "frames"
+      ? ["Check saved media", "Use the existing library copy"]
+      : ["Prepare playback", "Check streams and preserve audio"],
     [
       j.step === "job.embedding"
         ? "BGE-M3 transcript index"
@@ -320,26 +333,49 @@ function Details({
                   ? j.stage === "face"
                     ? "Locate visible faces and separate observations at cuts"
                     : "Separate local voices and mark uncertain turns"
-                  : j.step === "job.embedding"
-                    ? "Encoding transcript cues for multilingual search"
-                    : j.stage === "transcribe" || j.stage === "reindex"
-                      ? "Detect speech and align captions"
-                      : j.stage === "subtitle"
-                        ? "Read and time supplied captions"
-                        : "Prepare the video for review",
+                  : j.stage === "embeddings"
+                    ? "Keep the current transcript and manual corrections"
+                    : j.step === "job.embedding"
+                      ? "Encoding transcript cues for multilingual search"
+                      : j.stage === "transcribe" || j.stage === "reindex"
+                        ? "Detect speech and align captions"
+                        : j.stage === "subtitle"
+                          ? "Read and time supplied captions"
+                          : "Prepare the video for review",
     ],
     ...(vision
       ? [
           [
             "SigLIP 2 visual index",
-            j.frame_count
+            complete && j.frame_count
               ? j.frame_count + " frames indexed"
               : "Encoding periodic samples and scene changes",
           ],
         ]
       : []),
+    ...(clips
+      ? [
+          [
+            "Video clip index",
+            complete && j.clip_count
+              ? j.clip_count.toLocaleString() + " clips indexed"
+              : "Index actions across consecutive frames",
+          ],
+        ]
+      : []),
     ["Publish to library", "Make the recording available for review"],
   ];
+  const stage = complete
+    ? steps.length
+    : j.step === "job.publishing"
+      ? steps.length - 1
+      : j.step === "job.clips"
+        ? 4
+        : j.step === "job.frames"
+          ? 3
+          : j.step === "job.analyzing" || j.step === "job.embedding"
+            ? 2
+            : 1;
   const open = ["mask", "scene", "ocr", "sound", "object"].includes(j.stage)
     ? root +
       "/tracking?source=" +
@@ -491,6 +527,9 @@ function Details({
                 String(j.cue_count ?? "—"),
               ],
               ["Indexed frames", String(j.frame_count ?? "—")],
+              ...(j.clip_count != null
+                ? [["Indexed clips", j.clip_count.toLocaleString()]]
+                : []),
               ["Job ID", j.id.slice(0, 8)],
             ].map(([label, value]) => (
               <div key={label}>
@@ -786,24 +825,21 @@ export function Queue({
     }
   }
   const buttons = (row: Job, scoped = false) =>
-    controls[row.state]?.map((name) => {
+    controls[row.interrupted ? "paused" : row.state]?.map((name) => {
       const Icon = icons[name as keyof typeof icons];
+      const label =
+        name === "retry" ? "Resume" : name[0].toUpperCase() + name.slice(1);
       return (
         <button
           key={name}
           aria-label={
-            scoped
-              ? name[0].toUpperCase() +
-                name.slice(1) +
-                " " +
-                (labels[row.stage] ?? row.stage)
-              : undefined
+            scoped ? label + " " + (labels[row.stage] ?? row.stage) : undefined
           }
           disabled={busy}
           onClick={() => action(row, name)}
         >
           <Icon size={15} />
-          {name[0].toUpperCase() + name.slice(1)}
+          {label}
         </button>
       );
     });

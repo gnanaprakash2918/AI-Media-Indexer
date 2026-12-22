@@ -60,6 +60,16 @@ If **Video link** is missing after an update, restart the API with the last
 command in tab 1 and refresh the page. Keep Node.js, FFmpeg and FFprobe on the
 API's PATH. The project installs yt-dlp automatically. See [hosted video intake](docs/operations.md#hosted-video-intake).
 
+## Reindex a saved video
+
+1. To enable clip search, [install the clip models](docs/models.md#local-video-clip-embeddings) and set the same `CLIP_MODEL` in the API and worker. Restart both after active jobs finish.
+2. On **Dashboard**, choose **Reindex** beside a video, or open it and choose **Search index → Reindex video**. With clip search enabled, **0 clips** means the selected model has no saved clips for that video.
+3. Follow the job in **Jobs**. Once it finishes, check the clip count and try **Search → Video clips**.
+
+Reindexing uses the saved media, including downloaded videos. It rebuilds frames,
+the enabled clip index and any transcript embeddings. It keeps manual corrections,
+works on silent videos and leaves the existing index available until publication.
+
 ## Resume an interrupted upload
 
 Keep the same tab open. A dropped request retries four times. Once **Resume upload** appears, click it. After a refresh, choose **Reselect recording**, select the original file and the same SRT if supplied, then choose **Resume upload**. The browser checks each saved part and sends only missing parts. The server keeps the transfer for 24 hours from its start.

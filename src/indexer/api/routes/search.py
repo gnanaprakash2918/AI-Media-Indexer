@@ -15,7 +15,8 @@ from indexer.api.deps import latest_revision, library, require, transaction, wit
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide, decide_many
-from indexer.providers.local import image_space
+from indexer.providers import clips
+from indexer.providers.local import enabled, image_space
 from indexer.search import explain, rerank
 from indexer.search.aggregate import parse_measure
 from indexer.search.parse import parse_subtitles
@@ -59,8 +60,17 @@ async def snapshot(db, user):
 @library.get("/videos")
 async def videos(user=Depends(require("read")), db=Depends(transaction)):
     generation = await snapshot(db, user)
+    has_video = (
+        select(t.renditions.c.id)
+        .where(
+            within(t.renditions, user),
+            t.renditions.c.revision_id == r.id,
+            t.renditions.c.mime == "video/mp4",
+        )
+        .exists()
+    )
     statement = (
-        select(v.id, v.title, r.id.label("revision"), r.duration_ms)
+        select(v.id, v.title, r.id.label("revision"), r.duration_ms, has_video.label("has_video"))
         .join(t.revisions, r.video_id == v.id)
         .where(latest_revision(user), within(t.sources, user), v.state == "published")
         .order_by(v.created_at.desc(), v.id.desc())
@@ -90,6 +100,13 @@ async def video_page(db, user, rows, generation):
         if generation
         else set()
     )
+    clip_space = clips.active_space()
+    rebuildable = set()
+    if user.get("role") == "reviewer" and clips.allowed() and enabled():
+        candidates = [row.revision for row in rows if row.has_video and row.revision in allowed]
+        rebuildable = await decide_many(
+            db, user, candidates, ("process",), generation, user["epoch"]
+        )
     for row in rows:
         if row.revision in allowed:
             items.append(
@@ -98,6 +115,8 @@ async def video_page(db, user, rows, generation):
                     "title": row.title,
                     "duration_ms": row.duration_ms,
                     "frame_count": 0,
+                    "clip_count": 0 if clip_space and row.has_video else None,
+                    "can_reindex": row.revision in rebuildable,
                     "cue_count": 0,
                 }
             )
@@ -105,19 +124,22 @@ async def video_page(db, user, rows, generation):
         # Aggregate only the same reviewed set that the search and player can open.
         ids = {item["id"]: item for item in items}
         frames = t.frame_batches.c
+        spaces = [image_space()]
+        if clip_space:
+            spaces.append(clip_space)
         counts = await db.execute(
-            select(r.video_id, func.sum(func.jsonb_array_length(frames.times_ms)))
+            select(r.video_id, frames.space, func.sum(func.jsonb_array_length(frames.times_ms)))
             .join(t.frame_batches, frames.revision_id == r.id)
             .where(
                 within(t.frame_batches, user),
                 latest_revision(user),
                 r.video_id.in_(list(ids)),
-                frames.space == image_space(),
+                frames.space.in_(spaces),
             )
-            .group_by(r.video_id)
+            .group_by(r.video_id, frames.space)
         )
-        for video, count in counts:
-            ids[video]["frame_count"] = count
+        for video, space, count in counts:
+            ids[video]["clip_count" if space == clip_space else "frame_count"] = count
         counts = await db.execute(
             select(r.video_id, func.count(o.id))
             .join(t.observations, o.revision_id == r.id)

@@ -1,5 +1,107 @@
 import { test, expect, type Page } from "@playwright/test";
 import { enter } from "./studio";
+
+test("reindex a silent video from the dashboard or review and follow live clip progress", async ({
+  page,
+}) => {
+  const calls: unknown[] = [];
+  await page.route("**/libraries/*/videos", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const video = body.items.find(
+      (item: { title: string }) => item.title === "lantern.mp4",
+    );
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        items: [{ ...video, can_reindex: true, clip_count: 0, cue_count: 0 }],
+      },
+    });
+  });
+  await page.route("**/videos/*/playback", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        local_retrieval: true,
+        clip_count: 0,
+        cue_count: 0,
+      },
+    });
+  });
+  await page.route("**/videos/*/reindex", (route) => {
+    const r = route.request();
+    expect(r.method()).toBe("POST");
+    expect(r.headers()["idempotency-key"]).toBeTruthy();
+    calls.push(r.postDataJSON());
+    return calls.length === 1
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ status: 202, json: { job_id: "rebuild" } });
+  });
+  await page.route("**/jobs/rebuild", (route) =>
+    route.fulfill({
+      json: {
+        id: "rebuild",
+        stage: "embeddings",
+        state: "running",
+        step: "job.clips",
+        title: "lantern.mp4",
+        revision: 1,
+        attempts: 1,
+        created_at: "2026-12-19T12:00:00Z",
+        frame_count: 10,
+        clip_count: 0,
+        measurement: { unit: "clips", count: 3, position: 8000, total: 12000 },
+      },
+    }),
+  );
+  await enter(page);
+  const button = page.getByRole("button", { name: /Reindex video/ });
+  await expect(button).toHaveCount(1);
+  await expect(page.getByText(/0 clips/)).toBeVisible();
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(button).toBeVisible();
+    const bounds = await button.boundingBox();
+    const remove = await page
+      .getByRole("button", { name: /Delete lantern/ })
+      .boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(remove!.x);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await button.click();
+  await expect(page.getByRole("alert")).toContainText(/unavailable/);
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await button.click();
+  await expect(page).toHaveURL(/\/jobs\/rebuild$/);
+  await expect(page.getByText("3 clips", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Current stage progress")).toHaveAttribute(
+    "value",
+    "8000",
+  );
+  await page.goBack();
+  await page
+    .getByRole("link", { name: /lantern.mp4/ })
+    .first()
+    .click();
+  await expect(page.getByText(/0 indexed clips/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Reindex video", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/jobs\/rebuild$/);
+  expect(calls).toEqual(
+    Array(3).fill({
+      embeddings_only: true,
+      frames_only: false,
+      language: "und",
+    }),
+  );
+});
+
 async function simulateStream(page: Page) {
   await page.addInitScript(() => {
     class Stream extends EventTarget {
@@ -293,6 +395,20 @@ test("one entry per video keeps the selected tab and expanded stages on return",
   await tab("Needs attention").click();
   await expect(videos).toHaveCount(1);
   await expect(videos).toContainText("On-screen text recognition");
+  await page.route("**/jobs/error/actions", (route) => {
+    request = {
+      url: route.request().url(),
+      body: route.request().postDataJSON(),
+    };
+    return route.fulfill({ json: {} });
+  });
+  await videos.getByRole("button", { name: /Same filename/ }).click();
+  await videos
+    .getByRole("button", { name: "Resume On-screen text recognition" })
+    .click();
+  await expect
+    .poll(() => request?.body)
+    .toEqual({ action: "retry", expected_revision: 4 });
   changedPolicy = true;
   await page.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Recordings" })).toBeVisible();

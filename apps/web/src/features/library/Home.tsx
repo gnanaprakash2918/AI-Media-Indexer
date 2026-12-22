@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { DeleteRecording } from "./DeleteRecording";
+import { useReindex } from "./useReindex";
 import { Preview } from "./Preview";
 import "./library.css";
 import { formatElapsed } from "../review/clock";
@@ -16,12 +17,15 @@ import {
   Clock3,
   FileVideo,
   ScanSearch,
+  RefreshCw,
 } from "lucide-react";
 interface Video {
   id: string;
   title: string;
   duration_ms: number;
   frame_count: number;
+  clip_count?: number | null;
+  can_reindex?: boolean;
   cue_count: number;
 }
 export function Home({
@@ -42,6 +46,7 @@ export function Home({
     () => localStorage.getItem("layout") !== "grid",
   );
   const [rows, setRows] = useState<Video[]>();
+  const { start, busy, error } = useReindex(api, root);
   const [filter, setFilter] = useViewState("Home.filter", "");
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -158,6 +163,7 @@ export function Home({
       ) : (
         <>
           {filter && <p role="status">{filtered.length} shown</p>}
+          {error && <p role="alert">{error}</p>}
           <div className={list ? "recordings rows" : "recordings cards"}>
             {filtered.map((v) => (
               <div key={v.id} className="recording-entry">
@@ -174,7 +180,10 @@ export function Home({
                     <h2 dir="auto">{v.title}</h2>
                     <small>
                       {v.title.split(".").pop()?.toUpperCase()} ·{" "}
-                      {v.frame_count ?? 0} frames · {v.cue_count ?? 0} cues
+                      {v.frame_count ?? 0} frames ·{" "}
+                      {v.clip_count != null &&
+                        v.clip_count.toLocaleString() + " clips · "}
+                      {v.cue_count ?? 0} cues
                     </small>
                   </div>
                   <small className="timecode">
@@ -190,6 +199,19 @@ export function Home({
                   </span>
                   <ChevronRight size={17} />
                 </Link>
+                {v.can_reindex && (
+                  <button
+                    type="button"
+                    className="reindex-video"
+                    aria-label={"Reindex video " + v.title}
+                    title="Reindex video and keep transcript corrections"
+                    disabled={!!busy}
+                    onClick={() => start(v.id, "all")}
+                  >
+                    <RefreshCw size={15} />
+                    <span>{busy === v.id ? "Starting…" : "Reindex"}</span>
+                  </button>
+                )}
                 {onDelete && (
                   <DeleteRecording api={api} recording={v} done={onDelete} />
                 )}

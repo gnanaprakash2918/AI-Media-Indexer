@@ -12,6 +12,7 @@ from indexer.api.deps import current, library, membership_rows, require, transac
 from indexer.db import tables as t
 from indexer.db.session import engine, settings
 from indexer.providers.local import image_space
+from indexer.search.coverage import clip_count
 from indexer.storage.purge import TOPIC
 from indexer.telemetry import emit
 from indexer.worker.scheduler import close_attempts, event, j
@@ -27,8 +28,14 @@ def recording_access(user):
     return settings.auth_mode == "local" and user["role"] == "reviewer"
 
 
+def interrupted():
+    return (j.state == "running") & (j.expiry <= func.now())
+
+
 def listing(user):
-    query = select(t.jobs).where(within(t.jobs, user), j.epoch == user["epoch"])
+    query = select(t.jobs, interrupted().label("interrupted")).where(
+        within(t.jobs, user), j.epoch == user["epoch"]
+    )
     if recording_access(user):
         latest = (
             select(t.outbox.c.topic)
@@ -41,6 +48,7 @@ def listing(user):
                         "job.clustering",
                         "job.embedding",
                         "job.frames",
+                        "job.clips",
                         "job.publishing",
                     ]
                 ),
@@ -88,6 +96,7 @@ def listing(user):
                 .correlate(t.jobs)
                 .scalar_subquery()
                 .label("frame_count"),
+                clip_count(user, j.revision_id).label("clip_count"),
             )
         )
     return query
@@ -97,6 +106,7 @@ def summary(row):
     return {
         "id": row.id,
         "state": row.state,
+        "interrupted": bool(getattr(row, "interrupted", False)),
         "stage": row.stage,
         "revision": row.revision,
         "attempts": row.token,
@@ -108,6 +118,7 @@ def summary(row):
         "duration_ms": getattr(row, "duration_ms", None),
         "size": getattr(row, "size", None),
         "frame_count": getattr(row, "frame_count", None),
+        "clip_count": getattr(row, "clip_count", None),
         "cue_count": getattr(row, "row_count", None),
         "step": getattr(row, "step", None),
         "measurement": getattr(row, "measurement", None) if row.state == "running" else None,
@@ -224,6 +235,11 @@ async def action(
         "cancel": (["ready", "paused", "running", "retry_wait", "failed"], "cancelled"),
         "retry": (["failed"], "ready"),
     }[body.action]
+    eligible = j.state.in_(allowed)
+    if body.action == "resume":
+        # Recheck the lease in the update. A live heartbeat or a new claim wins
+        # over a stale Resume button, even if the worker recovered moments ago.
+        eligible = eligible | interrupted()
     row = (
         await db.execute(
             t.jobs.update()
@@ -232,7 +248,7 @@ async def action(
                 j.epoch == user["epoch"],
                 j.id == job_id,
                 j.revision == body.expected_revision,
-                j.state.in_(allowed),
+                eligible,
             )
             .values(state=state, expiry=None, owner=None, revision=j.revision + 1)
             .returning(t.jobs)
@@ -242,6 +258,17 @@ async def action(
         raise HTTPException(409)
     if state in ("paused", "cancelled"):
         await close_attempts(db, user, state, job_id)
+    elif body.action == "resume":
+        await db.execute(
+            t.attempts.update()
+            .where(
+                within(t.attempts, user),
+                t.attempts.c.job_id == job_id,
+                t.attempts.c.token == row.token,
+                t.attempts.c.outcome == "running",
+            )
+            .values(outcome="expired")
+        )
     await event(db, user, "job.progress", job_id)
     emit("job.control", job_id=job_id, stage=row.stage, action=body.action)
     return summary(row)

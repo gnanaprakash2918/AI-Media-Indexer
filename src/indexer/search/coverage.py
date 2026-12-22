@@ -1,11 +1,35 @@
 """Count only evidence that the current generation can actually retrieve."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, null, select
 
 from indexer.api.deps import within
 from indexer.api.routes.review import projected_revision, projected_text
 from indexer.db import tables as t
+from indexer.providers import clips
 from indexer.providers.local import image_space, text_space
+
+
+def clip_count(actor, revision):
+    """Zero means a video needs indexing. Audio and disabled clip search have no count."""
+    space = clips.active_space()
+    if not space:
+        return null()
+    media, batch = t.renditions.c, t.frame_batches.c
+    return (
+        select(func.coalesce(func.sum(func.jsonb_array_length(batch.times_ms)), 0))
+        .select_from(t.renditions)
+        .outerjoin(
+            t.frame_batches,
+            (batch.revision_id == media.revision_id)
+            & within(t.frame_batches, actor)
+            & (batch.space == space),
+        )
+        .where(
+            within(t.renditions, actor), media.revision_id == revision, media.mime == "video/mp4"
+        )
+        .group_by(media.id)
+        .scalar_subquery()
+    )
 
 
 def active_cues(actor, revision):
@@ -41,12 +65,13 @@ async def coverage(db, actor, revision):
         )
     ).one()
     f = t.frame_batches.c
-    count, first, last = (
+    count, first, last, indexed_clips = (
         await db.execute(
             select(
                 func.coalesce(func.sum(func.jsonb_array_length(f.times_ms)), 0),
                 func.min(f.times_ms[0].as_integer()),
                 func.max(f.times_ms[-1].as_integer()),
+                clip_count(actor, revision),
             ).where(
                 within(t.frame_batches, actor), f.revision_id == revision, f.space == image_space()
             )
@@ -65,6 +90,7 @@ async def coverage(db, actor, revision):
         "cue_count": total,
         "embedded_cues": saved,
         "frame_count": count,
+        "clip_count": indexed_clips,
         "first_frame_ms": first,
         "last_frame_ms": last,
         "automatic": auto is not None,

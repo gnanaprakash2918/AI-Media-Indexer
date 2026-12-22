@@ -34,8 +34,8 @@ function ClipSummary({ result }: { result: ClipResult }) {
   if (!result.clip_count)
     return (
       <p role="status">
-        No indexed clips in this selection. Index video clips or use Video
-        frames.
+        No indexed clips in this selection. Choose Reindex on the dashboard or
+        search Video frames.
       </p>
     );
   return (
@@ -193,7 +193,7 @@ export function FrameSearch({
             <p role="status">
               {result.frame_count
                 ? result.frame_count + " frames searched · Closest matches"
-                : "No indexed frames yet. Open a recording and select Index video frames."}
+                : "No indexed frames yet. Choose Reindex on the dashboard."}
             </p>
           )}
           <div className="cards">

@@ -34,6 +34,7 @@ EVENTS = frozenset(
         "job.analyzing",
         "job.embedding",
         "job.frames",
+        "job.clips",
         "job.publishing",
         "job.progress",
         "job.committed",
@@ -83,7 +84,7 @@ VALUES = {
     "outcome": """success failed denied retry cancelled expired partial empty complete committed
                   grounded insufficient insufficient_evidence supported focus rewrite matches end lost cut gap limit skipped unsupported""",
     "action": "pause resume cancel retry",
-    "unit": "frames samples embeddings items events cues turns bytes",
+    "unit": "frames clips samples embeddings items events cues turns bytes",
     "method": "GET POST PUT PATCH DELETE HEAD OPTIONS",
     "dependency": "database storage vectors providers",
     "provider": "encoders image text_index reranker verifier speech mask ocr face voice sound object scene",

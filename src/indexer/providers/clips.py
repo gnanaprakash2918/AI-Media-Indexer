@@ -39,6 +39,11 @@ def allowed():
     )
 
 
+def active_space():
+    key = settings.clip_model
+    return space(key) if key != "off" and allowed() else None
+
+
 def windows(duration):
     start = 0
     while start < duration:
@@ -145,7 +150,10 @@ class Encoder:
 
 async def encode(key, path, duration, check, sink, *, encoder=None):
     """Stream staged batches under the existing job fence, including the final short clip."""
+    from indexer.worker.progress import measure
+
     model = encoder or Encoder(key)
+    count = 0
     try:
         with closing(sample(path, duration)) as samples:
             iterator = batched(samples, BATCH)
@@ -161,6 +169,8 @@ async def encode(key, path, duration, check, sink, *, encoder=None):
                 times, pictures = zip(*batch, strict=True)
                 raw = await model.predict({"clips": pictures})
                 sink.append((list(times), vectors(raw, len(times)).astype("<f4").tobytes()))
+                count += len(times)
+                measure("clips", count, min(duration, times[-1] + WINDOW), duration)
         if not sink:
             raise ValueError("No windows encoded")
     finally:

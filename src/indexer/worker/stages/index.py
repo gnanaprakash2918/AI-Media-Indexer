@@ -329,6 +329,7 @@ async def build_index(job, vectors, outline, clip_vectors):
     caption_vectors = await encode_features(texts, path, rev.duration_ms, progress, cuts, vectors)
     clip_model = settings.clip_model
     if path is not None and clip_model != "off" and clips.allowed():
+        await progress("job.clips")
         await clips.encode(clip_model, path, rev.duration_ms, progress, clip_vectors)
     del texts
     if job.stage == "frames" and not vectors:

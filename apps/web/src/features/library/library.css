@@ -96,6 +96,38 @@
   border-color: var(--outline);
   background: var(--raised);
 }
+.reindex-video {
+  position: absolute;
+  font-size: 13px;
+  padding: 8px 10px;
+  background: var(--panel);
+}
+.rows .recording-entry:has(.reindex-video) .recording {
+  padding-right: 164px;
+}
+.rows .reindex-video {
+  right: 54px;
+  top: 0;
+  bottom: 0;
+  height: fit-content;
+  margin-block: auto;
+}
+.cards .reindex-video {
+  right: 64px;
+  top: 19px;
+}
+@media (max-width: 960px) {
+  .rows .recording-entry:has(.reindex-video) .recording {
+    padding-right: 104px;
+  }
+  .rows .reindex-video {
+    width: 40px;
+    padding: 0;
+  }
+  .rows .reindex-video span {
+    display: none;
+  }
+}
 .preview {
   position: relative;
   min-width: 0;

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { type Client, post, RequestError } from "../../api/client";
+import type { Client } from "../../api/client";
+import { useReindex } from "../library/useReindex";
 import { formatElapsed } from "./clock";
 export function Reindex({
   api,
@@ -17,6 +17,7 @@ export function Reindex({
   manifest: {
     local_retrieval: boolean;
     frame_count: number;
+    clip_count?: number | null;
     cue_count?: number;
     automatic?: boolean;
     embedded_cues?: number;
@@ -30,32 +31,8 @@ export function Reindex({
   corrected: boolean;
 }) {
   const [choice, choose] = useState("und");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const navigate = useNavigate();
+  const { start, busy, error } = useReindex(api, root);
   const vision = manifest.local_retrieval && manifest.mime === "video/mp4";
-  async function start(task: "frames" | "all" | "speech") {
-    setBusy(true);
-    setError("");
-    try {
-      const data = await api<{ job_id: string }>(
-        "/videos/" + video + "/reindex",
-        post({
-          language: choice,
-          embeddings_only: task === "all",
-          frames_only: task === "frames",
-        }),
-      );
-      navigate(root + "/jobs/" + data.job_id);
-    } catch (e) {
-      setError(
-        e instanceof RequestError && e.status === 409
-          ? "Re-indexing would replace manual corrections."
-          : "Unable to start indexing.",
-      );
-      setBusy(false);
-    }
-  }
   const spoken = automatic || manifest.automatic;
   const total = manifest.cue_count ?? 0;
   const saved = manifest.embedded_cues ?? 0;
@@ -66,6 +43,11 @@ export function Reindex({
       <h2>Search index</h2>
       {manifest.mime === "video/mp4" && (
         <p>SigLIP 2 · {manifest.frame_count ?? 0} indexed frames</p>
+      )}
+      {manifest.clip_count != null && (
+        <p>
+          Video clips · {manifest.clip_count.toLocaleString()} indexed clips
+        </p>
       )}
       {manifest.first_frame_ms != null && manifest.last_frame_ms != null && (
         <small>
@@ -88,20 +70,24 @@ export function Reindex({
       {manifest.local_retrieval && (vision || total > 0) ? (
         <>
           <div className="row">
-            {vision && (
-              <button disabled={busy} onClick={() => start("frames")}>
-                {manifest.frame_count
-                  ? "Rebuild video frames"
-                  : "Index video frames"}
-              </button>
-            )}
-            {total > 0 && (
-              <button disabled={busy} onClick={() => start("all")}>
-                Rebuild search index
+            <button disabled={!!busy} onClick={() => start(video, "all")}>
+              {vision ? "Reindex video" : "Rebuild search index"}
+            </button>
+            {vision && total > 0 && (
+              <button disabled={!!busy} onClick={() => start(video, "frames")}>
+                {manifest.clip_count != null
+                  ? "Rebuild frames and clips only"
+                  : "Rebuild video frames"}
               </button>
             )}
           </div>
-          <small>Preserves the transcript and your corrections.</small>
+          <small>
+            {vision &&
+              (manifest.clip_count != null
+                ? "Reindexing rebuilds frames, clips and any transcript embeddings. "
+                : "Reindexing rebuilds frames and any transcript embeddings. ")}
+            Preserves the transcript and your corrections.
+          </small>
         </>
       ) : (
         !manifest.local_retrieval && (
@@ -140,7 +126,10 @@ export function Reindex({
                   </option>
                 ))}
               </select>
-              <button disabled={busy} onClick={() => start("speech")}>
+              <button
+                disabled={!!busy}
+                onClick={() => start(video, "speech", choice)}
+              >
                 Re-transcribe
               </button>
             </div>
