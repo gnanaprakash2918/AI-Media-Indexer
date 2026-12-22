@@ -2617,6 +2617,54 @@
         "summary": "Search"
       }
     },
+    "/api/v1/libraries/{library_id}/search/clips": {
+      "post": {
+        "operationId": "find_clips_api_v1_libraries__library_id__search_clips_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Clips"
+      }
+    },
     "/api/v1/libraries/{library_id}/search/feedback": {
       "post": {
         "operationId": "feedback_api_v1_libraries__library_id__search_feedback_post",

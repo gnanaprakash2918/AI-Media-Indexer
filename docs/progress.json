@@ -621,10 +621,11 @@
             "tests/test_p22_fusion.py",
             "tests/test_p22_scope.py",
             "tests/test_p22_agent.py",
-            "tests/test_p22_rerank.py"
+            "tests/test_p22_rerank.py",
+            "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 5.469
+          "seconds": 5.359
         },
         {
           "command": [
@@ -634,13 +635,13 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.796
+          "seconds": 2.25
         }
       ],
       "blocked_by": [
-        "Per-channel ranked partial results, concurrent warm latency and large catalog rendering, long-video quality and independent calibration remain open."
+        "Per-channel partial results, concurrent warm latency, large catalogs, long-video quality and independent calibration including the clip cutoff remain open."
       ],
-      "revision_or_diff_id": "455a5319db95d42d125bcfd713a49933eff228c488bcd4eacbfda36444e098a3",
+      "revision_or_diff_id": "318f05dd6d97068228d6bfb4911198ab35d028fc2662c7dc7a86a16b04b7cdc7",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

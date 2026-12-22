@@ -8,6 +8,7 @@ import time
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
+from statistics import median
 
 import yaml
 
@@ -136,15 +137,42 @@ def collect(query, hit, peak, logit, position) -> Rerank:
     return detail
 
 
+def relative_strength(head):
+    """Compare similarity with other moments in the same modality and query.
+
+    A coincident caption gets two reciprocal-rank votes even when neither
+    score stands out. Reserve part of the tie-break for the strongest lift
+    above each channel's own median. Never compare raw cosines across models.
+    """
+    rows = [hit.get("matches", {}) for hit in head]
+    baseline = {}
+    for kind in ("frame", "transcript"):
+        values = [m[kind]["score"] for m in rows if kind in m]
+        if len(values) < 4:
+            return []
+        baseline[kind] = max(0, median(values))
+
+    def lift(matches, kind):
+        signal = matches.get(kind)
+        if not signal or signal["score"] <= 0:
+            return 0.0
+        return max(0.0, 1 - baseline[kind] / signal["score"]) / math.sqrt(signal.get("rank", 1))
+
+    return [max(lift(m, "frame"), lift(m, "transcript")) for m in rows]
+
+
 async def rerank(query, rows, *, language=None, limit=20):
     if not rows:
         return rows
     start = time.perf_counter()
     head = rows[: window_size()]
     cross = await cross_scores(query, head, language)
+    lifts = [] if cross else relative_strength(head)
     peak = max(hit.get("rank_score", 1.0) for hit in head) or 1.0
     for i, hit in enumerate(head):
         detail = collect(query, hit, peak, cross.get(i), i + 1)
+        if lifts and hit["explanation"].get("confidence") == 1:
+            detail["score"] = round(0.65 * detail["score"] + 0.35 * lifts[i], 6)
         hit["explanation"]["rerank"] = detail
     head.sort(key=lambda hit: -hit["explanation"]["rerank"]["score"])
     # Keep a standalone visual result on a mixed page even if the text list is

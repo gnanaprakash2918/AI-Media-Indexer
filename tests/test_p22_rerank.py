@@ -16,6 +16,31 @@ def cue(index, text, rank=1):
     }
 
 
+async def test_distinct_visual_match_beats_incidental_transcript_votes(monkeypatch):
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: False)
+    rows = [cue(i, "unrelated", i + 1) for i in range(12)]
+    for i, row in enumerate(rows):
+        row["rank_score"] += 1 / (91 + i)
+        row["matches"]["frame"] = {"score": 0.058 - i / 2000, "rank": 31 + i}
+        row["matches"]["transcript"]["score"] = 0.501 - i / 200
+    rows.append(
+        {
+            "id": "visual",
+            "matches": {"frame": {"score": 0.128, "rank": 1}},
+            "explanation": {"confidence": 1},
+            "rank_score": 1 / 61,
+        }
+    )
+    hits = await rerank.rerank("lifting a cup", rows, limit=1)
+    assert hits[0]["id"] == "visual"
+    assert hits[0]["explanation"]["confidence"] == 1
+    assert hits[0]["explanation"]["rerank"]["score"] > hits[1]["explanation"]["rerank"]["score"]
+    # A visual near-tie should not suppress a distinct semantic caption.
+    rows[-1]["matches"]["frame"]["score"] = 0.059
+    rows[0]["matches"]["transcript"]["score"] = 0.86
+    assert (await rerank.rerank("lifting a cup", rows))[0]["id"] == "0"
+
+
 async def test_cross_encoder_promotes_direct_answer_with_no_confidence_inflation(monkeypatch):
     monkeypatch.setattr(rerank.local, "enabled", lambda _: True)
     rows = [cue(1, "The train platform is closing"), cue(2, "It leaves from track nine", 2)]

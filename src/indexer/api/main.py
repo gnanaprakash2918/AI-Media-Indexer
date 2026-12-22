@@ -17,6 +17,7 @@ from indexer.telemetry.http import RequestLog
 from .deps import library, router
 from .routes import (  # noqa: F401 - register library endpoints
     agent,
+    clip_search,
     exports,
     feedback,
     hierarchy,
