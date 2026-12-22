@@ -1,8 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { enter } from "./studio";
-test("an expired replay cursor revalidates access and replaces the queue", async ({
-  page,
-}) => {
+async function simulateStream(page: Page) {
   await page.addInitScript(() => {
     class Stream extends EventTarget {
       constructor() {
@@ -16,9 +14,77 @@ test("an expired replay cursor revalidates access and replaces the queue", async
     }
     Object.defineProperty(window, "EventSource", { value: Stream });
   });
+}
+
+test("ingestion updates keep search results and the clip player mounted until access changes", async ({
+  page,
+}) => {
+  await simulateStream(page);
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  let searches = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/search"))
+      searches++;
+  });
+  await query.fill('"Blue Lantern"');
+  await query.press("Enter");
+  const result = page.getByRole("link", { name: /Play moment in/ }).first();
+  const input = await query.elementHandle();
+  await result.click();
+  const modal = page.getByRole("dialog", { name: "Clip preview" });
+  await expect(modal).toBeVisible();
+  const player = await modal.locator("video").elementHandle();
+  let revoked = false;
+  await page.route("**/api/v1/session", async (route) => {
+    const response = await route.fetch();
+    const session = await response.json();
+    for (const member of session.memberships) {
+      member.generation = crypto.randomUUID();
+      if (revoked) member.epoch = String(Number(member.epoch) + 1);
+    }
+    await route.fulfill({ response, json: session });
+  });
+  async function update(trigger: () => Promise<unknown>) {
+    const validation = page.waitForResponse("**/api/v1/session", {
+      timeout: 5000,
+    });
+    await trigger();
+    await (await validation).finished();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+  }
+  const expired = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("test-cursor-expired")));
+  await update(expired);
+  await expect(modal).toBeVisible();
+  expect(await player.evaluate((node) => node.isConnected)).toBe(true);
+  await update(() => page.goBack());
+  await expect(modal).toHaveCount(0);
+  await expect(result).toBeVisible();
+  expect(await input.evaluate((node) => node.isConnected)).toBe(true);
+  expect(searches).toBe(1);
+  revoked = true;
+  await update(expired);
+  await expect(query).toHaveValue("");
+  await expect(result).toHaveCount(0);
+});
+
+test("an expired replay cursor revalidates access and updates jobs in place", async ({
+  page,
+}) => {
+  await simulateStream(page);
   await enter(page);
   await page.getByRole("link", { name: "Jobs", exact: true }).click();
   await expect(page.getByRole("button", { name: "Finished" })).toBeVisible();
+  const finished = await page
+    .getByRole("button", { name: "Finished" })
+    .elementHandle();
   const session = page.waitForResponse("**/api/v1/session", { timeout: 5000 });
   const refreshed = page.waitForResponse(/\/jobs\?/, { timeout: 5000 });
   await page.evaluate(() =>
@@ -27,6 +93,7 @@ test("an expired replay cursor revalidates access and replaces the queue", async
   const [access, jobs] = await Promise.all([session, refreshed]);
   expect(access.ok() && jobs.ok()).toBeTruthy();
   await expect(page.getByRole("button", { name: "Finished" })).toHaveCount(1);
+  expect(await finished.evaluate((node) => node.isConnected)).toBe(true);
 });
 
 test("Show jobs and live ingest as separate timelines", async ({ page }) => {

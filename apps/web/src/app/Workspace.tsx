@@ -54,20 +54,30 @@ export function Workspace({
   library,
   session,
   invalidate,
+  recheck,
   checking,
 }: {
   checking: boolean;
   library: LibraryInfo;
   session: Session;
   invalidate: () => void;
+  recheck: () => void;
 }) {
   const changeKey = "library-deleted/" + library.id;
   function removed() {
     localStorage.setItem(changeKey, crypto.randomUUID());
     invalidate();
   }
-  const graph = useRef<GraphContext | null>(null);
-  const conversation = useRef<Turn[]>([]);
+  const [snapshot, refreshSnapshot] = useState(0);
+  // Scope derived data to the published index without replacing the player,
+  // search session, upload form or event stream on each publication.
+  const { graph, conversation } = useMemo(
+    () => ({
+      graph: { current: null as GraphContext | null },
+      conversation: { current: [] as Turn[] },
+    }),
+    [library.generation],
+  );
   const search = useRef<SearchState | null>(null);
   const navigate = useNavigate();
   const [controller] = useState(() => new AbortController());
@@ -88,22 +98,29 @@ export function Workspace({
       if (!controller.signal.aborted && document.visibilityState === "visible")
         log("WARNING", "stream.interrupted");
     };
-    const revalidate = () => {
+    events.addEventListener("snapshot.required", () => {
       if (controller.signal.aborted) return;
-      events.close();
-      invalidate();
-    };
-    events.addEventListener("snapshot.required", revalidate);
+      // The stream has already advanced its cursor. Refresh live lists in
+      // place while checking the session, without reconnecting or navigating.
+      recheck();
+      refreshSnapshot((version) => version + 1);
+    });
     events.addEventListener("policy.changed", (message) => {
       log("INFO", "policy.changed");
-      if (JSON.parse(message.data).epoch !== library.epoch) revalidate();
+      if (
+        !controller.signal.aborted &&
+        JSON.parse(message.data).epoch !== library.epoch
+      ) {
+        events.close();
+        invalidate();
+      }
     });
     return () => {
       window.removeEventListener("storage", changed);
       events.close();
       controller.abort();
     };
-  }, [controller, prefix, invalidate, library.epoch, changeKey]);
+  }, [controller, prefix, invalidate, recheck, library.epoch, changeKey]);
   const routes = (
     <div className="work-pane">
       <Suspense fallback={<p role="status">Loading workspace…</p>}>
@@ -114,6 +131,7 @@ export function Workspace({
               library.actions.includes("read") ? (
                 <Home
                   api={api}
+                  snapshot={snapshot}
                   root={root}
                   canImport={library.actions.includes("import")}
                   onDelete={
@@ -144,7 +162,7 @@ export function Workspace({
               />
               <Route
                 path="/l/:id/jobs/:job?"
-                element={<Queue api={api} root={root} />}
+                element={<Queue api={api} root={root} snapshot={snapshot} />}
               />
             </>
           )}
@@ -280,6 +298,7 @@ export function Workspace({
     >
       <RecordingAccess.Provider
         value={{
+          generation: library.generation,
           read: library.actions.includes("read"),
           review: library.actions.includes("review"),
           jobs: library.actions.includes("import"),

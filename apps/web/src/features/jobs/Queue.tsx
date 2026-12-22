@@ -679,7 +679,15 @@ function RecordingRow({
 }
 
 const pageSize = 20;
-export function Queue({ api, root }: { api: Client; root: string }) {
+export function Queue({
+  api,
+  root,
+  snapshot,
+}: {
+  api: Client;
+  root: string;
+  snapshot: number;
+}) {
   const { job } = useParams();
   const [params] = useSearchParams();
   const source = job ? null : params.get("source");
@@ -754,7 +762,7 @@ export function Queue({ api, root }: { api: Client; root: string }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [api, job, reload, offset, source]);
+  }, [api, job, reload, offset, source, snapshot]);
   async function action(row: Job, name: string) {
     if (
       name === "cancel" &&

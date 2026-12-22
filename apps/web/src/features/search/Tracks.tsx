@@ -1,10 +1,10 @@
-import { RecordingShelf } from "../library/RecordingShelf";
+import { RecordingAccess, RecordingShelf } from "../library/RecordingShelf";
 import { useViewState } from "../../app/ViewHistory";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracks.css";
 import { TrackIdentity } from "./TrackIdentity";
 import { Layers3, Scissors, ScanLine } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   AudioLines,
@@ -101,6 +101,7 @@ export function Tracks({ api, root }: ToolProps) {
 }
 
 export function useTrackCatalog(api: Client, kind: Kind) {
+  const { generation } = useContext(RecordingAccess);
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, fail] = useState(false);
   const [attempt, refresh] = useState(0);
@@ -129,7 +130,7 @@ export function useTrackCatalog(api: Client, kind: Kind) {
       ac.abort();
       clearTimeout(id);
     };
-  }, [api, kind, attempt]);
+  }, [api, kind, attempt, generation]);
   return { catalog, error, reload: () => refresh((n) => n + 1) };
 }
 

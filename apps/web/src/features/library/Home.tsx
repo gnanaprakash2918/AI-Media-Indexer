@@ -26,11 +26,13 @@ interface Video {
 }
 export function Home({
   api,
+  snapshot,
   root,
   canImport,
   onDelete,
 }: {
   api: Client;
+  snapshot: number;
   root: string;
   canImport: boolean;
   onDelete?: () => void;
@@ -52,7 +54,7 @@ export function Home({
         if (!cancel.signal.aborted) setFailed(true);
       });
     return () => cancel.abort();
-  }, [api, attempt]);
+  }, [api, attempt, snapshot]);
   const filtered = rows?.filter((v) =>
     v.title.toLowerCase().includes(filter.toLowerCase()),
   );

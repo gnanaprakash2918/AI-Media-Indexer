@@ -31,6 +31,7 @@ type Item = {
   cue_count?: number;
 };
 export const RecordingAccess = createContext({
+  generation: null as string | null,
   read: false,
   review: false,
   jobs: false,

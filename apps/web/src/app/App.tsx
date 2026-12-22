@@ -38,9 +38,8 @@ export function App() {
   const refreshSession = useCallback(async (retain: boolean, hide = false) => {
     request.current?.abort();
     const controller = (request.current = new AbortController());
-    // Revalidate on Back, keeping a mounted result list when dismissing
-    // a same-page preview. A changed principal, epoch or generation still
-    // replaces the workspace, and errors revoke access to the whole view.
+    // Keep the current view during same-page checks. The history scope
+    // is replaced on access changes and discarded on verification failure.
     check(hide);
     if (!retain) setSession(undefined);
     setError(false);
@@ -64,10 +63,17 @@ export function App() {
         setError(true);
       }
     } finally {
-      if (!controller.signal.aborted) check(false);
+      if (request.current === controller) {
+        request.current = null;
+        check(false);
+      }
     }
   }, []);
   const refresh = useCallback(() => refreshSession(false), [refreshSession]);
+  const recheck = useCallback(() => {
+    // A stream update must never cancel or uncover a pending history check.
+    if (!request.current) void refreshSession(true);
+  }, [refreshSession]);
   const navigation = useNavigationType();
   const prior = useRef(location);
   const from = prior.current;
@@ -158,11 +164,11 @@ export function App() {
           ].join(":")}
         >
           <Workspace
-            key={library.generation}
             checking={checking || (returning && !preview)}
             session={session}
             library={library}
             invalidate={refresh}
+            recheck={recheck}
           />
         </HistoryScope>
       ) : (

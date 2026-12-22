@@ -691,7 +691,7 @@
             "tests/test_p25_jobs.py"
           ],
           "exit": 0,
-          "seconds": 4.562
+          "seconds": 4.0
         },
         {
           "command": [
@@ -704,13 +704,13 @@
             "p25"
           ],
           "exit": 0,
-          "seconds": 24.125
+          "seconds": 21.563
         }
       ],
       "blocked_by": [
         "Live connectors, cross-device progress, replay after long disconnections and stage coverage ranges remain open."
       ],
-      "revision_or_diff_id": "00ddb8b4c27f9c5c25894e8ee4aee3dd87ca893162db834b312911a5e6d6f042",
+      "revision_or_diff_id": "a18d50c45e901896ed2c2719a03304fbf66ff82f1bda00b4afd9ea35bea14f52",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {

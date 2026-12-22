@@ -37,6 +37,8 @@ For earlier recordings, **Tracking & masks** offers **Index objects**, **Index s
 
 Open **Jobs** and expand a recording. Each video has a single row, including when its stages run at the same time. Counts refer to recordings on the current page. A recording can have active work and a stage that needs attention at the same time. Jobs without an authorized recording ID stay separate. Select a stage for its timeline or use the controls beside it. Superseded stages appear in **Previous runs**. Back takes you to the expanded recording.
 
+Job progress updates in place. You can keep browsing search results or watching a clip while another recording finishes indexing. If the app misses job updates, it checks access and refreshes the live lists in the background.
+
 The overview counts completed stages. Stages can take different amounts of time, so this count cannot predict time remaining. The core job shows playback preparation, transcription, caption embedding and frame indexing as applicable. A measured bar shows the most recent sample time or encoded cue count. A moving bar means the provider is working but has no current position to report. Counts for long detector jobs refer to the current five-minute batch.
 
 After the core index commits, selected analyses run in parallel. Each card shows the operation, elapsed time and output count once it commits. Select the card to pause, retry or cancel that individual job. A committed core job can still have pending or failed analyses. Two CPU slots are enabled by default. Set `INDEXER_CPU_WORKERS` to 1, 2 or 3 before starting the worker to adjust for memory and CPU capacity. GPU-heavy worker jobs share a separate serial queue per worker process.
