@@ -171,6 +171,7 @@ function Player({
   destination,
 }: Props & { close: () => void; destination?: LinkProps["to"] }) {
   const { id } = useParams();
+  const location = useLocation();
   const dialog = useRef<HTMLDialogElement>(null);
   const media = useRef<HTMLVideoElement>(null);
   const [context] = useState(readContext);
@@ -439,6 +440,7 @@ function Player({
             <Link
               className="end"
               replace
+              state={{ fromSearch: location.state?.viewKey }}
               to={
                 destination ??
                 "/l/" +

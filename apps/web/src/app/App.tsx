@@ -150,6 +150,7 @@ export function App() {
         <HistoryScope
           key={[
             session.principal_id,
+            session.expires_at,
             library.id,
             library.epoch,
             library.role,

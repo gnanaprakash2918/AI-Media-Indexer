@@ -8,7 +8,7 @@ import {
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { post } from "../../api/client";
-import { useViewState } from "../../app/ViewHistory";
+import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { RecordingAccess } from "../library/RecordingShelf";
 import type { ToolProps } from "../tools/RecordingTool";
 import { MappingDialog, Pager } from "./MappingBrowser";
@@ -30,14 +30,20 @@ function VoiceClips({
   video,
   group,
   query,
-}: Props & { group?: string; query: string }) {
-  const [offset, move] = useState(0);
-  const [page, setPage] = useState<TrackPage>();
+  revision,
+}: Props & { group?: string; query: string; revision?: number }) {
+  const [result, setResult] = useSearchResult<{
+    offset: number;
+    tracks: TrackPage;
+  }>("voices", JSON.stringify([video, group, revision, query]));
+  const [offset, move] = useState(result?.offset ?? 0);
+  const page = result?.offset === offset ? result.tracks : undefined;
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    if (page) return;
     const controller = new AbortController();
-    setPage(undefined);
+    setResult(undefined);
     fail(false);
     api<{ tracks: TrackPage }>("/search", {
       ...post({
@@ -53,13 +59,13 @@ function VoiceClips({
       signal: controller.signal,
     })
       .then(({ tracks }) => {
-        if (!controller.signal.aborted) setPage(tracks);
+        if (!controller.signal.aborted) setResult({ offset, tracks });
       })
       .catch(() => {
         if (!controller.signal.aborted) fail(true);
       });
     return () => controller.abort();
-  }, [api, video, group, query, offset, attempt]);
+  }, [api, video, group, query, offset, attempt, page]);
   if (failed)
     return (
       <p role="alert">
@@ -76,9 +82,16 @@ function VoiceClips({
   );
 }
 
-function SpeakerClips({ api, root, video, group }: Props & { group: string }) {
-  const [draft, write] = useState("");
-  const [words, filter] = useState("");
+function SpeakerClips({
+  api,
+  root,
+  video,
+  group,
+  revision,
+}: Props & { group: string; revision: number }) {
+  const field = "SpeakerClips." + video + "." + group;
+  const [draft, write] = useViewState(field + ".draft", "");
+  const [words, filter] = useViewState(field + ".words", "");
   return (
     <>
       <form
@@ -115,6 +128,7 @@ function SpeakerClips({ api, root, video, group }: Props & { group: string }) {
         root={root}
         video={video}
         group={group}
+        revision={revision}
         query={words ? "voice with " + words : "voice"}
       />
     </>
@@ -229,6 +243,7 @@ function Directory({ api, root, video }: Props) {
             root={root}
             video={active.video}
             group={active.group}
+            revision={active.rows[0].revision}
           />
         </>
       ) : (
@@ -323,8 +338,8 @@ function Directory({ api, root, video }: Props) {
 
 export function VoiceSearch(props: Props) {
   const { review } = useContext(RecordingAccess);
-  const [draft, write] = useState("");
-  const [name, find] = useState("");
+  const [draft, write] = useViewState("VoiceSearch.draft" + props.video, "");
+  const [name, find] = useViewState("VoiceSearch.name" + props.video, "");
   // Readers may search approved clips without fetching the reviewer catalog.
   if (!review)
     return (

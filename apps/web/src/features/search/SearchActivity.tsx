@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchResult } from "../../app/ViewHistory";
 import {
   Activity,
   AudioLines,
@@ -139,8 +140,8 @@ interface Run {
   ended?: number;
   summary?: string;
 }
-export function useSearchActivity() {
-  const [run, set] = useState<Run>();
+export function useSearchActivity(slot: string, completed: boolean) {
+  const [run, set] = useSearchResult<Run>(slot + ".activity", "", completed);
   function start(initial: Stage) {
     set({ started: performance.now(), initial, steps: [] });
   }

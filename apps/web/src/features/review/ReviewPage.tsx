@@ -1,6 +1,10 @@
 import { CaptionButton, CaptionLines, useCaptions } from "./Captions";
 import { CatalogShelf } from "../library/RecordingShelf";
-import { useViewState } from "../../app/ViewHistory";
+import {
+  useInvalidateResults,
+  useSearchOrigin,
+  useViewState,
+} from "../../app/ViewHistory";
 import {
   ArrowLeft,
   StepBack,
@@ -19,7 +23,12 @@ import { CueTrack } from "./CueTrack";
 import "./review.css";
 import { Compare } from "./Compare";
 import { useState, useRef, useEffect } from "react";
-import { useParams, useSearchParams, Link } from "react-router-dom";
+import {
+  useNavigate,
+  useParams,
+  useSearchParams,
+  Link,
+} from "react-router-dom";
 import { formatElapsed, parseElapsed } from "./clock";
 import type { Client } from "../../api/client";
 interface Cue {
@@ -60,6 +69,9 @@ export function ReviewPage({
   const video = recording ?? paramsVideo;
   const [params] = useSearchParams();
   const graph = params.get("from") === "graph";
+  const origin = useSearchOrigin();
+  const invalidateResults = useInvalidateResults();
+  const navigate = useNavigate();
   const at = Number(params.get("at") ?? 0);
   const media = useRef<HTMLVideoElement>(null);
   const [clock, setClock] = useViewState("ReviewPage.clock" + video, at);
@@ -275,7 +287,21 @@ export function ReviewPage({
         )}
         <Link
           className="end row back"
-          to={root + (graph ? "/graph" : "/search")}
+          to={graph ? root + "/graph" : (origin ?? root + "/search")}
+          onClick={(event) => {
+            if (
+              !graph &&
+              origin &&
+              event.button === 0 &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey &&
+              !event.shiftKey
+            ) {
+              event.preventDefault();
+              navigate(-1);
+            }
+          }}
         >
           <ArrowLeft size={16} /> {graph ? "Back to graph" : "Back to search"}
         </Link>
@@ -459,14 +485,15 @@ export function ReviewPage({
                       video={video!}
                       cue={c}
                       epoch={epoch}
-                      onChange={(text, version) =>
+                      onChange={(text, version) => {
+                        invalidateResults();
                         setData({
                           ...data,
                           cues: data.cues.map((row) =>
                             row === c ? { ...c, text, version } : row,
                           ),
-                        })
-                      }
+                        });
+                      }}
                     />
                   ))}
             </aside>

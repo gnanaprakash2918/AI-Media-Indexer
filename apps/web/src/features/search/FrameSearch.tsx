@@ -1,5 +1,5 @@
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
-import { useViewState } from "../../app/ViewHistory";
+import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
 import { useState, useEffect, useRef } from "react";
@@ -42,11 +42,14 @@ export function FrameSearch({
   );
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (submitted) void search();
+    if (submitted && !result) void search();
     return () => active.current?.abort();
   }, []);
-  const [result, setResult] = useState<VisualResult>();
-  const activity = useSearchActivity();
+  const [result, setResult] = useSearchResult<VisualResult>(
+    "frames",
+    JSON.stringify([video, query]),
+  );
+  const activity = useSearchActivity("frames", !!result);
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);
   function reset() {

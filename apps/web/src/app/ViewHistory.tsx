@@ -5,12 +5,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useLocation, Navigate } from "react-router-dom";
+import { useLocation, useNavigationType, Navigate } from "react-router-dom";
 
 type Entry = {
   url: string;
   path: string;
   fields: Map<string, unknown>;
+  results: Map<string, { input: string; value: unknown }>;
+  searchOrigin?: string;
   scroll: number;
 };
 const HistoryEntries = createContext<Map<string, Entry> | null>(null);
@@ -27,14 +29,43 @@ export function HistoryScope({ children }: { children: ReactNode }) {
   );
 }
 
-// Never store API responses, media, approval flags or outstanding requests.
+// Only controls may be copied to another view. Never persist private data
+// in a URL, history.state or browser storage.
 export function useForgetPage() {
   const entries = useContext(HistoryEntries);
   const view = useContext(View);
   return () =>
     entries?.forEach((entry) => {
-      if (entry.path === view?.path) entry.fields.clear();
+      if (entry.path === view?.path) {
+        entry.fields.clear();
+        entry.results.clear();
+      }
     });
+}
+
+// A completed search belongs to one history entry, including the original
+// index snapshot. Never use it to answer a new submission or a sidebar visit.
+export function useSearchResult<T>(slot: string, input = "", keep = true) {
+  const view = useContext(View);
+  const pair = useState<T | undefined>(() => {
+    const saved = view?.results.get(slot);
+    return keep && saved?.input === input ? (saved.value as T) : undefined;
+  });
+  const [value] = pair;
+  useLayoutEffect(() => {
+    if (value === undefined || !keep) view?.results.delete(slot);
+    else view?.results.set(slot, { input, value });
+  }, [view, slot, input, value, keep]);
+  return pair;
+}
+
+export function useSearchOrigin() {
+  return useContext(View)?.searchOrigin;
+}
+
+export function useInvalidateResults() {
+  const entries = useContext(HistoryEntries);
+  return () => entries?.forEach((entry) => entry.results.clear());
 }
 
 export function useRestoredView(field: string) {
@@ -68,6 +99,7 @@ export function ViewHistory({
 }) {
   const entries = useContext(HistoryEntries)!;
   const location = useLocation();
+  const navigation = useNavigationType();
   const id = location.state?.viewKey ?? location.key;
   const path = location.pathname;
   const url = path + location.search;
@@ -81,6 +113,8 @@ export function ViewHistory({
   if (checking) return <p role="status">Checking access…</p>;
   const saved = entries.get(id);
   const latest = Array.from(entries.values()).reverse();
+  const origin =
+    navigation === "PUSH" ? latest[0] : entries.get(location.state?.fromSearch);
   // Sidebar links reopen the last selected source, while explicit deep links win.
   if (!saved && !location.search && /\/(people|tracking|player)$/.test(path)) {
     const prior = latest.find((e) => e.path === path);
@@ -104,7 +138,12 @@ export function ViewHistory({
         saved ?? {
           path,
           url,
+          searchOrigin:
+            path.endsWith("/review") && origin?.path.endsWith("/search")
+              ? origin.url
+              : undefined,
           fields: new Map(previous?.fields),
+          results: new Map(),
           scroll: previous?.scroll ?? 0,
         }
       }
@@ -134,6 +173,11 @@ function Page({
     entries.delete(id);
     entries.set(id, entry);
     if (entries.size > 32) entries.delete(entries.keys().next().value!);
+    // Result lists can be large. Keep only the four most recent search views.
+    const searches = Array.from(entries.values()).filter((e) =>
+      e.path.endsWith("/search"),
+    );
+    for (const older of searches.slice(0, -4)) older.results.clear();
     const y = entry.scroll;
     // Lists and players can become tall enough to scroll only after loading.
     const observer = new ResizeObserver(restore);

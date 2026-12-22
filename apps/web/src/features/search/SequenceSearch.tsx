@@ -1,5 +1,5 @@
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
-import { useViewState } from "../../app/ViewHistory";
+import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -99,8 +99,11 @@ export function SequenceSearch({
     query: "",
   });
   const [gap, delay] = useViewState("SequenceSearch.gap" + video, 15000);
-  const [result, show] = useState<Result>();
-  const activity = useSearchActivity();
+  const [result, show] = useSearchResult<Result>(
+    "sequence",
+    JSON.stringify([video, first, then, gap]),
+  );
+  const activity = useSearchActivity("sequence", !!result);
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -109,7 +112,7 @@ export function SequenceSearch({
     false,
   );
   useEffect(() => {
-    if (submitted) void submit();
+    if (submitted && !result) void submit();
     return () => controller.current?.abort();
   }, []);
   function reset() {

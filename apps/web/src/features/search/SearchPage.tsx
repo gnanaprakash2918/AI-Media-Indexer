@@ -1,7 +1,7 @@
 import { RecordingAccess, RecordingShelf } from "../library/RecordingShelf";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
-import { useViewState } from "../../app/ViewHistory";
+import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { MeasuredResults, type Measurement } from "./MeasuredResults";
 import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
@@ -102,11 +102,11 @@ export function SearchPage({
         ? memory.current
         : null,
     );
-  const [index, setIndex] = useState<{
+  const [index, setIndex] = useSearchResult<{
     items: Recording[];
     frames: number;
     cues: number;
-  }>();
+  }>("recordings");
   const [video, setVideo] = useViewState(
     "SearchPage.video",
     requested ?? submittedSearch?.video_id ?? "",
@@ -135,7 +135,7 @@ export function SearchPage({
     visual = tab === "Video frames";
   const [scene, setScene] = useViewState("SearchPage.scene", pair?.[1] ?? "");
 
-  const [saved, setSaved] = useState<Saved[]>([]);
+  const [saved = [], setSaved] = useSearchResult<Saved[]>("saved");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useViewState(
@@ -167,11 +167,16 @@ export function SearchPage({
     mode,
   };
 
-  const [response, setResponse] = useState<Result>();
+  const [response, setResponse] = useSearchResult<Result>(
+    "matches",
+    JSON.stringify(submittedSearch),
+  );
   const [early, preview] = useState<CaptionPreview[]>([]);
-  const [lookup, setLookup] = useState<Scope>();
-  const [trackOffset, setTrackOffset] = useState(0);
-  const activity = useSearchActivity();
+  const [lookup, setLookup] = useState<Scope | undefined>(
+    response ? (submittedSearch ?? undefined) : undefined,
+  );
+  const [trackOffset, setTrackOffset] = useState(submittedSearch?.offset ?? 0);
+  const activity = useSearchActivity("matches", !!response);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(new AbortController());
@@ -196,7 +201,11 @@ export function SearchPage({
       .catch(() => {
         if (!controller.signal.aborted) setNotice("Saved searches unavailable");
       });
-    if (submittedSearch && tab !== "Voices")
+    if (
+      !response &&
+      submittedSearch &&
+      (tab === "All media" || onlyText || combined)
+    )
       void submit(submittedSearch, submittedSearch.offset ?? 0);
     return () => {
       controller.abort();
@@ -208,11 +217,11 @@ export function SearchPage({
     try {
       if (remove) {
         await api("/saved-searches/" + remove, { method: "DELETE" });
-        setSaved((rows) => rows.filter((item) => item.id !== remove));
+        setSaved((rows = []) => rows.filter((item) => item.id !== remove));
         setNotice("Search removed");
       } else {
         const entry = await api<Saved>("/saved-searches", post(currentScope));
-        setSaved((rows) => [entry, ...rows].slice(0, 100));
+        setSaved((rows = []) => [entry, ...rows].slice(0, 100));
         setNotice("Search saved");
       }
     } catch {

@@ -7,6 +7,77 @@ test.beforeAll(() => {
   indexFixture();
 });
 
+test("full player Back restores the exact results and scroll without replaying a search", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const recording = page.getByRole("combobox", {
+    name: "Recording",
+    exact: true,
+  });
+  const id = await recording
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first()
+    .getAttribute("value");
+  const url = page.url() + "?source=" + id;
+  await page.goto(url);
+  let searches = 0;
+  await page.route("**/search", (route) => {
+    searches++;
+    return route.fulfill({
+      json: {
+        state: "complete",
+        citations: [],
+        items: Array.from({ length: 12 }, (_, i) => ({
+          id: String(i),
+          video_id: id,
+          title: "lantern.mp4",
+          language: "en",
+          start_ms: i * 1000,
+          end_ms: i * 1000 + 700,
+          excerpt: "Result " + i,
+        })),
+      },
+    });
+  });
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill("browse the results");
+  await query.press("Enter");
+  const hits = page.getByRole("link", { name: /Play moment in/ });
+  await expect(hits).toHaveCount(12);
+  for (const i of [8, 9]) {
+    await hits.nth(i).scrollIntoViewIfNeeded();
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(100);
+    await hits.nth(i).click();
+    await page
+      .getByRole("dialog", { name: "Clip preview" })
+      .getByRole("link", { name: "Open recording" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Review moment" }),
+    ).toBeVisible();
+    const validation = page.waitForResponse("**/api/v1/session", {
+      timeout: 5000,
+    });
+    if (i === 8) await page.goBack();
+    else await page.getByRole("link", { name: "Back to search" }).click();
+    await validation;
+    await expect(page).toHaveURL(url);
+    await expect(hits).toHaveCount(12);
+    await expect(query).toHaveValue("browse the results");
+    expect(searches).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  }
+  await query.fill("different terms");
+  await expect(hits).toHaveCount(0);
+  await query.press("Enter");
+  await expect(hits).toHaveCount(12);
+  expect(searches).toBe(2);
+});
+
 test("failed history revalidation removes the previous library and navigation", async ({
   page,
 }) => {

@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { post, RequestError, type Client } from "../../api/client";
-import { useViewState } from "../../app/ViewHistory";
+import { useInvalidateResults, useViewState } from "../../app/ViewHistory";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 import { Clip } from "./Clip";
@@ -494,6 +494,7 @@ export function MappingDialog({
   finish: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const invalidateResults = useInvalidateResults();
   const { action, rows, single, hit } = item;
   const first = rows[0];
   const [value, set] = useState(named(first) ? first.label : "");
@@ -596,6 +597,7 @@ export function MappingDialog({
           );
         }
       }
+      invalidateResults();
       finish();
     } catch (e) {
       fail(

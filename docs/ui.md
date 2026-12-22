@@ -2,7 +2,7 @@
 
 Open [the studio](http://localhost:5173/). Local mode opens as a single owner. Choose the current library in the top bar. On narrow screens use the menu button to open navigation.
 
-Back and Forward restore filters, tabs, the scroll position, paused playhead and in-progress selections within this workspace. You can also return to a section from the sidebar. When indexing finishes, the app keeps your controls and fetches current results. The last 32 views are kept in memory and cleared on reload, library change, access change or sign-out. Approval checkboxes always require a new review.
+Back and Forward restore filters, tabs, the scroll position, paused playhead and in-progress selections within this workspace. When you return from a recording, **Back to search** restores the results you were browsing after checking access. Run the search again to include newly indexed recordings. The app keeps controls for the last 32 views and completed results for the four most recent search views in memory. Reloading, switching libraries, signing out or changing access clears them. Approval checkboxes always require a new review.
 
 ## Show captions across tabs
 
