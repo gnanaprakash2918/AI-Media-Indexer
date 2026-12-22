@@ -9,6 +9,8 @@ import tomllib
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+from alembic.script import ScriptDirectory
+
 # A new screenshot at an old path still needs a separate synthetic-data review.
 SYNTHETIC_IMAGES = {
     "apps/web/gpu/avatar.png": "e7966839bef51196b25ca85ffbeff1b0e2194635ba246a3d561183bb5b3e8395",
@@ -126,17 +128,24 @@ def snapshot(revision):
     return files
 
 
-def image_ids():
+def schema_revision(directory: Path) -> str:
+    head = ScriptDirectory(str(directory)).get_current_head()
+    if not head:
+        raise ValueError("Missing migration head")
+    return head
+
+
+def image_ids(image_tag="local"):
     result = {}
     for service in ("api", "web", "worker"):
-        tag = f"indexer-candidate-{service}:local"
+        tag = f"indexer-candidate-{service}:{image_tag}"
         result[tag] = subprocess.check_output(
             ["docker", "image", "inspect", "--format", "{{.Id}}", tag], text=True
         ).strip()
     return result
 
 
-def package(out: Path):
+def package(out: Path, image_tag="local"):
     if git("status", "--porcelain"):
         raise ValueError("Commit or isolate unfinished work before packaging")
     head = git("rev-parse", "HEAD").decode().strip()
@@ -148,9 +157,9 @@ def package(out: Path):
     metadata = {
         "revision": head,
         "status": state(phases),
-        "local_image_ids": image_ids(),
+        "local_image_ids": image_ids(image_tag),
         "image_provenance": "Local inventory only. Image builds are not bound to this revision.",
-        "alembic_revision": "019",
+        "alembic_revision": schema_revision(Path("migrations")),
         "processors": ["srt-1"],
         "model_weights": [],
         "optional_model_sources": json.loads(files["profiles/weights.json"]),
@@ -191,4 +200,6 @@ def package(out: Path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=Path(".local/releases"))
-    package(parser.parse_args().out)
+    parser.add_argument("--image-tag", default="local", help="Tag shared by the three local builds")
+    args = parser.parse_args()
+    package(args.out, args.image_tag)

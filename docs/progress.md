@@ -6,6 +6,20 @@ P00–P02 are verified. Resume at P03 with `uv run python -m tools.verify --resu
 
 All phases through P39 have local work recorded. The source archive remains a candidate. Recheck the current dependency chain whenever code or models change.
 
+## Repository audit on 22 December 2026
+
+The audit started at `e95400c`. The [phase receipts](receipts/) record the regression tests and open acceptance checks.
+
+- **Access and privacy (P03, P05, P25, P37)**. A prior export denial could suppress full withdrawal. Full withdrawal now revokes remaining grants and schedules cleanup. Fixture sessions require loopback, stale navigation clears, event streams stop on permission changes and validation errors omit submitted values. Only the API receives the identity settings.
+- **Jobs and media (P04, P06, P10, P23, P30)**. Workers skip obsolete jobs and record interrupted attempts. Upload retries must match the original request. Playback rejects replaced revisions. Provider deadlines, packet eviction by source time and selections made before video metadata arrives have regression coverage.
+- **Operations (P36, P37, P39)**. Backups target the configured fixture database. Restore checks complete denial records. CI checks for schema drift. Packaging reads the migration head and inventories the requested image tag.
+
+Local checks passed for 338 Python, 25 Vitest and 84 Chromium tests. Browser checks used synthetic media with local retrieval disabled. Locked installs, wheel import, lint, typing, frontend build, API regeneration and three container smoke tests passed. A fresh database reached head twice and passed `alembic check`.
+
+An isolated database restore in 2.823 seconds replayed a newer denial and paused work on a fixture without media. A second restore in 1.852 seconds recovered all 39 synthetic media revision records and zero sessions. Every revision matched the source database and the checksum of its retained local file. Recovery of lost objects and vector indexes remains untested.
+
+P00 through P02 remain verified. P03 through P39 remain open. Run `uv run python -m tools.brief P03` with the identity administrator to resume broker integration, tenant isolation and revocation checks. GPU qualification, approved speech models, authorized 120-hour rehearsals, independent reproduction and operator approval remain outstanding. For rollback, revert the affected code commits while retaining current denials and storage volumes.
+
 ## Local verification on 19 December 2026
 
 The detached checkout at `fa46099` used a separate Compose project and fresh locked dependencies. The full local sweep through P39 exited successfully. All 51 registered command results across 40 local logs were successful. After the withdrawal test was added, the clean checkout at `0ab98e9` passed all 51 Python tests and the four P03 access cases. The frontend passed 5 Vitest and 24 Chromium cases. Schema regeneration produced no content diff. Typecheck, build, Python lint, formatting, typing, wheel and the three candidate image checks passed.

@@ -8,6 +8,29 @@ from tools import release
 from tools.release import allowed, state
 
 
+def test_manifest_tracks_the_migration_head(tmp_path):
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (versions / "first.py").write_text('revision = "first"\ndown_revision = None\n')
+    assert release.schema_revision(tmp_path) == "first"
+    (versions / "later.py").write_text('revision = "later"\ndown_revision = "first"\n')
+    assert release.schema_revision(tmp_path) == "later"
+
+
+def test_image_inventory_can_select_an_isolated_build(monkeypatch):
+    calls = []
+
+    def inspect(args, **kwargs):
+        calls.append(args[-1])
+        return "sha256:" + "a" * 64 + "\n"
+
+    monkeypatch.setattr(release.subprocess, "check_output", inspect)
+    inventory = release.image_ids("audit")
+    assert calls == [f"indexer-candidate-{service}:audit" for service in ("api", "web", "worker")]
+    assert set(inventory) == set(calls)
+    assert all(key.endswith(":local") for key in release.image_ids())
+
+
 def test_open_gate():
     assert state({"P00": {"state": "verified"}}) == "candidate"
     assert not any(

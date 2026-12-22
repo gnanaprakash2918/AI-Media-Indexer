@@ -9,7 +9,9 @@ docker build -f infra/web.Dockerfile -t indexer-candidate-web:local .
 uv run python -m tools.release
 ```
 
-The archive under .local/releases contains committed source, tests, migrations, sample settings, model references and receipts. MANIFEST.json lists the Git revision, SHA-256 file hashes, three locally inspected image IDs, dependency inventories, schema 017, processors and open gates. Keep its printed checksum with the handoff. Image IDs describe the builds on this workstation. Registry publication and distribution of weights are separate decisions. Package installation uses the public dependency registries.
+The archive under `.local/releases` contains committed source, tests, migrations, sample settings, model references and receipts. `MANIFEST.json` lists the Git revision, file checksums, three locally inspected image IDs, dependency inventories, the current Alembic head, processors and open gates. Keep the printed archive checksum with the handoff.
+
+To preserve an earlier local build, replace `:local` in all three build commands with the same unused tag and run `uv run python -m tools.release --image-tag TAG` using that tag. Local image IDs document the workstation inventory. Verify image provenance independently before promotion. Package installation uses the public dependency registries.
 
 ## Promotion remains blocked
 
