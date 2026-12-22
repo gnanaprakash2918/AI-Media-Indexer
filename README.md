@@ -14,6 +14,8 @@ Read the [end-to-end architecture](docs/architecture.md) for the request and wor
 
 The [indexing benchmark](docs/indexing-benchmark.svg) shows one synthetic 75-second video with all six analyses enabled. Its timings exclude upload and on-demand mask tracking.
 
+Download the [architecture guide (18-page PDF)](docs/architecture-guide.pdf) or the [system map (one-page PDF)](docs/system-map.pdf).
+
 ## Setup
 
 Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.

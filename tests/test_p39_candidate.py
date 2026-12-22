@@ -117,6 +117,15 @@ def test_archive_covers_the_checkout():
     assert not allowed("apps/web/gpu/new.png")
 
 
+def test_architecture_pdfs_are_in_the_handoff():
+    readme = Path("README.md").read_text(encoding="utf-8")
+    for name in ("docs/architecture-guide.pdf", "docs/system-map.pdf"):
+        assert allowed(name) and f"({name})" in readme
+        data = Path(name).read_bytes()
+        assert data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")
+    assert not allowed("docs/unreviewed.pdf")
+
+
 def test_replaced_picture_blocks_packaging(monkeypatch):
     archive = io.BytesIO()
     with ZipFile(archive, "w") as source:
