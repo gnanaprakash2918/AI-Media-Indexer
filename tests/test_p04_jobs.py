@@ -10,6 +10,50 @@ from indexer.worker.scheduler import claim, commit, enqueue
 from tools.seed import identity, seed
 
 
+async def test_claim_ignores_jobs_from_a_different_policy_epoch():
+    await seed()
+    scope = {"library_id": identity("Studio"), "tenant_id": identity("tenantStudio")}
+    async with engine.begin() as db:
+        epoch = await db.scalar(
+            select(t.libraries.c.epoch).where(t.libraries.c.id == scope["library_id"])
+        )
+        job = await enqueue(db, scope, epoch - 1, "fixture", uuid4().hex)
+    assert await claim("worker", job) is None
+
+
+async def test_job_controls_close_only_the_running_attempt():
+    from indexer.api.routes.jobs import Action, action
+    from indexer.worker.scheduler import heartbeat
+
+    await seed()
+    scope = {"library_id": identity("Studio"), "tenant_id": identity("tenantStudio")}
+    async with engine.begin() as db:
+        epoch = await db.scalar(
+            select(t.libraries.c.epoch).where(t.libraries.c.id == scope["library_id"])
+        )
+        job = await enqueue(db, scope, epoch, "fixture", uuid4().hex)
+    user = dict(scope, epoch=epoch)
+    first = await claim("worker", job)
+    async with engine.begin() as db:
+        paused = await action(
+            job, Action(action="pause", expected_revision=first.revision), user, db
+        )
+        await action(job, Action(action="resume", expected_revision=paused["revision"]), user, db)
+    second = await claim("worker", job)
+    async with engine.begin() as db:
+        await action(job, Action(action="cancel", expected_revision=second.revision), user, db)
+    for attempt in (first, second):
+        with pytest.raises(Conflict):
+            await heartbeat(attempt)
+    async with engine.connect() as db:
+        outcomes = await db.scalars(
+            select(t.attempts.c.outcome)
+            .where(t.attempts.c.job_id == job)
+            .order_by(t.attempts.c.token)
+        )
+        assert list(outcomes) == ["paused", "cancelled"]
+
+
 async def test_fence():
     await seed()
     scope = {"library_id": identity("Studio"), "tenant_id": identity("tenantStudio")}

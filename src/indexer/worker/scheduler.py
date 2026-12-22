@@ -93,7 +93,16 @@ async def claim(owner, job_id=None, *, cpu=None):
             and_(j.state.in_(["ready", "retry_wait"]), j.ready_at <= func.now()),
             and_(j.state == "running", j.expiry <= func.now()),
         )
-        stmt = select(t.jobs).where(due)
+        current_policy = (
+            select(t.libraries.c.id)
+            .where(
+                t.libraries.c.id == j.library_id,
+                t.libraries.c.tenant_id == j.tenant_id,
+                t.libraries.c.epoch == j.epoch,
+            )
+            .exists()
+        )
+        stmt = select(t.jobs).where(due, current_policy)
         if job_id:
             stmt = stmt.where(j.id == job_id)
         else:
@@ -199,6 +208,25 @@ async def commit(job, rows, publish=None):
     emit("job.receipt", job_id=job.id, rows=len(rows))
 
 
+async def close_attempts(db, user, state, job_id=None):
+    """Record interrupted attempts without rewriting outcomes from previous leases."""
+    a = t.attempts.c
+    statement = (
+        t.attempts.update()
+        .where(
+            within(t.jobs, user),
+            a.job_id == j.id,
+            a.token == j.token,
+            a.outcome == "running",
+            j.state == state,
+        )
+        .values(outcome=state)
+    )
+    if job_id is not None:
+        statement = statement.where(j.id == job_id)
+    await db.execute(statement)
+
+
 async def finish(db, job, state, delay=0):
     updated = await db.scalar(
         t.jobs.update()
@@ -226,5 +254,8 @@ async def failure(job, transient):
     retry = transient and job.token < 5
     delay = random.uniform(0, min(60, 2 ** min(job.token, 6))) if retry else 0
     async with engine.begin() as db:
+        # Keep the same library -> job lock order as publication and cancellation.
+        if await lock_library(db, job) != job.epoch:
+            raise Conflict
         await finish(db, job, "retry_wait" if retry else "failed", delay)
     return delay if retry else None

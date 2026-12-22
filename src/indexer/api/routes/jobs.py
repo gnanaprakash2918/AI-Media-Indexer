@@ -14,7 +14,7 @@ from indexer.db.session import engine, settings
 from indexer.providers.local import image_space
 from indexer.storage.purge import TOPIC
 from indexer.telemetry import emit
-from indexer.worker.scheduler import event, j
+from indexer.worker.scheduler import close_attempts, event, j
 
 
 class Action(BaseModel):
@@ -240,6 +240,8 @@ async def action(
     ).first()
     if not row:
         raise HTTPException(409)
+    if state in ("paused", "cancelled"):
+        await close_attempts(db, user, state, job_id)
     await event(db, user, "job.progress", job_id)
     emit("job.control", job_id=job_id, stage=row.stage, action=body.action)
     return summary(row)

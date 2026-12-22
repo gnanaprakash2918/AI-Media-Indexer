@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 
 from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
-from indexer.worker.scheduler import event
+from indexer.worker.scheduler import close_attempts, event
 
 
 async def participant(db, user):
@@ -66,8 +66,9 @@ async def withdraw(
         .where(
             within(t.jobs, user), t.jobs.c.state.in_(["ready", "retry_wait", "paused", "running"])
         )
-        .values(state="cancelled", expiry=None)
+        .values(state="cancelled", expiry=None, owner=None, revision=t.jobs.c.revision + 1)
     )
+    await close_attempts(db, user, "cancelled")
     await db.execute(
         t.grants.update()
         .where(within(t.grants, user), t.grants.c.participant_id == who)

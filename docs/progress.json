@@ -166,13 +166,13 @@
             "tests/test_p04_jobs.py"
           ],
           "exit": 0,
-          "seconds": 3.016
+          "seconds": 9.437
         }
       ],
       "blocked_by": [
-        "Local single-worker measurements only. External deployment capacity, large recordings, multi-host failover and throughput qualification are open."
+        "Staged-write kill and replay, sub-batch recovery, multi-host failover, scheduling fairness, large recordings and throughput qualification remain open."
       ],
-      "revision_or_diff_id": "0181aed6fa372537245d68eb324cc62e55e882015988250541540ce3507da998",
+      "revision_or_diff_id": "04181cbaae69982ae13495e5d3cea8fa93179add060648305d7c20c26e92d6ce",
       "receipt": "docs/receipts/P04.md"
     },
     "P05": {
