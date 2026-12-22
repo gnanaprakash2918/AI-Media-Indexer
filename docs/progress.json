@@ -623,13 +623,23 @@
             "tests/test_p22_rerank.py"
           ],
           "exit": 0,
-          "seconds": 5.844
+          "seconds": 5.469
+        },
+        {
+          "command": [
+            "python",
+            "-m",
+            "mypy",
+            "src/indexer"
+          ],
+          "exit": 0,
+          "seconds": 1.796
         }
       ],
       "blocked_by": [
         "Per-channel ranked partial results, concurrent warm latency and large catalog rendering, long-video quality and independent calibration remain open."
       ],
-      "revision_or_diff_id": "6190d7faacbec30028443c8f564d1442d74efce8863efee0dca3d52457d98c0f",
+      "revision_or_diff_id": "455a5319db95d42d125bcfd713a49933eff228c488bcd4eacbfda36444e098a3",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

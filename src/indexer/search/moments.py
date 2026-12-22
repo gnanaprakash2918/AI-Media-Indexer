@@ -191,11 +191,11 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
             groups[key]["matches"][channel]["rank"] = rank
     # Never let source or channel variety displace better-supported evidence.
     # The original fusion order remains the tie-break within each level.
-    levels: dict[int, list] = defaultdict(list)
+    levels: dict[int, list[tuple[str, float]]] = defaultdict(list)
     for key, score in rrf(rankings):
         confidence, _ = combined_basis(groups[key]["matches"], require_overlap)
         levels[confidence].append((key, score))
-    selected = []
+    selected: list[tuple[str, float]] = []
     for confidence in sorted(levels, reverse=True):
         remaining = limit - len(selected)
         if remaining <= 0:
