@@ -339,13 +339,13 @@
             "tests/test_p10_setup_models.py"
           ],
           "exit": 0,
-          "seconds": 7.328
+          "seconds": 5.266
         }
       ],
       "blocked_by": [
         "Deployment licensing, separate production manifests and multi-device capacity checks remain open."
       ],
-      "revision_or_diff_id": "633fee500828456ac21c920e85f501fc23ce122d6f83772fbfdf5b2c965d9347",
+      "revision_or_diff_id": "b89dcb809ef2fabb2d04026cf8eebfc55fed242050bb9617a598fef33780b081",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {

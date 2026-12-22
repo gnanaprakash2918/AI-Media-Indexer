@@ -1,5 +1,7 @@
 # Local inference
 
+For first-time installation, offline imports, model selection and rollback, follow [Set up and switch local models](model-setup.md). This reference covers the model sources, runtime requirements and evaluation results.
+
 The speech and retrieval checkpoints are pinned by revision, file size and upstream object ID in [weights.json](../profiles/weights.json). Only explicit fetch commands contact Hugging Face. The runtime validates the files and uses local inference. No credentials, executable model repositories or weights are distributed in the source archive.
 
 | Task | Artifact | Format | Installed bytes |
@@ -27,56 +29,11 @@ For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting
 
 ## Choose models
 
-`plan` shows the destinations without making changes. `install` retrieves the pinned files and checks their hashes. It reuses matching files and stops on a conflicting file in that model's folder. Move the conflicting file aside after inspecting it, then rerun the same command. `check` verifies installed files offline and exits with a failure if any selected file is missing or altered. Run the smoke tests above to exercise inference.
-
-The default group is `core`. On Windows, `--with-runtime` creates or updates only the selected core environments from the package locks. It keeps [faster-whisper](https://github.com/SYSTRAN/faster-whisper) in `.local/inference` and the GPU encoders in `.local/encoders` so their ONNX packages stay separate. Without this flag, installation handles weights only.
-
-| Selection | What it places | Runtime |
-| --- | --- | --- |
-| `core` | `speech`, `image`, `text_index`, `reranker` under `.local/models/<name>/<revision>` | Windows setup above |
-| `tracking` | `object`, `sound`, `comparison` (SFace and YuNet), `edgeface`, `voice` (ERes2Net), `wespeaker` under `.local/models/people` | [People](ui.md#optional-model-setup-on-windows) and [EdgeFace](ui.md#enable-edgeface-base-on-windows) |
-| `clips` | `clip-gemma`, `clip-qwen`, `clip-rerank` under `.local/models/clips` | [Video clips](#local-video-clip-embeddings) |
-| `rag` | Qwen3-VL under `.local/models/qwen3-vl-2b` | [Ask AI](#ask-ai-and-corrective-retrieval) |
-| `mask` | SAM 2.1 under `.local/models/sam2-tiny` | [Masks](ui.md#install-the-optional-mask-processor-on-windows) |
-| `all` | All five groups above | Each environment listed above |
-
-Choose just the features you need. The following commands show alternatives.
-
-```powershell
-uv run python -m tools.setup_models plan all
-uv run python -m tools.setup_models install speech --with-runtime
-uv run python -m tools.setup_models install tracking mask
-uv run python -m tools.setup_models install core --from-dir 'E:\models'
-uv run python -m tools.setup_models check core tracking mask
-```
-
-For offline imports, point `--from-dir` at a copy of another checkout's `.local/models`, a folder with one subfolder per selection name, or an individual model folder with the original nested filenames. For a single model, specify its name. The importer never falls back to a download. The receiving machine still needs its Python environments.
-
-[OCR](#visible-text-on-reviewed-local-video) ships inside a Python package. [Gated pyannote](#speaker-models-on-windows) uses its own authorized installer. For [query-decompose face grouping](#query-decompose-face-grouping), import only the two approved files with `uv run python -m tools.setup_models install buffalo_l --from-dir 'E:\buffalo_l'`. This writes to the user's InsightFace directory. These three special cases stay outside `all`.
+Use the [model groups and destinations](model-setup.md#choose-models) to select individual features. For a machine with an existing copy of the weights, follow [Import weights offline](model-setup.md#import-weights-offline).
 
 ## Switch models
 
-Let active jobs finish and stop both the API and worker. To change an existing selection, install its assets first. For example, after setting up core and the [clip runtime](#local-video-clip-embeddings), switch to Qwen with these commands.
-
-```powershell
-uv run python -m tools.setup_models install clip-qwen clip-rerank
-uv run python -m tools.setup_models swap clip qwen
-```
-
-The switch checks the required files before updating one setting in the existing `.env`. Shell environment variables take precedence. Choose `clip` with `gemma`, `qwen` or `off`, `voice` with `auto`, `hybrid`, `wespeaker` or `eres2net`, or `face` with `main`, `hybrid` or `query-decompose`. The optional runtimes above are still required.
-
-For a compatible local replacement, supply a complete folder matching the filenames for that channel in [weights.json](../profiles/weights.json). Verify the source and license independently. Replace the example reference with your own approval reference. Only the expected files are copied. The tool calculates SHA-256 hashes, verifies the copy and then saves the selection in the ignored `.local/model-overrides.json`. Keep this file together with your models when backing up.
-
-```powershell
-uv run python -m tools.setup_models swap speech 'E:\models\my-whisper' --license-ref 'local-review-42'
-uv run python -m tools.setup_models check speech
-```
-
-The replacement must implement the existing adapter's inputs and outputs. Speech requires multilingual CTranslate2 Whisper, image search requires matched 224-pixel SigLIP towers with 768 dimensions, text search requires BGE dense (1024) and sparse outputs, and reranking requires the MiniLM ONNX interface. Hashes identify the local files. They cannot prove model compatibility or establish trust. Test inference before using new weights on recordings.
-
-The original weights stay in place. To roll back, run `uv run python -m tools.setup_models swap speech default`. If the original files are missing, stage them first with `uv run python -m tools.setup_models install speech --defaults`. The same commands work for `image`, `text_index` and `reranker`.
-
-Restart both processes after a switch. [Reindex recordings](../RUN.md#reindex-a-saved-video) for each new image, text or clip encoder. Each revision has a separate vector space. Changing speech affects future transcriptions and preserves existing transcripts.
+See [Switch models](model-setup.md#switch-models) for clip, voice and face selections. For speech, image, text or reranking, check the [compatible checkpoint interfaces](model-setup.md#use-a-local-checkpoint) and [rollback steps](model-setup.md#restore-the-original-checkpoint).
 
 ## Optional local tracking
 

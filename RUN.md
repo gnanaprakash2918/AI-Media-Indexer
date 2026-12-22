@@ -203,7 +203,7 @@ set it back to `hybrid` and restart both processes.
 - **Jobs stay queued** — Check tab 2 for errors. Start the worker if it stopped.
 - **Port already in use** — Check the existing tabs before starting a second copy.
 - **Missing models** — Run the check below for speech and search. Add the names of
-  [optional models](docs/models.md#choose-models) you installed, such as `check core tracking`.
+  [optional models](docs/model-setup.md#choose-models) you installed, such as `check core tracking`.
 
 ```powershell
 Set-Location 'D:\AI-Media-Indexer'
@@ -252,9 +252,9 @@ uv run python -m tools.setup_models install --with-runtime
 uv run python -m tools.setup_models check
 ```
 
-See [Choose models](docs/models.md#choose-models) to import an offline copy, install
-only one model or add optional features. See [Switch models](docs/models.md#switch-models)
-to change an encoder or restore the original.
+Follow the [model setup guide](docs/model-setup.md) to install individual features,
+[import weights offline](docs/model-setup.md#import-weights-offline) or
+[switch and restore models](docs/model-setup.md#switch-models).
 
 ### Start the studio
 
