@@ -77,6 +77,9 @@ def test_archive_covers_the_checkout():
         files = {name for name in release.ROOT_FILES if Path(name).is_file()}
     assert set(release.SYNTHETIC_IMAGES) <= set(files)
     assert {"profiles/ocr.lock", "profiles/rag.json", "docs/branch-heads.json"} <= set(files)
+    assert "profiles/clip_models.json" in files
+    assert not allowed("profiles/unreviewed.json")
+    assert not allowed("profiles/model.safetensors")
     assert not allowed("docs/unreviewed.csv")
     assert not allowed("apps/web/gpu/new.png")
 
