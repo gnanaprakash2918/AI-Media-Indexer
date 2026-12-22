@@ -18,7 +18,7 @@ from indexer.media.boundaries import LEVELS, hierarchy
 from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
-from indexer.providers.local import SPEECH_PYTHON, enabled, image_space, speech_enabled
+from indexer.providers.local import SPEECH_PYTHON, enabled, image_space, speech_enabled, stop
 from indexer.search.coverage import active_cues
 from indexer.storage import store
 from indexer.storage.local import Local
@@ -205,6 +205,21 @@ async def save_cues(db, source, rows, partition, annotation, method, language, s
     return ids
 
 
+async def encode_features(texts, path, duration, progress, cuts, vectors):
+    """Use one encoder process for this job, checking policy before each stage."""
+    try:
+        caption_vectors = []
+        if texts:
+            await progress("job.embedding")
+            caption_vectors = await captions.encode(texts, progress)
+        if path is not None:
+            await progress("job.frames")
+            await vision.encode(path, duration, progress, cuts, sink=vectors)
+        return caption_vectors
+    finally:
+        stop()
+
+
 async def index(job):
     with (
         SpooledTemporaryFile(max_size=16 << 20) as frames,
@@ -302,23 +317,15 @@ async def build_index(job, vectors, outline):
     method = (
         "srt-1" if side else "playback" if job.stage == "playback" else "whisper-large-v3-turbo"
     )
-    caption_vectors = []
-    if enabled("text_index") and (cues or projected):
-        await progress("job.embedding")
-        try:
-            caption_vectors = await captions.encode(
-                [r.text for r in projected] if projected else [c[2] for c in cues], progress
-            )
-        finally:
-            from indexer.providers.local import stop
-
-            stop()
+    texts = []
+    if enabled("text_index"):
+        texts = [r.text for r in projected] if projected else [c[2] for c in cues]
     cuts: set[int] = set()
+    path = None
     if enabled() and isinstance(backend, Local) and rendition["mime"] == "video/mp4":
-        await progress("job.frames")
-        await vision.encode(
-            backend.path(rendition["object_ref"]), rev.duration_ms, progress, cuts, sink=vectors
-        )
+        path = backend.path(rendition["object_ref"])
+    caption_vectors = await encode_features(texts, path, rev.duration_ms, progress, cuts, vectors)
+    del texts
     if job.stage == "frames" and not vectors:
         raise ValueError("No visual encoder")
     if vectors or not rebuilding or job.stage == "reindex":

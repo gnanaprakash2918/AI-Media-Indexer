@@ -3,6 +3,169 @@ import pytest
 from indexer.worker.budget import Budget
 
 
+def test_object_acceleration_respects_short_jobs_memory_and_cpu_override(monkeypatch):
+    from types import SimpleNamespace
+
+    from tools import local_objects
+
+    loaded = []
+    provider = "CUDAExecutionProvider"
+
+    def load(path):
+        loaded.append(path.name)
+        return SimpleNamespace(session=SimpleNamespace(get_providers=lambda: [provider]))
+
+    monkeypatch.setattr(local_objects, "OnnxModel", load)
+    monkeypatch.setattr(local_objects, "free_memory", lambda: 8192)
+    monkeypatch.setenv("INDEXER_OBJECT_CPU", "1")
+    assert local_objects.accelerator(60000) is None
+    monkeypatch.delenv("INDEXER_OBJECT_CPU")
+    assert local_objects.accelerator(5000) is None
+    monkeypatch.setattr(local_objects, "free_memory", lambda: 900)
+    assert local_objects.accelerator(60000) is None
+    assert not loaded
+    monkeypatch.setattr(local_objects, "free_memory", lambda: 8192)
+    assert local_objects.accelerator(60000) is not None
+    assert loaded == ["yolox.onnx"]
+    provider = "CPUExecutionProvider"
+    assert local_objects.accelerator(60000) is None
+
+    def unavailable(path):
+        raise ImportError
+
+    monkeypatch.setattr(local_objects, "OnnxModel", unavailable)
+    assert local_objects.accelerator(60000) is None
+
+
+def test_scan_decoder_caps_in_flight_frames():
+    from types import SimpleNamespace
+
+    from indexer.media.video import configure_scan
+
+    for width, height, limit in [(1920, 1080, 4), (3840, 2160, 2), (7680, 4320, 1)]:
+        codec = SimpleNamespace(width=width, height=height)
+        configure_scan(SimpleNamespace(codec_context=codec))
+        assert codec.thread_type == "FRAME"
+        assert codec.thread_count == limit
+
+
+def test_indexing_loads_only_the_image_tower(monkeypatch, tmp_path):
+    from indexer.providers import onnx
+
+    models = []
+    monkeypatch.setattr(onnx, "session", lambda path: models.append(path.name))
+    onnx.Siglip(tmp_path)
+    assert models == ["vision_model_fp16.onnx"]
+
+
+def test_scan_preserves_pixels_and_times_across_b_frames(tmp_path, monkeypatch):
+    import subprocess
+
+    from av.video.reformatter import VideoReformatter
+
+    from indexer.media.decode import frames
+    from indexer.worker.stages import vision
+
+    path = tmp_path / "motion.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=480x270:r=30:d=3",
+            "-c:v",
+            "libx264",
+            "-bf",
+            "3",
+            "-threads",
+            "1",
+            str(path),
+        ],
+        check=True,
+    )
+
+    def pixels(scan):
+        return [
+            (time, frame.pts, frame.to_ndarray().tobytes())
+            for time, frame in frames(path, 300, 3000, allowed=(0, 3000), scan=scan)
+        ]
+
+    assert pixels(True) == pixels(False)
+    created = []
+
+    def scaler():
+        created.append(True)
+        return VideoReformatter()
+
+    monkeypatch.setattr(vision, "VideoReformatter", scaler)
+    result = list(vision.samples(path, 3000))
+    assert len(result) > 3 and len(created) == 2
+
+    class PerFrame:
+        def reformat(self, frame, **kwargs):
+            return frame.reformat(**kwargs)
+
+    monkeypatch.setattr(vision, "VideoReformatter", PerFrame)
+    assert list(vision.samples(path, 3000)) == result
+
+
+@pytest.mark.parametrize("revoke", [False, True])
+async def test_encoder_lifetime_spans_only_the_permitted_job(monkeypatch, revoke):
+    from indexer.worker.stages import index
+
+    calls = []
+
+    async def progress(topic):
+        calls.append(topic)
+        if revoke and topic == "job.frames":
+            raise PermissionError
+
+    async def captions(texts, check):
+        calls.append("captions")
+        return [b"embedding"]
+
+    async def vision(path, duration, check, cuts, *, sink):
+        calls.append("vision")
+
+    monkeypatch.setattr(index.captions, "encode", captions)
+    monkeypatch.setattr(index.vision, "encode", vision)
+    monkeypatch.setattr(index, "stop", lambda: calls.append("stop"))
+    job = index.encode_features(["cue"], "clip", 1000, progress, set(), [])
+    if revoke:
+        with pytest.raises(PermissionError):
+            await job
+    else:
+        assert await job == [b"embedding"]
+    expected = ["job.embedding", "captions", "job.frames"]
+    assert calls == expected + ([] if revoke else ["vision"]) + ["stop"]
+
+
+def test_worker_releases_caption_model_before_loading_vision(monkeypatch):
+    from src.indexer.providers import onnx
+    from tools import local_rank
+
+    owners = {"subtitle": object()}
+    loads = []
+
+    def model(root):
+        assert not owners
+        loads.append(root)
+        return object()
+
+    monkeypatch.setattr(local_rank, "check", lambda name: name)
+    monkeypatch.setattr(onnx, "Siglip", model)
+    monkeypatch.setattr(local_rank, "compare", lambda model, request: None)
+    monkeypatch.setattr(local_rank, "free_memory", lambda: 10000)
+    for _ in range(2):
+        local_rank.encode(owners, "image", {"operation": "frames"})
+    assert loads == ["image"]
+    assert set(owners) == {"image"}
+
+
 def test_reservation():
     budget = Budget(100, 20, 60)
     with budget.reserve("a", 50):

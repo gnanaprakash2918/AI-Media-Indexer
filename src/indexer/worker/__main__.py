@@ -99,8 +99,8 @@ async def run_lane(cpu):
 
 
 async def serve():
-    # Model IPC and CUDA stay single-owner. Independent CPU stages can overlap
-    # each other and the next recording, while commits still fence every result.
+    # The primary lane owns the shared caption and frame encoder. Independent
+    # analyses can use CUDA in their own subprocesses and publish through the same fence.
     workers = min(3, max(1, int(os.getenv("INDEXER_CPU_WORKERS", "2"))))
     emit(
         "service.ready", workers=workers, profile=settings.profile, backend=settings.object_backend

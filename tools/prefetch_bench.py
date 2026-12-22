@@ -38,7 +38,7 @@ async def run(path, worker=vision):
 
     cuts = set()
     tracemalloc.start()
-    with patch.object(worker, "rank", model), patch.object(worker, "stop"):
+    with patch.object(worker, "rank", model):
         start = time.perf_counter()
         batches = await worker.encode(path, 60000, check, cuts)
         elapsed = time.perf_counter() - start

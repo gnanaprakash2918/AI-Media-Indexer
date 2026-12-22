@@ -6,6 +6,12 @@ P00–P02 are verified. Resume at P03 with `uv run python -m tools.verify --resu
 
 All phases through P39 have local work recorded. The source archive remains a candidate. Recheck the current dependency chain whenever code or models change.
 
+## Indexing performance on 22 December 2026
+
+The [P35 measurements](evaluation.md#indexing-speed) compare the worker at `203b340` with bounded parallel decoding, reusable image scalers, one encoder process per job and optional CUDA object detection. On a generated 1080p minute the caption and frame stages averaged 12.918 seconds, down from 34.454. The resulting vectors, timestamps and cut flags matched byte for byte. The separate object benchmark retained all 81 detections with small numerical differences. See [worker restart and CPU override instructions](../RUN.md#tab-2--indexing-worker).
+
+P35 remains open for sustained workloads, native and GPU memory, capacity, scheduling fairness and representative quality checks. Existing indexes need no migration. For rollback, revert the indexing changes and restart the idle worker while retaining the current policy and volumes.
+
 ## Repository audit on 22 December 2026
 
 The audit started at `e95400c`. The [phase receipts](receipts/) record the regression tests and open acceptance checks.

@@ -1,5 +1,6 @@
 """Bounded, local CUDA inference for one pinned embedding space at a time."""
 
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -83,17 +84,23 @@ class BGE:
 
 class Siglip:
     def __init__(self, root):
-        from tokenizers import Tokenizer
-
-        self.tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
-        self.tokenizer.no_truncation()
-        self.tokenizer.enable_padding(length=64, pad_id=0, pad_token="<pad>")
-        self.text = session(root / "onnx/text_model_fp16.onnx")
+        self.root = root
         self.vision = session(root / "onnx/vision_model_fp16.onnx")
 
+    @cached_property
+    def question_encoder(self):
+        # A frame-indexing job never needs the tokenizer or the text tower.
+        from tokenizers import Tokenizer
+
+        tokenizer = Tokenizer.from_file(str(self.root / "tokenizer.json"))
+        tokenizer.no_truncation()
+        tokenizer.enable_padding(length=64, pad_id=0, pad_token="<pad>")
+        return tokenizer, session(self.root / "onnx/text_model_fp16.onnx")
+
     def questions(self, texts):
-        batch = tokens(self.tokenizer, [t.lower() for t in texts], 64)
-        result = self.text.run(["pooler_output"], {"input_ids": batch["input_ids"]})[0]
+        tokenizer, model = self.question_encoder
+        batch = tokens(tokenizer, [t.lower() for t in texts], 64)
+        result = model.run(["pooler_output"], {"input_ids": batch["input_ids"]})[0]
         return unit(result, len(texts), 768)
 
     def frames(self, images):

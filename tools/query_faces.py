@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from src.indexer.media.video import configure_scan
 from tools import main_faces
 from tools.edgeface import BATCH, OnnxModel
 
@@ -170,6 +171,7 @@ def extract(path, rows):
 
     with av.open(path, options={"protocol_whitelist": "file"}) as source:
         stream = source.streams.video[0]
+        configure_scan(stream)
         source.seek(int(min(by_time) / (1000 * stream.time_base)), stream=stream, backward=True)
         stop = max(by_time)
         for frame in source.decode(stream):

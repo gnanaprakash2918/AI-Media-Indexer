@@ -7,7 +7,9 @@ from pathlib import Path
 
 import av
 import numpy as np
+from av.video.reformatter import VideoReformatter
 
+from src.indexer.media.video import configure_scan
 from src.indexer.providers.ocr import MODEL_HASHES
 
 
@@ -35,6 +37,9 @@ def read(path, start, end):
     count = 0
     with av.open(path, options={"protocol_whitelist": "file"}) as source:
         stream = source.streams.video[0]
+        configure_scan(stream)
+        grid_scaler = VideoReformatter()
+        image_scaler = VideoReformatter()
         tb = stream.time_base
         if start:
             source.seek(int(start / 1000 / tb), stream=stream, backward=True)
@@ -50,7 +55,11 @@ def read(path, start, end):
                 continue
             if ms >= end:
                 break
-            grid = frame.reformat(width=64, height=36, format="gray").to_ndarray().astype(np.int16)
+            grid = (
+                grid_scaler.reformat(frame, width=64, height=36, format="gray")
+                .to_ndarray()
+                .astype(np.int16)
+            )
             cut = previous is not None and np.abs(grid - previous).mean() > 28
             previous = grid
             if ms < due and (not cut or ms < due - 250):
@@ -59,7 +68,8 @@ def read(path, start, end):
             if frame.rotation % 90:
                 raise ValueError("Unsupported rotation")
             factor = min(1, 1440 / max(frame.width, frame.height))
-            pixels = frame.reformat(
+            pixels = image_scaler.reformat(
+                frame,
                 width=max(1, int(frame.width * factor)),
                 height=max(1, int(frame.height * factor)),
                 format="bgr24",

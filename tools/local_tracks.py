@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 
+from src.indexer.media.video import configure_scan
 from tools.index_progress import report
 from tools.track_models import BASE, SEG, SOUND, WESPEAKER, ready
 
@@ -180,12 +181,16 @@ def cluster(spans, encode, *, minimum=1000):
     return output
 
 
-def detector_image(frame, long_edge=640):
+def detector_image(frame, long_edge=640, *, scaler=None):
     if frame.rotation % 90:
         raise ValueError("Unsupported display rotation")
     scale = min(1, long_edge / max(frame.width, frame.height))
     w, h = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
-    image = frame.reformat(width=w, height=h, format="bgr24").to_ndarray()
+    if scaler is None:
+        resized = frame.reformat(width=w, height=h, format="bgr24")
+    else:
+        resized = scaler.reformat(frame, width=w, height=h, format="bgr24")
+    image = resized.to_ndarray()
     return np.ascontiguousarray(np.rot90(image, frame.rotation // 90))
 
 
@@ -340,12 +345,13 @@ def frame_faces(frame, image, detector, recover=True, *, probe=True):
 def faces(path, start, end, objects=False, *, query_face=False):
     import av
     import cv2
+    from av.video.reformatter import VideoReformatter
 
     cv2.setNumThreads(2)
     if objects:
         from tools.local_objects import Detector
 
-        detector = Detector()
+        detector = Detector(end - start)
     elif query_face:
         from tools.query_faces import detect as scrfd
     else:
@@ -355,6 +361,8 @@ def faces(path, start, end, objects=False, *, query_face=False):
     output = []
     with av.open(path, options={"protocol_whitelist": "file"}) as source:
         video = source.streams.video[0]
+        configure_scan(video)
+        scaler = VideoReformatter()
         tb = video.time_base
         source.seek(int(start / (1000 * tb)), stream=video, backward=True)
         next_at = start
@@ -373,7 +381,7 @@ def faces(path, start, end, objects=False, *, query_face=False):
             next_at += 200
             if next_at <= ms:
                 next_at = ms + 200
-            image = detector_image(frame)
+            image = detector_image(frame, scaler=scaler)
             h, w = image.shape[:2]
             small = cv2.resize(image, (32, 18)).astype(np.float32)
             cut = previous is None or bool(np.mean(np.abs(small - previous)) > 42)

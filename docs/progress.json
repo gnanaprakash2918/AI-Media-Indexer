@@ -997,13 +997,13 @@
             "tests/test_p35_budget.py"
           ],
           "exit": 0,
-          "seconds": 4.375
+          "seconds": 5.312
         }
       ],
       "blocked_by": [
         "Long full-rate workloads, memory outside these buffers, storage capacity, real model throughput, fairness and paired quality remain open."
       ],
-      "revision_or_diff_id": "36217ce42f49d454abe4871effafdcefc0ba1d7bcf68d0f1d66971a56e7846f2",
+      "revision_or_diff_id": "e0c0e02e2e9de02efe9c25aabed7dff3d540b70dee81f20e77a60e638d756f17",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

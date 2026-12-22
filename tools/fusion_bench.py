@@ -42,6 +42,7 @@ async def run():
         )
         before = perf_counter()
         batches = await vision.encode(path, 32000, check)
+        stop()  # The first search should still measure a cold process.
         elapsed = perf_counter() - before
         times = [ms for ts, _ in batches for ms in ts]
         vectors = np.vstack([unpack(raw, len(ts)) for ts, raw in batches])

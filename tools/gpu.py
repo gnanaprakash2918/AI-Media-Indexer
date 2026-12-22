@@ -1,8 +1,28 @@
 """Run a provider in its own local interpreter. Sharing the CUDA DLLs avoids global PATH changes."""
 
 import os
+import subprocess
 import sys
 from pathlib import Path
+
+
+def free_memory():
+    try:
+        return int(
+            subprocess.check_output(
+                [
+                    "nvidia-smi",
+                    "-i",
+                    "0",
+                    "--query-gpu=memory.free",
+                    "--format=csv,noheader,nounits",
+                ],
+                timeout=1,
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0
 
 
 def setup():

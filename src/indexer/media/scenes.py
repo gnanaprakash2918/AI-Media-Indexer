@@ -2,7 +2,9 @@
 
 import av
 import numpy as np
+from av.video.reformatter import VideoReformatter
 
+from indexer.media.video import configure_scan
 from indexer.telemetry import tracked
 
 
@@ -16,6 +18,8 @@ def scan(path, duration, check, report=None):
     rows: list[dict] = []
     with av.open(str(path), options={"protocol_whitelist": "file"}) as source:
         stream = source.streams.video[0]
+        configure_scan(stream)
+        scaler = VideoReformatter()
         tb = stream.time_base
         previous = None
         last = None
@@ -31,7 +35,7 @@ def scan(path, duration, check, report=None):
                 break
             if ms < 0:
                 continue
-            image = frame.reformat(width=64, height=36, format="rgb24").to_ndarray()
+            image = scaler.reformat(frame, width=64, height=36, format="rgb24").to_ndarray()
             gap = last is not None and (frame.pts - last) * tb > 0.5
             if (
                 previous is None

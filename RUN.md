@@ -25,7 +25,15 @@ Set-Location 'D:\AI-Media-Indexer'
 uv run python -m indexer.worker
 ```
 
-Leave this running so uploads can be indexed.
+Leave this running so uploads can be indexed. After an indexing update, wait for
+active jobs to finish, press **Ctrl+C** in this tab and rerun the worker command.
+The new settings apply to future jobs without rebuilding saved indexes.
+
+Longer object detection jobs automatically try the local NVIDIA GPU when it has
+enough free memory. To keep object detection on the CPU, run
+`$env:INDEXER_OBJECT_CPU = '1'` in this tab before starting the worker.
+For automatic selection again, run `Remove-Item Env:INDEXER_OBJECT_CPU` in the
+same tab and restart the idle worker. See [indexing measurements](docs/evaluation.md#indexing-speed).
 
 ## Tab 3 — Check the API and start the web app
 

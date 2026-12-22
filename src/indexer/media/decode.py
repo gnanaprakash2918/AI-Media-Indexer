@@ -4,9 +4,10 @@ import av
 
 from indexer.domain.clock import first_tick_at_or_after, to_elapsed
 from indexer.domain.types import StreamClock
+from indexer.media.video import configure_scan
 
 
-def frames(path, start: int, end: int, *, allowed: tuple[int, int]):
+def frames(path, start: int, end: int, *, allowed: tuple[int, int], scan: bool = False):
     # A file decoder may read container indexes and preroll. Require a complete
     # approved rendition before even opening its compressed packets.
     if not 0 == allowed[0] <= start < end <= allowed[1]:
@@ -16,6 +17,8 @@ def frames(path, start: int, end: int, *, allowed: tuple[int, int]):
         tb = stream.time_base
         if not tb or stream.duration is None or stream.duration * tb * 1000 > allowed[1]:
             raise PermissionError
+        if scan:
+            configure_scan(stream)
         clock = StreamClock(
             origin_pts=stream.start_time or 0, tb_num=tb.numerator, tb_den=tb.denominator
         )

@@ -8,6 +8,7 @@ from itertools import combinations
 
 import numpy as np
 
+from src.indexer.media.video import configure_scan
 from tools import edgeface, main_faces
 from tools.local_tracks import (
     audio_window,
@@ -447,6 +448,7 @@ def faces(path, rows, *, legacy=False, density=False):
     vectors = [None] * len(rows)
     with av.open(path, options={"protocol_whitelist": "file"}) as source:
         video = source.streams.video[0]
+        configure_scan(video)
         source.seek(int(min(times) / (1000 * video.time_base)), stream=video, backward=True)
         until = max(times)
         for frame in source.decode(video):

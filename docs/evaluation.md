@@ -70,6 +70,33 @@ Temporal intersection over union compares half-open spans in the same video revi
 
 Precision, recall and F1 pool all occurrence counts at 0.50, including extra hits on negative queries. Onset and exit errors in milliseconds apply to matched occurrences only. Always read these beside missed, extra, partial, failed and missing-channel counts. Negative queries are scored separately for abstention. Wrong-video rate refers to the first hit on positive queries. These metrics test temporal retrieval. Identity correctness, claim support and coverage for negative answers require separate labels and review.
 
+## Indexing speed
+
+On 22 December 2026, two runs per version compared the worker at `203b340` with the optimized worker on Windows with an RTX 4060 Laptop GPU. Each used the same generated minute of 1920 × 1080 H.264 at 30 fps and 48 generated captions. Other work was active on this machine. These are mean elapsed times for individual stages. The combined measurement includes sampling, so the rows overlap.
+
+| Measurement | Before | After | Output comparison |
+| --- | ---: | ---: | --- |
+| Decode and sample | 15.903 s | 2.294 s | All 245 images, cut flags and timestamps identical |
+| Separate scene scan | 10.884 s | 2.298 s | Identical spans and source ticks |
+| Caption and frame indexing with cold model processes | 34.454 s | 12.918 s | All 293 vectors, their order, frame times and cuts identical |
+| Vector payload | 949,248 bytes | 949,248 bytes | Same precision and dimensions |
+| Peak traced Python allocations across these stages | 13,409,102 bytes | 13,262,407 bytes | Maximum of two runs |
+
+Run `uv run python -m tools.index_bench --gpu` with the installed local encoders. Omit `--gpu` for sampling and scene measurements alone. Sequential video passes use up to four decoder threads and reuse scaling contexts. The cold run starts with the caption encoder. The worker releases it before loading the visual model in the same process, skipping the unused question encoder. The previous worker started a second process. Both check authorization at stage and batch boundaries during normal indexing. The benchmark uses a generated file without library access.
+
+### Object detection
+
+Run `.local/people/Scripts/python.exe -m tools.object_bench` with the pinned weights. One paired run on 81 variations of a drawn clock gave the following results. Both runs detected the same classes and counts in every image. The maximum normalized box coordinate difference was 2.93 × 10⁻⁷ or less and the maximum score difference was under 10⁻⁶.
+
+| Measurement | OpenCV CPU | ONNX Runtime CUDA |
+| --- | ---: | ---: |
+| First image including model initialization | 0.601 s | 1.876 s |
+| All 81 images including initialization | 32.196 s | 3.651 s |
+| Peak traced Python allocations | 10,871,172 bytes | 9,409,063 bytes |
+| Serialized results | 8,968 bytes | 8,960 bytes |
+
+The full object provider also processed a generated 12-second rotating clock in 4.512 s with automatic selection and 25.585 s with CPU forced. Both runs returned the same 60 timestamps, cut flags and labels. These timings exclude upload, transcription, database publication and other analysis jobs. Python tracing excludes native decoder, child process and GPU memory. The tests cannot establish accuracy around decision thresholds, sustained throughput, or memory growth over 6 or 120 hours.
+
 ## Frame decode overlap
 
 Run `uv run python -m tools.prefetch_bench`. The workload is one generated 60-second FFmpeg testsrc2 recording at 320 × 180 and 12 fps. A deterministic stand-in hashes each encoder input, emits a fixed-width payload and waits 40 ms per batch. This isolates overlap with decoder and preparation work. The run uses Python allocation tracing and includes setup for the reader. It excludes real model startup, inference, SQL, storage, GPU and native decoder memory.

@@ -5,22 +5,29 @@ import base64
 from itertools import batched
 
 import numpy as np
+from av.video.reformatter import VideoReformatter
 
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.media.decode import frames
-from indexer.providers.local import image_space, rank, stop
+from indexer.providers.local import image_space, rank
 from indexer.telemetry import tracked
 
 
 def samples(path, duration):
+    grid_scaler = VideoReformatter()
+    image_scaler = VideoReformatter()
     prior = None
     reference = None
     second = -1
     chosen: list[tuple[int, bytes, bool]] = []
-    for elapsed, frame in frames(path, 0, duration, allowed=(0, duration)):
+    for elapsed, frame in frames(path, 0, duration, allowed=(0, duration), scan=True):
         ms = int(elapsed)
-        grid = frame.reformat(width=64, height=36, format="rgb24").to_ndarray().astype(np.int16)
+        grid = (
+            grid_scaler.reformat(frame, width=64, height=36, format="rgb24")
+            .to_ndarray()
+            .astype(np.int16)
+        )
         cut = prior is not None and np.abs(grid - prior).mean() > 28
         prior = grid
         if ms // 1000 != second:
@@ -39,6 +46,7 @@ def samples(path, duration):
                 continue
             # Local motion can be too small to trigger a full-frame cut. Compare
             # to the last retained image to capture accumulated movement.
+            assert reference is not None
             delta = np.abs(grid - reference).sum(axis=2)
             if np.count_nonzero(delta >= 144) < 0.02 * delta.size:
                 continue
@@ -47,7 +55,7 @@ def samples(path, duration):
             raise ValueError("Unsupported frame rotation")
         turns = frame.rotation // 90
         w, h = (180, 320) if turns % 2 else (320, 180)
-        image = frame.reformat(width=w, height=h, format="rgb24").to_ndarray()
+        image = image_scaler.reformat(frame, width=w, height=h, format="rgb24").to_ndarray()
         if turns:
             image = np.rot90(image, turns)
         # Retain at most five downscaled images, independent of input FPS.
@@ -106,7 +114,6 @@ async def encode(path, duration, check, cuts=None, *, sink=None):
     finally:
         # Cancelling a thread future does not stop FFmpeg. Drain it before
         # closing the iterator and preserve the original failure.
-        stop()
         await asyncio.gather(pending_decode, return_exceptions=True)
         iterator.close()
     if not results:
