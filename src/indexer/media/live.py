@@ -1,6 +1,7 @@
 import asyncio
 import time
-from collections import OrderedDict
+from heapq import heappop, heappush
+from itertools import count
 
 import av
 
@@ -12,7 +13,9 @@ class Replay:
         self.limit = max_bytes
         self.bytes = 0
         self.latest = 0
-        self.ring: OrderedDict[tuple, tuple[int, bytes]] = OrderedDict()
+        self.ring: dict[tuple, tuple[int, bytes]] = {}
+        self._by_time: list[tuple[int, int, tuple]] = []
+        self._arrival = count()
         self.gap = False
 
     def accept(self, continuity, sequence, elapsed, data):
@@ -21,21 +24,22 @@ class Replay:
             if self.ring[key] != (elapsed, data):
                 raise ValueError("Conflicting packet")
             return False
-        if len(data) > self.limit or elapsed < self.latest - 2000:
+        if not data or len(data) > self.limit or elapsed < self.latest - 2000:
             self.gap = True
             return False
         self.latest = max(self.latest, elapsed)
-        while self.ring and (
-            self.bytes + len(data) > self.limit
-            or next(iter(self.ring.values()))[0] < self.latest - 30000
-        ):
-            _, (old, packet) = self.ring.popitem(last=False)
+        # Late packets can be older than the first arrival, including under byte pressure.
+        # The arrival counter breaks ties without comparing unrelated continuity IDs.
+        self.ring[key] = (elapsed, data)
+        self.bytes += len(data)
+        heappush(self._by_time, (elapsed, next(self._arrival), key))
+        while self.bytes > self.limit or self._by_time[0][0] < self.latest - 30000:
+            old, _, expired = heappop(self._by_time)
+            _, packet = self.ring.pop(expired)
             self.bytes -= len(packet)
             if old >= self.latest - 30000:
                 self.gap = True
-        self.ring[key] = (elapsed, data)
-        self.bytes += len(data)
-        return True
+        return key in self.ring
 
     def watermark(self, reviewed_through):
         if reviewed_through is None:
