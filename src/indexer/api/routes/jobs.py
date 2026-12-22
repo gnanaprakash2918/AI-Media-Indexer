@@ -251,47 +251,55 @@ async def action(
 async def events(request: Request, library_id: UUID):
     async with engine.begin() as db:
         session = await current(request, db)
-        if not await membership_rows(db, session.principal_id, library_id):
+        initial = await membership_rows(db, session.principal_id, library_id)
+        if not initial:
             raise HTTPException(404)
+
+    async def snapshot():
+        async with engine.begin() as db:
+            active = await db.scalar(
+                select(t.sessions.c.id).where(
+                    t.sessions.c.id == session.id, t.sessions.c.expires_at > func.now()
+                )
+            )
+            memberships = await membership_rows(db, session.principal_id, library_id)
+            if not active or not memberships:
+                return None
+            lib = memberships[0]
+            if lib.role != initial[0].role or lib.epoch != initial[0].epoch:
+                return None
+            # Private events, samples and expired epochs must not consume the replay window.
+            stream = select(t.outbox).where(
+                t.outbox.c.topic.not_in([TOPIC, "job.measured"]),
+                t.outbox.c.library_id == lib.id,
+                t.outbox.c.tenant_id == lib.tenant_id,
+                t.outbox.c.payload["epoch"].astext == str(lib.epoch),
+            )
+            if lib.role not in ("reviewer", "operator"):
+                stream = stream.where(t.outbox.c.topic == "policy.changed")
+            return (await db.execute(stream.order_by(t.outbox.c.seq.desc()).limit(100))).all()
 
     async def feed():
         cursor = request.headers.get("Last-Event-ID")
         idle = 0
         while not await request.is_disconnected():
-            async with engine.begin() as db:
-                active = await db.scalar(
-                    select(t.sessions.c.id).where(
-                        t.sessions.c.id == session.id, t.sessions.c.expires_at > func.now()
-                    )
-                )
-                memberships = await membership_rows(db, session.principal_id, library_id)
-                if not active or not memberships:
-                    yield "event: policy.changed\ndata: {}\n\n"
-                    return
-                lib = memberships[0]
-                stream = select(t.outbox).where(
-                    t.outbox.c.topic != TOPIC,
-                    t.outbox.c.library_id == lib.id,
-                    t.outbox.c.tenant_id == lib.tenant_id,
-                )
-                if lib.role not in ("reviewer", "operator"):
-                    stream = stream.where(t.outbox.c.topic == "policy.changed")
-                rows = (await db.execute(stream.order_by(t.outbox.c.seq.desc()).limit(100))).all()
+            rows = await snapshot()
+            if rows is None:
+                yield "event: policy.changed\ndata: {}\n\n"
+                return
             messages = []
             for row in rows:
                 if str(row.id) == cursor:
                     break
                 messages.append(row)
             else:
-                if cursor and rows:
-                    yield "event: snapshot.required\ndata: {}\n\n"
-                    messages = list(rows[:1])
+                if cursor:
+                    cursor = str(rows[0].id) if rows else ""
+                    yield f"id:{cursor}\nevent: snapshot.required\ndata: {{}}\n\n"
+                    messages = []
             for row in reversed(messages):
                 cursor = str(row.id)
-                if row.payload["epoch"] == str(lib.epoch):
-                    if row.topic == "job.measured":
-                        continue
-                    yield f"id: {cursor}\nevent: {row.topic}\ndata: {json.dumps(row.payload)}\n\n"
+                yield f"id: {cursor}\nevent: {row.topic}\ndata: {json.dumps(row.payload)}\n\n"
             if idle % 15 == 0:
                 yield ": heartbeat\n\n"
             idle += 1

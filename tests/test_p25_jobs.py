@@ -12,6 +12,73 @@ from indexer.worker.scheduler import enqueue
 from tools.seed import identity, seed
 
 
+async def test_reconnect_resets_a_lost_cursor_and_rechecks_role(monkeypatch):
+    from contextlib import asynccontextmanager
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from sqlalchemy import func
+
+    from indexer.api.routes import jobs as routes
+
+    await seed()
+    tenant, library, sid = uuid4(), uuid4(), uuid4()
+    async with engine.connect() as db:
+        # Keep this subscription on the same uncommitted synthetic library.
+        @asynccontextmanager
+        async def begin():
+            yield db
+
+        async def connected():
+            return False
+
+        monkeypatch.setattr(routes, "engine", SimpleNamespace(begin=begin))
+        await db.execute(t.tenants.insert().values(id=tenant))
+        await db.execute(t.libraries.insert().values(id=library, tenant_id=tenant, title="Test"))
+        await db.execute(
+            t.sessions.insert().values(
+                id=sid,
+                principal_id=identity("reviewer"),
+                csrf="fixture",
+                expires_at=func.now() + timedelta(minutes=5),
+            )
+        )
+        await db.execute(
+            t.memberships.insert().values(
+                tenant_id=tenant,
+                library_id=library,
+                principal_id=identity("reviewer"),
+                role="reviewer",
+                state="active",
+            )
+        )
+        request = SimpleNamespace(
+            cookies={"indexer": str(sid)},
+            method="GET",
+            client=SimpleNamespace(host="127.0.0.1"),
+            headers={"Last-Event-ID": str(uuid4())},
+            is_disconnected=connected,
+        )
+        feed = (await routes.events(request, library)).body_iterator
+        try:
+            reset = await anext(feed)
+            assert "event: snapshot.required" in reset and "id:\n" in reset
+            assert await anext(feed) == ": heartbeat\n\n"
+        finally:
+            await feed.aclose()
+
+        request.headers.clear()
+        feed = (await routes.events(request, library)).body_iterator
+        await db.execute(
+            t.memberships.update()
+            .where(t.memberships.c.library_id == library)
+            .values(role="viewer")
+        )
+        assert "event: policy.changed" in await anext(feed)
+        with pytest.raises(StopAsyncIteration):
+            await anext(feed)
+
+
 async def test_recording_pages_and_stage_details(monkeypatch):
     await seed()
     monkeypatch.setattr(settings, "auth_mode", "local")

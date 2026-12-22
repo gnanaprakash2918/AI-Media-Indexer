@@ -1,5 +1,34 @@
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
+test("an expired replay cursor revalidates access and replaces the queue", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    class Stream extends EventTarget {
+      constructor() {
+        super();
+        window.addEventListener("test-cursor-expired", this.reset);
+      }
+      reset = () => this.dispatchEvent(new MessageEvent("snapshot.required"));
+      close() {
+        window.removeEventListener("test-cursor-expired", this.reset);
+      }
+    }
+    Object.defineProperty(window, "EventSource", { value: Stream });
+  });
+  await enter(page);
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Finished" })).toBeVisible();
+  const session = page.waitForResponse("**/api/v1/session", { timeout: 5000 });
+  const refreshed = page.waitForResponse(/\/jobs\?/, { timeout: 5000 });
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("test-cursor-expired")),
+  );
+  const [access, jobs] = await Promise.all([session, refreshed]);
+  expect(access.ok() && jobs.ok()).toBeTruthy();
+  await expect(page.getByRole("button", { name: "Finished" })).toHaveCount(1);
+});
+
 test("Show jobs and live ingest as separate timelines", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Jobs" }).click();
@@ -167,7 +196,8 @@ test("one entry per video keeps the selected tab and expanded stages on return",
     const session = await response.json();
     for (const membership of session.memberships) {
       membership.generation = published;
-      if (changedPolicy) membership.epoch = String(Number(membership.epoch) + 1);
+      if (changedPolicy)
+        membership.epoch = String(Number(membership.epoch) + 1);
     }
     await route.fulfill({ response, json: session });
   });

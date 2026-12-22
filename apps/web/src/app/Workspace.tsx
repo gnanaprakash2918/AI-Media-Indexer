@@ -88,16 +88,22 @@ export function Workspace({
       if (!controller.signal.aborted && document.visibilityState === "visible")
         log("WARNING", "stream.interrupted");
     };
+    const revalidate = () => {
+      if (controller.signal.aborted) return;
+      events.close();
+      invalidate();
+    };
+    events.addEventListener("snapshot.required", revalidate);
     events.addEventListener("policy.changed", (message) => {
       log("INFO", "policy.changed");
-      if (JSON.parse(message.data).epoch !== library.epoch) invalidate();
+      if (JSON.parse(message.data).epoch !== library.epoch) revalidate();
     });
     return () => {
       window.removeEventListener("storage", changed);
       events.close();
       controller.abort();
     };
-  }, [controller, prefix]);
+  }, [controller, prefix, invalidate, library.epoch, changeKey]);
   const routes = (
     <div className="work-pane">
       <Suspense fallback={<p role="status">Loading workspace…</p>}>
