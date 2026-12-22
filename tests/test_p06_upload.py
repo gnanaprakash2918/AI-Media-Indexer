@@ -10,6 +10,52 @@ from tools.make_fixture import make
 pytestmark = pytest.mark.usefixtures("fixture_accounts")
 
 
+async def test_upload_visible_to_the_next_request_before_acknowledgement():
+    import json
+    from uuid import UUID
+
+    import httpx
+    from sqlalchemy import select
+
+    from indexer.api.main import create_app
+    from indexer.db import tables as t
+    from indexer.db.session import engine
+    from tools.seed import seed
+
+    await seed()
+    app = create_app()
+    observed = []
+
+    async def observe(scope, receive, send):
+        async def check(message):
+            if scope["path"].endswith("/uploads") and message["type"] == "http.response.body":
+                uid = UUID(json.loads(message["body"])["id"])
+                async with engine.connect() as reader:
+                    state = await reader.scalar(
+                        select(t.uploads.c.state).where(t.uploads.c.id == uid)
+                    )
+                    observed.append(state)
+            await send(message)
+
+        await app(scope, receive, check)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=observe), base_url="http://127.0.0.1/api/v1/"
+    ) as client:
+        login = await client.post(
+            "fixture/session", headers={"X-Indexer": "1"}, json={"alias": "reviewer"}
+        )
+        session = login.raise_for_status().json()
+        client.headers["X-CSRF"] = session["csrf"]
+        path = "libraries/" + session["memberships"][0]["id"] + "/uploads"
+        response = await client.post(
+            path, json={"display_name": "sample", "media_kind": "media", "size_bytes": 6}
+        )
+        uid = response.raise_for_status().json()["id"]
+        (await client.delete(f"{path}/{uid}")).raise_for_status()
+    assert observed == ["open"]
+
+
 def test_probe(tmp_path):
     make(tmp_path)
     media = tmp_path / "lantern.mp4"

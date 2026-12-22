@@ -71,6 +71,16 @@ p = t.parts.c
 upload_user = Depends(require("import"))
 
 
+async def upload_write(db=Depends(transaction)):
+    # Reuse the transaction holding the authorization and upload locks.
+    # The next part or job poll can arrive as soon as the client sees success.
+    yield db
+    await db.commit()
+
+
+write_db = Depends(upload_write, scope="function")
+
+
 async def owned(db, user, uid):
     row = (
         (
@@ -123,7 +133,7 @@ async def start(
     body: Upload,
     idempotency_key: str | None = Header(default=None, min_length=1, max_length=128),
     user=upload_user,
-    db=Depends(transaction),
+    db=write_db,
 ):
     if settings.profile != "fixture":
         raise HTTPException(503)
@@ -183,7 +193,7 @@ async def inspect(uid: UUID, user=upload_user, db=Depends(transaction)):
 
 
 @library.delete("/uploads/{uid}", status_code=204)
-async def abandon(uid: UUID, user=upload_user, db=Depends(transaction)):
+async def abandon(uid: UUID, user=upload_user, db=write_db):
     row = await owned(db, user, uid)
     if row.state == "complete":
         raise HTTPException(409)
@@ -198,7 +208,7 @@ async def put(
     content_range: str = Header(),
     digest: str = Header(),
     user=upload_user,
-    db=Depends(transaction),
+    db=write_db,
 ):
     row = await owned(db, user, uid)
     offset = ordinal * row.part_size
@@ -290,7 +300,7 @@ async def complete(
     body: Complete,
     idempotency_key: str = Header(min_length=1),
     user=upload_user,
-    db=Depends(transaction),
+    db=write_db,
 ):
     row = await owned(db, user, uid)
     parts = await received(db, row)
@@ -365,7 +375,7 @@ async def review(
     body: Review,
     idempotency_key: str = Header(min_length=1),
     user=Depends(require("review")),
-    db=Depends(transaction),
+    db=write_db,
 ):
     if settings.profile != "fixture":
         raise HTTPException(403)
