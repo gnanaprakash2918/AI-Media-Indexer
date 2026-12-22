@@ -56,8 +56,8 @@ export function DeleteRecording({
         </p>
         <p>
           This permanently removes the library copy, transcript, corrections and
-          index. Automatic analyses for this upload will stop. The original file
-          on your computer stays intact.
+          index. Automatic analyses for this recording will stop. The original
+          file or hosted video stays intact.
         </p>
         {error && <p role="alert">{error}</p>}
         <div className="row">

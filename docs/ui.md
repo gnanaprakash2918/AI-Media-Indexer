@@ -23,7 +23,9 @@ The selected recording travels in the URL. Back restores the earlier recording a
 
 ## Choose what to index
 
-After **Start upload**, review the recording and the **Multimodal indexing** choices. **All available** selects installed analyses by default for single files and batches. Clear any checkboxes you want to exclude or select **Core only** for playback, available video frame embeddings and caption indexing. The core uses supplied SRT text when present, otherwise it transcribes speech when the audio stream and speech model are available. Sound classification and speaker separation still use the audio when you supply subtitles.
+In **Ingest media**, choose **Files** for a local recording or **Video link** for a [YouTube or other hosted recording](../RUN.md#index-a-youtube-video-or-another-hosted-recording). Finish or cancel any paused file transfer before switching sources. A download contacts the hosting site and saves a local copy. If the connection drops, retry with the same link and options. After a refresh, look under **Unfinished imports** for a completed download before starting again.
+
+After **Start upload** or **Download video**, review the recording and the **Multimodal indexing** choices. **All available** selects installed analyses by default for single files and batches. Clear any checkboxes you want to exclude or select **Core only** for playback, available video frame embeddings and caption indexing. The core uses supplied SRT text when present, otherwise it transcribes speech when the audio stream and speech model are available. Sound classification and speaker separation still use the audio when you supply subtitles.
 
 **Approve and index** authorizes the selected analyses for reviewed non-personal media. The server checks the actual streams. A silent video skips voice and sound jobs. Audio-only files skip scenes, objects, face tracking and on-screen text. If a selected provider disappears before approval, refresh the page and check Settings. A recording with audio requires the speech model or supplied subtitles.
 

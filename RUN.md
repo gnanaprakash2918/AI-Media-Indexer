@@ -47,6 +47,19 @@ npm.cmd --prefix apps/web run dev -- --host localhost --port 5173 --strictPort
 Look for `status` equal to `ready`, then open **[http://localhost:5173](http://localhost:5173/)**.
 With `AUTH_MODE=local` in `.env`, the studio opens as the local owner.
 
+## Index a YouTube video or another hosted recording
+
+1. Open **Ingest media → Video link**. Paste a public video URL you have permission to download and index.
+2. Choose a source language or leave automatic detection on. Attach an SRT file if you have one. For recordings with audio, you need either an SRT or local speech recognition.
+3. Choose **Download video** and keep the tab open. The local API uses yt-dlp to save a copy for review.
+4. Check the title and selected analyses. If you have reviewed the recording and any subtitles and confirmed they contain no personal data, choose **Approve and index**. Follow the job in **Jobs**.
+
+This works for one recording at a time, up to 2 GiB and 24 hours. Use a public
+link that plays without signing in. Playlists and live streams are unsupported.
+If **Video link** is missing after an update, restart the API with the last
+command in tab 1 and refresh the page. Keep Node.js, FFmpeg and FFprobe on the
+API's PATH. The project installs yt-dlp automatically. See [hosted video intake](docs/operations.md#hosted-video-intake).
+
 ## Resume an interrupted upload
 
 Keep the same tab open. A dropped request retries four times. Once **Resume upload** appears, click it. After a refresh, choose **Reselect recording**, select the original file and the same SRT if supplied, then choose **Resume upload**. The browser checks each saved part and sends only missing parts. The server keeps the transfer for 24 hours from its start.

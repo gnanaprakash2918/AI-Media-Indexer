@@ -7,6 +7,7 @@ import {
   Captions,
   CheckCircle2,
   FileVideo,
+  Link2,
   Settings2,
   ShieldCheck,
   UploadCloud,
@@ -19,6 +20,8 @@ import {
 } from "./transfer";
 import "./ingest.css";
 import { pairFiles, type Pair } from "./files";
+import { downloadVideo, type ImportedVideo } from "./link";
+import { VideoLinkInput } from "./VideoLinkInput";
 
 type Entry = Pair & {
   id: string;
@@ -42,23 +45,23 @@ interface Props {
   user: string;
 }
 
+interface Capabilities {
+  local_import: boolean;
+  link_import?: boolean;
+  speech: boolean;
+  local_retrieval: boolean;
+  channels?: string[];
+}
+
 export function ImportWizard({ api, root, reviewer, user }: Props) {
-  const [access, setAccess] = useState<{
-    local_import: boolean;
-    speech: boolean;
-    local_retrieval: boolean;
-    channels?: string[];
-  }>();
+  const [access, setAccess] = useState<Capabilities>();
   const [pending, setPending] = useState<
     { id: string; title: string; job_id?: string }[]
   >([]);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const controller = new AbortController();
-    api<{ local_import: boolean; speech: boolean; local_retrieval: boolean }>(
-      "/capabilities",
-      { signal: controller.signal },
-    )
+    api<Capabilities>("/capabilities", { signal: controller.signal })
       .then(setAccess)
       .catch(() => {
         if (!controller.signal.aborted)
@@ -67,6 +70,11 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     return () => controller.abort();
   }, [api]);
   const [media, pick] = useState<File>();
+  const [linkMode, setLinkMode] = useState(false);
+  const [address, setAddress] = useState("");
+  const [downloaded, setDownloaded] = useState<ImportedVideo>();
+  const download = useRef<AbortController | null>(null);
+  const linkKey = useRef("");
   const [batch, queue] = useState<Entry[]>([]);
   const [approved, review] = useState(false);
   const [customBatch, analyses] = useViewState<string[] | undefined>(
@@ -106,12 +114,56 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   const [progress, setProgress] = useState(0);
   const paused = useRef(false);
   useEffect(() => {
+    // Reuse the key for a lost reply without persisting the link in browser storage.
+    linkKey.current = crypto.randomUUID();
+  }, [address, subtitle, language]);
+  useEffect(() => {
     return () => {
       paused.current = true;
+      download.current?.abort();
     };
   }, []);
   const navigate = useNavigate();
   const key = "pending/" + user + root;
+  function switchSource(link: boolean) {
+    if (link === linkMode) return;
+    setLinkMode(link);
+    pick(undefined);
+    attach(undefined);
+    setAddress("");
+    setStatus("");
+    setError("");
+    setProgress(0);
+  }
+  async function startDownload() {
+    if (active || video || !address.trim() || !access?.link_import || !reviewer)
+      return;
+    const controller = new AbortController();
+    download.current = controller;
+    setError("");
+    setActive(true);
+    setStatus("Downloading the video. Keep this page open.");
+    try {
+      const result = await downloadVideo(
+        api,
+        address,
+        language,
+        subtitle,
+        linkKey.current,
+        controller.signal,
+      );
+      setDownloaded(result);
+      setAddress("");
+      setVideo(result.video_id);
+      setStatus("Download complete. Approve this recording to begin indexing.");
+    } catch (e) {
+      setStatus(controller.signal.aborted ? "Download cancelled" : "");
+      if (!controller.signal.aborted) setError((e as Error).message);
+    } finally {
+      download.current = null;
+      setActive(false);
+    }
+  }
   async function start() {
     if (!media) {
       picker.current?.click();
@@ -271,6 +323,14 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
   function choose(files: FileList | null, fromFolder = false) {
     if (!files?.length || locked) return;
     setError("");
+    if (linkMode) {
+      if (files.length === 1 && /\.srt$/i.test(files[0].name)) attach(files[0]);
+      else
+        setError(
+          "Drop an SRT file here or choose Files to upload a recording.",
+        );
+      return;
+    }
     const pairs = pairFiles(Array.from(files));
     if (fromFolder || pairs.length > 1 || files.length > 2) {
       if (!pairs.length) {
@@ -419,28 +479,65 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
     <section className="ingest">
       <h1>Ingest media</h1>
       <p>
-        Add a recording to your library. Uploads and indexing stay on this
-        computer.
+        {access?.link_import && reviewer
+          ? "Add files or download a video from YouTube and other supported sites. Indexing runs locally."
+          : "Add a recording to your library. Uploads and indexing stay on this computer."}
       </p>
       <div className="row batch-heading">
-        <button disabled={locked} onClick={() => folder.current?.click()}>
-          Choose folder
-        </button>
-        <small>
-          Or select several recordings together. Matching SRT files are paired
-          by name.
-        </small>
-        <input
-          hidden
-          type="file"
-          multiple
-          aria-label="Recording folder"
-          ref={(el) => {
-            folder.current = el;
-            el?.setAttribute("webkitdirectory", "");
-          }}
-          onChange={(e) => choose(e.target.files, true)}
-        />
+        {access?.local_import &&
+          reviewer &&
+          access.link_import === undefined && (
+            <small>
+              Restart the local API and refresh to import YouTube and other
+              video links.
+            </small>
+          )}
+        {access?.link_import && reviewer && (
+          <div
+            className="source-picker"
+            role="group"
+            aria-label="Recording source"
+          >
+            <button
+              aria-pressed={!linkMode}
+              disabled={locked}
+              onClick={() => switchSource(false)}
+            >
+              <FileVideo size={17} />
+              Files
+            </button>
+            <button
+              aria-pressed={linkMode}
+              disabled={locked || hasTransfer(key)}
+              onClick={() => switchSource(true)}
+            >
+              <Link2 size={17} />
+              Video link
+            </button>
+          </div>
+        )}
+        {!linkMode && (
+          <>
+            <button disabled={locked} onClick={() => folder.current?.click()}>
+              Choose folder
+            </button>
+            <small>
+              Or select several recordings together. Matching SRT files are
+              paired by name.
+            </small>
+            <input
+              hidden
+              type="file"
+              multiple
+              aria-label="Recording folder"
+              ref={(el) => {
+                folder.current = el;
+                el?.setAttribute("webkitdirectory", "");
+              }}
+              onChange={(e) => choose(e.target.files, true)}
+            />
+          </>
+        )}
       </div>
       <div
         className="ingest-form"
@@ -451,39 +548,60 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
         }}
       >
         <section className="panel card">
-          <h2>
-            <FileVideo size={19} />
-            Media file
-          </h2>
-          <label className={"file-field" + (media ? " attached" : "")}>
-            {media ? <CheckCircle2 size={27} /> : <UploadCloud size={30} />}
-            <b>{media?.name ?? "Choose or drop a recording"}</b>
-            <small>
-              {media
-                ? media.size.toLocaleString() + " bytes"
-                : "MP4, MOV, M4V, MKV, WebM, MP3, M4A or WAV"}
-            </small>
-            <input
-              disabled={locked}
-              type="file"
-              ref={picker}
-              multiple
-              aria-label="Media file"
-              accept=".mp4,.m4v,.mov,.mkv,.webm,.mp3,.m4a,.wav,.srt"
-              onChange={(e) => choose(e.target.files)}
+          {linkMode ? (
+            <VideoLinkInput
+              address={address}
+              downloaded={downloaded}
+              active={active}
+              submit={startDownload}
+              change={(value) => {
+                setAddress(value);
+                setError("");
+                setStatus("");
+              }}
             />
-          </label>
+          ) : (
+            <>
+              <h2>
+                <FileVideo size={19} />
+                Media file
+              </h2>
+              <label className={"file-field" + (media ? " attached" : "")}>
+                {media ? <CheckCircle2 size={27} /> : <UploadCloud size={30} />}
+                <b>{media?.name ?? "Choose or drop a recording"}</b>
+                <small>
+                  {media
+                    ? media.size.toLocaleString() + " bytes"
+                    : "MP4, MOV, M4V, MKV, WebM, MP3, M4A or WAV"}
+                </small>
+                <input
+                  disabled={locked}
+                  type="file"
+                  ref={picker}
+                  multiple
+                  aria-label="Media file"
+                  accept=".mp4,.m4v,.mov,.mkv,.webm,.mp3,.m4a,.wav,.srt"
+                  onChange={(e) => choose(e.target.files)}
+                />
+              </label>
+            </>
+          )}
           <h2>
             <Captions size={19} />
             Subtitles · Optional
           </h2>
-          <label className={"file-field" + (subtitle ? " attached" : "")}>
+          <label
+            key={subtitle ? "attached-srt" : "empty-srt"}
+            className={"file-field" + (subtitle ? " attached" : "")}
+          >
             {subtitle ? <CheckCircle2 size={27} /> : <Captions size={28} />}
             <b>{subtitle?.name ?? "Choose or drop an SRT file"}</b>
             <small>
-              {media
-                ? "For " + media.name
-                : "Timestamps link each line to the video."}
+              {linkMode
+                ? "UTF-8 SRT up to 4 MiB for this video."
+                : media
+                  ? "For " + media.name
+                  : "Timestamps link each line to the video."}
             </small>
             <input
               aria-label="Subtitle file"
@@ -564,7 +682,10 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
           {access && (!access.local_import || !reviewer) && (
             <p role="alert">Local ingestion requires the local owner.</p>
           )}
-          {size > 0 && (
+          {linkMode && active && !video && (
+            <progress aria-label="Downloading video" />
+          )}
+          {!linkMode && size > 0 && (
             <>
               <progress
                 aria-label="Uploaded bytes"
@@ -578,7 +699,24 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
             </>
           )}
           <div className="row actions">
-            {!video && (
+            {!video && linkMode && (
+              <>
+                <button
+                  className="primary"
+                  type="submit"
+                  form="video-link"
+                  disabled={active || !address.trim()}
+                >
+                  {active ? "Downloading…" : "Download video"}
+                </button>
+                {active && (
+                  <button onClick={() => download.current?.abort()}>
+                    Cancel download
+                  </button>
+                )}
+              </>
+            )}
+            {!video && !linkMode && (
               <>
                 <button disabled={active} className="primary" onClick={start}>
                   {active
@@ -619,6 +757,8 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
                   disabled={active}
                   onClick={() => {
                     setVideo("");
+                    setDownloaded(undefined);
+                    if (linkMode) attach(undefined);
                     setStatus("");
                     setError("");
                     setProgress(0);
@@ -635,12 +775,15 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
               recording={{
                 id: video,
                 title:
+                  downloaded?.title ??
                   media?.name ??
                   pending.find((r) => r.id === video)?.title ??
                   "recording",
               }}
               done={() => {
                 setVideo("");
+                setDownloaded(undefined);
+                if (linkMode) attach(undefined);
                 setStatus("Upload deleted");
                 setError("");
                 setProgress(0);
@@ -671,6 +814,7 @@ export function ImportWizard({ api, root, reviewer, user }: Props) {
                   className="end"
                   disabled={active}
                   onClick={() => {
+                    switchSource(false);
                     setVideo(row.id);
                     pick(undefined);
                     attach(undefined);

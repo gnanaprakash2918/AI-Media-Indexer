@@ -4,6 +4,41 @@
 .ingest > p code {
   color: var(--ink);
 }
+.source-picker {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+.source-picker button[aria-pressed="false"] {
+  border-color: transparent;
+  color: var(--muted);
+}
+.video-link,
+.downloaded-video {
+  margin-bottom: 24px;
+}
+.video-link input {
+  width: 100%;
+  background: var(--bg);
+  padding: 13px 14px;
+}
+.video-link small,
+.downloaded-video small {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.55;
+}
+.downloaded-video {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.downloaded-video svg {
+  color: var(--mint);
+}
 .ingest-form {
   display: grid;
   grid-template-columns: minmax(0, 1.52fr) minmax(290px, 1fr);

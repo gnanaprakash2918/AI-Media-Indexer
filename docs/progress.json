@@ -669,13 +669,13 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 44.875
+          "seconds": 51.765
         }
       ],
       "blocked_by": [
-        "Full intake wizard, interval consent, large libraries, long queues, cold networking, assistive technology, 120-hour and live qualification remain open."
+        "Full intake wizard, interval consent, large libraries, long queues, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted download starts over."
       ],
-      "revision_or_diff_id": "00a5659487d8029433b0b8040990682961a78b8b6e195508da6810c5954bb744",
+      "revision_or_diff_id": "0005de1a96ca660c45bb58d8e9c44ed7c3bb778cd4d42f440d36ce6877dadadb",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {

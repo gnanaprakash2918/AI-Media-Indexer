@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import { enter } from "./studio";
+import { enter, indexFixture } from "./studio";
 test("Complete the library and intake screens", async ({ page }) => {
   await enter(page);
   await page
@@ -343,7 +343,15 @@ test("a selected recording follows its clips across tools and Back", async ({
 test("dashboard opens a recording with working, scoped artifact links", async ({
   page,
 }) => {
+  test.setTimeout(120000);
+  const library = page.waitForResponse((r) => r.url().endsWith("/videos"));
   await enter(page);
+  // The P24 gate can run on its own, before the P07 upload journey.
+  const { items } = await (await library).json();
+  if (!items.some((item: { title: string }) => item.title === "lantern.mp4")) {
+    indexFixture();
+    await page.reload();
+  }
   await page
     .getByRole("link", { name: /lantern.mp4/ })
     .first()
