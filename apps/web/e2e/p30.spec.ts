@@ -221,14 +221,28 @@ for (const reverse of [false, true]) {
       "440",
     );
     await page.setViewportSize({ width: 390, height: 844 });
-    const small = (await canvas.boundingBox())!;
-    const edge = (await target.boundingBox())!;
-    expect(Math.abs(edge.x - small.x - small.width * 0.82)).toBeLessThan(1);
-    const chip = (await tag.boundingBox())!;
-    expect(chip.x + chip.width).toBeLessThanOrEqual(
-      small.x + small.width + 0.5,
-    );
-    expect(chip.y).toBeGreaterThanOrEqual(small.y);
+    await expect(button("Open navigation")).toBeVisible();
+    await canvas.scrollIntoViewIfNeeded();
+    // Separate browser calls can straddle a layout or scroll change on resize.
+    const { picture, edge, chip } = await canvas.evaluate((element) => {
+      function bounds(node: Element) {
+        const { left, top, right, bottom, width } =
+          node.getBoundingClientRect();
+        return { left, top, right, bottom, width };
+      }
+      return {
+        picture: bounds(element),
+        edge: bounds(element.querySelector('[data-testid="track-box"]')!),
+        chip: bounds(element.querySelector('[data-testid="track-name"]')!),
+      };
+    });
+    expect(
+      Math.abs(edge.left - picture.left - picture.width * 0.82),
+    ).toBeLessThan(1);
+    expect(chip.left).toBeGreaterThanOrEqual(picture.left);
+    expect(chip.right).toBeLessThanOrEqual(picture.right + 0.5);
+    expect(chip.top).toBeGreaterThanOrEqual(picture.top);
+    expect(chip.bottom).toBeLessThanOrEqual(picture.bottom);
     await button("Redraw at first miss").click();
     await expect(page.locator(".track-transport time")).toHaveText(
       reverse ? "00:00:00.360" : "00:00:00.480",

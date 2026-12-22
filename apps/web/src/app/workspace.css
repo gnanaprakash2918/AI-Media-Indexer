@@ -199,6 +199,10 @@ body:has(.side[open]) {
   .desk.compact {
     display: block;
   }
+  /* Keep the full-height rail out of flow until Frame mounts the drawer. */
+  .desk > aside.side {
+    display: none;
+  }
   .topbar {
     gap: 10px;
     padding-inline: 14px;

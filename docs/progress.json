@@ -832,7 +832,7 @@
             "tests/test_p30_follow.py"
           ],
           "exit": 0,
-          "seconds": 4.765
+          "seconds": 3.453
         },
         {
           "command": [
@@ -845,13 +845,13 @@
             "p30"
           ],
           "exit": 0,
-          "seconds": 82.235
+          "seconds": 58.797
         }
       ],
       "blocked_by": [
         "P30 remains open for native fullscreen, rotation, non-square pixel and inverse-coordinate qualification, live permission removal, verified speaker highlights and the complete correction workflow. The overlays are previews only. P03 identity and release dependencies remain open. Multiple faces use indexed boxes. SAM produces one shot mask per prompt. Older APIs have limited timeline navigation. Accuracy on real multi-person video is unmeasured."
       ],
-      "revision_or_diff_id": "0fcd0157de67dc6b9ff0186652277ea068ddd22e83ece5d3a626796ec7f61850",
+      "revision_or_diff_id": "facb8450fa8382735548d53e8c58975c6e699ea892ff16f3f1e0f4a599dbcd1d",
       "receipt": "docs/receipts/P30.md"
     },
     "P31": {
