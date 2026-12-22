@@ -278,18 +278,33 @@ async def complete(
         or sum(part.size for part in parts) != row.size
     ):
         raise HTTPException(409)
+    if row.kind == "subtitle" and body.sidecar_ids:
+        raise HTTPException(409)
     if row.state == "complete":
+        if row.kind == "subtitle":
+            # Linking the parent later must not change the original acknowledgement.
+            return {"id": uid, "video_id": None, "state": "complete", "revision_id": None}
+        attached = await db.scalars(
+            select(u.id).where(
+                within(t.uploads, user),
+                u.binding == uid,
+                u.kind == "subtitle",
+                u.revision_id == row.revision_id,
+            )
+        )
+        if list(attached) != body.sidecar_ids:
+            raise HTTPException(409)
         video = await db.scalar(
-            select(t.revisions.c.video_id).where(t.revisions.c.id == row.revision_id)
+            select(t.revisions.c.video_id).where(
+                within(t.revisions, user), t.revisions.c.id == row.revision_id
+            )
         )
         return {
             "id": uid,
-            "video_id": video if row.kind == "media" else None,
-            "state": "complete",
+            "video_id": video,
+            "state": "restricted",
             "revision_id": row.revision_id,
         }
-    if row.kind == "subtitle" and body.sidecar_ids:
-        raise HTTPException(409)
     for side_id in body.sidecar_ids:
         side = await owned(db, user, side_id)
         if (
@@ -455,7 +470,9 @@ async def media(
 ):
     row = (
         await db.execute(
-            select(t.renditions).where(within(t.renditions, user), t.renditions.c.id == asset)
+            select(t.renditions)
+            .join(t.revisions, t.revisions.c.id == t.renditions.c.revision_id)
+            .where(within(t.renditions, user), t.renditions.c.id == asset, latest_revision(user))
         )
     ).first()
     if not row or not await decide(db, user, row.revision_id, "playback", None, user["epoch"]):

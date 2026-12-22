@@ -223,7 +223,7 @@
             "tests/test_p06_upload.py"
           ],
           "exit": 0,
-          "seconds": 8.359
+          "seconds": 10.625
         },
         {
           "command": [
@@ -236,13 +236,13 @@
             "p06"
           ],
           "exit": 0,
-          "seconds": 37.532
+          "seconds": 36.328
         }
       ],
       "blocked_by": [
         "Preview variants, multi-stream selection, broader intake review, and long-running large media qualification remain open. Server-side creation replay requires the updated API."
       ],
-      "revision_or_diff_id": "6ae3f6d1cc526e9ab04eb2f414d355a61443e5953f7d6930f83f802c9e3c4d66",
+      "revision_or_diff_id": "b2c7597f639fb19395f49ec4f6a2ff0eb82eb3654895be035ff412c242d5925c",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {

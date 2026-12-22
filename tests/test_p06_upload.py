@@ -77,6 +77,141 @@ def test_resume_across_api_instances(monkeypatch):
     assert client.post(root, json=body, headers=start_headers).status_code == 409
 
 
+def test_completion_replays_the_original_result_and_rejects_different_subtitles():
+    import asyncio
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from indexer.api.main import create_app
+    from tools.seed import seed
+
+    asyncio.run(seed())
+    client = TestClient(create_app(), client=("127.0.0.1", 9999))
+    session = (
+        client.post(
+            "/api/v1/fixture/session", headers={"X-Indexer": "1"}, json={"alias": "reviewer"}
+        )
+        .raise_for_status()
+        .json()
+    )
+    root = "/api/v1/libraries/" + session["memberships"][0]["id"] + "/uploads"
+    client.headers["X-CSRF"] = session["csrf"]
+    data = b"test"
+    digest = hashlib.sha256(data).hexdigest()
+
+    def part(kind, binding=None):
+        uid = (
+            client.post(
+                root,
+                json={
+                    "size_bytes": 4,
+                    "media_kind": kind,
+                    "display_name": kind,
+                    "source_binding": binding,
+                },
+                headers={"Idempotency-Key": uuid4().hex},
+            )
+            .raise_for_status()
+            .json()["id"]
+        )
+        client.put(
+            root + "/" + uid + "/parts/0",
+            content=data,
+            headers={"Digest": digest, "Content-Range": "bytes 0-3/4"},
+        ).raise_for_status()
+        return uid
+
+    def finish(uid, sides):
+        return client.post(
+            root + "/" + uid + "/complete",
+            json={"digests": [digest], "sidecar_ids": sides},
+            headers={"Idempotency-Key": uid},
+        )
+
+    movie = part("media")
+    subtitle = part("subtitle", movie)
+    side_result = finish(subtitle, []).raise_for_status().json()
+    original = finish(movie, [subtitle]).raise_for_status().json()
+    assert finish(movie, []).status_code == 409
+    assert finish(movie, [str(uuid4())]).status_code == 409
+    assert finish(subtitle, [movie]).status_code == 409
+    assert finish(movie, [subtitle]).raise_for_status().json() == original
+    assert finish(subtitle, []).raise_for_status().json() == side_result
+
+
+async def test_older_asset_cannot_be_read_after_revision_change(tmp_path, monkeypatch):
+    import io
+
+    from sqlalchemy import select
+    from starlette.requests import Request
+
+    from indexer.api.routes.uploads import media
+    from indexer.db import tables as t
+    from indexer.db.session import engine, settings
+    from indexer.storage.local import Local
+    from tools.seed import identity, seed
+
+    await seed()
+    monkeypatch.setattr(settings, "media_root", tmp_path)
+    monkeypatch.setattr(settings, "object_backend", "local")
+    store = Local(tmp_path)
+    key = store.promote(store.put_staged(io.BytesIO(b"test")))
+    size, version = store.stat(key)
+    video, asset = uuid4(), uuid4()
+    scope = {"tenant_id": identity("tenantStudio"), "library_id": identity("Studio")}
+    request = Request({"type": "http", "headers": [(b"range", b"bytes=1-2")]})
+    async with engine.connect() as db:
+        epoch = await db.scalar(
+            select(t.libraries.c.epoch).where(t.libraries.c.id == scope["library_id"])
+        )
+        user = dict(scope, epoch=epoch)
+        await db.execute(
+            t.sources.insert().values(
+                **scope, id=video, title="test", kind="file", state="published"
+            )
+        )
+        revision = t.revisions.insert().values(
+            **scope,
+            video_id=video,
+            object_ref=key,
+            object_version=version,
+            duration_ms=10,
+            size=size,
+            content_digest="synthetic",
+        )
+        rev = await db.scalar(revision.values(version=1).returning(t.revisions.c.id))
+        await db.execute(
+            t.reviews.insert().values(
+                **scope,
+                revision_id=rev,
+                reviewer=identity("reviewer"),
+                purpose="playback",
+                decision="nonpersonal",
+                modality="all",
+                start_ms=0,
+                end_ms=10,
+                epoch=epoch,
+            )
+        )
+        await db.execute(
+            t.renditions.insert().values(
+                **scope,
+                id=asset,
+                revision_id=rev,
+                object_ref=key,
+                version=version,
+                size=size,
+                mime="video/mp4",
+            )
+        )
+        assert (await media(asset, request, user, db)).body == b"es"
+        await db.execute(revision.values(version=2))
+        with pytest.raises(HTTPException) as denied:
+            await media(asset, request, user, db)
+        assert denied.value.status_code == 404
+
+
 def test_owner_rejects_corrupt_media_and_fixture_alias(monkeypatch):
     import asyncio
     import hashlib
