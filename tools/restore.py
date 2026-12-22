@@ -12,9 +12,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from indexer.db import tables as t
-from indexer.db.session import engine, settings
+from indexer.db.session import engine
 
-from .backup import PSQL
+from .backup import PSQL, fixture_database
 
 
 def reconcile(restored, current):
@@ -40,8 +40,8 @@ async def replay(restored):
         for row in denials:
             if row.library_id in prior:
                 await target.execute(insert(t.denials).values(**dict(row)).on_conflict_do_nothing())
-        current_denials = {row.id for row in denials if row.library_id in prior}
-        copied = set((await target.execute(select(t.denials.c.id))).scalars())
+        current_denials = {row.id: dict(row) for row in denials if row.library_id in prior}
+        copied = {row.id: dict(row) for row in (await target.execute(select(t.denials))).mappings()}
         if current_denials != copied:
             raise ValueError("Denial replay incomplete")
         for library in prior:
@@ -59,12 +59,9 @@ async def replay(restored):
 
 
 async def restore(directory: Path):
-    if (
-        settings.profile != "fixture"
-        or not (directory / "complete").exists()
-        or engine.url.host != "127.0.0.1"
-    ):
+    if not (directory / "complete").is_file() or not (directory / "state.dump").is_file():
         raise PermissionError("Local complete fixture backup required")
+    await asyncio.to_thread(fixture_database)
     dbname = "restore_" + uuid4().hex
     started = perf_counter()
     await asyncio.to_thread(

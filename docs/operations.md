@@ -34,7 +34,7 @@ The live command exits unsuccessfully at the first unmet acceptance condition. I
 
 ## Recovery
 
-Freeze intake, stop the worker and use a new empty backup destination. These commands cover the development PostgreSQL database only.
+Freeze intake, stop the worker and use a new empty backup destination. These commands cover the development PostgreSQL database only. Both commands check that the database URL points to the loopback port published by the development Compose project. Use the same fixture configuration for both steps. The dump uses the database selected by `DATABASE_URL`, including when an isolated test database has its own name.
 
 ```sh
 uv run python -m tools.backup --out .local/backups/check-001

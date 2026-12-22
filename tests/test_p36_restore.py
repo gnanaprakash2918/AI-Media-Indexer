@@ -3,6 +3,30 @@ import pytest
 from tools.restore import reconcile
 
 
+def test_backup_uses_selected_compose_database_and_rejects_other_servers(tmp_path, monkeypatch):
+    from tools import backup
+
+    monkeypatch.setattr(backup.settings, "profile", "fixture")
+    calls = []
+    monkeypatch.setattr(backup.subprocess, "check_output", lambda *a, **k: "127.0.0.1:5432\n")
+    monkeypatch.setattr(backup.subprocess, "run", lambda args, **kwargs: calls.append(args))
+    url = "postgresql+asyncpg://indexer@127.0.0.1:5432/isolated_fixture"
+    monkeypatch.setattr(backup.settings, "database_url", url)
+    backup.backup(tmp_path / "selected")
+    assert calls[0][-1] == "isolated_fixture"
+    assert "--exclude-table-data=sessions" in calls[0]
+    for other in (
+        url.replace("127.0.0.1", "unrelated.invalid"),
+        url.replace("5432", "25432"),
+        url.replace("isolated_fixture", "dbname=other"),
+    ):
+        monkeypatch.setattr(backup.settings, "database_url", other)
+        with pytest.raises(PermissionError):
+            backup.backup(tmp_path / "wrong")
+        assert not (tmp_path / "wrong").exists()
+    assert len(calls) == 1
+
+
 def test_closed():
     with pytest.raises(ValueError):
         reconcile({"a": 3}, {"a": 2})
