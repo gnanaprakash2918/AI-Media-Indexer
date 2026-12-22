@@ -81,16 +81,9 @@ def ordered(row, first, then) -> Explanation:
     }
 
 
-def combined(row, paired=False) -> Explanation:
-    signals: list[Signal] = []
-    votes: list[RankVote] = []
-    for channel, match in row["matches"].items():
-        signal: Signal = {"channel": channel, "value": match["score"], "at": match["at"]}
-        if rank := match.get("rank"):
-            signal["rank"] = rank
-            votes.append({"source": channel, "rank": rank})
-        signals.append(signal)
-    positive = {s["channel"] for s in signals if s["value"] > 0}
+def combined_basis(matches, paired=False) -> tuple[int, str]:
+    """Use the same evidence scale for shortlist selection and the displayed explanation."""
+    positive = {channel for channel, match in matches.items() if match["score"] > 0}
     if paired:
         reason = "paired"
     elif positive & {"sound", "object", "face", "voice", "mask"}:
@@ -103,10 +96,24 @@ def combined(row, paired=False) -> Explanation:
         reason = "aligned"
     else:
         reason = "similar" if positive else "weak"
+    confidence = 0 if not positive else 1 if reason in ("similar", "aligned") else 2
+    return confidence, reason
+
+
+def combined(row, paired=False) -> Explanation:
+    signals: list[Signal] = []
+    votes: list[RankVote] = []
+    for channel, match in row["matches"].items():
+        signal: Signal = {"channel": channel, "value": match["score"], "at": match["at"]}
+        if rank := match.get("rank"):
+            signal["rank"] = rank
+            votes.append({"source": channel, "rank": rank})
+        signals.append(signal)
+    confidence, reason = combined_basis(row["matches"], paired)
     return {
         "metric": "fusion",
         "score": row["rank_score"],
-        "confidence": 0 if not positive else 1 if reason in ("similar", "aligned") else 2,
+        "confidence": confidence,
         "reason": reason,
         "signals": signals,
         "votes": votes,

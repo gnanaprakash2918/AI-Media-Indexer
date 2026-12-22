@@ -2,8 +2,29 @@ from types import SimpleNamespace
 
 import pytest
 
+from indexer.search import explain
 from indexer.search.fuse import rrf, score, top
 from indexer.search.moments import combine
+
+
+def test_confidence_precedes_channel_rank_and_source_diversity_at_the_cutoff():
+    cue = SimpleNamespace(start_ms=0, end_ms=500, text="related")
+    sources = [
+        ("related", "A", 8000, [cue], [(100, 0.9)], [(0, 0.9)]),
+        ("silent", "B", 8000, [], [(1000, 0.95)], []),
+        ("terms", "C", 8000, [], [], []),
+        ("weak", "D", 8000, [], [(500, -0.3)], []),
+    ]
+    literal = [
+        {"video_id": "terms", "start_ms": ms, "end_ms": ms + 400, "score": 1}
+        for ms in (1000, 2000, 3000)
+    ]
+    for size in range(1, 7):
+        hits = combine(sources, limit=size, literal=literal)
+        levels = [explain.combined(h)["confidence"] for h in hits]
+        assert levels == [2, 2, 2, 1, 1, 0][:size]
+        assert len({h["id"] for h in hits}) == size
+        assert [h["start_ms"] for h in hits[:3]] == [1000, 2000, 3000][:size]
 
 
 def test_joint_query_preserves_long_tail_and_separates_visual_facets():

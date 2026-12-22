@@ -39,6 +39,18 @@ async def test_cross_encoder_promotes_direct_answer_with_no_confidence_inflation
     assert hits[0]["rank_score"] == 1 / 62
 
 
+async def test_confidence_wins_over_rerank_score_and_includes_unscored_tail(monkeypatch):
+    monkeypatch.setattr(rerank, "window_size", lambda: 3)
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: False)
+    rows = [cue(1, "red ball"), cue(2, "blue", 5), cue(3, "red", 2), cue(4, "other", 6)]
+    for hit, level in zip(rows, [0, 2, 2, 1], strict=True):
+        hit["explanation"]["confidence"] = level
+    hits = await rerank.rerank("red ball", rows, limit=1)
+    assert [h["id"] for h in hits] == ["3", "2", "4", "1"]
+    assert hits[0]["explanation"]["rerank"]["prior"] == 3
+    assert "rerank" not in hits[2]["explanation"]
+
+
 async def test_dedup_bounded_window_and_unknown_language(monkeypatch):
     monkeypatch.setattr(rerank.local, "enabled", lambda _: True)
     calls = []

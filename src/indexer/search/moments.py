@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from collections import defaultdict
 
+from indexer.search.explain import combined_basis
 from indexer.search.fuse import rrf
 
 
@@ -188,9 +189,25 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
     for channel, keys in rankings.items():
         for rank, key in enumerate(keys, 1):
             groups[key]["matches"][channel]["rank"] = rank
-    fused = rrf(rankings)
-    if len(fused) <= limit or require_overlap:
-        return [dict(groups[key], rank_score=value) for key, value in fused[:limit]]
+    # Never let source or channel variety displace better-supported evidence.
+    # The original fusion order remains the tie-break within each level.
+    levels: dict[int, list] = defaultdict(list)
+    for key, score in rrf(rankings):
+        confidence, _ = combined_basis(groups[key]["matches"], require_overlap)
+        levels[confidence].append((key, score))
+    selected = []
+    for confidence in sorted(levels, reverse=True):
+        remaining = limit - len(selected)
+        if remaining <= 0:
+            break
+        tier = levels[confidence]
+        if len(tier) > remaining and not require_overlap:
+            tier = diverse(tier, groups, rankings, remaining)
+        selected.extend(tier[:remaining])
+    return [dict(groups[key], rank_score=value) for key, value in selected]
+
+
+def diverse(fused, groups, rankings, limit):
     # When truncating, keep the overall winner and the best evidence from
     # each channel. Caption-dense recordings otherwise bury silent footage.
     scores = dict(fused)
@@ -206,12 +223,14 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
         "keyword",
         "transcript",
     ):
-        if leaders := rankings.get(channel):
-            order[leaders[0]] = None
+        for key in rankings.get(channel, ()):
+            if key in scores:
+                order[key] = None
+                break
     # A high-scoring frame inside a caption competes in two lists. Reserve
     # the strongest independent visual moment too, even for near-tied frames.
     for key in rankings.get("frame", []):
-        if len(groups[key]["matches"]) == 1:
+        if key in scores and len(groups[key]["matches"]) == 1:
             order[key] = None
             break
     # Give different recordings an opportunity before filling the page with
@@ -228,4 +247,4 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
         if len(order) >= limit:
             break
         order[key] = None
-    return [dict(groups[key], rank_score=scores[key]) for key in list(order)[:limit]]
+    return [(key, scores[key]) for key in list(order)[:limit]]

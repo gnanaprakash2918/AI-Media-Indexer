@@ -13,7 +13,7 @@ import yaml
 
 from indexer.db.session import settings
 from indexer.providers import local
-from indexer.search.explain import Rerank
+from indexer.search.explain import Rerank, combined_basis
 from indexer.telemetry import elapsed, emit
 
 # Event selectors and person labels are discrete matches. The English text
@@ -163,7 +163,14 @@ async def rerank(query, rows, *, language=None, limit=20):
         changed=sum(row["explanation"]["rerank"]["prior"] != i for i, row in enumerate(head, 1)),
         elapsed_ms=elapsed(start),
     )
-    return head + rows[len(head) :]
+
+    # Restore evidence precedence after scoring and visual diversity promotion.
+    # Include candidates beyond the bounded second pass before applying a limit.
+    def confidence(hit):
+        level = hit["explanation"].get("confidence")
+        return level if level is not None else combined_basis(hit.get("matches", {}))[0]
+
+    return sorted(head + rows[len(head) :], key=confidence, reverse=True)
 
 
 def balance(rows):
