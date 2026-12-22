@@ -7,6 +7,7 @@ dependencies = [
  "uvicorn[standard]",
  "pydantic",
  "pydantic-settings",
+ "python-dotenv",
  "sqlalchemy[asyncio]",
  "asyncpg",
  "alembic",

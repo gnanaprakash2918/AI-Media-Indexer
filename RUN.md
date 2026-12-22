@@ -202,14 +202,13 @@ set it back to `hybrid` and restart both processes.
   If it returns `ready`, check that tab 3 points to port 18001 and refresh.
 - **Jobs stay queued** — Check tab 2 for errors. Start the worker if it stopped.
 - **Port already in use** — Check the existing tabs before starting a second copy.
-- **Missing models** — Run the two model checks below. See [speech and visual setup](docs/models.md#windows-setup)
-  and [face and voice setup](docs/ui.md#optional-model-setup-on-windows) for installation.
+- **Missing models** — Run the check below for speech and search. Add the names of
+  [optional models](docs/models.md#choose-models) you installed, such as `check core tracking`.
 
 ```powershell
 Set-Location 'D:\AI-Media-Indexer'
 docker compose --env-file .env -f infra/compose.yaml ps
-uv run python -m tools.weights check all
-uv run python -m tools.track_models
+uv run python -m tools.setup_models check
 ```
 
 ## Stop without deleting data
@@ -240,7 +239,26 @@ uv run python -m tools.dev seed
 uv run python -m tools.make_fixture --out .local/fixtures
 ```
 
-Install the [optional models](docs/models.md) you need. Start the API with the
+### Set up local models
+
+The subtitle demo works without weights. For local speech, image search, text search
+and reranking on a CUDA 12 Windows machine, review the [model terms and requirements](docs/models.md#windows-setup).
+Run these commands from the repository root before starting the API and worker.
+Allow about 4.72 GB for weights plus space for the two Python environments.
+
+```powershell
+uv run python -m tools.setup_models plan
+uv run python -m tools.setup_models install --with-runtime
+uv run python -m tools.setup_models check
+```
+
+See [Choose models](docs/models.md#choose-models) to import an offline copy, install
+only one model or add optional features. See [Switch models](docs/models.md#switch-models)
+to change an encoder or restore the original.
+
+### Start the studio
+
+Start the API with the
 last line of tab 1, then follow tabs 2 and 3. To try a generated clip, open
 **Ingest media**, choose `lantern.mp4` and `lantern.srt` in `.local\fixtures`,
 select **Start upload**, then **Approve and index**. Follow progress in **Jobs**.

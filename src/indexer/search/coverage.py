@@ -6,7 +6,7 @@ from indexer.api.deps import within
 from indexer.api.routes.review import projected_revision, projected_text
 from indexer.db import tables as t
 from indexer.providers import clips
-from indexer.providers.local import image_space, text_space
+from indexer.providers.local import automatic_speech, image_space, text_space
 
 
 def clip_count(actor, revision):
@@ -82,7 +82,7 @@ async def coverage(db, actor, revision):
         .where(
             within(t.streams, actor),
             t.streams.c.revision_id == revision,
-            t.streams.c.codec == "whisper-large-v3-turbo",
+            automatic_speech(t.streams.c.codec),
         )
         .limit(1)
     )

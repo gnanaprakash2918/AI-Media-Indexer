@@ -325,7 +325,7 @@ export function ImportWizard({
       return plan + " Preview available captions before indexing.";
     }
     return access?.speech
-      ? "Whisper large-v3-turbo transcribes speech automatically."
+      ? "Whisper transcribes speech automatically."
       : "For recordings with audio, attach an SRT. Local speech recognition is unavailable.";
   }
   function change(id: string, patch: Partial<Entry>) {

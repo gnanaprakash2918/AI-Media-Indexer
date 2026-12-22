@@ -3,16 +3,20 @@
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import time
 from pathlib import Path
 
-LOCK = Path("profiles/weights.json")
-ROOT = Path(".local/models")
+# Provider environments run from the checkout without installing the main app.
+from src.indexer.providers import model_files
+
+LOCK = model_files.LOCK
+ROOT = model_files.ROOT
 
 
 def verify(path: Path, entry: dict):
-    if not path.is_file() or path.stat().st_size != entry["size"]:
+    if not path.is_file() or ("size" in entry and path.stat().st_size != entry["size"]):
         return False
     with path.open("rb") as data:
         if len(entry["oid"]) == 64:
@@ -25,13 +29,16 @@ def verify(path: Path, entry: dict):
 
 
 def directory(channel, root=ROOT):
-    spec = json.loads(LOCK.read_bytes())[channel]
-    return root / channel / spec["revision"]
+    return model_files.directory(channel, model_files.manifest()[channel], root)
 
 
 def check(channel, root=ROOT):
-    spec = json.loads(LOCK.read_bytes())[channel]
-    base = directory(channel, root)
+    models = model_files.manifest()
+    expected = os.getenv("INDEXER_MODEL_SET")
+    if expected and expected != model_files.revision(models):
+        raise ValueError("Model selection changed, restart the API and worker")
+    spec = models[channel]
+    base = model_files.directory(channel, spec, root)
     for key, entry in spec["files"].items():
         target = base / key
         if not target.resolve().is_relative_to(root.resolve()) or not verify(target, entry):
@@ -78,8 +85,10 @@ def fetch(url: str, part: Path, size: int):
 
 
 def download(channel, cache=None):
+    # Network fetches are restricted to the checked-in releases, even when a
+    # local checkpoint is active. check() always follows the runtime selection.
     spec = json.loads(LOCK.read_bytes())[channel]
-    base = directory(channel)
+    base = model_files.directory(channel, spec)
     for name, entry in spec["files"].items():
         target = base / name
         if not target.resolve().is_relative_to(ROOT.resolve()):
@@ -100,7 +109,7 @@ def download(channel, cache=None):
         if not verify(part, entry):
             raise ValueError("Artifact mismatch: " + name)
         part.rename(target)
-    return check(channel)
+    return base
 
 
 if __name__ == "__main__":

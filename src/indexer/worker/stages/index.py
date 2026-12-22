@@ -19,7 +19,15 @@ from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
 from indexer.providers import clips
-from indexer.providers.local import SPEECH_PYTHON, enabled, image_space, speech_enabled, stop
+from indexer.providers.local import (
+    SPEECH_PYTHON,
+    enabled,
+    image_space,
+    model_environment,
+    speech_codec,
+    speech_enabled,
+    stop,
+)
 from indexer.search.coverage import active_cues
 from indexer.storage import store
 from indexer.storage.local import Local
@@ -100,7 +108,7 @@ def recognize(target, language, duration):
         ],
         timeout=max(18000, duration // 1000 + 900),
         check=True,
-        env=environment(),
+        env=model_environment(environment()),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
@@ -316,9 +324,7 @@ async def build_index(job, vectors, outline, clip_vectors):
         info, language, cues, rendition = await asyncio.to_thread(
             prepare, rev, side, original_language, report
         )
-    method = (
-        "srt-1" if side else "playback" if job.stage == "playback" else "whisper-large-v3-turbo"
-    )
+    method = "srt-1" if side else "playback" if job.stage == "playback" else speech_codec()
     texts = []
     if enabled("text_index"):
         texts = [r.text for r in projected] if projected else [c[2] for c in cues]

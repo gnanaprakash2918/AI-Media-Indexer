@@ -13,20 +13,70 @@ The text checkpoint preserves both dense and sparse outputs. There is no measure
 
 ## Windows setup
 
-Use Python 3.12 on Windows with an NVIDIA CUDA 12 capable driver, a local Windows system voice and the generated fixture in README. Install the two environments below for speech and retrieval. Speech uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper). Its dependencies include the CPU ONNX package, which would overwrite the GPU encoder runtime in a shared environment. The provider packages contain the CUDA DLLs. The [vLLM GPU installation guide](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/) describes its Windows limitations. No separate text-generation server is needed for the current indexing steps.
+Complete [First run](../RUN.md#first-run) through fixture generation. Use Python 3.12 on Windows with an NVIDIA CUDA 12 capable driver. The speech smoke test also uses a local Windows system voice. Review each model's terms and obtain permission for your use before installation. Run the following from the repository root with the API and worker stopped.
 
 ```powershell
-uv venv --python 3.12 .local/inference
-uv pip sync --python .local/inference/Scripts/python.exe profiles/inference.lock
-uv venv --python 3.12 .local/encoders
-uv pip sync --python .local/encoders/Scripts/python.exe profiles/encoders.lock
-uv run python -m tools.weights fetch all
-uv run python -m tools.weights check all
+uv run python -m tools.setup_models plan
+uv run python -m tools.setup_models install --with-runtime
+uv run python -m tools.setup_models check
 .local/inference/Scripts/python.exe -m tools.speech_smoke
 .local/encoders/Scripts/python.exe -m tools.encoder_smoke
 ```
 
 For interactive use set `LOCAL_RETRIEVAL=true` in the local .env before starting the API and worker. Enable local owner mode with `AUTH_MODE=local`. Ingestion stores normalized image and transcript vectors separately. The dashboard reports counts for the active model revisions. Import and approve the synthetic recording. On Review, use **Find similar moments** with Video frames and a description such as “a solid blue screen”. Select the score to seek. Subtitles compares the latest reviewed text. When only one distinct sample exists, the UI reports that limitation. Run the additional browser test with `npm --prefix apps/web run e2e -- --config gpu/playwright.config.ts` after P07.
+
+## Choose models
+
+`plan` shows the destinations without making changes. `install` retrieves the pinned files and checks their hashes. It reuses matching files and stops on a conflicting file in that model's folder. Move the conflicting file aside after inspecting it, then rerun the same command. `check` verifies installed files offline and exits with a failure if any selected file is missing or altered. Run the smoke tests above to exercise inference.
+
+The default group is `core`. On Windows, `--with-runtime` creates or updates only the selected core environments from the package locks. It keeps [faster-whisper](https://github.com/SYSTRAN/faster-whisper) in `.local/inference` and the GPU encoders in `.local/encoders` so their ONNX packages stay separate. Without this flag, installation handles weights only.
+
+| Selection | What it places | Runtime |
+| --- | --- | --- |
+| `core` | `speech`, `image`, `text_index`, `reranker` under `.local/models/<name>/<revision>` | Windows setup above |
+| `tracking` | `object`, `sound`, `comparison` (SFace and YuNet), `edgeface`, `voice` (ERes2Net), `wespeaker` under `.local/models/people` | [People](ui.md#optional-model-setup-on-windows) and [EdgeFace](ui.md#enable-edgeface-base-on-windows) |
+| `clips` | `clip-gemma`, `clip-qwen`, `clip-rerank` under `.local/models/clips` | [Video clips](#local-video-clip-embeddings) |
+| `rag` | Qwen3-VL under `.local/models/qwen3-vl-2b` | [Ask AI](#ask-ai-and-corrective-retrieval) |
+| `mask` | SAM 2.1 under `.local/models/sam2-tiny` | [Masks](ui.md#install-the-optional-mask-processor-on-windows) |
+| `all` | All five groups above | Each environment listed above |
+
+Choose just the features you need. The following commands show alternatives.
+
+```powershell
+uv run python -m tools.setup_models plan all
+uv run python -m tools.setup_models install speech --with-runtime
+uv run python -m tools.setup_models install tracking mask
+uv run python -m tools.setup_models install core --from-dir 'E:\models'
+uv run python -m tools.setup_models check core tracking mask
+```
+
+For offline imports, point `--from-dir` at a copy of another checkout's `.local/models`, a folder with one subfolder per selection name, or an individual model folder with the original nested filenames. For a single model, specify its name. The importer never falls back to a download. The receiving machine still needs its Python environments.
+
+[OCR](#visible-text-on-reviewed-local-video) ships inside a Python package. [Gated pyannote](#speaker-models-on-windows) uses its own authorized installer. For [query-decompose face grouping](#query-decompose-face-grouping), import only the two approved files with `uv run python -m tools.setup_models install buffalo_l --from-dir 'E:\buffalo_l'`. This writes to the user's InsightFace directory. These three special cases stay outside `all`.
+
+## Switch models
+
+Let active jobs finish and stop both the API and worker. To change an existing selection, install its assets first. For example, after setting up core and the [clip runtime](#local-video-clip-embeddings), switch to Qwen with these commands.
+
+```powershell
+uv run python -m tools.setup_models install clip-qwen clip-rerank
+uv run python -m tools.setup_models swap clip qwen
+```
+
+The switch checks the required files before updating one setting in the existing `.env`. Shell environment variables take precedence. Choose `clip` with `gemma`, `qwen` or `off`, `voice` with `auto`, `hybrid`, `wespeaker` or `eres2net`, or `face` with `main`, `hybrid` or `query-decompose`. The optional runtimes above are still required.
+
+For a compatible local replacement, supply a complete folder matching the filenames for that channel in [weights.json](../profiles/weights.json). Verify the source and license independently. Replace the example reference with your own approval reference. Only the expected files are copied. The tool calculates SHA-256 hashes, verifies the copy and then saves the selection in the ignored `.local/model-overrides.json`. Keep this file together with your models when backing up.
+
+```powershell
+uv run python -m tools.setup_models swap speech 'E:\models\my-whisper' --license-ref 'local-review-42'
+uv run python -m tools.setup_models check speech
+```
+
+The replacement must implement the existing adapter's inputs and outputs. Speech requires multilingual CTranslate2 Whisper, image search requires matched 224-pixel SigLIP towers with 768 dimensions, text search requires BGE dense (1024) and sparse outputs, and reranking requires the MiniLM ONNX interface. Hashes identify the local files. They cannot prove model compatibility or establish trust. Test inference before using new weights on recordings.
+
+The original weights stay in place. To roll back, run `uv run python -m tools.setup_models swap speech default`. If the original files are missing, stage them first with `uv run python -m tools.setup_models install speech --defaults`. The same commands work for `image`, `text_index` and `reranker`.
+
+Restart both processes after a switch. [Reindex recordings](../RUN.md#reindex-a-saved-video) for each new image, text or clip encoder. Each revision has a separate vector space. Changing speech affects future transcriptions and preserves existing transcripts.
 
 ## Optional local tracking
 

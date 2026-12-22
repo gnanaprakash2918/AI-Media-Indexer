@@ -4,12 +4,15 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import time
+from functools import cache
 from pathlib import Path
 
 import numpy as np
 
 from indexer.db.session import settings
+from indexer.providers import model_files
 from indexer.telemetry import elapsed, emit
 
 PYTHON = Path(".local/encoders/Scripts/python.exe")
@@ -21,10 +24,20 @@ _timer: asyncio.TimerHandle | None = None
 SPEECH_PYTHON = Path(".local/inference/Scripts/python.exe")
 
 
+@cache
+def active_models():
+    """Keep the same space IDs for the lifetime of the API or indexing worker."""
+    return model_files.manifest()
+
+
+def model_environment(env=None):
+    return {**(env or os.environ), "INDEXER_MODEL_SET": model_files.revision(active_models())}
+
+
 def installed(channel: str):
     try:
-        spec = json.loads(Path("profiles/weights.json").read_bytes())[channel]
-        base = Path(".local/models") / channel / spec["revision"]
+        spec = active_models()[channel]
+        base = model_files.directory(channel, spec)
         return all(
             (base / name).stat().st_size == entry["size"] for name, entry in spec["files"].items()
         )
@@ -121,6 +134,7 @@ async def _rank(request, times):
                     str(PYTHON.resolve()),
                     "-m",
                     "tools.local_rank",
+                    env=model_environment(),
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
@@ -160,14 +174,19 @@ def unpack(raw, count, dimension=768):
 
 
 def image_space():
-    return (
-        "siglip2-224-normalized/"
-        + json.loads(Path("profiles/weights.json").read_bytes())["image"]["revision"]
-    )
+    return "siglip2-224-normalized/" + active_models()["image"]["revision"]
 
 
 def text_space():
-    return (
-        "bge-m3-normalized/"
-        + json.loads(Path("profiles/weights.json").read_bytes())["text_index"]["revision"]
-    )
+    return "bge-m3-normalized/" + active_models()["text_index"]["revision"]
+
+
+def speech_codec():
+    revision = active_models()["speech"]["revision"]
+    if revision.startswith("local-"):
+        return "whisper-" + revision
+    return "whisper-large-v3-turbo"
+
+
+def automatic_speech(codec):
+    return (codec == "whisper-large-v3-turbo") | codec.startswith("whisper-local-")

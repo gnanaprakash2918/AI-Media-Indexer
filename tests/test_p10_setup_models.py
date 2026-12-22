@@ -1,0 +1,220 @@
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from indexer.providers import local
+from tools import setup_models as setup
+from tools import weights
+
+
+def spec(data):
+    return {"size": len(data), "oid": hashlib.sha256(data).hexdigest()}
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    defaults = json.loads(weights.LOCK.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    Path("profiles").mkdir()
+    for key, model in defaults.items():
+        for name in model["files"]:
+            data = f"{key}/{name}".encode()
+            model["files"][name] = spec(data)
+            path = Path("bundle", key, model["revision"], name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    weights.LOCK.write_text(json.dumps(defaults))
+    local.active_models.cache_clear()
+    yield defaults
+    local.active_models.cache_clear()
+
+
+def test_plan_and_offline_setup_use_real_layout(workspace, monkeypatch, capsys):
+    monkeypatch.setattr(weights, "fetch", lambda *a: pytest.fail("Unexpected network"))
+    setup.main(["plan", "all"])
+    report = capsys.readouterr().out
+    for name in ("speech", "text_index", "clip-qwen", "rag", "mask", "wespeaker"):
+        assert name in report
+    assert not Path(".local").exists()
+    command = ["install", "--from-dir", "bundle"]
+    setup.main(command)
+    before = {p: p.stat().st_mtime_ns for p in weights.ROOT.rglob("*") if p.is_file()}
+    setup.main(command)
+    setup.main(["check"])
+    assert all(p.stat().st_mtime_ns == mtime for p, mtime in before.items())
+    for key in workspace:
+        assert local.installed(key)
+        assert weights.check(key) == weights.ROOT / key / workspace[key]["revision"]
+
+
+def test_offline_import_rejects_wrong_digest_and_preserves_existing(workspace):
+    src = Path("bundle/speech", workspace["speech"]["revision"])
+    (src / "model.bin").write_bytes(b"X" * len(b"speech/model.bin"))
+    with pytest.raises(ValueError, match="model.bin"):
+        setup.main(["install", "speech", "--from-dir", str(src)])
+    target = weights.directory("speech") / "model.bin"
+    assert not target.exists()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"keep")
+    with pytest.raises(ValueError, match="model.bin"):
+        setup.main(["install", "speech"])
+    assert target.read_bytes() == b"keep"
+    with pytest.raises(ValueError, match="speech"):
+        setup.main(["check", "speech"])
+
+
+def test_download_uses_locked_revision_and_skips_verified_assets(workspace, monkeypatch):
+    calls = []
+
+    def fetch(url, part, size):
+        calls.append(url)
+        name = url.split(workspace["image"]["revision"] + "/")[1]
+        part.write_bytes(f"image/{name}".encode())
+
+    monkeypatch.setattr(weights, "fetch", fetch)
+    setup.main(["install", "image"])
+    setup.main(["install", "image"])
+    assert len(calls) == len(workspace["image"]["files"])
+    assert weights.check("image").is_dir()
+
+
+def test_swap_is_reversible_and_keeps_model_spaces_separate(workspace, monkeypatch):
+    setup.main(["install", "--from-dir", "bundle"])
+    original = weights.directory("image")
+    previous = local.image_space()
+    text = local.text_space()
+    other = Path("bundle/image", workspace["image"]["revision"])
+    (other / "onnx/vision_model_fp16.onnx").write_bytes(b"another vision tower")
+    (other / "untrusted.py").write_text("ignored")
+    setup.main(["swap", "image", str(other), "--license-ref", "approved-local"])
+    # A long-lived worker keeps its old space. A new child of that worker must
+    # refuse to return vectors for the newly selected checkpoint.
+    assert local.image_space() == previous
+    with monkeypatch.context() as child:
+        child.setenv("INDEXER_MODEL_SET", local.model_environment()["INDEXER_MODEL_SET"])
+        with pytest.raises(ValueError, match="restart"):
+            weights.check("image")
+    local.active_models.cache_clear()
+    assert local.image_space() != previous
+    assert local.text_space() == text
+    active = weights.check("image")
+    assert local.installed("image") and active != original
+    assert not (active / "untrusted.py").exists()
+    assert (active / "onnx/vision_model_fp16.onnx").read_bytes() == b"another vision tower"
+    assert local.image_space().endswith(active.name)
+    (other / "tokenizer.json").unlink()
+    with pytest.raises(ValueError, match="tokenizer.json"):
+        setup.main(["swap", "image", str(other), "--license-ref", "approved-local"])
+    assert weights.check("image") == active
+    setup.main(["swap", "image", "default"])
+    local.active_models.cache_clear()
+    assert weights.check("image") == original
+    assert local.image_space() == previous and active.exists()
+
+
+def test_speech_swap_requires_explicit_approval_and_records_its_revision(workspace):
+    setup.main(["install", "speech", "--from-dir", "bundle"])
+    assert local.speech_codec() == "whisper-large-v3-turbo"
+    other = Path("bundle/speech", workspace["speech"]["revision"])
+    (other / "model.bin").write_bytes(b"alternative")
+    with pytest.raises(ValueError, match="license-ref"):
+        setup.main(["swap", "speech", str(other)])
+    setup.main(["swap", "speech", str(other), "--license-ref", "approved-local"])
+    local.active_models.cache_clear()
+    assert local.speech_codec() == "whisper-" + weights.check("speech").name
+    assert local.automatic_speech(local.speech_codec())
+    assert local.automatic_speech("whisper-large-v3-turbo")
+    assert not local.automatic_speech("srt")
+    setup.main(["swap", "speech", "default"])
+    local.active_models.cache_clear()
+    assert local.speech_codec() == "whisper-large-v3-turbo"
+
+
+def test_swap_checks_files_before_touching_settings(workspace):
+    env = Path(".env")
+    original = "# keep this\nPROFILE=fixture\nCLIP_MODEL=gemma\n"
+    env.write_text(original)
+    with pytest.raises(ValueError):
+        setup.main(["swap", "clip", "qwen"])
+    assert env.read_text() == original
+    setup.main(["swap", "clip", "off"])
+    assert env.read_text() == original.replace("gemma", "off")
+    with pytest.raises(ValueError):
+        setup.main(["swap", "voice", "unrecognized"])
+    assert "VOICE_GROUPING" not in env.read_text()
+
+
+def test_clip_and_voice_choices_reach_settings(workspace, monkeypatch):
+    from indexer.db.session import Settings
+    from tools import clip_models, track_models
+
+    monkeypatch.delenv("CLIP_MODEL", raising=False)
+    monkeypatch.delenv("VOICE_GROUPING", raising=False)
+    env = Path(".env")
+    env.write_text("PROFILE=fixture\nAUTH_MODE=local\n")
+    for key in ("qwen", "rerank"):
+        data = key.encode()
+        model = {"revision": "b" * 40, "files": {"model.safetensors": spec(data)}}
+        monkeypatch.setitem(clip_models.MODELS, key, model)
+        folder = Path("bundle", "clip-" + key)
+        folder.mkdir()
+        (folder / "model.safetensors").write_bytes(data)
+    for name in track_models.WEIGHTS["wespeaker"]:
+        path = Path("bundle/people", name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(name.encode())
+        monkeypatch.setitem(track_models.FILES, name, (spec(name.encode())["oid"], "unused"))
+    setup.main(
+        ["install", "image", "clip-qwen", "clip-rerank", "wespeaker", "--from-dir", "bundle"]
+    )
+    clip_models.verify("qwen")
+    assert track_models.ready("wespeaker")
+    setup.main(["swap", "clip", "qwen"])
+    setup.main(["swap", "voice", "wespeaker"])
+    assert Settings().clip_model == "qwen"
+    assert Settings().voice_grouping == "wespeaker"
+    assert not clip_models.root("gemma").exists()
+
+
+def test_offline_only_face_assets_never_trigger_downloads(workspace, monkeypatch):
+    from tools import query_faces
+
+    data = b"approved"
+    root = Path.cwd() / "external-face-directory"
+    monkeypatch.setattr(query_faces, "ROOT", root)
+    monkeypatch.setattr(query_faces, "CHECKSUMS", {"det_10g.onnx": spec(data)["oid"]})
+    assert "buffalo_l" not in setup.selected(["all"])
+    with pytest.raises(ValueError, match="--from-dir"):
+        setup.main(["install", "buffalo_l"])
+    Path("bundle/det_10g.onnx").write_bytes(data)
+    setup.main(["install", "buffalo_l", "--from-dir", "bundle"])
+    assert (root / "det_10g.onnx").read_bytes() == data
+
+
+def test_stage_defaults_when_custom_model_was_installed_first(workspace):
+    source = Path("bundle/text_index", workspace["text_index"]["revision"])
+    setup.main(["swap", "text_index", str(source), "--license-ref", "approved-local"])
+    active = weights.check("text_index")
+    with pytest.raises(ValueError, match="Missing"):
+        setup.main(["swap", "text_index", "default"])
+    setup.main(["install", "text_index", "--defaults", "--from-dir", "bundle"])
+    assert weights.check("text_index") == active
+    setup.main(["swap", "text_index", "default"])
+    assert weights.check("text_index").name == workspace["text_index"]["revision"]
+
+
+def test_rejects_unsafe_selection_before_writing(workspace):
+    from indexer.providers import model_files
+
+    source = Path("bundle/reranker", workspace["reranker"]["revision"])
+    setup.main(["swap", "reranker", str(source), "--license-ref", "test"])
+    choices = model_files.overrides()
+    files = choices["reranker"]["files"]
+    files["../outside"] = spec(b"untrusted")
+    choices["reranker"]["revision"] = model_files.revision(files)
+    model_files.OVERRIDES.write_text(json.dumps(choices))
+    with pytest.raises(ValueError, match="Invalid local model selection"):
+        setup.main(["install", "reranker"])
+    assert not (weights.ROOT / "reranker/outside").exists()

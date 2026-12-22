@@ -76,8 +76,10 @@ def ready(kind):
 
 def install(only=None):
     archives = {}
+    if isinstance(only, str):
+        only = (only,)
     for name, (expected, url) in FILES.items():
-        if only is not None and name != only:
+        if only is not None and name not in only:
             continue
         if only is None and name == "edgeface_base.onnx" and not enhanced():
             continue

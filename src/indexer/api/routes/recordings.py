@@ -12,7 +12,7 @@ from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.policy.decide import decide
 from indexer.policy.tracks import METHODS
-from indexer.providers.local import enabled, speech_enabled
+from indexer.providers.local import automatic_speech, enabled, speech_enabled
 from indexer.storage.purge import schedule, sweep
 from indexer.worker.scheduler import enqueue, event
 
@@ -59,7 +59,7 @@ async def reindex(
             raise HTTPException(503)
         if not await db.scalar(
             select(t.streams.c.id).where(
-                t.streams.c.revision_id == rev, t.streams.c.codec == "whisper-large-v3-turbo"
+                t.streams.c.revision_id == rev, automatic_speech(t.streams.c.codec)
             )
         ) or await db.scalar(
             select(t.corrections.c.id)

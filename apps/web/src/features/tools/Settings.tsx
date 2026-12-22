@@ -161,7 +161,7 @@ export function Settings({ api, root }: ToolProps) {
             <p>Checking…</p>
           ) : (
             [
-              ["Whisper large-v3-turbo", "Speech", value.speech],
+              ["Whisper", "Speech", value.speech],
               [
                 "Qwen3-VL 2B",
                 "Ask AI evidence checks",
@@ -174,7 +174,7 @@ export function Settings({ api, root }: ToolProps) {
                 value.channels.includes("text_index"),
               ],
               [
-                "MiniLM L6",
+                "MiniLM",
                 "Search reranking",
                 value.channels.includes("reranker"),
               ],
