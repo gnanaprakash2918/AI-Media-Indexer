@@ -12,12 +12,13 @@ from sqlalchemy import func, select
 
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
-from indexer.db.session import engine
+from indexer.db.session import engine, settings
 from indexer.domain.errors import Conflict
 from indexer.media.boundaries import LEVELS, hierarchy
 from indexer.media.intake import materialize
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
+from indexer.providers import clips
 from indexer.providers.local import SPEECH_PYTHON, enabled, image_space, speech_enabled, stop
 from indexer.search.coverage import active_cues
 from indexer.storage import store
@@ -224,11 +225,12 @@ async def index(job):
     with (
         SpooledTemporaryFile(max_size=16 << 20) as frames,
         SpooledTemporaryFile(max_size=4 << 20) as timeline,
+        SpooledTemporaryFile(max_size=4 << 20) as clip_file,
     ):
-        await build_index(job, FrameStage(frames), OutlineStage(timeline))
+        await build_index(job, FrameStage(frames), OutlineStage(timeline), FrameStage(clip_file))
 
 
-async def build_index(job, vectors, outline):
+async def build_index(job, vectors, outline, clip_vectors):
     async with engine.begin() as db:
         if not await decide(db, job, job.revision_id, "process", None, job.epoch):
             raise ValueError("Missing review")
@@ -325,6 +327,9 @@ async def build_index(job, vectors, outline):
     if enabled() and isinstance(backend, Local) and rendition["mime"] == "video/mp4":
         path = backend.path(rendition["object_ref"])
     caption_vectors = await encode_features(texts, path, rev.duration_ms, progress, cuts, vectors)
+    clip_model = settings.clip_model
+    if path is not None and clip_model != "off" and clips.allowed():
+        await clips.encode(clip_model, path, rev.duration_ms, progress, clip_vectors)
     del texts
     if job.stage == "frames" and not vectors:
         raise ValueError("No visual encoder")
@@ -371,6 +376,8 @@ async def build_index(job, vectors, outline):
                 await db.execute(t.segments.insert(), [scope(job) | item for item in batch])
         if vectors:
             await vision.save(db, job, vectors)
+        if clip_vectors:
+            await vision.save(db, job, clip_vectors, space=clips.space(clip_model))
         if job.stage == "embeddings":
             if (await db.execute(active_cues(job, rev.id))).all() != projected:
                 raise ValueError("Transcript changed while encoding")

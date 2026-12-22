@@ -90,6 +90,28 @@ The versioned prompts and output schemas are in `src/indexer/providers/prompts/r
 
 The GPU tests in `apps/web/gpu/agent.spec.ts` and `visual.spec.ts` use generated video, supplied text and a silent source. They exercise the current app and real models on disposable data. These fixtures cannot measure multilingual accuracy, full-library recall, fine-grained motion, identity, or production error rates.
 
+## Local video clip embeddings
+
+Use the Python 3.12 CUDA environment at `.local/masks-gpu` described above. The explicit installer checks the pinned revision and file digests from `profiles/clip_models.json`. The two encoders and the reranker together require about 10 GB of disk. Inference uses one local model per process and never downloads weights.
+
+```powershell
+uv run python -m tools.clip_models install gemma
+uv run python -m tools.clip_models install qwen
+uv run python -m tools.clip_models install rerank
+```
+
+The default `CLIP_MODEL=off` keeps indexing costs unchanged. Set `CLIP_MODEL=gemma` for EmbeddingGemma 2 or `CLIP_MODEL=qwen` for Qwen3-VL-Embedding-2B in the API and worker environment. Restart both processes after any active jobs finish. Local processing requires local owner mode, local storage and local retrieval. New indexing jobs sample four seconds every two seconds at one frame per second. Each sample uses the displayed frame at the half-second mark with the long edge capped at 512 pixels. A short final clip holds its last frame. Brief events can still fall between samples. Each model has a distinct revisioned space with 768 normalized components. Qwen uses the first 768 components and Gemma uses mean pooling. The original frame and transcript indexes remain available.
+
+To compare the models, select one reviewed video by ID. Supply up to 16 queries via standard input and the known positive and negative times for the first query in milliseconds. The example uses a synthetic clip. The report includes the rank of the first window containing each time, four synthetic shape controls and elapsed encoding time. A top score by itself does not establish relevance.
+
+```powershell
+'blue square' | uv run python -m tools.clip_bench gemma --video $videoId --expected-ms 10500 --unrelated-ms 500
+'blue square' | uv run python -m tools.clip_bench qwen --video $videoId --expected-ms 10500 --unrelated-ms 500
+uv run python -m tools.clip_bench gemma --video $videoId --index-only --publish
+```
+
+Only `--publish` commits the chosen model's clip vectors for the selected revision. Changing the model requires its own index. Set `CLIP_MODEL=off` to stop using these vectors without deleting evidence.
+
 ## Object and sound indexing
 
 The local worker uses the existing Windows tracking environment for both providers. From the repository root, run `uv run python -m tools.track_models install` once, then `uv run python -m tools.track_models` to check the pinned weights. Serving uses the local copies. No footage leaves the device.

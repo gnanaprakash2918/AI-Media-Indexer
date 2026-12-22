@@ -122,11 +122,14 @@ async def encode(path, duration, check, cuts=None, *, sink=None):
 
 
 @tracked
-async def save(db, job, results):
+async def save(db, job, results, *, space=None, revision_id=None):
     table = t.frame_batches
-    space = image_space()
+    space = space or image_space()
+    revision_id = revision_id or job.revision_id
     await db.execute(
-        table.delete().where(within(table, job), table.c.revision_id == job.revision_id)
+        table.delete().where(
+            within(table, job), table.c.revision_id == revision_id, table.c.space == space
+        )
     )
     for batch in batched(enumerate(results), 128):
         await db.execute(
@@ -134,7 +137,7 @@ async def save(db, job, results):
             [
                 {
                     **scope(job),
-                    "revision_id": job.revision_id,
+                    "revision_id": revision_id,
                     "space": space,
                     "ordinal": i,
                     "times_ms": times,

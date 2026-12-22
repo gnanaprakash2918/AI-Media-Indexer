@@ -380,16 +380,17 @@
             "pytest",
             "-q",
             "tests/test_p12_spaces.py",
-            "tests/test_p12_local.py"
+            "tests/test_p12_local.py",
+            "tests/test_p12_clips.py"
           ],
           "exit": 0,
-          "seconds": 4.0
+          "seconds": 4.625
         }
       ],
       "blocked_by": [
-        "Small or low-contrast events, long recordings and real-action accuracy need evaluation. Open-vocabulary audio embeddings, multichannel preservation and class calibration remain open."
+        "Small and low-contrast events, long recordings, live clip retrieval accuracy, open-vocabulary audio, multichannel preservation and calibration remain open."
       ],
-      "revision_or_diff_id": "b82a574231a425747b50182eba5ef4ee18fed678d1c17a8d01d1ef9a4916ea82",
+      "revision_or_diff_id": "6c8f942a91e3ab1e5f5ac38154d1480b0f592a2343d79e75de7029c7943ade1a",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
