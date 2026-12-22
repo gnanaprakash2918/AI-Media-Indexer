@@ -24,6 +24,8 @@ SYNTHETIC_IMAGES = {
 
 ROOT_FILES = {
     *SYNTHETIC_IMAGES,
+    "docs/architecture-guide.pdf",
+    "docs/system-map.pdf",
     "docs/architecture.svg",
     "docs/branch-features.csv",
     "docs/branch-heads.json",

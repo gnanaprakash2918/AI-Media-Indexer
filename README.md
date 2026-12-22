@@ -12,6 +12,8 @@ Open **Faces & voices** to [review automatic groups](docs/ui.md#automatic-face-a
 
 Frame and transcript search become available when the core job commits. Each selected analysis adds results as it finishes. The timings show one synthetic 75-second video with all six analyses enabled. They exclude upload and on-demand mask tracking.
 
+Download the [architecture guide (18-page PDF)](docs/architecture-guide.pdf) or the [system map (one-page PDF)](docs/system-map.pdf).
+
 ## Setup
 
 Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
