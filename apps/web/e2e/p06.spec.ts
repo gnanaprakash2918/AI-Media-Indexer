@@ -61,6 +61,37 @@ test("replay lost replies at creation, transfer and confirmation without a secon
   ).toHaveJSProperty("position", 1);
 });
 
+test("a lost approval reply can be retried with the same operation key", async ({
+  page,
+}) => {
+  let firstKey = "";
+  let job = "";
+  let attempts = 0;
+  await page.route("**/videos/*/review", async (route) => {
+    const key = route.request().headers()["idempotency-key"];
+    const response = await route.fetch();
+    expect(response.status()).toBe(202);
+    const body = await response.json();
+    if (++attempts === 1) {
+      firstKey = key;
+      job = body.job_id;
+      return route.abort("failed");
+    }
+    expect(body.job_id).toBe(job);
+    return route.fulfill({ response });
+  });
+  await pick(page).setInputFiles(sample);
+  await action(page, "Start upload").click();
+  await action(page, "Core only").click();
+  await action(page, "Approve and index").click();
+  await expect(page.getByText(/Could not start indexing/)).toBeVisible();
+  const retry = page.waitForRequest("**/videos/*/review");
+  await action(page, "Approve and index").click();
+  expect(firstKey).toBeTruthy();
+  expect((await retry).headers()["idempotency-key"]).toBe(firstKey);
+  await expect(page).toHaveURL(new RegExp("/jobs/" + job + "$"));
+});
+
 test("pause a disconnected upload and reselect the original file after refresh", async ({
   page,
 }) => {

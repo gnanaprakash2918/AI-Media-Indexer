@@ -276,13 +276,17 @@ export function ImportWizard({
     try {
       const result = await api<{ job_id: string }>(
         "/videos/" + id + "/review",
-        post({
-          decision: "reviewed_local_nonpersonal",
-          expected_revision: 0,
-          analyses: selected,
-          adapt_to_streams: true,
-          ...(previewId && { use_whisper: preview.whisper }),
-        }),
+        // Each new upload has one initial approval, even after a lost response.
+        post(
+          {
+            decision: "reviewed_local_nonpersonal",
+            expected_revision: 0,
+            analyses: selected,
+            adapt_to_streams: true,
+            ...(previewId && { use_whisper: preview.whisper }),
+          },
+          id,
+        ),
       );
       navigate(root + "/jobs/" + result.job_id);
     } catch (e) {
@@ -367,12 +371,15 @@ export function ImportWizard({
           if (paused.current) break;
           const job = await api<{ job_id: string }>(
             "/videos/" + videoId + "/review",
-            post({
-              decision: "reviewed_local_nonpersonal",
-              expected_revision: 0,
-              analyses: extra,
-              adapt_to_streams: true,
-            }),
+            post(
+              {
+                decision: "reviewed_local_nonpersonal",
+                expected_revision: 0,
+                analyses: extra,
+                adapt_to_streams: true,
+              },
+              videoId,
+            ),
           );
           change(entry.id, { job: job.job_id, message: "Queued" });
         } catch (e) {

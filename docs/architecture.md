@@ -295,6 +295,7 @@ Scoped tables carry tenant and library keys. Composite references prevent a chil
 | 009–013 | Tracks, fragments, turns, detections, corrections, masks, audiovisual decisions and graph structures |
 | 014–017 | Query and live state, saved definitions, rebuilds, exports, audit and purge records |
 | 018–019 | Local `frame_batches` for image and clip spaces and `cue_vectors` for versioned text |
+| 020 | Pending cleanup of temporary objects and replayable upload approval results |
 
 A schema can exist ahead of its end-to-end writer and reader. For example, the live and relationship tables do not imply a connected live feed or a verified identity graph.
 

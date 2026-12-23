@@ -872,3 +872,25 @@ cue_vectors = scoped(
     unique("observation_id", "space"),
     CheckConstraint("octet_length(embedding)=4096"),
 )
+
+# Independent of upload/attempt lifetimes so a deleted parent cannot lose its cleanup.
+disposals = scoped(
+    20,
+    "object_disposals",
+    col("backend"),
+    col("object_keys", JSONB),
+    optional("attempt_id", Uuid),
+    Index("disposal_queue", "backend", "created_at"),
+)
+approvals = scoped(
+    20,
+    "upload_approvals",
+    col("revision_id", Uuid),
+    ref("revision_id", "revisions"),
+    col("principal_id", Uuid),
+    col("epoch", BigInteger),
+    col("key_digest"),
+    col("body_digest"),
+    col("result", JSONB),
+    unique("revision_id", "principal_id", "key_digest"),
+)

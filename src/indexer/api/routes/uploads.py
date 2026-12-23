@@ -11,7 +11,8 @@ from tempfile import TemporaryFile
 from typing import Literal
 from uuid import UUID, uuid4, uuid5
 
-from fastapi import Depends, Header, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, Header, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -27,9 +28,10 @@ from indexer.policy import tracks
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, speech_enabled
 from indexer.search.coverage import coverage
-from indexer.storage import store
+from indexer.storage import discard, store
 from indexer.storage.local import Local
 from indexer.telemetry import emit, tracked
+from indexer.worker.scheduler import digest as fingerprint
 from indexer.worker.scheduler import enqueue
 
 
@@ -198,11 +200,12 @@ async def inspect(uid: UUID, user=upload_user, db=Depends(transaction)):
 
 
 @library.delete("/uploads/{uid}", status_code=204)
-async def abandon(uid: UUID, user=upload_user, db=write_db):
+async def abandon(uid: UUID, background: BackgroundTasks, user=upload_user, db=write_db):
     row = await owned(db, user, uid)
     if row.state == "complete":
         raise HTTPException(409)
-    await db.execute(t.uploads.update().where(u.id == uid).values(state="cancelled"))
+    if task := await discard.discard_transfer(db, row):
+        background.add_task(discard.drain, task)
 
 
 @library.put("/uploads/{uid}/parts/{ordinal}")
@@ -303,6 +306,7 @@ async def register_media(db, user, title, size, key, version, checksum, *, video
 async def complete(
     uid: UUID,
     body: Complete,
+    background: BackgroundTasks,
     idempotency_key: str = Header(min_length=1),
     user=upload_user,
     db=write_db,
@@ -365,6 +369,8 @@ async def complete(
         .where(u.id == uid)
         .values(state="complete", expected_digest=checksum, object_ref=key, revision_id=revision)
     )
+    if task := await discard.discard_transfer(db, row, completed=True):
+        background.add_task(discard.drain, task)
     emit("upload.assembled", bytes_received=row.size)
     return {
         "id": uid,
@@ -398,6 +404,23 @@ async def review(
             select(t.revisions).where(latest_revision(user), t.revisions.c.video_id == video_id)
         )
     ).one()
+    a = t.approvals.c
+    key = fingerprint(idempotency_key)
+    signature = fingerprint(body.model_dump())
+    prior = (
+        await db.execute(
+            select(t.approvals).where(
+                within(t.approvals, user),
+                a.revision_id == rev.id,
+                a.principal_id == user["principal_id"],
+                a.key_digest == key,
+            )
+        )
+    ).first()
+    if prior:
+        if prior.epoch != user["epoch"] or prior.body_digest != signature:
+            raise HTTPException(409)
+        return prior.result
     if source.review_version != body.expected_revision:
         raise HTTPException(412)
     if source.state != "restricted":
@@ -492,13 +515,25 @@ async def review(
     stage = "subtitle" if side else "transcribe" if audio else "playback"
     job = await enqueue(db, user, user["epoch"], stage, rev.content_digest + (side or ""), rev.id)
     emit("upload.approved", stage=stage, job_id=job, channels=len(analyses))
-    return {
+    result = {
         "video_id": video_id,
         "job_id": job,
         "state": "ready",
         "analyses": analyses,
         "missing_stream": [kind for kind in body.analyses if kind not in analyses],
     }
+    await db.execute(
+        t.approvals.insert().values(
+            **scope(user),
+            revision_id=rev.id,
+            principal_id=user["principal_id"],
+            epoch=user["epoch"],
+            key_digest=key,
+            body_digest=signature,
+            result=jsonable_encoder(result),
+        )
+    )
+    return result
 
 
 def byte_range(value, size):

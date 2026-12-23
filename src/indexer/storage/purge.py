@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from indexer.db import tables as t
 from indexer.db.session import engine, settings
-from indexer.storage.local import Local
+from indexer.storage import discard
 from indexer.telemetry import emit
 
 TOPIC = "private.local_purge"
@@ -28,17 +28,13 @@ async def schedule(db, scope, keys):
     )
 
 
-def remove(keys):
-    backend = Local(settings.media_root)
-    for key in keys:
-        path = backend.path(key)
-        if not path.resolve().is_relative_to(settings.media_root.resolve()):
-            raise ValueError("Object outside local storage")
-        path.unlink(missing_ok=True)
-
-
 async def sweep(task=None):
-    if settings.object_backend != "local" or settings.profile != "fixture":
+    if settings.profile != "fixture":
+        return
+    if task is None:
+        await discard.expire()
+        await discard.drain()
+    if settings.object_backend != "local":
         return
     async with engine.begin() as db:
         query = select(t.outbox).where(t.outbox.c.topic == TOPIC).with_for_update(skip_locked=True)
@@ -46,7 +42,7 @@ async def sweep(task=None):
             query = query.where(t.outbox.c.id == task)
         for row in (await db.execute(query.limit(10))).all():
             try:
-                await asyncio.to_thread(remove, row.payload["keys"])
+                await asyncio.to_thread(discard.remove, row.payload["keys"])
             except OSError as exc:
                 emit("purge.retry", logging.WARNING, error=exc)
                 continue  # A file may still be open on Windows. The worker retries it.

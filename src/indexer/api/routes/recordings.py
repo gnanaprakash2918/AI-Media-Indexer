@@ -199,7 +199,15 @@ async def delete_recording(
     ):
         raise HTTPException(409, "Cancel the job first")
 
-    uploads = related(t.uploads)
+    # An unused or cancelled sidecar can still reference its media upload,
+    # including transfers created before the cleanup worker was introduced.
+    parent = t.uploads.alias("parent_upload")
+    parents = select(parent.c.id).where(within(parent, user), parent.c.revision_id == rev)
+    u = t.uploads.c
+    uploads = select(u.id).where(
+        within(t.uploads, user),
+        (u.revision_id == rev) | (u.revision_id.is_(None) & u.binding.in_(parents)),
+    )
     keys = set()
     for table, where in [
         (t.parts, t.parts.c.upload_id.in_(uploads)),
@@ -221,6 +229,7 @@ async def delete_recording(
     await erase_tracks(db, user, rev)
 
     await erase(t.parts, t.parts.c.upload_id.in_(uploads))
+    await erase(t.uploads, t.uploads.c.id.in_(uploads))
     await erase(
         t.receipts,
         t.receipts.c.work_key.in_(select(t.jobs.c.work_key).where(t.jobs.c.id.in_(jobs))),
@@ -238,7 +247,7 @@ async def delete_recording(
     for table in (
         t.frame_batches,
         t.jobs,
-        t.uploads,
+        t.approvals,
         t.reviews,
         t.renditions,
         t.coverage,

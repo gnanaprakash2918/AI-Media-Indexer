@@ -224,7 +224,7 @@
             "tests/test_p06_links.py"
           ],
           "exit": 0,
-          "seconds": 34.875
+          "seconds": 41.016
         },
         {
           "command": [
@@ -237,13 +237,14 @@
             "p06"
           ],
           "exit": 0,
-          "seconds": 32.75
+          "seconds": 35.39
         }
       ],
       "blocked_by": [
-        "Live third-party caption availability, language label accuracy, preview variants, multi-stream selection, long-running large media and wider review qualification remain open."
+        "Live third-party caption availability, language label accuracy, preview variants, multi-stream selection, long-running large media and wider review qualification remain open.",
+        "Recovery between transfer storage writes and database commit and multi-host cleanup still require qualification."
       ],
-      "revision_or_diff_id": "a5589f7459b6df9fc448b97de94af2ad1c18d31af449c072954f88b7c25d1327",
+      "revision_or_diff_id": "02240aa1724fa893fbab880fb30d94d0b40fcf518110e2938dea162cbb57a6f0",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {

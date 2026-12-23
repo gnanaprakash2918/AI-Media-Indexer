@@ -10,6 +10,134 @@ from tools.make_fixture import make
 pytestmark = pytest.mark.usefixtures("fixture_accounts")
 
 
+@pytest.fixture
+def transfer(tmp_path, monkeypatch):
+    import asyncio
+    import hashlib
+
+    from fastapi.testclient import TestClient
+
+    from indexer.api.main import create_app
+    from indexer.db.session import settings
+    from tools.seed import seed
+
+    asyncio.run(seed())
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    monkeypatch.setattr(settings, "object_backend", "local")
+    monkeypatch.setattr(settings, "media_root", tmp_path)
+    client = TestClient(create_app(), client=("127.0.0.1", 9999))
+    session = client.post("/api/v1/local/session", headers={"X-Indexer": "1"}).json()
+    client.headers["X-CSRF"] = session["csrf"]
+    root = "/api/v1/libraries/" + session["memberships"][0]["id"]
+
+    def send(data, parent=None):
+        body = {
+            "display_name": "sample",
+            "size_bytes": len(data),
+            "media_kind": "subtitle" if parent else "media",
+            "source_binding": parent,
+        }
+        row = client.post(root + "/uploads", json=body).raise_for_status().json()
+        url = root + "/uploads/" + row["id"]
+        digest = hashlib.sha256(data).hexdigest()
+        client.put(
+            url + "/parts/0",
+            content=data,
+            headers={"Digest": digest, "Content-Range": f"bytes 0-{len(data) - 1}/{len(data)}"},
+        ).raise_for_status()
+
+        def finish():
+            return (
+                client.post(
+                    url + "/complete",
+                    json={"digests": [digest]},
+                    headers={"Idempotency-Key": row["id"]},
+                )
+                .raise_for_status()
+                .json()
+            )
+
+        return url, row["id"], finish
+
+    return client, root, send
+
+
+def test_cancel_disposes_bound_unattached_subtitle_and_preserves_other_upload(transfer, tmp_path):
+    client, _, send = transfer
+    other, _, _ = send(b"keep")
+    movie, uid, _ = send(b"discard")
+    _, _, side = send(b"unused", uid)
+    side()
+    assert client.delete(movie).status_code == 204
+    assert client.get(movie).json()["received_parts"] == {}
+    assert client.get(other).json()["received_parts"]
+    assert [p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()] == [b"keep"]
+
+
+def test_completed_upload_replays_after_cleanup_and_deletes_with_unused_child(transfer, tmp_path):
+    client, root, send = transfer
+    movie, uid, finish = send(b"sample")
+    url, _, _ = send(b"abandoned", uid)
+    assert client.delete(url).status_code == 204
+    result = finish()
+    assert finish() == result and client.get(movie).json()["received_parts"]
+    assert not list((tmp_path / "stage").glob("*"))
+    assert client.delete(root + "/videos/" + result["video_id"]).status_code == 204
+    assert not any(p.is_file() for p in tmp_path.rglob("*"))
+
+
+def test_expired_upload_cleanup(transfer, tmp_path, monkeypatch):
+    import asyncio
+    from uuid import UUID
+
+    from sqlalchemy import func
+
+    from indexer.db import tables as t
+    from indexer.db.session import engine
+    from indexer.storage import discard
+
+    client, _, send = transfer
+    movie, uid, _ = send(b"expired")
+
+    async def expire():
+        async with engine.begin() as db:
+            await db.execute(
+                t.uploads.update().where(t.uploads.c.id == UUID(uid)).values(expires_at=func.now())
+            )
+        [task] = await discard.expire(UUID(uid))
+        with monkeypatch.context() as delayed:
+
+            def busy(keys):
+                raise PermissionError
+
+            delayed.setattr(discard, "remove", busy)
+            await discard.drain(task)
+            assert list((tmp_path / "stage").glob("*"))
+        await discard.drain(task)
+
+    asyncio.run(expire())
+    assert client.get(movie).status_code == 404
+    assert not list((tmp_path / "stage").glob("*"))
+
+
+def test_review_retry_returns_original_job_and_rejects_changed_input(transfer, tmp_path):
+    client, root, send = transfer
+    make(tmp_path / "fixtures")
+    _, _, finish = send((tmp_path / "fixtures/lantern.mp4").read_bytes())
+    url = root + "/videos/" + finish()["video_id"] + "/review"
+    body = {"expected_revision": 0, "decision": "reviewed_local_nonpersonal"}
+    key = {"Idempotency-Key": uuid4().hex}
+    approved = client.post(url, json=body, headers=key).raise_for_status().json()
+    assert client.post(url, json=body, headers=key).raise_for_status().json() == approved
+    assert client.post(url, json=dict(body, analyses=["scene"]), headers=key).status_code == 409
+    assert client.post(url, json=body, headers={"Idempotency-Key": uuid4().hex}).status_code == 412
+    client.post(
+        root + "/jobs/" + approved["job_id"] + "/actions",
+        json={"action": "cancel", "expected_revision": 0},
+    ).raise_for_status()
+    client.delete(url.removesuffix("/review")).raise_for_status()
+
+
 async def test_upload_visible_to_the_next_request_before_acknowledgement():
     import json
     from uuid import UUID
