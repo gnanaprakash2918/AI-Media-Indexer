@@ -15,6 +15,7 @@ from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.media.refine import transitions
 from indexer.policy.decide import decide
+from indexer.search.cues import active_ids
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.worker.scheduler import digest, event
@@ -179,6 +180,10 @@ async def edit(
         if repeated.patch["digest"] != signature:
             raise HTTPException(409)
         return {"revision": repeated.new_revision}
+    # The library lock also guards publication. A previously opened tab
+    # must not write a new edit against a retired transcript partition.
+    if not await db.scalar(active_ids(user, row.revision_id).where(o.id == row.id)):
+        raise HTTPException(412, "The transcript has been replaced")
     latest = (
         await db.execute(
             select(t.corrections)

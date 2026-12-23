@@ -7,6 +7,7 @@ from indexer.api.routes.review import projected_revision, projected_text
 from indexer.db import tables as t
 from indexer.providers import clips
 from indexer.providers.local import automatic_speech, image_space, text_space
+from indexer.search.cues import active_ids
 
 
 def clip_count(actor, revision):
@@ -33,17 +34,10 @@ def clip_count(actor, revision):
 
 
 def active_cues(actor, revision):
-    o, pub, lib = t.observations.c, t.publications.c, t.libraries.c
+    o = t.observations.c
     return (
-        select(o.id, projected_revision().label("version"), projected_text().label("text"))
-        .join(t.publications, pub.partition_id == o.partition_id)
-        .join(t.libraries, lib.active_generation_id == pub.generation_id)
-        .where(
-            within(t.observations, actor),
-            lib.id == o.library_id,
-            o.revision_id == revision,
-            o.channel == "subtitle",
-        )
+        active_ids(actor, revision)
+        .add_columns(projected_revision().label("version"), projected_text().label("text"))
         .order_by(o.start_ms, o.id)
     )
 

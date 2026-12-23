@@ -29,6 +29,7 @@ from indexer.providers.local import (
     stop,
 )
 from indexer.search.coverage import active_cues
+from indexer.search.cues import active_edit
 from indexer.storage import discard, store
 from indexer.storage.base import new_key
 from indexer.storage.local import Local
@@ -454,13 +455,8 @@ async def build_index(job, vectors, outline, clip_vectors, reservation):
             ):
                 raise Conflict
             await db.execute(t.renditions.insert().values(**source, **rendition))
-        else:
-            if await db.scalar(
-                select(t.corrections.c.id)
-                .join(t.observations, t.corrections.c.target_ref == t.observations.c.id)
-                .where(t.observations.c.revision_id == rev.id)
-            ):
-                raise ValueError("Preserve manual edits")
+        elif await db.scalar(active_edit(job, rev.id)):
+            raise ValueError("Preserve manual edits")
         for stream in info["streams"]:
             num, den = map(int, stream["time_base"].split("/"))
             clock = await db.scalar(

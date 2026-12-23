@@ -13,6 +13,7 @@ from indexer.db.session import settings
 from indexer.policy.decide import decide
 from indexer.policy.tracks import METHODS
 from indexer.providers.local import automatic_speech, enabled, speech_enabled
+from indexer.search.cues import active_edit
 from indexer.storage.purge import schedule, sweep
 from indexer.worker.scheduler import enqueue, event
 
@@ -61,11 +62,7 @@ async def reindex(
             select(t.streams.c.id).where(
                 t.streams.c.revision_id == rev, automatic_speech(t.streams.c.codec)
             )
-        ) or await db.scalar(
-            select(t.corrections.c.id)
-            .join(t.observations, t.observations.c.id == t.corrections.c.target_ref)
-            .where(t.observations.c.revision_id == rev)
-        ):
+        ) or await db.scalar(active_edit(user, rev)):
             raise HTTPException(409)
     stage = "frames" if body.frames_only else "embeddings" if body.embeddings_only else "reindex"
     j = t.jobs.c
