@@ -14,11 +14,12 @@ export interface SearchStep {
   stage: string;
   elapsed_ms: number;
 }
-type Options = RequestInit & {
+type Options<T = unknown> = RequestInit & {
   onCaptions?: (items: CaptionPreview[]) => void;
   onProgress?: (step: SearchStep) => void;
+  onRanking?: (response: T) => void;
 };
-export type Client = <T>(path: string, options?: Options) => Promise<T>;
+export type Client = <T>(path: string, options?: Options<T>) => Promise<T>;
 export class RequestError extends Error {
   constructor(
     public status: number,
@@ -38,11 +39,12 @@ export class RequestError extends Error {
 }
 // The search API emits one JSON data line per event. An older server
 // can still return a complete JSON document to the same POST.
-async function searchEvents(
+async function searchEvents<T>(
   response: Response,
   signal: AbortSignal,
   onCaptions: Options["onCaptions"],
   onProgress: Options["onProgress"],
+  onRanking: Options<T>["onRanking"],
 ) {
   if (!response.body) throw new RequestError(502);
   const reader = response.body.getReader();
@@ -65,6 +67,12 @@ async function searchEvents(
         if (event === "error") throw new RequestError(data.status);
         if (final !== undefined) throw new RequestError(502);
         if (event === "result") final = data;
+        if (
+          event === "ranking" &&
+          Array.isArray(data?.items) &&
+          Array.isArray(data?.retrieval?.items)
+        )
+          onRanking?.(data);
         if (
           event === "progress" &&
           typeof data?.stage === "string" &&
@@ -92,11 +100,11 @@ export function client(
 ): Client {
   return async <T>(
     path: string,
-    { onCaptions, onProgress, ...options }: Options = {},
+    { onCaptions, onProgress, onRanking, ...options }: Options<T> = {},
   ) => {
     const headers = new Headers(options.headers);
     headers.set("X-Indexer", "1");
-    const streaming = onCaptions || onProgress;
+    const streaming = onCaptions || onProgress || onRanking;
     if (streaming) headers.set("Accept", "text/event-stream");
     if (csrf) headers.set("X-CSRF", csrf);
     if (typeof options.body === "string")
@@ -128,7 +136,13 @@ export function client(
               response.headers
                 .get("Content-Type")
                 ?.startsWith("text/event-stream")
-            ? await searchEvents(response, cancellation, onCaptions, onProgress)
+            ? await searchEvents(
+                response,
+                cancellation,
+                onCaptions,
+                onProgress,
+                onRanking,
+              )
             : await response.json();
       cancellation.throwIfAborted();
       log(method === "GET" ? "DEBUG" : "INFO", "request.end", {

@@ -65,6 +65,27 @@ it("accepts a normal JSON response when the server has no streaming capability",
   expect(onCaptions).not.toHaveBeenCalled();
 });
 
+it("publishes provisional matches without treating them as a completed ranking", async () => {
+  const api = client("", new AbortController().signal);
+  const onRanking = vi.fn();
+  const early =
+    'event: ranking\ndata: {"items":[],"retrieval":{"items":[1,2]}}\n\n';
+  mockStream(
+    early,
+    'event: result\ndata: {"items":[],"retrieval":{"items":[2,1]}}\n\n',
+  );
+  const result = await api("/search", { ...post({}), onRanking });
+  expect(onRanking).toHaveBeenCalledWith({
+    items: [],
+    retrieval: { items: [1, 2] },
+  });
+  expect(result).toEqual({ items: [], retrieval: { items: [2, 1] } });
+  mockStream(early, 'event: error\ndata: {"status":409}\n\n');
+  await expect(
+    api("/search", { ...post({}), onRanking }),
+  ).rejects.toMatchObject({ status: 409 });
+});
+
 it("delivers validated search progress in order before the result", async () => {
   mockStream(
     'event: progress\ndata: {"stage":"subtitles","elapsed_ms":2,"raw":"ignored"}\n\n',

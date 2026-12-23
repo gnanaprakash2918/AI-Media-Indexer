@@ -170,10 +170,14 @@ export function SearchPage({
     mode: onlyText ? mode : "fast",
   };
 
-  const [response, setResponse] = useSearchResult<Result>(
+  const [finished, setResponse] = useSearchResult<Result>(
     "matches",
     JSON.stringify(submittedSearch),
   );
+  // Provisional rankings belong to the current request only. Back navigation
+  // must never restore one as a finished search after an abort or policy error.
+  const [provisional, setProvisional] = useState<Result>();
+  const response = provisional ?? finished;
   const [early, preview] = useState<CaptionPreview[]>([]);
   const [lookup, setLookup] = useState<Scope | undefined>(
     response ? (submittedSearch ?? undefined) : undefined,
@@ -258,6 +262,7 @@ export function SearchPage({
     memory.current = null;
     setSubmittedSearch(null);
     setLookup(undefined);
+    setProvisional(undefined);
     setResponse(undefined);
     preview([]);
     setPending(false);
@@ -290,6 +295,7 @@ export function SearchPage({
     );
     setPending(true);
     setError("");
+    setProvisional(undefined);
     setResponse(undefined);
     preview([]);
     try {
@@ -310,6 +316,11 @@ export function SearchPage({
         },
         onCaptions: (items) => {
           if (!controller.signal.aborted) preview(items);
+        },
+        onRanking: (initial) => {
+          if (controller.signal.aborted) return;
+          preview([]);
+          setProvisional(initial);
         },
         signal: controller.signal,
       });
@@ -348,6 +359,7 @@ export function SearchPage({
     } finally {
       if (!controller.signal.aborted) {
         preview([]);
+        setProvisional(undefined);
         setPending(false);
       }
     }
@@ -695,7 +707,7 @@ export function SearchPage({
                 className="primary"
                 title="Find moments"
                 aria-label="Find moments"
-                disabled={pending || incomplete}
+                disabled={(pending && !provisional) || incomplete}
               >
                 <ArrowRight size={21} />
               </button>
@@ -872,6 +884,12 @@ export function SearchPage({
                 </button>
               </p>
             )}
+          {provisional && (
+            <p role="status">
+              You can play these results now. Qwen3-VL is comparing close
+              matches and may change their order.
+            </p>
+          )}
           {pending && early.length > 0 && (
             <section
               aria-label="Early transcript matches"

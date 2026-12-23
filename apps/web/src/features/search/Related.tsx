@@ -11,6 +11,7 @@ export type Results = {
   items: Scene[];
   missing: string[];
   preferred_channels?: string[];
+  comparison?: "qwen" | "unavailable";
   query_shortened?: boolean;
   constrained?: boolean;
   joint?: {
@@ -83,7 +84,7 @@ export function relatedSections({
     .filter(([channel]) => result.preferred_channels?.includes(channel))
     .map(([, label]) => label);
   const reranked =
-    (mixed.length > 0 || priority.length > 0) &&
+    (mixed.length > 0 || priority.length > 0 || !!result.comparison) &&
     result.items.some((s) => s.explanation?.rerank);
   const scenes = reranked ? result.items : mixed;
   const hasEvents = scenes.some((s) => eventTypes.some((k) => s.matches[k]));
@@ -166,6 +167,12 @@ export function relatedSections({
     <>
       {first && (
         <>
+          {result.comparison === "unavailable" && (
+            <p role="status">
+              The extra frame comparison was unavailable. Showing the initial
+              ranking.
+            </p>
+          )}
           {result.more_screen_text && !result.limited_channels?.length && (
             <p>
               Screen text ranking uses the first 100 matching intervals. Narrow
@@ -240,6 +247,8 @@ export function relatedSections({
                   : "Related scenes"}
           </h2>
           <small>
+            {result.comparison === "qwen" &&
+              "Qwen3-VL compared the closest frames. "}
             {priority.length > 0 &&
               "Your query gives more weight to " +
                 new Intl.ListFormat("en").format(priority) +

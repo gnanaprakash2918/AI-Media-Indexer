@@ -213,34 +213,95 @@ test("Fast search leads with fused results and explains query weights", async ({
       },
     },
   };
-  await page.route("**/search", (route) =>
-    route.fulfill({
-      json: {
-        state: "complete",
-        citations: [],
-        items: [direct],
-        retrieval: {
-          missing: [],
-          preferred_channels: ["frame"],
-          items: [fused],
-        },
-      },
-    }),
+  const initial = {
+    state: "complete",
+    citations: [],
+    items: [direct],
+    retrieval: { missing: [], preferred_channels: ["frame"], items: [fused] },
+  };
+  const final = structuredClone(initial);
+  Object.assign(final.retrieval, { comparison: "qwen" });
+  Object.assign(final.retrieval.items[0].explanation.rerank, {
+    vision: 0.82,
+    joint: 0.75,
+    score: 0.94,
+    contributions: {
+      ...fused.explanation.rerank.contributions,
+      multimodal: 0.07,
+    },
+  });
+  await page.evaluate(
+    ({ initial, final }) => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (url, options) => {
+        if (!String(url).endsWith("/search")) return original(url, options);
+        const stream = new ReadableStream({
+          start(controller) {
+            function emit(event: string, data: unknown) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  "event: " +
+                    event +
+                    "\ndata: " +
+                    JSON.stringify(data) +
+                    "\n\n",
+                ),
+              );
+            }
+            emit("ranking", initial);
+            window.addEventListener(
+              "finish-comparison",
+              (event) => {
+                if ((event as CustomEvent).detail === "stale")
+                  emit("error", { status: 409 });
+                else emit("result", final);
+                controller.close();
+              },
+              { once: true },
+            );
+          },
+        });
+        return new Response(stream, {
+          headers: { "content-type": "text/event-stream" },
+        });
+      };
+    },
+    { initial, final },
   );
   const query = page.getByRole("searchbox", { name: "Search subtitles" });
   await query.fill("holding a cup");
   await query.press("Enter");
+  const comparing = page.getByText(/Qwen3-VL is comparing/);
+  await expect(comparing).toBeVisible();
   await expect(
     page.locator(".search-page .card h2, .search-page .match-card h2"),
   ).toHaveText(["Frame and caption", "Caption alone"]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("finish-comparison")),
+  );
+  await expect(comparing).toHaveCount(0);
   await expect(page.getByText(/more weight to visuals/)).toBeVisible();
   const proof = page.locator(".cards .evidence-score").first();
   await proof.getByText("Why this ranked").click();
   await expect(proof.getByText("Caption terms #1 · weight 0.35")).toBeVisible();
   await expect(proof.getByText("+0.005738", { exact: true })).toBeVisible();
   await expect(proof.getByText("+0.016393", { exact: true })).toBeVisible();
-  await expect(proof.getByText("+0.07000", { exact: true })).toBeVisible();
+  await expect(proof.getByText("+0.07000", { exact: true })).toHaveCount(2);
   await expect(proof.getByText("+0.50000", { exact: true })).toBeVisible();
+  await expect(proof.getByText("Qwen3-VL adjustment")).toBeVisible();
+  await expect(
+    proof.getByText(/Frame 0.820 · With context 0.750/),
+  ).toBeVisible();
+  await query.fill("lifting a cup");
+  await query.press("Enter");
+  await expect(comparing).toBeVisible();
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("finish-comparison", { detail: "stale" }),
+    ),
+  );
+  await expect(page.getByText(/This version changed/)).toBeVisible();
+  await expect(page.getByText("Frame and caption")).toHaveCount(0);
 });
 
 test("Present results, explanations and grounded answers", async ({ page }) => {

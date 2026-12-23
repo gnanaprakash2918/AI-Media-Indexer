@@ -57,6 +57,7 @@ const reasons: Record<string, string> = {
 };
 const names: Record<string, string> = {
   fusion: "Initial ranking",
+  multimodal: "Qwen3-VL adjustment",
   appearance: "Appearance similarity",
   action: "Action similarity",
   place: "Location similarity",
@@ -177,6 +178,13 @@ export function EvidenceScore({
                   Math.round(info.rerank.coverage * 100) +
                   "% of caption query words matched"}
             </small>
+            {info.rerank.vision != null && (
+              <small>
+                Qwen3-VL · Frame {info.rerank.vision.toFixed(3)}
+                {info.rerank.joint != null &&
+                  " · With context " + info.rerank.joint.toFixed(3)}
+              </small>
+            )}
             {info.rerank.contributions &&
               Object.entries(info.rerank.contributions)
                 .sort(([, a], [, b]) => b - a)
