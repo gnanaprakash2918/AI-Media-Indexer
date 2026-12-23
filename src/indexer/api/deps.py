@@ -20,8 +20,12 @@ actions = {
 }
 
 
-async def transaction():
-    async with engine.begin() as db:
+def request_engine(request: Request):
+    return getattr(request.state, "database", engine)
+
+
+async def transaction(request: Request):
+    async with request_engine(request).begin() as db:
         yield db
 
 

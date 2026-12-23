@@ -8,6 +8,10 @@ Stop the API and workers, keep the current object store and database together, a
 
 The worker collects expired upload parts and abandoned previews with recorded keys. This cannot discover files that older workers left without a database reference. Newly generated previews preserve delayed audio. Existing previews and visual indexes are unchanged. Check the first scene cut against playback before relying on older results from recordings with delayed streams.
 
+## Database connection capacity
+
+Each serving API event loop keeps up to five idle PostgreSQL connections and can open ten more during bursts. Budget up to 15 per loop plus room for workers, tools and independent access checks. Event streams return their connection between polls. Shutting down the API closes its pool. The catalog sends all authorized metadata even when only one page is visible, so measure response sizes and database query plans with representative libraries before increasing concurrency.
+
 ## Hosted video intake
 
 With local storage and the loopback owner, `GET /capabilities` returns

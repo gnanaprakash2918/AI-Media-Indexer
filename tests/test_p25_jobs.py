@@ -205,7 +205,7 @@ async def test_reindex_silent_video_tracks_only_the_selected_clip_model(monkeypa
         )
 
 
-async def test_reconnect_resets_a_lost_cursor_and_rechecks_role(monkeypatch):
+async def test_reconnect_resets_a_lost_cursor_and_rechecks_role():
     from contextlib import asynccontextmanager
     from datetime import timedelta
     from types import SimpleNamespace
@@ -225,7 +225,6 @@ async def test_reconnect_resets_a_lost_cursor_and_rechecks_role(monkeypatch):
         async def connected():
             return False
 
-        monkeypatch.setattr(routes, "engine", SimpleNamespace(begin=begin))
         await db.execute(t.tenants.insert().values(id=tenant))
         await db.execute(t.libraries.insert().values(id=library, tenant_id=tenant, title="Test"))
         await db.execute(
@@ -246,6 +245,7 @@ async def test_reconnect_resets_a_lost_cursor_and_rechecks_role(monkeypatch):
             )
         )
         request = SimpleNamespace(
+            state=SimpleNamespace(database=SimpleNamespace(begin=begin)),
             cookies={"indexer": str(sid)},
             method="GET",
             client=SimpleNamespace(host="127.0.0.1"),

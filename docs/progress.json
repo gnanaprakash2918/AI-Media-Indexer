@@ -1028,13 +1028,14 @@
             "tests/test_p35_budget.py"
           ],
           "exit": 0,
-          "seconds": 5.312
+          "seconds": 5.375
         }
       ],
       "blocked_by": [
-        "Long full-rate workloads, memory outside these buffers, storage capacity, real model throughput, fairness and paired quality remain open."
+        "Long full-rate workloads, memory outside these buffers, storage capacity, real model throughput, fairness and paired quality remain open.",
+        "Production database concurrency, cold imports, end-to-end video loads and long-session browser memory remain unqualified."
       ],
-      "revision_or_diff_id": "e0c0e02e2e9de02efe9c25aabed7dff3d540b70dee81f20e77a60e638d756f17",
+      "revision_or_diff_id": "676fa77b5d0a2a2be4240fcd89cf5d4500e51b4a76aa2b50c3a0e9d869a23b02",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

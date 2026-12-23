@@ -3,6 +3,57 @@ import pytest
 from indexer.worker.budget import Budget
 
 
+def test_api_reuses_connections_only_inside_one_lifespan(monkeypatch):
+    import asyncio
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import event
+    from sqlalchemy.pool import Pool
+
+    from indexer.api.main import create_app
+    from indexer.db.session import settings
+    from tools.seed import seed
+
+    monkeypatch.setattr(settings, "auth_mode", "fixture")
+    asyncio.run(seed())
+    app = create_app()
+    connections, closed = [], []
+
+    def opened(connection, record):
+        connections.append(connection)
+
+    def disposed(connection, record):
+        closed.append(connection)
+
+    def login(client, role):
+        response = client.post(
+            "/api/v1/fixture/session", headers={"X-Indexer": "1"}, json={"alias": role}
+        )
+        return response.raise_for_status().json()
+
+    event.listen(Pool, "connect", opened)
+    event.listen(Pool, "close", disposed)
+    try:
+        for lifetime in (1, 2):
+            with TestClient(app, client=("127.0.0.1", 1234)) as client:
+                reviewer = login(client, "reviewer")
+                assert client.get("/api/v1/session").json() == reviewer
+                viewer = login(client, "viewer")
+                assert client.get("/api/v1/session").json() == viewer
+                assert reviewer["principal_id"] != viewer["principal_id"]
+                stale = client.cookies["indexer"]
+                client.post(
+                    "/api/v1/session/logout", headers={"X-CSRF": viewer["csrf"]}
+                ).raise_for_status()
+                client.cookies.set("indexer", stale)
+                assert client.get("/api/v1/session").status_code == 401
+                assert len(connections) == lifetime and len(closed) == lifetime - 1
+            assert closed == connections
+    finally:
+        event.remove(Pool, "connect", opened)
+        event.remove(Pool, "close", disposed)
+
+
 def test_object_acceleration_respects_short_jobs_memory_and_cpu_override(monkeypatch):
     from types import SimpleNamespace
 

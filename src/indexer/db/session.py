@@ -47,5 +47,20 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+# Short-lived tools, background jobs and callers without ASGI lifespan can
+# run on different event loops. Never share asyncpg connections across them.
 engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
 instrument(engine)
+
+
+def api_engine():
+    """Own a bounded pool for one serving event loop, created on first use."""
+    database = create_async_engine(
+        settings.database_url,
+        hide_parameters=True,
+        pool_size=5,
+        max_overflow=10,
+        pool_pre_ping=True,
+    )
+    instrument(database)
+    return database

@@ -17,7 +17,8 @@ async def test_catalog_previews_batch_permissions_and_require_current_video_play
     scope = {"tenant_id": uuid4(), "library_id": uuid4()}
     viewer = dict(scope, role="viewer", epoch=0)
     generation = uuid4()
-    videos, revisions, assets = ([uuid4() for _ in range(100)] for _ in range(3))
+    size = 1000
+    videos, revisions, assets = ([uuid4() for _ in range(size)] for _ in range(3))
     async with engine.connect() as db:
         await db.execute(t.tenants.insert().values(id=scope["tenant_id"]))
         await db.execute(
@@ -92,8 +93,8 @@ async def test_catalog_previews_batch_permissions_and_require_current_video_play
         await db.execute(
             t.reviews.insert(),
             [
-                *(review(i, "search") for i in range(99)),
-                *(review(i, "playback") for i in range(1, 100)),
+                *(review(i, "search") for i in range(size - 1)),
+                *(review(i, "playback") for i in range(1, size)),
                 review(2, "playback", end_ms=1000),
                 review(3, "playback", decision="unavailable"),
             ],
@@ -102,9 +103,11 @@ async def test_catalog_previews_batch_permissions_and_require_current_video_play
         event.listen(db.sync_connection, "before_cursor_execute", lambda *args: queries.append(1))
         items = (await search.videos(viewer, db))["items"]
         assert {item["id"]: item["preview_asset_id"] for item in items} == {
-            videos[i]: assets[i] if i >= 4 else None for i in range(99)
+            videos[i]: assets[i] if i >= 4 else None for i in range(size - 1)
         }
-        assert len(queries) <= 6
+        assert [row["id"] for row in items] == sorted(videos[:-1], reverse=True)
+        # Snapshot and source stream, then two permissions and two counts per batch.
+        assert len(queries) <= 10
 
 
 async def test_resume_list_filters_scope_live_workers_and_replaced_failures(monkeypatch):

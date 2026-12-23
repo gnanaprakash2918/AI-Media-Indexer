@@ -3,18 +3,18 @@ import logging
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from indexer.db.session import engine, settings
+from indexer.db.session import api_engine, settings
 from indexer.providers.capabilities import inspect_profile
 from indexer.storage.s3 import S3
 from indexer.telemetry import configured, emit
 from indexer.telemetry.http import RequestLog
 
-from .deps import library, router
+from .deps import library, request_engine, router
 from .routes import (  # noqa: F401 - register library endpoints
     agent,
     clip_search,
@@ -42,11 +42,13 @@ from .routes.session import configure_oidc
 @asynccontextmanager
 async def lifespan(app):
     with configured("api", settings):
+        database = api_engine()
         emit("service.ready", profile=settings.profile, backend=settings.object_backend)
         try:
-            yield
+            yield {"database": database}
         finally:
             emit("service.stopping")
+            await database.dispose()
 
 
 def create_app() -> FastAPI:
@@ -73,11 +75,11 @@ def create_app() -> FastAPI:
         return {"status": "alive"}
 
     @app.get("/health/ready")
-    async def readiness():
+    async def readiness(request: Request):
         dependency = "database"
         try:
             async with asyncio.timeout(5):
-                async with engine.connect() as db:
+                async with request_engine(request).connect() as db:
                     await db.execute(text("select id from libraries limit 0"))
                 emit("dependency.check", logging.DEBUG, dependency=dependency)
                 dependency = "storage"

@@ -8,9 +8,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import Text, func, select, true
 
-from indexer.api.deps import current, library, membership_rows, require, transaction, within
+from indexer.api.deps import (
+    current,
+    library,
+    membership_rows,
+    request_engine,
+    require,
+    transaction,
+    within,
+)
 from indexer.db import tables as t
-from indexer.db.session import engine, settings
+from indexer.db.session import settings
 from indexer.providers.local import image_space
 from indexer.search.coverage import clip_count
 from indexer.storage.purge import TOPIC
@@ -321,14 +329,16 @@ async def action(
 
 @library.get("/events")
 async def events(request: Request, library_id: UUID):
-    async with engine.begin() as db:
+    # Return the connection between polls, including while the client reads.
+    database = request_engine(request)
+    async with database.begin() as db:
         session = await current(request, db)
         initial = await membership_rows(db, session.principal_id, library_id)
         if not initial:
             raise HTTPException(404)
 
     async def snapshot(cursor):
-        async with engine.begin() as db:
+        async with database.begin() as db:
             active = await db.scalar(
                 select(t.sessions.c.id).where(
                     t.sessions.c.id == session.id, t.sessions.c.expires_at > func.now()

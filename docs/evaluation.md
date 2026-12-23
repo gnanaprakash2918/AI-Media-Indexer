@@ -154,3 +154,33 @@ Every run produced the same fingerprint over encoder inputs, presentation times 
 | Staged | 18,931,332 | 73,922,000 | 0.9495 |
 
 This trades temporary disk I/O for lower memory growth. Frames spill above 16 MiB per job, navigation records above 4 MiB. Neither threshold limits total process memory. Actual usage includes media preparation, caption vectors, retained change times, model buffers and database writes. Provision temporary space for the complete input and outputs. A failed stage cannot publish a partial index. Closing the job closes its temporary streams.
+
+## Opening a library with 1,000 recordings
+
+These local Windows measurements compare `bd6f968` with the P35 candidate. The browser and API were timed separately. Both used synthetic catalogs. Their times cannot be added to estimate page load time.
+
+| Production browser build | Baseline | Candidate |
+| --- | ---: | ---: |
+| Initial JavaScript, kB (gzip) | 390.00 (125.14) | 317.93 (102.39) |
+| Initial CSS, kB (gzip) | 38.33 (9.31) | 22.41 (6.10) |
+| Recording entries in the initial view | 1,000 | 36 |
+| Median from catalog response to rendered list, ms | 934 | 72.5 |
+| Median to filter down to the last recording, ms | 123.5 | 11 |
+| Used JS heap after rendering, MB (sample) | 22.31 | 3.77 |
+
+Six fresh headless Chromium contexts at 1340 × 850 loaded the production build with intercepted API responses. Timing ended one animation frame after the expected entries appeared. The filter used the same title in both builds. Preview IDs were null and the baseline attempted six unsuccessful playback lookups. The heap samples are snapshots. Peak browser memory, decoding, and real network delays remain unmeasured. The UI still receives the full permitted catalog for filtering and counts.
+
+| Local API | Baseline | Candidate |
+| --- | ---: | ---: |
+| First catalog and six preview IDs after login, ms | 1,041 | 411 |
+| Warm catalog alone, median ms | 323 | 170 |
+| Warm catalog and six preview IDs, median ms (max) | 940 (1,046) | 170 (222) |
+| Complete sequential lookups per second | 1.05 | 5.68 |
+| SQLAlchemy statements per warm lookup | 90 | 14 |
+| New database connections per warm lookup | 7 | 0 |
+| Uncompressed catalog response, bytes | 169,982 | 227,982 |
+| Peak traced Python allocations for one lookup, bytes | 1,747,325 | 1,703,137 |
+
+FastAPI TestClient used a local reviewer and the same PostgreSQL fixture in Docker. Each published video had one revision, an MP4 rendition and full search and playback grants. There were no observations or jobs. The ordered catalog fields and first six preview IDs matched across all runs. The baseline fetched those IDs sequentially from the playback endpoint. The candidate includes authorized IDs with the catalog, adding 58 bytes per row in this fixture. No additional data is persisted.
+
+Each build ran one initial request sequence, ten warm sequences and one separate allocation trace. Database statistics were settled before comparison. An earlier first read after bulk insertion took about 14 seconds with fresh tables. Check PostgreSQL statistics when investigating slow imports. The sample excludes parallel fetches, media bytes, native and database memory, and model inference. It provides no estimate of production concurrency, sustained indexing, accuracy or language coverage. Use the P24, P25 and P35 regression checks for ordering, permissions, replay and connection lifetimes. Timing thresholds are hardware dependent.

@@ -48,6 +48,7 @@ o = t.observations.c
 v = t.sources.c
 r = t.revisions.c
 pub = t.publications.c
+CATALOG_BATCH = 512
 
 
 async def snapshot(db, user):
@@ -72,14 +73,14 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
         )
         .where(latest_revision(user), within(t.sources, user), v.state == "published")
         .order_by(v.created_at.desc(), v.id.desc())
-        .execution_options(yield_per=128)
+        .execution_options(yield_per=CATALOG_BATCH)
     )
     # Dashboard counts, graph context, review tools and search selectors all
     # consume this snapshot. Denials must never mask older, permitted rows.
     items = []
     if generation:
         async with db.stream(statement) as stream:
-            async for page in stream.partitions(128):
+            async for page in stream.partitions(CATALOG_BATCH):
                 items.extend(await video_page(db, user, page, generation))
     return {
         "items": items,
