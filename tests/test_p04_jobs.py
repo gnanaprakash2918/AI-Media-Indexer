@@ -102,6 +102,45 @@ async def test_fence():
         )
 
 
+async def test_publication_allows_heartbeat_and_still_checks_expiry():
+    import asyncio
+
+    from indexer.worker.scheduler import heartbeat
+
+    await seed()
+    scope = {"library_id": identity("Studio"), "tenant_id": identity("tenantStudio")}
+    async with engine.begin() as db:
+        epoch = await db.scalar(
+            select(t.libraries.c.epoch).where(t.libraries.c.id == scope["library_id"])
+        )
+        job_id = await enqueue(db, scope, epoch, "fixture", uuid4().hex)
+    first = await claim("one", job_id)
+
+    async def renew(db, job, rows):
+        await asyncio.wait_for(heartbeat(job), timeout=3)
+        assert await claim("two", job_id) is None
+
+    async def lose_lease(db, job, rows):
+        await renew(db, job, rows)
+        async with engine.begin() as other:
+            await other.execute(
+                t.jobs.update().where(t.jobs.c.id == job_id).values(expiry=func.now())
+            )
+        assert await claim("two", job_id) is None
+
+    with pytest.raises(Conflict):
+        await commit(first, ["late"], lose_lease)
+    second = await claim("two", job_id)
+    assert second.token > first.token
+    await commit(second, ["winner"], renew)
+    async with engine.connect() as db:
+        assert list(
+            await db.scalars(
+                select(t.receipts.c.row_count).where(t.receipts.c.work_key == first.work_key)
+            )
+        ) == [1]
+
+
 @pytest.mark.parametrize("retired", [True, False])
 async def test_deleted_analysis_never_reports_a_late_failure(retired, monkeypatch, caplog):
     from types import SimpleNamespace

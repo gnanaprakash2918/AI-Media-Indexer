@@ -181,7 +181,10 @@ def fenced(job):
 async def heartbeat(job):
     async with engine.begin() as db:
         if not await db.scalar(
-            t.jobs.update().where(fenced(job)).values(expiry=func.now() + lease).returning(j.id)
+            t.jobs.update()
+            .where(fenced(job))
+            .values(expiry=func.clock_timestamp() + lease)
+            .returning(j.id)
         ):
             raise Conflict
 
@@ -191,8 +194,11 @@ async def commit(job, rows, publish=None):
         epoch = await db.scalar(
             select(t.libraries.c.epoch).where(t.libraries.c.id == job.library_id).with_for_update()
         )
+        # FOR KEY SHARE excludes competing FOR UPDATE claims but lets a heartbeat
+        # update expiry during a large publication. The library lock serializes
+        # policy and job controls. finish() rechecks the entire fence on write.
         if epoch != job.epoch or not await db.scalar(
-            select(j.id).where(fenced(job)).with_for_update()
+            select(j.id).where(fenced(job)).with_for_update(read=True, key_share=True)
         ):
             raise Conflict
         if job.revision_id and not await decide(db, job, job.revision_id, "process", None, epoch):
