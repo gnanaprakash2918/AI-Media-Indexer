@@ -15,13 +15,17 @@ def frames(path, start: int, end: int, *, allowed: tuple[int, int], scan: bool =
     with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
         stream = container.streams.video[0]
         tb = stream.time_base
-        if not tb or stream.duration is None or stream.duration * tb * 1000 > allowed[1]:
+        if (
+            not tb
+            or stream.duration is None
+            or (max(0, stream.start_time or 0) + stream.duration) * tb * 1000 > allowed[1]
+        ):
             raise PermissionError
         if scan:
             configure_scan(stream)
-        clock = StreamClock(
-            origin_pts=stream.start_time or 0, tb_num=tb.numerator, tb_den=tb.denominator
-        )
+        # Preview timestamps share the player's zero. A video track may
+        # begin later than the audio, including on a seek into its preroll.
+        clock = StreamClock(origin_pts=0, tb_num=tb.numerator, tb_den=tb.denominator)
         tick = first_tick_at_or_after(start, clock)
         container.seek(tick, stream=stream, backward=True, any_frame=False)
         last = None
@@ -42,7 +46,8 @@ def pcm_shards(path, *, permitted_ms: int):
         if (
             not stream.time_base
             or stream.duration is None
-            or stream.duration * stream.time_base * 1000 > permitted_ms
+            or (max(0, stream.start_time or 0) + stream.duration) * stream.time_base * 1000
+            > permitted_ms
         ):
             raise PermissionError
         resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)

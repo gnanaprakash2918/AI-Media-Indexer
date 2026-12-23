@@ -63,6 +63,9 @@ def preview(path, target, info):
                 "pad=ceil(iw/2)*2:ceil(ih/2)*2",
             ]
     if audio:
+        # Preserve a delayed audio track for recognizers that consume PCM
+        # by sample count and therefore cannot see the MP4 edit list.
+        options += ["-af", "aresample=async=1:first_pts=0"]
         options += ["-map", f"0:{audio['index']}", "-c:a", "aac", "-ac", "2", "-b:a", "160k"]
     subprocess.run(
         [
