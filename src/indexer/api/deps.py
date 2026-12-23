@@ -103,3 +103,17 @@ def require(action, *, exclusive=False):
         }
 
     return authorize
+
+
+# Finite JSON reads can finish the transaction before sending the response.
+# Reuse the same dependency for the endpoint, session and library lock.
+read_db = Depends(transaction, scope="function")
+
+
+def read_access(action):
+    authorize = require(action)
+
+    async def reader(request: Request, library_id: UUID, db=read_db):
+        return await authorize(library_id, db, await current(request, db))
+
+    return reader

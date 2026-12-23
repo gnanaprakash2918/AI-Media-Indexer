@@ -5,7 +5,7 @@ import time
 from contextlib import suppress
 from uuid import uuid4
 
-from indexer.db.session import settings
+from indexer.db.session import service_engine, settings
 from indexer.domain.errors import Conflict
 from indexer.policy.tracks import METHODS
 from indexer.storage.purge import sweep
@@ -84,7 +84,7 @@ async def execute(job):
                 await pulse
 
 
-async def run_lane(cpu):
+async def run_lane(cpu, database):
     owner = uuid4().hex
     last_cleanup = 0.0
     while True:
@@ -92,7 +92,7 @@ async def run_lane(cpu):
         if not cpu and now - last_cleanup > 30:
             await sweep()
             last_cleanup = now
-        if job := await claim(owner, cpu=cpu):
+        if job := await claim(owner, cpu=cpu, database=database):
             await execute(job)
         else:
             await asyncio.sleep(0.6)
@@ -105,10 +105,16 @@ async def serve():
     emit(
         "service.ready", workers=workers, profile=settings.profile, backend=settings.object_backend
     )
-    async with asyncio.TaskGroup() as pool:
-        pool.create_task(run_lane(False))
-        for _ in range(workers):
-            pool.create_task(run_lane(True))
+    # One poll per lane at most. Lease renewals and fenced writes use their
+    # independent connections even when every lane is polling.
+    database = service_engine(pool_size=workers + 1)
+    try:
+        async with asyncio.TaskGroup() as pool:
+            pool.create_task(run_lane(False, database))
+            for _ in range(workers):
+                pool.create_task(run_lane(True, database))
+    finally:
+        await database.dispose()
 
 
 async def main():

@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from indexer.db.session import api_engine, settings
+from indexer.db.session import service_engine, settings
 from indexer.providers.capabilities import inspect_profile
 from indexer.storage.s3 import S3
 from indexer.telemetry import configured, emit
@@ -42,7 +42,7 @@ from .routes.session import configure_oidc
 @asynccontextmanager
 async def lifespan(app):
     with configured("api", settings):
-        database = api_engine()
+        database = service_engine(pool_size=5, max_overflow=10)
         emit("service.ready", profile=settings.profile, backend=settings.object_backend)
         try:
             yield {"database": database}

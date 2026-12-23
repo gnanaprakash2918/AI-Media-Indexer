@@ -12,6 +12,8 @@ from indexer.api.deps import (
     current,
     library,
     membership_rows,
+    read_access,
+    read_db,
     request_engine,
     require,
     transaction,
@@ -179,10 +181,13 @@ def summary(row):
     }
 
 
+job_reader = Depends(read_access("import"))
+
+
 @library.get("/jobs")
 async def jobs(
-    user=Depends(require("import")),
-    db=Depends(transaction),
+    user=job_reader,
+    db=read_db,
     limit: int = 20,
     by_video: bool = False,
     offset: int = 0,
@@ -228,7 +233,7 @@ async def jobs(
 
 
 @library.get("/jobs/{job_id}")
-async def job_info(job_id: UUID, user=Depends(require("import")), db=Depends(transaction)):
+async def job_info(job_id: UUID, user=job_reader, db=read_db):
     row = (await db.execute(listing(user).where(j.id == job_id))).first()
     if not row:
         raise HTTPException(404)

@@ -53,13 +53,13 @@ engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_par
 instrument(engine)
 
 
-def api_engine():
+def service_engine(*, pool_size: int, max_overflow: int = 0):
     """Own a bounded pool for one serving event loop, created on first use."""
     database = create_async_engine(
         settings.database_url,
         hide_parameters=True,
-        pool_size=5,
-        max_overflow=10,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
         pool_pre_ping=True,
     )
     instrument(database)

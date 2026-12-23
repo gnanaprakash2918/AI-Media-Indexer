@@ -87,8 +87,10 @@ async def event(db, user, topic, resource, *, measurement=None):
         emit(topic)
 
 
-async def claim(owner, job_id=None, *, cpu=None):
-    async with engine.begin() as db:
+async def claim(owner, job_id=None, *, cpu=None, database=None):
+    if database is None:
+        database = engine
+    async with database.begin() as db:
         due = or_(
             and_(j.state.in_(["ready", "retry_wait"]), j.ready_at <= func.now()),
             and_(j.state == "running", j.expiry <= func.now()),

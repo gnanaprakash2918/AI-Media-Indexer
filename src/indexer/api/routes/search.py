@@ -11,7 +11,15 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field
 from sqlalchemy import Text, func, literal_column, select, true
 
-from indexer.api.deps import latest_revision, library, require, transaction, within
+from indexer.api.deps import (
+    latest_revision,
+    library,
+    read_access,
+    read_db,
+    require,
+    transaction,
+    within,
+)
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide, decide_many
@@ -52,8 +60,11 @@ pub = t.publications.c
 CATALOG_BATCH = 512
 
 
+catalog_reader = Depends(read_access("read"))
+
+
 @library.get("/videos")
-async def videos(user=Depends(require("read")), db=Depends(transaction)):
+async def videos(user=catalog_reader, db=read_db):
     generation = await snapshot(db, user)
     media = t.renditions.c
     statement = (

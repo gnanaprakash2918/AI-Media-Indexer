@@ -184,3 +184,28 @@ Six fresh headless Chromium contexts at 1340 × 850 loaded the production build 
 FastAPI TestClient used a local reviewer and the same PostgreSQL fixture in Docker. Each published video had one revision, an MP4 rendition and full search and playback grants. There were no observations or jobs. The ordered catalog fields and first six preview IDs matched across all runs. The baseline fetched those IDs sequentially from the playback endpoint. The candidate includes authorized IDs with the catalog, adding 58 bytes per row in this fixture. No additional data is persisted.
 
 Each build ran one initial request sequence, ten warm sequences and one separate allocation trace. Database statistics were settled before comparison. An earlier first read after bulk insertion took about 14 seconds with fresh tables. Check PostgreSQL statistics when investigating slow imports. The sample excludes parallel fetches, media bytes, native and database memory, and model inference. It provides no estimate of production concurrency, sustained indexing, accuracy or language coverage. Use the P24, P25 and P35 regression checks for ordering, permissions, replay and connection lifetimes. Timing thresholds are hardware dependent.
+
+## Search, job history and connection use
+
+The next local Windows comparison starts at `63c02b2`. It uses generated data in isolated PostgreSQL databases and a production web build in Chromium. Each row isolates one operation. The Jobs comparison uses the same candidate query with and without the 021 index.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| Two subtitle steps, 1,000 reviewed recordings without cues | 8,010 statements, 23.779 s | 18 statements, 0.171 s |
+| Object label with no match, 130 sources | 138 statements | 2 statements |
+| List 20 older jobs among 20,022 events, median | 318.23 ms | 5.16 ms |
+| Search shelf, 1,000 recordings, mounted canvases | 1,000 | 11 |
+| Search screen, total DOM elements | 16,252 | 1,418 |
+| Search catalog response to first shelf entry, median | 412.5 ms | 107.5 ms |
+| Initial JavaScript, kB (gzip) | 317.93 (102.39) | 318.68 (102.62) |
+| Physical connections opened by nine empty claims in three lanes | 9 | At most 3 |
+
+Sequence timing is a single sample per version. The statement counts measure SQLAlchemy executions inside the search operations. They exclude HTTP and model work. Sequence now authorizes batches of up to 128 revisions for search and playback. The track test also found a known label. Dense transcripts, large positive result sets and correction-heavy libraries need separate measurements.
+
+The job query ran against a temporary copy of the prior table structure with 20 stage events, two measurements and 20,000 unrelated events. Each median uses five calls after a first call. All 20 stages and both measurements matched. Generic and custom PostgreSQL plans could use the indexed JSON property. Index build time, extra disk usage and write cost remain unmeasured.
+
+Four fresh Chromium contexts per build at 1340 × 850 used intercepted responses. Timing ended one animation frame after the first shelf link appeared. The shelf renders a moving window, while the recording picker and catalog response still include every permitted recording. The sample excludes media decoding and network transit.
+
+The worker test checks connection reuse and disposal on cancellation. The API test takes a conflicting library lock from another transaction at the first response body for both the catalog and Jobs list. Both endpoints had returned their connections by then. These checks cover resource lifetime. Production throughput, fairness, revocation under load and tail latency remain open.
+
+Run `uv run python -m tools.verify` separately for P21, P22, P24, P25 and P35 on a migrated fixture. The checks enforce result semantics, query and DOM bounds, index eligibility and connection lifetimes. The elapsed times above are observations on one development machine.

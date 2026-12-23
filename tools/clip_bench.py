@@ -20,13 +20,14 @@ import numpy as np
 from PIL import Image, ImageDraw
 from sqlalchemy import select
 
-from indexer.api.deps import LOCAL_OWNER, latest_revision, membership_rows, require, within
+from indexer.api.deps import LOCAL_OWNER, membership_rows, require
 from indexer.api.routes.review import playback_path
-from indexer.api.routes.search import snapshot
-from indexer.api.routes.similar import reviewed, reviewed_sources
+from indexer.api.routes.similar import reviewed
 from indexer.db import tables as t
+from indexer.db.scope import latest_revision, within
 from indexer.db.session import engine
 from indexer.providers import clips
+from indexer.search.sources import reviewed_pages, snapshot
 from indexer.worker.stages.vision import save
 from indexer.worker.staging import FrameStage
 
@@ -56,8 +57,8 @@ async def target(db, *, duration=None, video=None):
                 r.video_id == video if video else r.duration_ms == duration,
             )
         )
-        async for row in reviewed_sources(db, actor, candidates, generation):
-            records.append((actor, row.video_id, generation))
+        async for page in reviewed_pages(db, actor, candidates, generation):
+            records.extend((actor, row.video_id, generation) for row in page)
     if len(records) != 1:
         raise ValueError("Choose one current, published and permitted video")
     user, video_id, generation = records[0]

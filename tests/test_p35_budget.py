@@ -3,6 +3,110 @@ import pytest
 from indexer.worker.budget import Budget
 
 
+async def test_catalog_and_jobs_release_the_library_before_response_send(monkeypatch):
+    import httpx
+    from sqlalchemy import event, select
+
+    from indexer.api.main import create_app
+    from indexer.db import tables as t
+    from indexer.db.session import engine, settings
+    from tools.seed import seed
+
+    await seed()
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    app = create_app()
+    async with app.router.lifespan_context(app) as state:
+        database = state["database"]
+        checkouts = []
+        event.listen(database.sync_engine, "checkout", lambda *args: checkouts.append(1))
+        observed = []
+
+        async def pause_send(scope, receive, send):
+            scope["state"] = state.copy()
+
+            async def deliver(message):
+                if message["type"] == "http.response.body" and scope["path"].endswith(
+                    ("/videos", "/jobs")
+                ):
+                    observed.append(database.pool.checkedout())
+                    # An independent publisher must already be able to lock this row.
+                    async with engine.begin() as other:
+                        assert await other.scalar(
+                            select(t.libraries.c.id)
+                            .where(t.libraries.c.id == library)
+                            .with_for_update(nowait=True)
+                        )
+                await send(message)
+
+            await app(scope, receive, deliver)
+
+        transport = httpx.ASGITransport(app=pause_send, client=("127.0.0.1", 5010))
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+            session = (
+                (await client.post("/api/v1/local/session", headers={"X-Indexer": "1"}))
+                .raise_for_status()
+                .json()
+            )
+            library = session["memberships"][0]["id"]
+            try:
+                checkouts.clear()
+                for path in ("videos", "jobs"):
+                    response = await client.get(f"/api/v1/libraries/{library}/{path}")
+                    assert response.status_code == 200 and "items" in response.json()
+                assert observed == [0, 0]
+                assert len(checkouts) == 2
+            finally:
+                await client.post("/api/v1/session/logout", headers={"X-CSRF": session["csrf"]})
+
+
+async def test_worker_reuses_claim_connections_and_drains_on_cancel(monkeypatch):
+    import asyncio
+    from uuid import uuid4
+
+    from sqlalchemy import event
+    from sqlalchemy.pool import Pool
+
+    from indexer.worker import __main__ as worker
+
+    monkeypatch.setenv("INDEXER_CPU_WORKERS", "2")
+    opened, closed = [], []
+    finished = asyncio.Event()
+    lanes = set()
+    claim = worker.claim
+
+    async def empty(owner, **options):
+        for _ in range(3):
+            assert await claim(owner, job_id=uuid4(), **options) is None
+        lanes.add(owner)
+        if len(lanes) == 3:
+            finished.set()
+        await asyncio.Future()
+
+    def on_connect(connection, record):
+        opened.append(connection)
+
+    def on_close(connection, record):
+        closed.append(connection)
+
+    monkeypatch.setattr(worker, "claim", empty)
+    monkeypatch.setattr(worker, "sweep", lambda: asyncio.sleep(0))
+    event.listen(Pool, "connect", on_connect)
+    event.listen(Pool, "close", on_close)
+    task = asyncio.create_task(worker.serve())
+    try:
+        await asyncio.wait_for(finished.wait(), timeout=15)
+    finally:
+        task.cancel()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            event.remove(Pool, "connect", on_connect)
+            event.remove(Pool, "close", on_close)
+    assert 1 <= len(opened) <= 3
+    assert len(closed) == len(opened)
+
+
 def test_api_reuses_connections_only_inside_one_lifespan(monkeypatch):
     import asyncio
 

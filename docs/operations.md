@@ -14,6 +14,10 @@ Revision 021 adds a PostgreSQL index for finding the latest job events by tenant
 
 Each serving API event loop keeps up to five idle PostgreSQL connections and can open ten more during bursts. Budget up to 15 per loop plus room for workers, tools and independent access checks. Event streams return their connection between polls. Shutting down the API closes its pool. The catalog sends all authorized metadata even when only one page is visible, so measure response sizes and database query plans with representative libraries before increasing concurrency.
 
+The catalog and the Jobs list and detail endpoints return their connection and release the library lock before sending the response. Slow clients can still consume bandwidth and API memory. Event streams and write transactions have separate lifetimes.
+
+Each worker process shares a bounded pool for job claims. Budget one connection for its primary lane plus one per CPU lane (`INDEXER_CPU_WORKERS`, default 2, range 1–3). This pool permits no overflow and closes on shutdown. Lease renewals, processing, cleanup and publishing use additional independent connections. Count those when setting the database connection limit.
+
 ## Hosted video intake
 
 With local storage and the loopback owner, `GET /capabilities` returns
