@@ -2,7 +2,7 @@ import asyncio
 import base64
 from collections import defaultdict
 from contextlib import closing
-from itertools import batched
+from itertools import batched, zip_longest
 from typing import Literal, NamedTuple
 from uuid import UUID
 
@@ -16,7 +16,7 @@ from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
-from indexer.search import explain, rerank
+from indexer.search import explain, people, rerank
 from indexer.search.cues import projected_revision, projected_text
 from indexer.search.intent import MediaIntent, media_intent
 from indexer.search.moments import combine
@@ -205,6 +205,8 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
                     row.version,
                 )
                 cues[cue.revision_id].append(cue)
+                if question is None:
+                    continue
                 if row.encoded == row.version and row.embedding is not None:
                     ready.append(cue)
                     vectors[cue.id, cue.version] = row.embedding
@@ -236,7 +238,16 @@ class Cue(NamedTuple):
 
 
 async def scored_sources(
-    db, user, statement, visual, *, text=None, language=None, check=None, missing=None
+    db,
+    user,
+    statement,
+    visual,
+    *,
+    text=None,
+    language=None,
+    check=None,
+    missing=None,
+    need_cues=False,
 ):
     generation = await snapshot(db, user)
     if not generation:
@@ -246,7 +257,7 @@ async def scored_sources(
         frames = await visual_batch(db, user, ids, visual) if visual is not None else {}
         cues, scores = (
             await score_cues(db, user, ids, generation, language, text, check, missing)
-            if text is not None
+            if text is not None or need_cues
             else ({}, {})
         )
         for row in page:
@@ -257,7 +268,13 @@ async def scored_sources(
 
 @library.post("/search/related")
 async def related(body: Related, user=Depends(require("read")), db=Depends(transaction)):
-    return await multimodal(body, user, db, video_ids=(body.video_id,) if body.video_id else ())
+    return await multimodal(
+        body,
+        user,
+        db,
+        video_ids=(body.video_id,) if body.video_id else (),
+        subject=people.parse(body.query),
+    )
 
 
 def label_terms(text):
@@ -284,6 +301,7 @@ async def multimodal(
     limit=12,
     require_overlap=False,
     progress=None,
+    subject=None,
 ):
     def report(stage):
         if progress is not None:
@@ -297,6 +315,7 @@ async def multimodal(
     screen: dict = {"items": [], "more": False}
     events: list[dict] = []
     truncated = []
+    person = None
     plan = MediaIntent(body.query, body.query, body.query)
     if not channels and not require_overlap and body.query.strip():
         import unicodedata
@@ -312,20 +331,36 @@ async def multimodal(
             limit=100,
         )
         terms = label_terms(body.query)
+        names = [body.query.strip().lower()]
+        if subject and subject.label.lower() not in names:
+            names.append(subject.label.lower())
         for kind in ("sound", "object", "mask", "face", "voice"):
             report(kind)
+            selectors = (
+                terms
+                if kind in ("object", "sound")
+                else names
+                if kind in people.ROLES
+                else names[:1]
+            )
             page = await matches(
                 db,
                 user,
                 kind,
                 video_ids=video_ids,
                 language=body.language,
-                event_terms=terms if kind in ("object", "sound") else [body.query.strip().lower()],
+                event_terms=selectors,
                 limit=100,
             )
             events.extend(page["items"])
             if page["more"]:
                 truncated.append(kind)
+        if subject:
+            # A complete reviewed label takes precedence over any inferred clause.
+            for candidate in (people.Person(body.query.strip()), subject):
+                if any(candidate.accepts(e) for e in events):
+                    person = candidate
+                    break
     signal_videos = {x["video_id"] for x in [*screen["items"], *events]}
     if not channels and not require_overlap:
         # A lexical match can still participate if its recording has no
@@ -333,6 +368,12 @@ async def multimodal(
         signal_videos.update(hit["video_id"] for hit in literal)
     visual_requested = not channels or "frame" in channels
     text_requested = not channels or "subtitle" in channels
+    if person:
+        named = [e for e in events if person.accepts(e)]
+        video_ids = tuple({e["video_id"] for e in named})
+        visual_requested = bool(person.visual)
+        text_requested = bool(person.topic)
+        plan = MediaIntent(person.visual, person.topic, "")
     missing = set()
     if visual_requested and not enabled():
         missing.add("visual")
@@ -412,17 +453,20 @@ async def multimodal(
         language=body.language,
         check=check,
         missing=missing,
+        need_cues=bool(person and person.topic),
     ):
         if visual is not None and not hits and row.has_video:
             unindexed += 1
         if hits:
             frame_count += len(hits)
             video_count += 1
-            if not require_overlap:
+            if not require_overlap and not person:
                 visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
         if hits or texts or row.video in signal_videos:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
     report("fusion")
+    if person and unindexed:
+        missing.add("visual")
     ranked = combine(
         sources,
         limit=max(limit + 1, rerank.window_size()),
@@ -431,6 +475,7 @@ async def multimodal(
         screen=screen["items"],
         events=events,
         focus=plan.focus,
+        person=person,
     )
     for hit in ranked:
         hit["explanation"] = explain.combined(hit, require_overlap)
@@ -448,10 +493,24 @@ async def multimodal(
         candidates=len(ranked),
         count=len(events),
     )
+    # The secondary track list retains full turns and appearances, including
+    # portions outside the joint clip. Reserve space for each available kind.
+    groups = [[e for e in events if e["kind"] == kind] for kind in ("face", "voice", "mask")]
+    tracks = [event for batch in zip_longest(*groups) for event in batch if event]
     return {
         "items": ranked[:limit],
+        "person": {
+            "label": named[0]["label"],
+            "channels": sorted({e["kind"] for e in named}),
+            "required": sorted(person.required),
+            "visual": person.visual,
+            "topic": person.topic,
+        }
+        if person
+        else None,
         "preferred_channels": sorted(plan.focus)
-        if any(
+        if not person
+        and any(
             match["score"] > 0
             for hit in ranked
             for kind, match in hit["matches"].items()
@@ -462,9 +521,8 @@ async def multimodal(
         "more_screen_text": screen["more"],
         "limited_channels": [*truncated, *(["ocr"] if screen["more"] else [])],
         "named_clips": {
-            "items": [x for x in events if x["kind"] in ("face", "voice", "mask")][:18],
-            "more": bool(set(truncated) & {"face", "voice", "mask"})
-            or sum(x["kind"] in ("face", "voice", "mask") for x in events) > 18,
+            "items": tracks[:18],
+            "more": bool(set(truncated) & {"face", "voice", "mask"}) or len(tracks) > 18,
         },
         "missing": sorted(missing),
         "visual": {
@@ -473,7 +531,7 @@ async def multimodal(
             "unindexed_video_count": unindexed,
             "items": explained_frames(visual_results),
         }
-        if visual is not None
+        if visual is not None and not person
         else None,
     }
 

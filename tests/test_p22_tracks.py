@@ -1,14 +1,101 @@
 """Cross-source paging and sequence evidence for reviewed local tracks."""
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import event
 
 from indexer.api.routes.sequence import Sequence, Step, sequence
 from indexer.api.routes.tracks import matches
 from indexer.db import tables as t
+from indexer.search.moments import combine
 from indexer.search.track_ids import TrackRef
+
+
+@pytest.mark.parametrize(
+    ("query", "label", "roles", "topic", "visual"),
+    [
+        ("Alex", "Alex", set(), "", ""),
+        ("show me Alex Rivera", "Alex Rivera", set(), "", ""),
+        ("When does Alex Rivera speak?", "Alex Rivera", {"voice"}, "", ""),
+        ("Alex is speaking about trains", "Alex", {"voice"}, "trains", ""),
+        ("Alex on screen", "Alex", {"face"}, "", ""),
+        ("Alex speaking on screen", "Alex", {"face", "voice"}, "", ""),
+        ("Alex speaking while Alex is visible", "Alex", {"face", "voice"}, "", ""),
+        ("Alex is both visible and talking", "Alex", {"face", "voice"}, "", ""),
+        ("Alex's face and voice", "Alex", {"face", "voice"}, "", ""),
+        ("Where can I see Alex?", "Alex", {"face"}, "", ""),
+        ("Show Alex wearing a blue shirt", "Alex", {"face"}, "", "wearing a blue shirt"),
+        (
+            "Alex is holding a cup while talking about trains",
+            "Alex",
+            {"voice", "face"},
+            "trains",
+            "holding a cup",
+        ),
+        (
+            "Alex talks about trains while wearing green",
+            "Alex",
+            {"voice", "face"},
+            "trains",
+            "wearing green",
+        ),
+    ],
+)
+def test_named_subject_and_roles(query, label, roles, topic, visual):
+    from indexer.search.people import parse
+
+    plan = parse(query)
+    assert (plan.label, plan.required, plan.topic, plan.visual) == (label, roles, topic, visual)
+
+
+def test_same_name_requires_same_recording_and_actual_intersection():
+    from indexer.search.people import parse
+
+    def track(video, kind, start, end, label="Alex"):
+        return {
+            "video_id": video,
+            "kind": kind,
+            "label": label,
+            "fragment_id": uuid4(),
+            "start_ms": start,
+            "end_ms": end,
+            "confidence": 1,
+        }
+
+    events = [
+        track("one", "voice", 100, 2000),
+        track("one", "face", 850, 1450, "ALEX"),
+        track("one", "face", 2000, 2500),
+        track("two", "voice", 850, 1450),
+        track("one", "face", 300, 500, "Alexandra"),
+    ]
+    cues = [SimpleNamespace(id=uuid4(), start_ms=1150, end_ms=1700, text="the trains are late")]
+    sources = [
+        ("one", "A", 3000, cues, [(500, 0.95), (1200, 0.66), (1450, 0.97)], []),
+        ("two", "B", 3000, [], [], []),
+    ]
+    hits = combine(sources, events=events, person=parse("Alex"))
+    assert {(h["video_id"], h["start_ms"], h["end_ms"]) for h in hits} == {
+        ("one", 850, 1450),
+        ("one", 2000, 2500),
+        ("two", 850, 1450),
+    }
+    assert set(hits[0]["matches"]) >= {"voice", "face"}
+    (pair,) = combine(sources, events=events, person=parse("Alex speaking on screen"))
+    assert (pair["start_ms"], pair["end_ms"]) == (850, 1450)
+    (hit,) = combine(
+        sources, events=events, person=parse("Alex wearing blue while talking about trains")
+    )
+    assert (hit["start_ms"], hit["end_ms"], hit["cue_id"]) == (1150, 1450, str(cues[0].id))
+    assert hit["matches"]["frame"]["at"] == 1200
+    assert not combine(sources, events=events, person=parse("Alex talking about planes"))
+    cues.append(SimpleNamespace(id=uuid4(), start_ms=1500, end_ms=1900, text="planes"))
+    (off_camera,) = combine(sources, events=events, person=parse("Alex talking about planes"))
+    assert off_camera["start_ms"] == 1500 and "face" not in off_camera["matches"]
+    assert not combine(sources, events=events, person=parse("Alex speaking about planes on screen"))
 
 
 async def populate(db, user, scope, revisions):
@@ -146,6 +233,163 @@ async def test_track_pages_batch_queries_and_preserve_source_order(search_catalo
     exact = await matches(db, user, "object", selector=TrackRef(tracks[2]))
     assert len(exact["items"]) == 2 and all(i["id"] == tracks[2] for i in exact["items"])
     assert not (await matches(db, user, "object", selector=TrackRef(tracks[0])))["items"]
+
+
+async def test_fast_search_binds_only_authorized_reviewed_names(search_catalog, monkeypatch):
+    from indexer.api.routes import search, similar
+
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    db, user, scope, generation, videos, revisions = search_catalog
+    await populate(db, user, scope, revisions[:3])
+    for revision in revisions[:3]:
+        await db.execute(
+            t.streams.insert().values(
+                **scope,
+                revision_id=revision,
+                kind="audio",
+                ordinal=1,
+                codec="fixture",
+                tb_num=1,
+                tb_den=1000,
+                details={},
+            )
+        )
+
+    async def name(index, kind, label, start, end, reviewed=True):
+        revision = revisions[index]
+        job, track = uuid4(), uuid4()
+        await db.execute(
+            t.reviews.insert().values(
+                **scope,
+                revision_id=revision,
+                start_ms=0,
+                end_ms=4000,
+                modality="all",
+                purpose=kind,
+                decision="nonpersonal",
+                reviewer=user["principal_id"],
+            )
+        )
+        await db.execute(
+            t.jobs.insert().values(
+                **scope,
+                id=job,
+                revision_id=revision,
+                work_key=str(job),
+                stage=kind,
+                input_version="1",
+                state="committed",
+            )
+        )
+        await db.execute(
+            t.tracks.insert().values(
+                **scope,
+                id=track,
+                revision_id=revision,
+                session_id=job,
+                kind=kind,
+                birth_key="1",
+                label=label,
+                state="estimated",
+            )
+        )
+        await db.execute(
+            t.fragments.insert().values(
+                fragment(scope, track, start) | {"end_ms": end, "end_pts": end}
+            )
+        )
+        if reviewed:
+            await db.execute(
+                t.corrections.insert().values(
+                    **scope,
+                    target_ref=track,
+                    expected_revision=0,
+                    new_revision=1,
+                    action="label_track",
+                    patch={"original": kind.title() + " 1", "label": label},
+                    actor=user["principal_id"],
+                    reason_code="reviewed",
+                    idempotency_key=str(track),
+                )
+            )
+        return track
+
+    await name(0, "voice", "Alex Rivera", 500, 900)
+    await name(1, "face", "Alex Rivera", 200, 1200)
+    await name(1, "voice", "ALEX RIVERA", 750, 1800)
+    await name(2, "voice", "Alex Rivera", 2200, 2800)
+    await name(2, "face", "Alex Rivera", 2200, 2800, reviewed=False)
+    stream, part, cue = uuid4(), uuid4(), uuid4()
+    media = scope | {"revision_id": revisions[1]}
+    timing = {
+        "start_ms": 1000,
+        "end_ms": 1350,
+        "start_pts": 1000,
+        "end_pts": 1350,
+        "continuity_id": "0",
+    }
+    await db.execute(
+        t.streams.insert().values(
+            **media,
+            id=stream,
+            ordinal=2,
+            kind="subtitle",
+            codec="srt",
+            tb_num=1,
+            tb_den=1000,
+            details={},
+        )
+    )
+    await db.execute(
+        t.partitions.insert().values(
+            **media, **timing, id=part, channel="subtitle", digest="fixture", clock_ref=stream
+        )
+    )
+    await db.execute(
+        t.observations.insert().values(
+            **media,
+            **timing,
+            id=cue,
+            partition_id=part,
+            stream_id=stream,
+            channel="subtitle",
+            text="Three trains",
+            language="en",
+            uncertainty={},
+            provider_key="srt",
+            provenance="fixture",
+        )
+    )
+    await db.execute(
+        t.publications.insert().values(
+            **scope, generation_id=generation, partition_id=part, checks={}
+        )
+    )
+
+    async def run(query, ids=()):
+        body = search.Search(query=query, filters=search.Filters(video_ids=ids))
+        return (await search.search(body, user, db))["retrieval"]
+
+    bare = await run("Alex Rivera")
+    assert bare["person"]["channels"] == ["face", "voice"]
+    assert [row["video_id"] for row in bare["items"]] == videos[1:3]
+    full = await search.search(search.Search(query="Alex Rivera"), user, db)
+    assert {x["kind"] for x in full["named_clips"]["items"]} == {"face", "voice"}
+    pair, single = bare["items"]
+    assert (pair["start_ms"], pair["end_ms"]) == (750, 1200)
+    assert set(pair["matches"]) == {"face", "voice"} and set(single["matches"]) == {"voice"}
+    assert len((await run("when does alex rivera speak?"))["items"]) == 2
+    assert len((await run("Alex Rivera on screen"))["items"]) == 1
+    assert not (await run("Alex Rivera speaking on screen", (videos[2],)))["items"]
+    found = await run("Alex Rivera speaking about trains")
+    (hit,) = found["items"]
+    assert (hit["start_ms"], hit["end_ms"], hit["excerpt"]) == (1000, 1200, "Three trains")
+    assert not (await run("Alex Rivera talking about buses"))["items"]
+    assert len((await run('Alex Rivera said "Three trains"'))["items"]) == 1
+    assert not (await run('Alex Rivera said "trains Three"'))["items"]
+    assert not (await run("Alex"))["items"]
+    assert not (await run("Alex Rivera", (videos[0],)))["items"]
+    assert not (await run('"Alex Rivera"'))["items"]
 
 
 async def test_sequence_track_cap_is_per_recording_and_reports_truncation(search_catalog):

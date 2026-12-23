@@ -1,0 +1,139 @@
+"""Resolve a query subject against reviewed labels without linking identities."""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+
+from indexer.search.compound import tokens
+from indexer.search.parse import QUOTE
+
+ROLES = frozenset({"face", "voice"})
+_PREFIX = re.compile(
+    r"^(?:(?:show|find|play|get|locate|give)(?: me)? )?"
+    r"(?:(?:all |the )?(?:clips?|videos?|moments?|scenes?|segments?) (?:of |with |where )?)?"
+    r"(?:(?:when|where|what) )?(?:(?:can i see|does|did|is|was) )?",
+    re.IGNORECASE,
+)
+_VOICE = (
+    r"(?:speak(?:s|ing)?|spoke|talk(?:s|ing|ed)?|say(?:s|ing)?|said|"
+    r"mention(?:s|ed|ing)?|discuss(?:es|ing|ed)?|sing(?:s|ing)?)"
+)
+_VISIBLE = r"(?:on[- ](?:screen|camera)|visible|appear(?:s|ing)?|in (?:the )?frame)"
+_ACTION = (
+    r"(?:wear(?:s|ing)|dressed|hold(?:s|ing)|carr(?:ies|ying)|lift(?:s|ing)|"
+    r"walk(?:s|ing)|run(?:s|ning)|play(?:s|ing)|stand(?:s|ing)|sit(?:s|ting)|"
+    r"danc(?:es|ing)|smil(?:es|ing)|bowl(?:s|ing)|hit(?:s|ting)|throw(?:s|ing)|"
+    r"jump(?:s|ing)|driv(?:es|ing)|rid(?:es|ing)|in a|in an)"
+)
+_PREDICATE = re.compile(
+    rf" (?:is |was )?(?:both )?(?P<phrase>(?:{_VOICE}|{_VISIBLE}|{_ACTION})\b.*)$", re.IGNORECASE
+)
+
+
+@dataclass(frozen=True)
+class Person:
+    label: str
+    required: frozenset[str] = frozenset()
+    topic: str = ""
+    visual: str = ""
+    quoted: bool = False
+
+    def accepts(self, event):
+        return event["kind"] in ROLES and event["label"].casefold() == self.label.casefold()
+
+
+def parse(query: str) -> Person | None:
+    """Propose one complete subject. Only a scoped, reviewed match activates it."""
+    text = query.strip().rstrip("?!.,")
+    if not re.search('["“”]', text):
+        text = " ".join(unicodedata.normalize("NFC", text).split())
+    if not text or re.search(
+        r"\b(?:not|never|without|before|after|then|except)\b", text, re.IGNORECASE
+    ):
+        return None
+    body = _PREFIX.sub("", text, count=1)
+    if re.search('["“”]', body):
+        quote = re.fullmatch(
+            rf'([^"“”]{{1,64}}?) (?:is |was )?{_VOICE} {QUOTE}', body, re.IGNORECASE
+        )
+        if quote:
+            phrase = quote[2] or quote[3]
+            if phrase.strip():
+                return Person(quote[1], frozenset({"voice"}), topic=phrase, quoted=True)
+        return None
+    if role := re.fullmatch(
+        r"(.{1,64}?)(?:['’]s)? (face|voice)(?: and (face|voice))?", body, re.IGNORECASE
+    ):
+        return Person(role[1], frozenset(k.lower() for k in role.groups()[1:] if k))
+    predicate = _PREDICATE.search(body)
+    name = body[: predicate.start()] if predicate else body
+    if (
+        not name
+        or len(name) > 64
+        or re.search(r"\b(?:while|and|as|about|with|or)$", name, re.IGNORECASE)
+    ):
+        return None
+    if not predicate:
+        return Person(name, frozenset({"face"}) if "can i see " in text.casefold() else frozenset())
+    required = set()
+    topic = visual = ""
+    phrase = re.sub(
+        rf" (and|while) {re.escape(name)} (?:is |was )?(?=(?:{_VOICE}|{_VISIBLE}|{_ACTION})\b)",
+        r" \1 ",
+        predicate["phrase"],
+        flags=re.IGNORECASE,
+    )
+    if visible := re.search(rf"(?:^| )(?:and |while )?{_VISIBLE}\b", phrase, re.IGNORECASE):
+        required.add("face")
+        phrase = (phrase[: visible.start()] + " " + phrase[visible.end() :]).strip()
+        phrase = re.sub(r"^(?:while|and) ", "", phrase, flags=re.IGNORECASE)
+    for part in re.split(
+        rf" (?:while|and) (?=(?:{_VOICE}|{_ACTION})\b)", phrase, flags=re.IGNORECASE
+    ):
+        if spoken := re.match(rf"{_VOICE}\b(?: about| of)?\s*", part, re.IGNORECASE):
+            required.add("voice")
+            topic = part[spoken.end() :].strip()
+        elif part:
+            required.add("face")
+            visual = part
+    return Person(name, frozenset(required), topic, visual)
+
+
+def spans(person, events):
+    """Prefer simultaneous support, and preserve separate appearances and turns."""
+    named = [e for e in events if person.accepts(e)]
+    voices = [e for e in named if e["kind"] == "voice"]
+    for face in (e for e in named if e["kind"] == "face"):
+        for voice in voices:
+            start = max(face["start_ms"], voice["start_ms"])
+            end = min(face["end_ms"], voice["end_ms"])
+            if start < end:
+                yield start, end, (face, voice)
+    if person.required != ROLES:
+        for event in named:
+            if person.required <= {event["kind"]}:
+                yield event["start_ms"], event["end_ms"], (event,)
+
+
+def windows(person, events, cues):
+    """Bind speech to the overlapping part of a current matching caption."""
+    words = tokens(person.topic) if not person.quoted else set()
+    matching = []
+    if person.topic:
+        for cue in cues:
+            if person.quoted:
+                found = person.topic in cue.text
+            elif words:
+                found = words <= tokens(cue.text)
+            else:
+                found = person.topic.casefold() in cue.text.casefold()
+            if found:
+                matching.append(cue)
+    for start, end, tracks in spans(person, events):
+        if not person.topic:
+            yield start, end, tracks, None
+            continue
+        for cue in matching:
+            left, right = max(start, cue.start_ms), min(end, cue.end_ms)
+            if left < right:
+                yield left, right, tracks, cue

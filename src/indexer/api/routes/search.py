@@ -25,10 +25,10 @@ from indexer.domain.types import Contract
 from indexer.policy.decide import decide, decide_many
 from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
-from indexer.search import explain, rerank
+from indexer.search import explain, people, rerank
 from indexer.search.aggregate import parse_measure
 from indexer.search.cues import projected_revision, projected_text
-from indexer.search.parse import parse_subtitles
+from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
 from indexer.telemetry import emit, tracked
@@ -254,7 +254,16 @@ async def collected(body, user, db, stream=None, request=None):
             if stream:
                 stream.events.put_nowait(packet("ranking", result))
 
-        await refine(body.query.strip(), result, request, user, db, preview)
+        person = retrieval.get("person")
+        if not person or person["visual"]:
+            await refine(
+                person["visual"] if person else body.query.strip(),
+                result,
+                request,
+                user,
+                db,
+                preview,
+            )
     emit(
         "search.complete",
         mode=body.mode,
@@ -332,10 +341,19 @@ async def _search(body, user, db, stream=None):
         }
     if filters.track_id or filters.group_id or body.offset:
         raise HTTPException(422)
+    subject = (
+        people.parse(body.query)
+        if not filters.channels and len(body.query.strip()) <= 160
+        else None
+    )
     try:
         lookup = parse_subtitles(body.query)
     except ValueError:
-        raise HTTPException(422) from None
+        if not subject or not subject.quoted:
+            raise HTTPException(422) from None
+        lookup = Lookup("terms", body.query)
+    if lookup.kind in ("exact", "question"):
+        subject = None
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
@@ -354,6 +372,7 @@ async def _search(body, user, db, stream=None):
         stream is not None
         and result["items"]
         and not lookup.visual
+        and not (subject and subject.required)
         and lookup.kind in ("exact", "terms")
         and (not filters.channels or "subtitle" in filters.channels)
     ):
@@ -394,7 +413,24 @@ async def _search(body, user, db, stream=None):
         limit=body.limit,
         require_overlap=bool(lookup.visual),
         progress=report,
+        subject=subject,
     )
+    if subject and subject.quoted and not ranked.get("person"):
+        raise HTTPException(422, "Use a reviewed voice label with a quoted phrase")
+    if ranked.get("person"):
+        # The name was resolved inside the permitted scope. A caption simply
+        # mentioning that name cannot fulfill a request to see or hear them.
+        if ranked["person"]["required"] or lookup.kind == "unsupported":
+            result.update(
+                items=[],
+                citations=[],
+                answer=None,
+                state="complete",
+                coverage={"complete_for_indexed_scope": True},
+            )
+        if ranked["has_more"]:
+            result["state"] = "partial"
+            result["coverage"]["complete_for_indexed_scope"] = False
     if lookup.visual:
         ranked["constrained"] = True
         keep = [row["cue_id"] for row in ranked["items"]]
@@ -414,10 +450,16 @@ async def _search(body, user, db, stream=None):
     named = ranked.pop("named_clips", None)
     result["retrieval"] = ranked
     if not filters.channels:
-        if named and named["items"] and not ranked["query_shortened"]:
+        if (
+            named
+            and named["items"]
+            and not ranked["query_shortened"]
+            and not (ranked.get("person") or {}).get("required")
+        ):
             result["named_clips"] = named
-        report("overlap")
-        await overlap_clips(db, user, result, filters.language, include_visual=not exact)
+        if not ranked.get("person"):
+            report("overlap")
+            await overlap_clips(db, user, result, filters.language, include_visual=not exact)
     if (
         ranked["missing"]
         or ranked.get("limited_channels")

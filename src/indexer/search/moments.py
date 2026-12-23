@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from collections import defaultdict
 
+from indexer.search import people
 from indexer.search.explain import combined_basis
 from indexer.search.fuse import rrf, vote_weight
 
@@ -147,8 +148,53 @@ def add_signal(matches, event):
         }
 
 
+def named_moments(person, events, frames, cues, texts):
+    ordered = sorted(frames)
+    times = [at for at, _ in ordered]
+    dense = {key: value for _, value, key in texts}
+    other = [event for event in events if event["kind"] not in people.ROLES]
+    covered: set = set()
+    for start, end, tracks, cue in people.windows(person, events, cues):
+        # Suppress a shorter version only after the pair has satisfied all
+        # requested conditions. Another caption in the same turn can be off camera.
+        evidence = [(t["fragment_id"], cue.id if cue else None) for t in tracks]
+        if len(tracks) == 1 and evidence[0] in covered:
+            continue
+        matches: dict = {}
+        uid = "person/" + "/".join(str(t["fragment_id"]) for t in tracks)
+        for event in tracks:
+            add_signal(matches, event)
+        if cue:
+            uid = f"cue/{cue.id}/{uid}"
+            matches["keyword"] = {"at": cue.start_ms, "score": 1.0}
+            if cue.id in dense:
+                matches["transcript"] = {"at": cue.start_ms, "score": dense[cue.id]}
+        at = start
+        if person.visual:
+            left, right = bisect_left(times, start), bisect_left(times, end)
+            if left == right:
+                continue
+            at, value = max(ordered[left:right], key=lambda row: row[1])
+            if value <= 0:
+                continue
+            matches["frame"] = {"at": at, "score": value}
+        for event in other:
+            if event["start_ms"] <= at < event["end_ms"]:
+                add_signal(matches, event)
+        covered.update(evidence)
+        yield uid, start, end, cue.text if cue else None, matches
+
+
 def combine(
-    sources, limit=12, *, literal=(), require_overlap=False, screen=(), events=(), focus=frozenset()
+    sources,
+    limit=12,
+    *,
+    literal=(),
+    require_overlap=False,
+    screen=(),
+    events=(),
+    focus=frozenset(),
+    person=None,
 ):
     groups: dict[str, dict] = {}
     ranks: dict[str, list] = defaultdict(list)
@@ -167,8 +213,12 @@ def combine(
         for hit in keywords[video]:
             if hit.get("language"):
                 languages[str(hit.get("id", hit["start_ms"]))] = hit["language"]
-        base = moments(cues, frames, texts, keywords[video], duration, visible[video])
-        for uid, start, end, excerpt, matches in supported(base, tracks[video], frames):
+        if person:
+            rows = named_moments(person, tracks[video], frames, cues, texts)
+        else:
+            base = moments(cues, frames, texts, keywords[video], duration, visible[video])
+            rows = supported(base, tracks[video], frames)
+        for uid, start, end, excerpt, matches in rows:
             aligned = "frame" in matches and len(matches) > 1
             if require_overlap and not aligned:
                 continue
@@ -180,7 +230,7 @@ def combine(
                 "end_ms": end,
                 "matches": matches,
                 "excerpt": excerpt,
-                "cue_id": uid.removeprefix("cue/") if uid.startswith("cue/") else None,
+                "cue_id": uid.split("/", 2)[1] if uid.startswith("cue/") else None,
                 "id": key,
                 "alignment": "overlap" if aligned else "single",
             }
@@ -197,6 +247,9 @@ def combine(
                 value = match["score"]
                 if channel == "frame" and not require_overlap:
                     value = round(value, 4)
+                if person and channel in people.ROLES and people.ROLES <= matches.keys():
+                    # Otherwise chronology alone can push a dual match off the shortlist.
+                    value += 1
                 ranks[channel].append((value, key))
     rankings = {
         k: [key for _, key in sorted(hits, key=lambda h: -h[0])] for k, hits in ranks.items()

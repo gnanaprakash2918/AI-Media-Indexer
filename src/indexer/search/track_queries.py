@@ -247,6 +247,8 @@ async def matches(
         criteria.append(labels.group_id(user) == str(group_id))
     if event_terms:
         criteria.extend([func.lower(k.label).in_(event_terms), k.state != "uncertain"])
+        if kind in ("face", "voice"):
+            criteria.append(k.label != labels.original(user))
     matching = select(k.revision_id).where(within(t.tracks, user), k.kind == kind, *criteria)
     sources = recordings(user, kind).where(r.id.in_(matching))
     if video_ids:

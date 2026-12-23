@@ -632,7 +632,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 12.281
+          "seconds": 14.0
         },
         {
           "command": [
@@ -642,7 +642,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 3.437
+          "seconds": 1.954
         }
       ],
       "blocked_by": [
@@ -650,9 +650,10 @@
         "The transcript scan returns the top page. Durable continuation, result cursors and exhaustive multimodal ranking remain open.",
         "Plan behavior on production-sized track and correction histories, cross-tenant load and sustained mixed-media throughput remain unmeasured.",
         "Query preferences are English heuristics. Real multilingual rankings and cross-channel relevance weights need representative labeled recordings.",
-        "Qwen tie-breaking needs independent real-media, motion, multilingual and concurrency evaluation. It uses indexed sound labels and transcripts, without raw audio input."
+        "Qwen tie-breaking needs independent real-media, motion, multilingual and concurrency evaluation. It uses indexed sound labels and transcripts, without raw audio input.",
+        "Reviewed-name search needs real-library evaluation of ambiguous names, languages, long queries and the 100-fragment channel cap. A shared face and voice label is not proof of speaker identity."
       ],
-      "revision_or_diff_id": "1823b20d29f69ee4aef07e719bf1f9dec47e7e4a232d0e161420cb4d65a2e02e",
+      "revision_or_diff_id": "26d57e96d6183594cb5268d56aa62fcdcdd767fafb17c2551a9fdd277b6c6a23",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
