@@ -7,6 +7,39 @@ test.beforeAll(() => {
   indexFixture();
 });
 
+test("dashboard checks the session immediately and loads other screens on demand", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) =>
+    requests.push(new URL(request.url()).pathname),
+  );
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/auth/config", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await page.goto("/");
+  try {
+    await expect.poll(() => requests.includes("/api/v1/session")).toBe(true);
+    expect(requests).not.toContain("/api/v1/local/session");
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  const secondary = () =>
+    requests.filter((url) =>
+      /\/(Ask|Queue|ImportWizard|Settings|Permissions)\.tsx$/.test(url),
+    );
+  expect(secondary()).toEqual([]);
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect.poll(secondary).toEqual(["/src/features/jobs/Queue.tsx"]);
+});
+
 test("full player Back restores the exact results and scroll without replaying a search", async ({
   page,
 }) => {

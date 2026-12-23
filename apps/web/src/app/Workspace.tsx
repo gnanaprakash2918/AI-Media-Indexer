@@ -10,15 +10,30 @@ import {
   type Session,
 } from "../api/client";
 import { Home } from "../features/library/Home";
-import { ImportWizard } from "../features/ingest/ImportWizard";
 import type { SearchState } from "../features/search/SearchPage";
-import { Queue } from "../features/jobs/Queue";
 import type { GraphContext } from "../features/graph/Explorer";
-import { Permissions } from "../features/privacy/Permissions";
 import { RecordingTool } from "../features/tools/RecordingTool";
-import { Ask, type Turn } from "../features/tools/Ask";
-import { Settings } from "../features/tools/Settings";
+import type { Turn } from "../features/tools/Ask";
 
+const ImportWizard = lazy(() =>
+  import("../features/ingest/ImportWizard").then((m) => ({
+    default: m.ImportWizard,
+  })),
+);
+const Queue = lazy(() =>
+  import("../features/jobs/Queue").then((m) => ({ default: m.Queue })),
+);
+const Permissions = lazy(() =>
+  import("../features/privacy/Permissions").then((m) => ({
+    default: m.Permissions,
+  })),
+);
+const Ask = lazy(() =>
+  import("../features/tools/Ask").then((m) => ({ default: m.Ask })),
+);
+const Settings = lazy(() =>
+  import("../features/tools/Settings").then((m) => ({ default: m.Settings })),
+);
 const SearchPage = lazy(() =>
   import("../features/search/SearchPage").then((module) => ({
     default: module.SearchPage,

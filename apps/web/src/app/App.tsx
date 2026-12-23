@@ -45,17 +45,24 @@ export function App() {
     setError(false);
     const api = client("", controller.signal);
     try {
-      const config = await api<{ mode: Mode }>("/auth/config");
+      // Both reads are independent. Only a confirmed local mode and a
+      // missing session can trigger a write.
+      const [config, existing] = await Promise.all([
+        api<{ mode: Mode }>("/auth/config"),
+        api<Session>("/session").catch((error) => {
+          if (error instanceof RequestError && error.status === 401)
+            return null;
+          throw error;
+        }),
+      ]);
+      if (controller.signal.aborted) return;
       setMode(config.mode);
-      // Keep an existing principal and all server-side membership checks.
-      // The loopback fixture alone can start a new local session.
-      const result = await api<Session>("/session").catch((e) => {
-        if (!(e instanceof RequestError && e.status === 401)) throw e;
+      let result = existing;
+      if (!result) {
         if (config.mode === "local")
-          return api<Session>("/local/session", { method: "POST" });
-        if (config.mode !== "oidc") throw e;
-        return null;
-      });
+          result = await api<Session>("/local/session", { method: "POST" });
+        else if (config.mode !== "oidc") throw new RequestError(401);
+      }
       if (!controller.signal.aborted) setSession(result);
     } catch {
       if (!controller.signal.aborted) {
