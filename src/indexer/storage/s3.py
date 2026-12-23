@@ -26,8 +26,8 @@ class S3:
         )
 
     @tracked
-    def put_staged(self, stream):
-        key = new_key()
+    def put_staged(self, stream, *, key=None):
+        key = new_key() if key is None else validate(key, "stage")
         self.client.upload_fileobj(stream, self.bucket, key)
         return key
 
@@ -37,8 +37,8 @@ class S3:
         return result["ContentLength"], result["ETag"]
 
     @tracked
-    def promote(self, key, kind="derived"):
-        target = validate(new_key(kind))
+    def promote(self, key, kind="derived", *, target=None):
+        target = validate(new_key(kind)) if target is None else validate(target, kind)
         source = {"Bucket": self.bucket, "Key": validate(key, "stage")}
         size, etag = self.stat(key)
         self.client.copy(source, self.bucket, target, ExtraArgs={"CopySourceIfMatch": etag})

@@ -29,7 +29,8 @@ from indexer.providers.local import (
     stop,
 )
 from indexer.search.coverage import active_cues
-from indexer.storage import store
+from indexer.storage import discard, store
+from indexer.storage.base import new_key
 from indexer.storage.local import Local
 from indexer.telemetry import emit, tracked
 from indexer.worker.progress import environment
@@ -127,7 +128,7 @@ def recognize(target, language, duration):
 
 
 @tracked
-def prepare(rev, side, language, report):
+def prepare(rev, side, language, report, save):
     backend = store()
     with TemporaryDirectory() as scratch:
         path = Path(scratch) / "source"
@@ -150,9 +151,7 @@ def prepare(rev, side, language, report):
                 raise ValueError("Invalid source time")
         elif audio:
             language, cues = recognize(target, language, rev.duration_ms)
-        with target.open("rb") as stream:
-            key = backend.promote(backend.put_staged(stream))
-        size, version = backend.stat(key)
+        key, size, version = save(target)
         return (
             info,
             language,
@@ -229,16 +228,59 @@ async def encode_features(texts, path, duration, progress, cuts, vectors):
         stop()
 
 
+async def save_preview(job, reservation, path):
+    task, stage, target = reservation
+    backend = store()
+
+    def write():
+        with path.open("rb") as stream:
+            key = backend.promote(backend.put_staged(stream, key=stage), target=target)
+        return key, *backend.stat(key)
+
+    # Keep a sweep from unlinking either object while the storage adapter
+    # writes. Only the reservation is locked, never the job or library.
+    async with engine.begin() as db:
+        d = t.disposals.c
+        if not await db.scalar(
+            select(d.id).where(d.id == task, d.attempt_id == job.attempt_id).with_for_update()
+        ) or not await db.scalar(select(t.jobs.c.id).where(fenced(job))):
+            raise Conflict
+        writer = asyncio.create_task(asyncio.to_thread(write))
+        try:
+            return await asyncio.shield(writer)
+        except asyncio.CancelledError:
+            # Cancellation does not interrupt a blocking object-store write.
+            await writer
+            raise
+
+
 async def index(job):
+    reservation = None
+    if job.stage not in ("reindex", "frames", "embeddings"):
+        stage, target = new_key(), new_key("derived")
+        async with engine.begin() as db:
+            task = await discard.queue(db, job, [stage, target], attempt_id=job.attempt_id)
+        reservation = task, stage, target
+    try:
+        await run_index(job, reservation)
+    except BaseException:
+        if reservation:
+            await discard.drain(reservation[0], failed_attempt=job.attempt_id)
+        raise
+
+
+async def run_index(job, reservation):
     with (
         SpooledTemporaryFile(max_size=16 << 20) as frames,
         SpooledTemporaryFile(max_size=4 << 20) as timeline,
         SpooledTemporaryFile(max_size=4 << 20) as clip_file,
     ):
-        await build_index(job, FrameStage(frames), OutlineStage(timeline), FrameStage(clip_file))
+        await build_index(
+            job, FrameStage(frames), OutlineStage(timeline), FrameStage(clip_file), reservation
+        )
 
 
-async def build_index(job, vectors, outline, clip_vectors):
+async def build_index(job, vectors, outline, clip_vectors, reservation):
     async with engine.begin() as db:
         if not await decide(db, job, job.revision_id, "process", None, job.epoch):
             raise ValueError("Missing review")
@@ -293,7 +335,7 @@ async def build_index(job, vectors, outline, clip_vectors):
 
     await progress("job.preparing")
     backend = store()
-    rebuilding = job.stage in ("reindex", "frames", "embeddings")
+    rebuilding = reservation is None
     projected: list = []
     if rebuilding:
         if (
@@ -321,8 +363,14 @@ async def build_index(job, vectors, outline, clip_vectors):
             if side or not cues:
                 raise ValueError("Preserve existing transcript")
     else:
+
+        def save(path):
+            return asyncio.run_coroutine_threadsafe(
+                save_preview(job, reservation, path), loop
+            ).result()
+
         info, language, cues, rendition = await asyncio.to_thread(
-            prepare, rev, side, original_language, report
+            prepare, rev, side, original_language, report, save
         )
     method = "srt-1" if side else "playback" if job.stage == "playback" else speech_codec()
     texts = []
@@ -395,6 +443,13 @@ async def build_index(job, vectors, outline, clip_vectors):
         if job.stage == "frames":
             return
         if not rebuilding:
+            d = t.disposals.c
+            if not await db.scalar(
+                t.disposals.delete()
+                .where(d.id == reservation[0], d.attempt_id == job.attempt_id)
+                .returning(d.id)
+            ):
+                raise Conflict
             await db.execute(t.renditions.insert().values(**source, **rendition))
         else:
             if await db.scalar(

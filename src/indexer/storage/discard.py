@@ -1,4 +1,4 @@
-"""Delete unreachable transfer objects only after the owning transaction commits."""
+"""Collect discarded uploads and unpublished objects after transaction commit."""
 
 import asyncio
 import logging
@@ -41,12 +41,29 @@ def remove(keys):
             backend.client.delete_object(Bucket=backend.bucket, Key=key)
 
 
-async def drain(task=None):
+async def drain(task=None, *, failed_attempt=None):
     d = t.disposals.c
+    a, j = t.attempts.c, t.jobs.c
+    live = (
+        select(a.id)
+        .join(t.jobs, a.job_id == j.id)
+        .where(
+            a.id == d.attempt_id,
+            a.token == j.token,
+            j.state == "running",
+            j.expiry > func.clock_timestamp(),
+        )
+        .exists()
+    )
+    eligible = d.attempt_id.is_(None) | ~live
+    if failed_attempt is not None:
+        # A failed caller may release only its own reservation, even while
+        # it still holds the job lease. Publication removes this row atomically.
+        eligible = (d.id == task) & (d.attempt_id == failed_attempt)
     async with engine.begin() as db:
         query = (
             select(t.disposals)
-            .where(d.backend == settings.object_backend, d.attempt_id.is_(None))
+            .where(d.backend == settings.object_backend, eligible)
             .order_by(d.created_at)
             .limit(10)
             .with_for_update(skip_locked=True)

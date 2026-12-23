@@ -19,8 +19,8 @@ class Local:
         return self.root / validate(key)
 
     @tracked
-    def put_staged(self, stream):
-        key = new_key()
+    def put_staged(self, stream, *, key=None):
+        key = new_key() if key is None else validate(key, "stage")
         target = self.path(key)
         target.parent.mkdir(exist_ok=True, parents=True)
         with target.open("xb") as out:
@@ -30,8 +30,8 @@ class Local:
         return key
 
     @tracked
-    def promote(self, key, kind="derived"):
-        target = new_key(kind)
+    def promote(self, key, kind="derived", *, target=None):
+        target = new_key(kind) if target is None else validate(target, kind)
         dest = self.path(target)
         dest.parent.mkdir(exist_ok=True, parents=True)
         self.path(validate(key, "stage")).rename(dest)

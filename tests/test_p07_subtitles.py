@@ -97,3 +97,93 @@ async def test_long_cue_batch_preserves_every_reference_in_order():
     empty = Capture()
     assert await save_cues(empty, job, [], uuid4(), uuid4(), "asr", "en", False) == []
     assert empty.calls == 0
+
+
+def test_preview_ownership_follows_publication(transfer, monkeypatch, tmp_path):
+    import asyncio
+    from pathlib import Path
+    from uuid import UUID
+
+    from sqlalchemy import func, select
+
+    from indexer.db import tables as t
+    from indexer.db.session import engine
+    from indexer.storage import discard
+    from indexer.storage.base import new_key
+    from indexer.storage.local import Local
+    from indexer.worker import scheduler
+    from indexer.worker.stages import index as stage
+
+    client, root, send = transfer
+    _, _, finish = send(Path(".local/fixtures/lantern.mp4").read_bytes())
+    url = root + "/videos/" + finish()["video_id"]
+    result = (
+        client.post(
+            url + "/review",
+            json={"expected_revision": 0, "decision": "reviewed_local_nonpersonal"},
+            headers={"Idempotency-Key": "preview"},
+        )
+        .raise_for_status()
+        .json()
+    )
+
+    async def fail(*args):
+        raise RuntimeError("injected failure")
+
+    promote = Local.promote
+
+    def fail_after_write(*args, **kwargs):
+        promote(*args, **kwargs)
+        raise RuntimeError("injected failure")
+
+    async def exercise():
+        job = await scheduler.claim("first", UUID(result["job_id"]))
+        for module, name, failure in [
+            (Local, "promote", fail_after_write),
+            (stage, "encode_features", fail),
+            (scheduler, "finish", fail),
+        ]:
+            with monkeypatch.context() as patch:
+                patch.setattr(module, name, failure)
+                with pytest.raises(RuntimeError, match="injected failure"):
+                    await stage.index(job)
+            assert not list((tmp_path / "derived").glob("*"))
+            assert not list((tmp_path / "stage").glob("*"))
+
+        # A crashed worker cannot run its own cleanup. A sweep must skip an
+        # active owner, then collect the abandoned copy after lease loss.
+        orphan = new_key("derived")
+        (tmp_path / orphan).write_bytes(b"abandoned")
+        async with engine.begin() as db:
+            task = await discard.queue(db, job, [orphan], attempt_id=job.attempt_id)
+        await discard.drain(task)
+        assert (tmp_path / orphan).exists()
+        async with engine.begin() as db:
+            await db.execute(t.jobs.update().where(t.jobs.c.id == job.id).values(expiry=func.now()))
+        retry = await scheduler.claim("next", job.id)
+        await discard.drain(task)
+        assert not (tmp_path / orphan).exists()
+        await stage.index(retry)
+        async with engine.begin() as db:
+            assert not await db.scalar(
+                select(t.disposals.c.id).where(
+                    t.disposals.c.attempt_id.in_([job.attempt_id, retry.attempt_id])
+                )
+            )
+            key = (
+                await db.execute(
+                    select(t.renditions.c.object_ref).where(
+                        t.renditions.c.revision_id == retry.revision_id
+                    )
+                )
+            ).scalar_one()
+            assert (
+                await db.execute(
+                    select(t.receipts.c.id).where(t.receipts.c.work_key == job.work_key)
+                )
+            ).scalar_one()
+        assert list((tmp_path / "derived").glob("*")) == [tmp_path / key]
+
+    asyncio.run(exercise())
+    client.delete(url).raise_for_status()
+    assert not list((tmp_path / "derived").glob("*"))

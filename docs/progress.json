@@ -260,7 +260,7 @@
             "tests/test_p07_subtitles.py"
           ],
           "exit": 0,
-          "seconds": 3.5
+          "seconds": 8.469
         },
         {
           "command": [
@@ -273,13 +273,14 @@
             "p07"
           ],
           "exit": 0,
-          "seconds": 62.031
+          "seconds": 27.062
         }
       ],
       "blocked_by": [
-        "Production intake, arbitrary codecs, provider failures during publication and long-running recovery remain open."
+        "Production intake, arbitrary codecs, provider failures during publication and long-running recovery remain open.",
+        "Process termination during multipart object storage writes and cross-host reconciliation remain unqualified."
       ],
-      "revision_or_diff_id": "0005de1a96ca660c45bb58d8e9c44ed7c3bb778cd4d42f440d36ce6877dadadb",
+      "revision_or_diff_id": "5b0a6906c3ecea5268e2708048adb376e61d0e185fc8074ba90aafddd6c3374f",
       "receipt": "docs/receipts/P07.md"
     },
     "P08": {
