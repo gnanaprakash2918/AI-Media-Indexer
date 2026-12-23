@@ -14,34 +14,49 @@ from tools.seed import identity, seed
 
 async def test_latest_job_events_use_scoped_resource_index_with_generic_plans(monkeypatch):
     from sqlalchemy import text
-    from sqlalchemy.dialects import postgresql
 
     from indexer.api.routes.jobs import listing
 
     monkeypatch.setattr(settings, "auth_mode", "local")
     scope = {"tenant_id": uuid4(), "library_id": uuid4()}
     statement = listing(dict(scope, epoch=0, role="reviewer"))
-    compiled = statement.compile(dialect=postgresql.dialect())
+    compiled = statement.compile(
+        dialect=engine.dialect, compile_kwargs={"render_postcompile": True}
+    )
     # The indexed JSON property must remain fixed even in prepared statements.
-    # The actual resource and tenant identifiers stay fully parameterized.
+    # The library scope stays parameterized.
     assert "resource" not in compiled.params.values()
     assert str(compiled).count("->> 'resource'") == 2
     assert scope["library_id"] in compiled.params.values()
     async with engine.connect() as db:
-        await db.execute(text("set local plan_cache_mode = force_generic_plan"))
-        await db.execute(text("set local enable_seqscan = off"))
-        # Check index eligibility independently of the fixture's size and statistics.
-        result = await db.execute(
-            text("""
-            explain (costs off)
-            select topic from outbox
-            where tenant_id=:tenant_id and library_id=:library_id
-              and payload ->> 'resource' = :resource
-            order by seq desc limit 1
-        """),
-            dict(scope, resource=str(uuid4())),
+        # A small shared outbox can favor the sequence index. Copy the migrated
+        # indexes and give the planner a selective, repeatable event history.
+        await db.exec_driver_sql(
+            "create temp table outbox (like public.outbox including all) on commit drop"
         )
-        assert "outbox_resource_seq" in "\n".join(result.scalars())
+        await db.execute(
+            text("""
+                insert into pg_temp.outbox (tenant_id, library_id, seq, topic, payload)
+                select :tenant_id, :library_id, i, 'job.frames',
+                       jsonb_build_object('resource', gen_random_uuid())
+                from generate_series(1, 4096) as events(i)
+            """),
+            scope,
+        )
+        await db.exec_driver_sql("analyze pg_temp.outbox")
+
+        # EXPLAIN EXECUTE plans the real listing. A forced generic plan ignores
+        # argument values, so NULLs suffice for the statement's bind slots.
+        await db.exec_driver_sql("set local plan_cache_mode = force_generic_plan")
+        await db.exec_driver_sql(f"prepare job_listing as {compiled}")
+        args = ", ".join("NULL" for _ in compiled.positiontup)
+        result = await db.exec_driver_sql(f"explain (costs off) execute job_listing({args})")
+        # LIKE assigns new index names. Both stage and measurement must use
+        # the resource in the scoped index condition, before any row filtering.
+        plan = list(result.scalars())
+        lookups = [line for line in plan if "Index Cond:" in line and "->> 'resource'" in line]
+        assert len(lookups) == 2, plan
+        assert all("tenant_id" in line and "library_id" in line for line in lookups), plan
 
 
 async def test_resume_after_worker_exit_requeues_only_an_expired_attempt(monkeypatch):

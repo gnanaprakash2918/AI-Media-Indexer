@@ -22,7 +22,9 @@ export async function enter(page: Page) {
   await expect(
     page.getByLabel("Library", { exact: true }).locator("option:checked"),
   ).toHaveText("Studio");
-  await expect(page.getByRole("heading", { name: "Recordings" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Recordings", exact: true }),
+  ).toBeVisible();
 }
 export async function review(page: Page) {
   await page

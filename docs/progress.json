@@ -725,7 +725,7 @@
             "tests/test_p25_jobs.py"
           ],
           "exit": 0,
-          "seconds": 4.797
+          "seconds": 6.094
         },
         {
           "command": [
@@ -738,14 +738,14 @@
             "p25"
           ],
           "exit": 0,
-          "seconds": 32.265
+          "seconds": 38.891
         }
       ],
       "blocked_by": [
         "Live connectors, lag and retention, stage coverage ranges, extended reconnect replay and cross-device progress remain open.",
         "Index build duration and write overhead at production scale and extended queue history remain unqualified."
       ],
-      "revision_or_diff_id": "6ddb921f81c53da5444118ddde3ecfb2efbaf352028151bf801b0f0d69f76d0e",
+      "revision_or_diff_id": "987b8e352077142436ea78a48ddd4e07c30b07b0aa1f09f1633c068f0ea74c99",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {

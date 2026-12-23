@@ -1,5 +1,22 @@
 import { test, expect, type Page } from "@playwright/test";
-import { enter } from "./studio";
+import { enter, indexFixture } from "./studio";
+
+// Running P25 on its own starts with a seeded library but no P07 upload.
+test.beforeAll(async ({ request }) => {
+  test.setTimeout(90000);
+  const session = await request.post("/api/v1/local/session", {
+    headers: { "X-Indexer": "1" },
+  });
+  await expect(session).toBeOK();
+  const { memberships } = await session.json();
+  const videos = await request.get(
+    `/api/v1/libraries/${memberships[0].id}/videos`,
+  );
+  await expect(videos).toBeOK();
+  const { items } = await videos.json();
+  if (!items.some((item: { title: string }) => item.title === "lantern.mp4"))
+    indexFixture();
+});
 
 test("job polling sleeps in a hidden tab and refreshes on return", async ({
   page,
