@@ -7,6 +7,7 @@ import os
 import shutil
 import time
 from pathlib import Path
+from uuid import uuid4
 
 # Provider environments run from the checkout without installing the main app.
 from src.indexer.providers import model_files
@@ -99,6 +100,14 @@ def download(channel, cache=None):
                 raise ValueError(f"Existing file differs: {name}")
             continue
         part = target.with_suffix(target.suffix + ".part")
+        if part.is_file() and part.stat().st_size >= entry["size"]:
+            if verify(part, entry):
+                part.rename(target)
+                continue
+            # A range request cannot repair a full-sized corrupt download.
+            # Retain it separately and allow a single fresh, verified fetch.
+            part.rename(part.with_name(f"{part.name}.invalid-{uuid4().hex}"))
+            print("Set aside invalid partial download", name, flush=True)
         if cache and verify(cache / name, entry):
             print("Verified local copy", name, flush=True)
             shutil.copyfile(cache / name, part)

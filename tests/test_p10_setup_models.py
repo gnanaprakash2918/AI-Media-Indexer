@@ -218,3 +218,42 @@ def test_rejects_unsafe_selection_before_writing(workspace):
     with pytest.raises(ValueError, match="Invalid local model selection"):
         setup.main(["install", "reranker"])
     assert not (weights.ROOT / "reranker/outside").exists()
+
+
+@pytest.mark.parametrize(
+    "partial", [b"X" * 16, b"too much data for this file", b"speech/", b"speech/model.bin"]
+)
+def test_download_recovers_corruption_and_resumes_prefix(workspace, monkeypatch, partial):
+    from contextlib import contextmanager
+
+    import httpx
+
+    setup.main(["install", "speech", "--from-dir", "bundle"])
+    target = weights.directory("speech") / "model.bin"
+    data = target.read_bytes()
+    target.unlink()
+    part = target.with_suffix(".bin.part")
+    part.write_bytes(partial)
+    calls = []
+
+    @contextmanager
+    def stream(method, url, *, headers, **kwargs):
+        assert method == "GET" and url.endswith("/model.bin")
+        calls.append(headers["Range"])
+        start = int(headers["Range"].split("=")[1].rstrip("-"))
+        yield httpx.Response(
+            206,
+            headers={"Content-Range": f"bytes {start}-{len(data) - 1}/{len(data)}"},
+            content=data[start:],
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    setup.main(["install", "speech"])
+    assert target.read_bytes() == data and not part.exists()
+    if data == partial:
+        assert not calls
+    elif data.startswith(partial):
+        assert calls == [f"bytes={len(partial)}-"]
+    else:
+        assert calls == ["bytes=0-"]
+        assert [p.read_bytes() for p in part.parent.glob("model.bin.part.invalid-*")] == [partial]
