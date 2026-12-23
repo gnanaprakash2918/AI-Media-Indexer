@@ -67,20 +67,28 @@ async def reindex(
             .where(t.observations.c.revision_id == rev)
         ):
             raise HTTPException(409)
-    current = await db.scalar(
-        select(t.jobs.c.id).where(
-            t.jobs.c.revision_id == rev,
-            ~ingest_analysis(),
-            t.jobs.c.state.in_(["ready", "running", "retry_wait", "paused"]),
+    stage = "frames" if body.frames_only else "embeddings" if body.embeddings_only else "reindex"
+    j = t.jobs.c
+    # The revision lock serializes competing rebuild requests. Analysis
+    # jobs can run independently and never satisfy a rebuild request.
+    current = await db.execute(
+        select(j.id, j.stage, j.input_version).where(
+            within(t.jobs, user),
+            j.epoch == user["epoch"],
+            j.revision_id == rev,
+            j.stage.in_(("playback", "subtitle", "transcribe", "frames", "embeddings", "reindex")),
+            j.state.in_(["ready", "running", "retry_wait", "paused"]),
         )
     )
-    if current:
-        return {"job_id": current}
+    for active in current:
+        if active.stage != stage or active.input_version.partition(":")[0] != body.language:
+            raise HTTPException(409, "Another indexing operation is pending for this recording")
+        return {"job_id": active.id}
     job = await enqueue(
         db,
         user,
         user["epoch"],
-        "frames" if body.frames_only else "embeddings" if body.embeddings_only else "reindex",
+        stage,
         body.language + ":" + str(idempotency_key),
         rev,
     )

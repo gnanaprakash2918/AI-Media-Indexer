@@ -112,3 +112,88 @@ async def test_resume_list_filters_scope_live_workers_and_replaced_failures(monk
             assert response["state"] == "ready" and response["id"] == item["id"]
         [updated] = await pending(owner)
         assert updated["resumable"] == []
+
+
+async def test_rebuild_never_substitutes_analysis_or_another_operation(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    from sqlalchemy import select
+
+    from indexer.providers.local import speech_codec
+
+    await seed()
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    monkeypatch.setattr(settings, "object_backend", "local")
+    monkeypatch.setattr(recordings, "enabled", lambda *args: True)
+    monkeypatch.setattr(recordings, "speech_enabled", lambda: True)
+    scope = {"tenant_id": identity("tenantStudio"), "library_id": identity("Studio")}
+    video, rev = uuid4(), uuid4()
+    async with engine.connect() as db:
+        epoch = await db.scalar(
+            select(t.libraries.c.epoch).where(t.libraries.c.id == scope["library_id"])
+        )
+        owner = dict(scope, epoch=epoch, role="reviewer")
+        await db.execute(
+            t.sources.insert().values(
+                **scope, id=video, title="Rebuild", kind="video", state="published"
+            )
+        )
+        await db.execute(
+            t.revisions.insert().values(
+                **scope,
+                id=rev,
+                video_id=video,
+                version=1,
+                object_ref=str(rev),
+                object_version="1",
+                size=1,
+                content_digest="0" * 64,
+                duration_ms=4000,
+            )
+        )
+        await db.execute(
+            t.reviews.insert().values(
+                **scope,
+                revision_id=rev,
+                start_ms=0,
+                end_ms=4000,
+                modality="all",
+                decision="nonpersonal",
+                reviewer=identity("reviewer"),
+                purpose="process",
+                epoch=epoch,
+            )
+        )
+        await db.execute(
+            t.streams.insert().values(
+                **scope,
+                revision_id=rev,
+                kind="subtitle",
+                codec=speech_codec(),
+                tb_num=1,
+                tb_den=1000,
+                details={},
+            )
+        )
+
+        async def request(**options):
+            return (
+                await recordings.reindex(video, recordings.Reindex(**options), uuid4(), owner, db)
+            )["job_id"]
+
+        other = [
+            await enqueue(db, owner, epoch, kind, str(uuid4()), rev) for kind in ("scene", "mask")
+        ]
+        other.append(await enqueue(db, owner, epoch - 1, "frames", "und:old", rev))
+        frames = await request(frames_only=True)
+        assert frames not in other and await request(frames_only=True) == frames
+        for options in [{"embeddings_only": True}, {"language": "en"}]:
+            with pytest.raises(HTTPException) as conflict:
+                await request(**options)
+            assert conflict.value.status_code == 409
+        await db.execute(t.jobs.update().where(t.jobs.c.id == frames).values(state="committed"))
+        speech = await request(language="en")
+        assert speech != frames and speech == await request(language="en")
+        with pytest.raises(HTTPException) as conflict:
+            await request(language="ta")
+        assert conflict.value.status_code == 409
