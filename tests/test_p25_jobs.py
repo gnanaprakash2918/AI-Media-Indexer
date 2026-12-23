@@ -210,7 +210,7 @@ async def test_reconnect_resets_a_lost_cursor_and_rechecks_role(monkeypatch):
     from datetime import timedelta
     from types import SimpleNamespace
 
-    from sqlalchemy import func
+    from sqlalchemy import event, func
 
     from indexer.api.routes import jobs as routes
 
@@ -259,6 +259,45 @@ async def test_reconnect_resets_a_lost_cursor_and_rechecks_role(monkeypatch):
             assert await anext(feed) == ": heartbeat\n\n"
         finally:
             await feed.aclose()
+
+        # The cursor itself stays in the result to detect expiry. An idle
+        # check should not fetch the preceding 99 payloads again.
+        ids = [uuid4() for _ in range(104)]
+        await db.execute(
+            t.outbox.insert(),
+            [
+                {
+                    "tenant_id": tenant,
+                    "library_id": library,
+                    "id": key,
+                    "seq": i + 1,
+                    "topic": "job.measured" if i == 102 else "job.progress",
+                    "payload": {"epoch": "0"},
+                }
+                for i, key in enumerate(ids)
+            ],
+        )
+        reads = []
+
+        def rows_read(conn, cursor, statement, *args):
+            if "FROM outbox" in statement:
+                reads.append(cursor.rowcount)
+
+        event.listen(db.sync_connection, "after_cursor_execute", rows_read)
+        for index, expected, count in [
+            (103, [": heartbeat"], 1),
+            (100, [str(ids[101]), str(ids[103]), ": heartbeat"], 3),
+            (102, ["snapshot.required"], 100),
+            (0, ["snapshot.required"], 100),
+        ]:
+            request.headers["Last-Event-ID"] = str(ids[index])
+            feed = (await routes.events(request, library)).body_iterator
+            try:
+                for value in expected:
+                    assert value in await anext(feed)
+                assert reads.pop() == count
+            finally:
+                await feed.aclose()
 
         request.headers.clear()
         feed = (await routes.events(request, library)).body_iterator

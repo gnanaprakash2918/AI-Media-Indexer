@@ -779,11 +779,20 @@ export function Queue({
           );
         }
       } finally {
-        if (!signal.aborted) timer = window.setTimeout(load, job ? 1800 : 4000);
+        if (!signal.aborted && !document.hidden)
+          timer = window.setTimeout(load, job ? 1800 : 4000);
       }
     }
-    load();
+    // The workspace keeps listening for access changes even in the background.
+    // Restart this effect on return so an older in-flight read cannot win.
+    function visibilityChanged() {
+      clearTimeout(timer);
+      if (!document.hidden) refresh((n) => n + 1);
+    }
+    document.addEventListener("visibilitychange", visibilityChanged);
+    if (!document.hidden) void load();
     return () => {
+      document.removeEventListener("visibilitychange", visibilityChanged);
       controller.abort();
       clearTimeout(timer);
     };

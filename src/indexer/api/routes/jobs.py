@@ -327,7 +327,7 @@ async def events(request: Request, library_id: UUID):
         if not initial:
             raise HTTPException(404)
 
-    async def snapshot():
+    async def snapshot(cursor):
         async with engine.begin() as db:
             active = await db.scalar(
                 select(t.sessions.c.id).where(
@@ -341,7 +341,7 @@ async def events(request: Request, library_id: UUID):
             if lib.role != initial[0].role or lib.epoch != initial[0].epoch:
                 return None
             # Private events, samples and expired epochs must not consume the replay window.
-            stream = select(t.outbox).where(
+            stream = select(t.outbox.c.id, t.outbox.c.topic, t.outbox.c.payload).where(
                 t.outbox.c.topic.not_in([TOPIC, "job.measured"]),
                 t.outbox.c.library_id == lib.id,
                 t.outbox.c.tenant_id == lib.tenant_id,
@@ -349,13 +349,29 @@ async def events(request: Request, library_id: UUID):
             )
             if lib.role not in ("reviewer", "operator"):
                 stream = stream.where(t.outbox.c.topic == "policy.changed")
+            if cursor:
+                # Include the cursor row so the replay loop can distinguish an
+                # idle feed from an expired window. Resolve it only within the
+                # same visible stream. Unknown IDs use the normal reset path.
+                try:
+                    key = UUID(cursor)
+                except ValueError:
+                    pass
+                else:
+                    prior = (
+                        stream.with_only_columns(t.outbox.c.seq)
+                        .where(t.outbox.c.id == key)
+                        .correlate(None)
+                        .scalar_subquery()
+                    )
+                    stream = stream.where(t.outbox.c.seq >= func.coalesce(prior, 0))
             return (await db.execute(stream.order_by(t.outbox.c.seq.desc()).limit(100))).all()
 
     async def feed():
         cursor = request.headers.get("Last-Event-ID")
         idle = 0
         while not await request.is_disconnected():
-            rows = await snapshot()
+            rows = await snapshot(cursor)
             if rows is None:
                 yield "event: policy.changed\ndata: {}\n\n"
                 return

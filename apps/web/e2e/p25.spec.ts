@@ -1,6 +1,37 @@
 import { test, expect, type Page } from "@playwright/test";
 import { enter } from "./studio";
 
+test("job polling sleeps in a hidden tab and refreshes on return", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let loads = 0;
+  await page.route("**/jobs?*", (route) => {
+    loads++;
+    return route.fulfill({ json: { items: [], by_video: true } });
+  });
+  await enter(page);
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Finished" })).toBeVisible();
+  await expect.poll(() => loads).toBe(1);
+  const hide = (hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await hide(true);
+  await page.clock.fastForward(15000);
+  await page.evaluate(async () => (await fetch("/health/live")).ok);
+  expect(loads).toBe(1);
+  await hide(false);
+  await expect.poll(() => loads).toBe(2);
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await hide(true);
+  await hide(false);
+  await page.clock.fastForward(10000);
+  expect(loads).toBe(2);
+});
+
 test("reindex a silent video from the dashboard or review and follow live clip progress", async ({
   page,
 }) => {
