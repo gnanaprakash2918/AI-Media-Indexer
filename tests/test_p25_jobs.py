@@ -12,6 +12,38 @@ from indexer.worker.scheduler import enqueue
 from tools.seed import identity, seed
 
 
+async def test_latest_job_events_use_scoped_resource_index_with_generic_plans(monkeypatch):
+    from sqlalchemy import text
+    from sqlalchemy.dialects import postgresql
+
+    from indexer.api.routes.jobs import listing
+
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    scope = {"tenant_id": uuid4(), "library_id": uuid4()}
+    statement = listing(dict(scope, epoch=0, role="reviewer"))
+    compiled = statement.compile(dialect=postgresql.dialect())
+    # The indexed JSON property must remain fixed even in prepared statements.
+    # The actual resource and tenant identifiers stay fully parameterized.
+    assert "resource" not in compiled.params.values()
+    assert str(compiled).count("->> 'resource'") == 2
+    assert scope["library_id"] in compiled.params.values()
+    async with engine.connect() as db:
+        await db.execute(text("set local plan_cache_mode = force_generic_plan"))
+        await db.execute(text("set local enable_seqscan = off"))
+        # Check index eligibility independently of the fixture's size and statistics.
+        result = await db.execute(
+            text("""
+            explain (costs off)
+            select topic from outbox
+            where tenant_id=:tenant_id and library_id=:library_id
+              and payload ->> 'resource' = :resource
+            order by seq desc limit 1
+        """),
+            dict(scope, resource=str(uuid4())),
+        )
+        assert "outbox_resource_seq" in "\n".join(result.scalars())
+
+
 async def test_resume_after_worker_exit_requeues_only_an_expired_attempt(monkeypatch):
     from datetime import timedelta
 

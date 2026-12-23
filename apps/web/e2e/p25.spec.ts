@@ -5,6 +5,8 @@ test("job polling sleeps in a hidden tab and refreshes on return", async ({
   page,
 }) => {
   await page.clock.install();
+  // A replayed job event is independent of the polling timer under test.
+  await page.route("**/events", (route) => route.fulfill({ status: 204 }));
   let loads = 0;
   await page.route("**/jobs?*", (route) => {
     loads++;
@@ -26,6 +28,7 @@ test("job polling sleeps in a hidden tab and refreshes on return", async ({
   await hide(false);
   await expect.poll(() => loads).toBe(2);
   await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Recordings" })).toBeVisible();
   await hide(true);
   await hide(false);
   await page.clock.fastForward(10000);

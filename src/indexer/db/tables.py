@@ -260,6 +260,14 @@ outbox = scoped(
     col("payload", JSONB),
     optional("sent_at", DateTime(timezone=True)),
     unique("seq"),
+    # Migration 021 owns this index, including fresh installs through 002.
+    Index(
+        "outbox_resource_seq",
+        "tenant_id",
+        "library_id",
+        text("(payload ->> 'resource')"),
+        "seq",
+    ).ddl_if(callable_=lambda *args, **kwargs: False),
 )
 invalidations = scoped(2, "invalidations", counter("epoch"), col("resource_ref", Uuid))
 

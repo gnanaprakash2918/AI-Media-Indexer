@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import Text, func, select, true
+from sqlalchemy import Text, func, literal_column, select, true
 
 from indexer.api.deps import (
     current,
@@ -90,10 +90,18 @@ def listing(user):
         within(t.jobs, user), j.epoch == user["epoch"]
     )
     if recording_access(user):
+        # Keep the JSON property constant so a generic prepared plan can match
+        # the expression in outbox_resource_seq. Resource values stay scoped.
+        resource = t.outbox.c.payload[literal_column("'resource'")].astext
+        attempt = (
+            within(t.outbox, user),
+            resource == func.cast(j.id, Text),
+            t.outbox.c.created_at >= t.attempts.c.started_at,
+        )
         latest = (
             select(t.outbox.c.topic)
             .where(
-                within(t.outbox, user),
+                *attempt,
                 t.outbox.c.topic.in_(
                     [
                         "job.preparing",
@@ -105,8 +113,6 @@ def listing(user):
                         "job.publishing",
                     ]
                 ),
-                t.outbox.c.payload["resource"].astext == func.cast(j.id, Text),
-                t.outbox.c.created_at >= t.attempts.c.started_at,
             )
             .order_by(t.outbox.c.seq.desc())
             .limit(1)
@@ -129,12 +135,7 @@ def listing(user):
                 t.receipts.c.row_count,
                 latest.label("step"),
                 select(t.outbox.c.payload["measurement"])
-                .where(
-                    within(t.outbox, user),
-                    t.outbox.c.topic == "job.measured",
-                    t.outbox.c.payload["resource"].astext == func.cast(j.id, Text),
-                    t.outbox.c.created_at >= t.attempts.c.started_at,
-                )
+                .where(*attempt, t.outbox.c.topic == "job.measured")
                 .order_by(t.outbox.c.seq.desc())
                 .limit(1)
                 .correlate(t.jobs, t.attempts)
