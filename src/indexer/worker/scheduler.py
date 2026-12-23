@@ -8,8 +8,8 @@ from uuid import uuid4
 from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from indexer.api.deps import scope, within
 from indexer.db import tables as t
+from indexer.db.scope import scope, within
 from indexer.db.session import engine
 from indexer.domain.errors import Conflict
 from indexer.policy.decide import decide

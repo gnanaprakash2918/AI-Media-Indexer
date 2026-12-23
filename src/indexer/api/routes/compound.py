@@ -18,11 +18,11 @@ from indexer.providers import grounding
 from indexer.providers.local import enabled, image_space, rank, unpack
 from indexer.search import compound, explain, rerank
 from indexer.search.agent import evaluate, evaluate_action
+from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
 from indexer.telemetry import emit, tracked
 
 from . import track_labels
-from .search import snapshot
 from .tracks import published, recordings
 
 

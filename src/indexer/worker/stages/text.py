@@ -1,7 +1,7 @@
 from sqlalchemy.dialects.postgresql import insert
 
-from indexer.api.deps import scope
 from indexer.db import tables as t
+from indexer.db.scope import scope
 from indexer.providers.local import rank, text_space
 from indexer.telemetry import tracked
 

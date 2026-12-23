@@ -15,10 +15,9 @@ from indexer.domain.types import Contract
 from indexer.media.boundaries import VERSION
 from indexer.policy.decide import decide_many
 from indexer.search.coverage import active_cues
+from indexer.search.sources import snapshot
 from indexer.worker.scheduler import digest
 from indexer.worker.scheduler import event as log_event
-
-from .search import snapshot
 
 
 def edit_edges(chapter, edges, action, at):

@@ -7,8 +7,8 @@ from itertools import batched
 import numpy as np
 from av.video.reformatter import VideoReformatter
 
-from indexer.api.deps import scope, within
 from indexer.db import tables as t
+from indexer.db.scope import scope, within
 from indexer.media.decode import frames
 from indexer.providers.local import image_space, rank
 from indexer.telemetry import tracked

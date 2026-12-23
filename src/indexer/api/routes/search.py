@@ -19,12 +19,13 @@ from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
 from indexer.search import explain, rerank
 from indexer.search.aggregate import parse_measure
+from indexer.search.cues import projected_revision, projected_text
 from indexer.search.parse import parse_subtitles
+from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
 from indexer.telemetry import emit, tracked
 
 from .jobs import resumable_jobs
-from .review import projected_revision, projected_text
 
 
 class Filters(Contract):
@@ -49,14 +50,6 @@ v = t.sources.c
 r = t.revisions.c
 pub = t.publications.c
 CATALOG_BATCH = 512
-
-
-async def snapshot(db, user):
-    return await db.scalar(
-        select(t.libraries.c.active_generation_id)
-        .where(t.libraries.c.id == user["library_id"], t.libraries.c.epoch == user["epoch"])
-        .with_for_update(read=True)
-    )
 
 
 @library.get("/videos")

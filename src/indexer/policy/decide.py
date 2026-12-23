@@ -1,7 +1,7 @@
 from sqlalchemy import exists, func, select
 
-from indexer.api.deps import within
 from indexer.db import tables as t
+from indexer.db.scope import within
 from indexer.telemetry import decision
 
 

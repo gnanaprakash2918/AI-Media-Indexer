@@ -9,8 +9,7 @@ from indexer.api.deps import latest_revision, library, require, transaction, wit
 from indexer.db import tables as t
 from indexer.db.session import settings
 from indexer.providers.local import image_space
-
-from .search import snapshot
+from indexer.search.sources import snapshot
 
 
 def approved(user, video):

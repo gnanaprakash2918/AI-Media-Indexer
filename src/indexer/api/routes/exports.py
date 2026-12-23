@@ -15,10 +15,10 @@ from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.tracks import permitted
+from indexer.search.cues import projected_revision, projected_text
+from indexer.search.sources import snapshot
 from indexer.worker.scheduler import digest
 
-from .review import projected_revision, projected_text
-from .search import snapshot
 from .tracks import recordings
 
 Format = Literal["srt", "vtt", "csv", "json", "txt"]

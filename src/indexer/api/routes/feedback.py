@@ -13,8 +13,7 @@ from indexer.api.deps import latest_revision, library, require, scope, transacti
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide
-
-from .search import snapshot
+from indexer.search.sources import snapshot
 
 CHANNELS = ("visual", "transcript", "combined", "tracks")
 a = t.audit.c

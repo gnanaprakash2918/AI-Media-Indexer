@@ -599,17 +599,19 @@
             "pytest",
             "-q",
             "tests/test_p21_predicates.py",
+            "tests/test_p21_sequence.py",
             "tests/test_p21_agent.py",
             "tests/test_p21_aggregate.py"
           ],
           "exit": 0,
-          "seconds": 5.172
+          "seconds": 4.203
         }
       ],
       "blocked_by": [
-        "The first GPU run used the old server process. Live race verification, calibration and multilingual real-media evidence remain open."
+        "The first GPU run used the old server process. Live race verification, calibration and multilingual real-media evidence remain open.",
+        "Dense hour-long evidence, multi-tenant contention, track lookup fan-out and exhaustive query budgets need further qualification."
       ],
-      "revision_or_diff_id": "1b4a9ff240eb6ff5d5b7ea9f212f0756b58ce2ce45e7c5a4f95a98fc24523e50",
+      "revision_or_diff_id": "2762cf14d400ac025be37b50549dcb6cdd747836cb503e0e2e1ffc6270f4a3aa",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

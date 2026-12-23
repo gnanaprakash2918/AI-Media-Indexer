@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException, Response
 from pydantic import Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
@@ -15,7 +15,8 @@ from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.media.refine import transitions
 from indexer.policy.decide import decide
-from indexer.search.cues import active_ids
+from indexer.search.cues import active_ids, projected_revision, projected_text
+from indexer.search.sources import snapshot
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.worker.scheduler import digest, event
@@ -122,27 +123,6 @@ c = t.corrections.c
 o = t.observations.c
 
 
-def projected_text():
-    latest = (
-        select(c.patch["text"].astext)
-        .where(c.target_ref == o.id, c.library_id == o.library_id, c.tenant_id == o.tenant_id)
-        .order_by(c.new_revision.desc())
-        .limit(1)
-        .correlate(t.observations)
-    )
-    return func.coalesce(latest.scalar_subquery(), o.text)
-
-
-def projected_revision():
-    return func.coalesce(
-        select(func.max(c.new_revision))
-        .where(c.target_ref == o.id, c.library_id == o.library_id, c.tenant_id == o.tenant_id)
-        .correlate(t.observations)
-        .scalar_subquery(),
-        0,
-    )
-
-
 @library.post("/corrections")
 async def edit(
     body: Edit,
@@ -228,7 +208,6 @@ async def evidence(
 ):
     from indexer.providers.local import image_space
 
-    from .search import snapshot
     from .tracks import matches
 
     generation = await snapshot(db, user)

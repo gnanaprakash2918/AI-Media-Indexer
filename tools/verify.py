@@ -37,6 +37,7 @@ SUITES = {
     "P20": ["tests/test_p20_graph.py"],
     "P21": [
         "tests/test_p21_predicates.py",
+        "tests/test_p21_sequence.py",
         "tests/test_p21_agent.py",
         "tests/test_p21_aggregate.py",
     ],

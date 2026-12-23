@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from indexer.api.deps import scope, within
 from indexer.db import tables as t
+from indexer.db.scope import scope, within
 from indexer.db.session import engine
 from indexer.domain.errors import Conflict
 from indexer.media import grouping

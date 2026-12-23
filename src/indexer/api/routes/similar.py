@@ -14,15 +14,17 @@ from indexer.api.deps import current, latest_revision, library, require, transac
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
-from indexer.policy.decide import decide, decide_many
+from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
 from indexer.search import explain, rerank
+from indexer.search.cues import projected_revision, projected_text
 from indexer.search.moments import combine
+from indexer.search.sources import reviewed_pages, snapshot
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
-from .review import playback_path, projected_revision, projected_text
-from .search import snapshot, window
+from .review import playback_path
+from .search import window
 
 
 class Comparison(Contract):
@@ -67,21 +69,6 @@ async def reviewed(db, user, video):
         if not await decide(db, user, row.revision_id, purpose, None, user["epoch"]):
             raise HTTPException(404)
     return row
-
-
-async def reviewed_pages(db, user, statement, generation):
-    for page in (await db.execute(statement)).partitions(128):
-        allowed = await decide_many(
-            db, user, [r.id for r in page], ("search", "playback"), generation, user["epoch"]
-        )
-        if allowed:
-            yield [row for row in page if row.id in allowed]
-
-
-async def reviewed_sources(db, user, statement, generation):
-    async for page in reviewed_pages(db, user, statement, generation):
-        for row in page:
-            yield row
 
 
 async def visual_batch(db, user, revisions, question):

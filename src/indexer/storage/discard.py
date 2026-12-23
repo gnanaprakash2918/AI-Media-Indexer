@@ -6,8 +6,8 @@ import logging
 from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import func, select
 
-from indexer.api.deps import scope, within
 from indexer.db import tables as t
+from indexer.db.scope import scope, within
 from indexer.db.session import engine, settings
 from indexer.storage import store
 from indexer.storage.base import validate

@@ -24,13 +24,13 @@ from indexer.policy.tracks import (
     voice_method,
 )
 from indexer.search import explain
+from indexer.search.cues import projected_text
+from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef, reference
 from indexer.worker.scheduler import enqueue, event
 
 from . import auto_groups, track_clusters, track_compare
 from . import track_labels as labels
-from .review import projected_text
-from .search import snapshot
 
 r = t.revisions.c
 v = t.sources.c

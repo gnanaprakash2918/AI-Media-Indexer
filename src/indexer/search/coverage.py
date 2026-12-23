@@ -2,12 +2,11 @@
 
 from sqlalchemy import func, null, select
 
-from indexer.api.deps import within
-from indexer.api.routes.review import projected_revision, projected_text
 from indexer.db import tables as t
+from indexer.db.scope import within
 from indexer.providers import clips
 from indexer.providers.local import automatic_speech, image_space, text_space
-from indexer.search.cues import active_ids
+from indexer.search.cues import active_ids, projected_revision, projected_text
 
 
 def clip_count(actor, revision):

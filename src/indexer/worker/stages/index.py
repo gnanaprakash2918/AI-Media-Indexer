@@ -10,8 +10,8 @@ from uuid import uuid4
 
 from sqlalchemy import func, select
 
-from indexer.api.deps import scope, within
 from indexer.db import tables as t
+from indexer.db.scope import scope, within
 from indexer.db.session import engine, settings
 from indexer.domain.errors import Conflict
 from indexer.media.boundaries import LEVELS, hierarchy

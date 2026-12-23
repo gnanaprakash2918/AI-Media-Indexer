@@ -5,8 +5,8 @@ from typing import Literal
 
 from sqlalchemy import select
 
-from indexer.api.deps import scope, within
 from indexer.db import tables as t
+from indexer.db.scope import scope, within
 from indexer.db.session import settings
 from indexer.telemetry import decision
 

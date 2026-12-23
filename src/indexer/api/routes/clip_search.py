@@ -16,11 +16,11 @@ from indexer.db.session import engine, settings
 from indexer.providers import clips
 from indexer.providers.grounding import AGENT_LOCK
 from indexer.providers.local import enabled, image_space, unpack
+from indexer.search.sources import reviewed_pages, snapshot
 
 from .agent import renew
 from .review import playback_path
-from .search import snapshot
-from .similar import FrameQuery, question_vector, reviewed, reviewed_pages
+from .similar import FrameQuery, question_vector, reviewed
 
 LIMIT = 8
 

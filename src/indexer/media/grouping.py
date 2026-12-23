@@ -6,8 +6,8 @@ import logging
 from itertools import pairwise
 from uuid import uuid4
 
-from indexer.api.deps import scope
 from indexer.db import tables as t
+from indexer.db.scope import scope
 from indexer.db.session import settings
 from indexer.policy.tracks import PYTHON, installed, voice_method
 from indexer.telemetry import emit, tracked
