@@ -296,6 +296,7 @@ Scoped tables carry tenant and library keys. Composite references prevent a chil
 | 014–017 | Query and live state, saved definitions, rebuilds, exports, audit and purge records |
 | 018–019 | Local `frame_batches` for image and clip spaces and `cue_vectors` for versioned text |
 | 020 | Pending cleanup of temporary objects and replayable upload approval results |
+| 021 | Scoped event index for job progress and latest measurements |
 
 A schema can exist ahead of its end-to-end writer and reader. For example, the live and relationship tables do not imply a connected live feed or a verified identity graph.
 
@@ -325,7 +326,7 @@ The current playback response exposes a zero-based map for the full duration. Fr
 | `blue lantern` | PostgreSQL simple full-text matching or a case-insensitive substring, with optional semantic search | Term hits and independently ranked related moments |
 | `show "blue screen" during "Blue Lantern"` | Require a sampled frame inside the matching cue in the same recording | Visual similarity orders the eligible frames. It cannot move a match across the cue boundary. |
 | `count transcript "Blue Lantern"` | [Measurement](../src/indexer/api/routes/measure.py) scans eligible published intervals and [merges overlaps](../src/indexer/search/aggregate.py) per recording | Count or duration comes from the scanned intervals. No eligible recordings yields unavailable. A timed-out scan fails. |
-| Face or voice label, group or track ID | [Track lookup](../src/indexer/api/routes/tracks.py) resolves recording-local labels and matching fragments | A local group can recur. Labels reused across recordings do not link people. |
+| Face or voice label, group or track ID | [Track lookup](../src/indexer/search/track_queries.py) resolves recording-local labels and matching fragments | A local group can recur. Labels reused across recordings do not link people. |
 | Spoken topic together with a visible subject | [Compound search](../src/indexer/api/routes/compound.py) intersects cue, voice and face intervals before scoring visual clauses | Joint evidence at a shared time. Attribution to a visible speaker needs separate proof. |
 | First one event, then another | [Sequence search](../src/indexer/api/routes/sequence.py) pairs observations on one revision with `0 ≤ second.start − first.end ≤ gap_ms` | Default gap 15 seconds, maximum 60. Up to five non-overlapping pairs per recording and 24 overall. |
 | A multi-frame action | [Clip search](../src/indexer/api/routes/clip_search.py) checks window continuity, shortlists up to eight candidates and reranks ordered clips | Local comparison only. A verdict must exceed 0.5. The cutoff still needs independent calibration. |
@@ -467,6 +468,31 @@ Use the [logging runbook](runbooks/logging.md) to follow `X-Request-ID`, `job_id
 A rough payload budget is `sample count × dimensions × 4 bytes` for the current float32 vectors. At one sample per second an hour of 768-component frames needs about 10.55 MiB. At five per second it needs 52.73 MiB. Each 1024-component cue adds 4096 bytes. Add clip vectors, SQL rows and indexes, original files, renditions, masks, scratch space, replicas and backups separately. These are arithmetic estimates. Measure actual bytes and peaks before admitting a workload.
 
 Follow the [backup and restore procedure](operations.md#recovery) with intake frozen and the worker stopped. The local tools cover PostgreSQL. Restore into a separate database with the gateway closed, reconcile current denials and epochs, discard sessions and review paused jobs. Recover objects, keys and external projections separately. Validate source digests, known citations, withheld intervals and direct playback denials before reopening. Roll back to compatible code and a validated generation while retaining current policy and stored data.
+
+## Architecture audit
+
+Keep the modular monolith and separate worker. The largest measured waits came from repeated database calls and mounting previews for the entire catalog. Both improved within the existing deployment. See the [local measurements](evaluation.md#search-job-history-and-connection-use) for the workloads and limits.
+
+### Where responsibilities belong
+
+| Principle | Finding and decision |
+| --- | --- |
+| Single responsibility | HTTP handlers parse requests and check access. Search and worker code share [scope predicates](../src/indexer/db/scope.py) and [cue logic](../src/indexer/search/cues.py). Search handlers reuse [source selection](../src/indexer/search/sources.py). Large tracking, import and search components still combine editing, fetching and rendering. Extract each independent interaction with its behavior tests. |
+| Extension and substitution | The provider adapters separate model calls from search. Before adding a provider, run the same dimension, empty input, timeout and failure checks on each implementation. Keep model spaces distinct even when their vector sizes agree. |
+| Interface segregation | Keep the catalog read path independent of edits and event streaming. As client components shrink, give each one only the data and callbacks needed for its interaction. |
+| Dependency inversion | The worker accepts a database for claims. Lower layers have no static imports from the HTTP layer. A [release test](../tests/test_p39_candidate.py) checks that rule. Keep policy checks shared across every caller. |
+| DRY | Route-to-route Python imports fell from 60 distinct directed pairs at `63c02b2` to 33. Two cycles remain, one across search handlers and another between tracks and automatic grouping. Move shared queries into the search package as those paths change. |
+| KISS | The [recording shelf](../apps/web/src/features/library/RecordingShelf.tsx) renders nearby cards. The picker still receives the full list. Measure payloads before adding server-side filtering. The grouping editor, mapping browser and track groups still import one another. |
+| Interface design | The generated contract leaves 52 of 68 operations with an empty JSON success schema. Add typed responses first for the catalog, jobs and search. Verify field filtering for each role before removing client-side checks. |
+
+This SOLID review covers the boundaries above. Import counts include function-local imports and measure coupling. Execution frequency requires runtime profiling.
+
+### Next performance checks
+
+1. **Corrected transcripts.** A 40,000-row fixture required 79,999 correction probes. Test indexed effective text against edits, reversals, Unicode substrings and withdrawal before changing matching behavior.
+2. **Publication.** New generations copy membership rows while holding the library lock. Measure rows written and lock duration during successive imports. Verify crash recovery and current denials before shortening the transaction.
+3. **Ranking.** Scoring 40,000 synthetic candidates used 45.6 MB of additional traced allocations for 12 results. Compare bounded ranking against the exact order across ties and rare-language queries.
+4. **Remote media.** Three simulated opens of a 32 MiB rendition read 96 MiB. Measure range reads, scratch usage, cancellation and denial during playback before enabling large remote workloads.
 
 ## Release boundary
 

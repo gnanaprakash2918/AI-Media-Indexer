@@ -1,7 +1,9 @@
+import ast
 import io
 import json
 import re
 import xml.etree.ElementTree as ET
+from importlib.util import resolve_name
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -24,6 +26,32 @@ def test_architecture_handoff_is_navigable():
         assert f"({name})" in content and allowed(path.as_posix())
         svg = ET.parse(path).getroot()
         assert svg.findtext("{*}title") and svg.findtext("{*}desc")
+
+
+def test_architecture_documents_the_migration_head():
+    head = release.schema_revision(Path("migrations"))
+    guide = Path("docs/architecture.md").read_text(encoding="utf-8")
+    assert re.search(rf"^\| (?:\d+–)?{re.escape(head)} \|", guide, re.MULTILINE)
+
+
+def test_shared_modules_do_not_depend_on_the_http_layer():
+    root = Path("src/indexer")
+    violations = []
+    for path in sorted(root.rglob("*.py")):
+        if path.is_relative_to(root / "api"):
+            continue
+        package = ".".join(path.parent.relative_to(root.parent).parts)
+        for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
+            if isinstance(node, ast.ImportFrom):
+                base = resolve_name("." * node.level + (node.module or ""), package)
+                names = [f"{base}.{item.name}" for item in node.names]
+            elif isinstance(node, ast.Import):
+                names = [item.name for item in node.names]
+            else:
+                continue
+            if any(name == "indexer.api" or name.startswith("indexer.api.") for name in names):
+                violations.append(f"{path}:{node.lineno}")
+    assert not violations, violations
 
 
 def test_architecture_http_inventory():

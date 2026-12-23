@@ -1153,13 +1153,14 @@
             "tests/test_p39_candidate.py"
           ],
           "exit": 0,
-          "seconds": 3.422
+          "seconds": 5.734
         }
       ],
       "blocked_by": [
-        "P03 and downstream acceptance gates, independent operator reproduction, labeled multilingual and long/live tests, cross-store purge and restore, signed images and rollback approval remain open."
+        "P03 and downstream acceptance gates, independent operator reproduction, labeled multilingual and long/live tests, cross-store purge and restore, signed images and rollback approval remain open.",
+        "Deployment timings, current-revision image provenance and recovery with real access policy need independent verification."
       ],
-      "revision_or_diff_id": "123da857036d28aaf145f41edba1b3153faf8fb2640316746c51b63ba94eab42",
+      "revision_or_diff_id": "c436fc0f0b32ee74013a6b72a5f2accd441b92ff8c0e5f3eee1c8b472adbd8b3",
       "receipt": "docs/receipts/P39.md"
     }
   },

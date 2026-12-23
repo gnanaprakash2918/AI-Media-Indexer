@@ -14,7 +14,9 @@ Read the [end-to-end architecture](docs/architecture.md) for the request and wor
 
 The [indexing benchmark](docs/indexing-benchmark.svg) shows one synthetic 75-second video with all six analyses enabled. Its timings exclude upload and on-demand mask tracking.
 
-Download the [architecture guide (18-page PDF)](docs/architecture-guide.pdf) or the [system map (one-page PDF)](docs/system-map.pdf).
+See the [architecture audit](docs/architecture.md#architecture-audit) and [performance measurements](docs/evaluation.md#search-job-history-and-connection-use) for current bottlenecks and open checks.
+
+Download the [architecture guide (19-page PDF)](docs/architecture-guide.pdf) or the [system map (one-page PDF)](docs/system-map.pdf).
 
 ## Setup
 
