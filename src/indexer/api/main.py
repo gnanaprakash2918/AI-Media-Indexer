@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from indexer.db.session import service_engine, settings
+from indexer.providers import clips
 from indexer.providers.capabilities import inspect_profile
 from indexer.storage.s3 import S3
 from indexer.telemetry import configured, emit
@@ -48,6 +49,7 @@ async def lifespan(app):
             yield {"database": database}
         finally:
             emit("service.stopping")
+            clips.moments.stop()
             await database.dispose()
 
 

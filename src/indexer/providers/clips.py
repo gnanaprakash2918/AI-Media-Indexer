@@ -4,7 +4,8 @@ import asyncio
 import base64
 import io
 import json
-from contextlib import closing
+import math
+from contextlib import closing, suppress
 from functools import lru_cache
 from itertools import batched
 from pathlib import Path
@@ -42,6 +43,30 @@ def allowed():
 def active_space():
     key = settings.clip_model
     return space(key) if key != "off" and allowed() else None
+
+
+def reranker_available():
+    if not settings.multimodal_rerank or not allowed() or not PYTHON.is_file():
+        return False
+    spec = manifest()["rerank"]
+    root = Path(".local/models/clips/rerank") / spec["revision"]
+    # The isolated worker checks every pinned digest before loading.
+    try:
+        return all((root / name).stat().st_size == f["size"] for name, f in spec["files"].items())
+    except OSError:
+        return False
+
+
+def validate_scores(scores, count):
+    if (
+        not isinstance(scores, list)
+        or len(scores) != count
+        or any(
+            type(v) not in (float, int) or not math.isfinite(v) or not 0 <= v <= 1 for v in scores
+        )
+    ):
+        raise ValueError("Invalid clip verdict")
+    return scores
 
 
 def windows(duration):
@@ -146,6 +171,46 @@ class Encoder:
                 if p.returncode is None:
                     p.kill()
                 await p.wait()
+
+
+class MomentReranker:
+    """Reuse weights briefly between Fast searches. The caller owns AGENT_LOCK."""
+
+    def __init__(self):
+        self.model = Encoder("rerank")
+        self.timer: asyncio.TimerHandle | None = None
+
+    def stop(self):
+        if self.timer:
+            self.timer.cancel()
+            self.timer = None
+        proc, self.model.process = self.model.process, None
+        if proc and proc.returncode is None:
+            with suppress(ProcessLookupError):
+                proc.kill()
+
+    async def compare(self, query, visual, images, contexts):
+        if self.timer:
+            self.timer.cancel()
+        try:
+            async with asyncio.timeout(60):
+                pixels = await self.model.predict({"queries": [visual], "images": images})
+                vision = validate_scores(pixels["scores"], len(images))
+                joint = vision
+                if any(contexts) or query != visual:
+                    result = await self.model.predict(
+                        {"queries": [query], "images": images, "contexts": contexts}
+                    )
+                    joint = validate_scores(result["scores"], len(images))
+        except BaseException:
+            # Discard the pipe too. A late result must never reach another search.
+            self.stop()
+            raise
+        self.timer = asyncio.get_running_loop().call_later(30, self.stop)
+        return vision, joint
+
+
+moments = MomentReranker()
 
 
 async def encode(key, path, duration, check, sink, *, encoder=None):

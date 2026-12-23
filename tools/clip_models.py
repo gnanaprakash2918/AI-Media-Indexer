@@ -69,22 +69,24 @@ def load(key):
     return processor, model.eval().to("cuda")
 
 
+def picture(value):
+    from PIL import Image
+
+    image = Image.open(io.BytesIO(base64.b64decode(value, validate=True)))
+    if max(image.size) > 640:
+        raise ValueError("Oversized sample")
+    return image.convert("RGB")
+
+
 def pixels(clip):
     import numpy as np
-    from PIL import Image
 
     if len(clip) != 4:
         raise ValueError("Four samples required")
-    images = []
-    for value in clip:
-        image = Image.open(io.BytesIO(base64.b64decode(value, validate=True)))
-        if max(image.size) > 640:
-            raise ValueError("Oversized sample")
-        images.append(np.asarray(image.convert("RGB")))
-    return np.stack(images)
+    return np.stack([np.asarray(picture(value)) for value in clip])
 
 
-def qwen_prompt(proc, key, question, video):
+def qwen_prompt(proc, key, question, video, *, context=None):
     system = "Represent the user's input."
     content = []
     if key == "rerank":
@@ -92,12 +94,16 @@ def qwen_prompt(proc, key, question, video):
             "Judge whether the Document meets the requirements based on the Query and the "
             'Instruct provided. Note that the answer can only be "yes" or "no".'
         )
+        instruction = (
+            "Retrieve videos matching the entire visual description."
+            if video
+            else "Retrieve moments that satisfy the query. Match visible details in the image, "
+            "spoken words in the caption and sounds in audio labels."
+        )
         content.append(
             {
                 "type": "text",
-                "text": "<Instruct>: Retrieve videos matching the entire visual description.\n<Query>: "
-                + question
-                + "\n<Document>:",
+                "text": "<Instruct>: " + instruction + "\n<Query>: " + question + "\n<Document>:",
             }
         )
     elif question:
@@ -105,6 +111,25 @@ def qwen_prompt(proc, key, question, video):
         content.append({"type": "text", "text": question})
     if video:
         content.append({"type": "video"})
+    if context is not None:
+        content.append({"type": "image"})
+        if context:
+            if not isinstance(context, dict) or set(context) - {
+                "caption",
+                "object",
+                "sound",
+                "ocr",
+            }:
+                raise ValueError("Invalid context")
+            if any(not isinstance(v, str) or len(v) > 420 for v in context.values()):
+                raise ValueError("Invalid field")
+            # Evidence stays in a single user turn, including text resembling chat tokens.
+            text = (
+                json.dumps(context, ensure_ascii=False)
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e")
+            )
+            content.append({"type": "text", "text": "\n" + text})
     return proc.apply_chat_template(
         [{"role": "system", "content": system}, {"role": "user", "content": content}],
         tokenize=False,
@@ -117,18 +142,29 @@ def predict(key, processor, model, request):
     from torch.nn.functional import normalize
 
     clips = request.get("clips", [])
+    images = request.get("images", [])
     texts = request.get("queries", [])
     rerank = key == "rerank"
-    if (rerank and (not clips or len(texts) != 1)) or (not rerank and bool(clips) == bool(texts)):
+    if images and (clips or not rerank):
+        raise ValueError("Images require the reranker")
+    if (rerank and (not (clips or images) or len(texts) != 1)) or (
+        not rerank and bool(clips) == bool(texts)
+    ):
         raise ValueError("Invalid mode")
-    n = len(clips) or len(texts)
+    n = len(clips) or len(images) or len(texts)
     if not 0 < n <= 4 or any(not q.strip() or len(q) > 420 for q in texts):
         raise ValueError("Invalid batch")
     texts = [q.replace("<|", "‹|").replace("|>", "|›") for q in texts]
     extra = {}
     if clips:
         extra = {"videos": [pixels(c) for c in clips], "do_sample_frames": False}
-    if key == "gemma":
+    if images:
+        contexts = request.get("contexts", [{}] * n)
+        if len(contexts) != n or not all(isinstance(c, dict) for c in contexts):
+            raise ValueError("Missing context")
+        prompts = [qwen_prompt(processor, key, texts[0], False, context=c) for c in contexts]
+        extra["images"] = [picture(value) for value in images]
+    elif key == "gemma":
         prompts = (
             ["<|video|>"] * n if clips else ["task: search result | query: " + q for q in texts]
         )
@@ -177,6 +213,7 @@ def main():
         if worker is None:
             worker = load(args.key)
         result = predict(args.key, *worker, json.loads(line))
+        del line
         print(json.dumps(result, allow_nan=False), flush=True)
 
 

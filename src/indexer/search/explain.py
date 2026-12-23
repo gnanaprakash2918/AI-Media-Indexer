@@ -24,6 +24,8 @@ class Rerank(TypedDict):
     prior: int
     score: float
     logit: NotRequired[float]
+    vision: NotRequired[float]
+    joint: NotRequired[float]
     coverage: NotRequired[float]
     contributions: NotRequired[dict[str, float]]
     weakest_rank: NotRequired[int]

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     auth_mode: Literal["local", "fixture", "oidc"] = "local"
     local_retrieval: bool = False
     clip_model: Literal["off", "gemma", "qwen"] = "off"
+    multimodal_rerank: bool = True
     face_grouping: Literal["main", "hybrid", "query-decompose"] = "hybrid"
     voice_grouping: Literal["auto", "main", "wespeaker", "eres2net"] = "auto"
     indexer_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"

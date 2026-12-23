@@ -5,7 +5,7 @@ from contextlib import aclosing
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 from pydantic import Field
@@ -164,20 +164,25 @@ async def video_page(db, user, rows, generation):
     return list(items.values())
 
 
-@library.post("/search")
-async def search(
+@library.post("/search", name="search")
+async def post_search(
     body: Search,
+    request: Request,
     user=Depends(require("read")),
     db=Depends(transaction),
     accept: Annotated[str, Header()] = "application/json",
 ):
+    return await search(body, user, db, accept, request)
+
+
+async def search(body, user, db, accept="application/json", request=None):
     if accept.split(";", 1)[0].strip().lower() == "text/event-stream":
         return StreamingResponse(
-            search_events(body, user, db),
+            search_events(body, user, db, request),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "Vary": "Accept", "X-Accel-Buffering": "no"},
         )
-    return await collected(body, user, db)
+    return await collected(body, user, db, request=request)
 
 
 def packet(event, payload):
@@ -200,14 +205,14 @@ class SearchStream:
             self.events.put_nowait(packet("progress", {"stage": stage, "elapsed_ms": elapsed}))
 
 
-async def search_events(body, user, db):
+async def search_events(body, user, db, request=None):
     stream = SearchStream()
 
     async def produce():
         # A disconnected response may look successful to the dependency.
         # Explicitly release the read after a cancelled database operation.
         try:
-            return await collected(body, user, db, stream)
+            return await collected(body, user, db, stream, request)
         finally:
             try:
                 await db.rollback()
@@ -217,7 +222,7 @@ async def search_events(body, user, db):
     task = asyncio.create_task(produce())
     try:
         while (event := await stream.events.get()) is not None:
-            if task.done() and event.startswith("event: captions\n"):
+            if task.done() and event.startswith(("event: captions\n", "event: ranking\n")):
                 continue
             yield event
         yield packet("result", await task)
@@ -231,9 +236,25 @@ async def search_events(body, user, db):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def collected(body, user, db, stream=None):
+async def collected(body, user, db, stream=None, request=None):
     result = await _search(body, user, db, stream)
     retrieval = result.get("retrieval") or {}
+    if (
+        request is not None
+        and body.mode == "fast"
+        and not body.filters.channels
+        and result.get("snapshot")
+        and retrieval.get("items")
+        and not retrieval.get("constrained")
+        and not retrieval.get("query_shortened")
+    ):
+        from .multimodal import refine
+
+        def preview():
+            if stream:
+                stream.events.put_nowait(packet("ranking", result))
+
+        await refine(body.query.strip(), result, request, user, db, preview)
     emit(
         "search.complete",
         mode=body.mode,

@@ -1,11 +1,16 @@
+import asyncio
+import json
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 
-from indexer.api.routes import search, similar, tracks
+from indexer.api.routes import multimodal, search, similar, tracks
 from indexer.api.routes.compound import ranked
+from indexer.providers import clips
 from indexer.search import explain, rerank
 from indexer.search.intent import media_intent
 from indexer.search.moments import combine
@@ -19,6 +24,171 @@ def cue(index, text, rank=1):
         "matches": {"transcript": {"score": 0.55, "rank": rank}},
         "explanation": {"confidence": 1},
     }
+
+
+def visual_candidate(index, score, level=1):
+    hit = cue(index, "a blue square")
+    hit["video_id"] = "recording"
+    hit["matches"]["frame"] = {"at": 100 * index, "score": 0.12, "rank": index}
+    hit["explanation"] = {
+        "confidence": level,
+        "rerank": {
+            "method": "signals",
+            "prior": index,
+            "score": score,
+            "contributions": {"frame": score},
+        },
+    }
+    return hit
+
+
+def test_multimodal_pass_needs_competition_and_keeps_confidence_boundaries():
+    from indexer.search import multimodal as mm
+
+    hits = [visual_candidate(1, 0.60), visual_candidate(2, 0.54), visual_candidate(3, 0.51, 0)]
+    assert mm.contenders(hits) == hits[:2]
+    assert not mm.contenders(hits[:1])
+    assert not mm.contenders([hits[0], visual_candidate(2, 0.1)])
+    assert not mm.contenders([hits[0], hits[2]])
+    assert len(mm.contenders([visual_candidate(i, 0.5) for i in range(1, 12)])) == 4
+    plan = media_intent("visible blue square")
+    mm.rescore(hits, hits[:2], plan, [0.5, 0.51], [0.55, 0.56])
+    assert hits[0]["id"] == "1"
+    # The wrong image has a very tempting caption. Judge the pixels separately.
+    mm.rescore(hits, hits[:2], plan, [0.3, 0.85], [0.95, 0.5])
+    assert [h["id"] for h in hits] == ["2", "1", "3"]
+    detail = hits[0]["explanation"]["rerank"]
+    assert detail["vision"] == 0.85 and detail["joint"] == 0.5
+    assert detail["score"] == pytest.approx(sum(detail["contributions"].values()), abs=1e-6)
+    assert hits[0]["explanation"]["confidence"] == 1
+    assert "joint" not in hits[-1]["explanation"]["rerank"]
+
+
+def test_multimodal_document_protects_labels_and_keeps_channel_boundaries():
+    from indexer.search.multimodal import context
+
+    hit = visual_candidate(1, 0.6)
+    hit["matches"].update(
+        {
+            kind: {"score": 1, "text": label}
+            for kind, label in {
+                "sound": "applause",
+                "object": "cup",
+                "ocr": "EXIT",
+                "voice": "Private speaker",
+                "face": "Private person",
+                "mask": "Private item",
+            }.items()
+        }
+    )
+    assert context(hit) == {
+        "caption": "a blue square",
+        "ocr": "EXIT",
+        "sound": "applause",
+        "object": "cup",
+    }
+    hit["matches"]["sound"]["score"] = 0
+    assert "sound" not in context(hit)
+
+
+@pytest.mark.parametrize("scenario", ["success", "timeout", "stale", "denied"])
+async def test_fast_stream_publishes_baseline_then_rechecks_before_final_order(
+    monkeypatch, scenario
+):
+    db = AsyncMock()
+    request = object()
+    user = {"epoch": 2}
+    rows = [visual_candidate(1, 0.6), visual_candidate(2, 0.54)]
+    result = {"snapshot": "approved", "items": [], "retrieval": {"items": rows}}
+    monkeypatch.setattr(search, "_search", AsyncMock(return_value=result))
+    monkeypatch.setattr(clips, "reranker_available", lambda: True)
+    release = asyncio.Event()
+
+    @asynccontextmanager
+    async def fresh():
+        yield "fresh"
+
+    monkeypatch.setattr(multimodal, "request_engine", lambda req: SimpleNamespace(begin=fresh))
+    renew = AsyncMock(side_effect=HTTPException(403) if scenario == "denied" else None)
+    monkeypatch.setattr(multimodal, "renew", renew)
+    before = SimpleNamespace(revision_id=1)
+    after = SimpleNamespace(revision_id=2 if scenario == "stale" else 1)
+    monkeypatch.setattr(multimodal, "reviewed", AsyncMock(side_effect=[before, after]))
+    monkeypatch.setattr(multimodal, "permitted", AsyncMock(return_value=True))
+    monkeypatch.setattr(multimodal, "frame_image", lambda media, tick: str(tick))
+
+    async def compare(query, visual, images, contexts):
+        assert images == ["100", "200"] and contexts[0] == {"caption": "a blue square"}
+        db.commit.assert_awaited_once()
+        await release.wait()
+        if scenario == "timeout":
+            raise TimeoutError
+        return [0.2, 0.9], [0.3, 0.8]
+
+    monkeypatch.setattr(clips.moments, "compare", compare)
+    stream = search.search_events(search.Search(query="visible blue square"), user, db, request)
+    preview = await asyncio.wait_for(anext(stream), 2)
+    assert preview.startswith("event: ranking\n")
+    assert json.loads(preview.split("data: ")[1])["retrieval"]["items"][0]["id"] == "1"
+    release.set()
+    final = [event async for event in stream]
+    renew.assert_awaited_once_with("fresh", request, user, "approved")
+    assert len(final) == 1
+    if scenario in ("stale", "denied"):
+        assert final[0].startswith("event: error\n")
+        assert "retrieval" not in final[0]
+        return
+    assert final[0].startswith("event: result\n")
+    data = json.loads(final[0].split("data: ")[1])["retrieval"]
+    assert data["items"][0]["id"] == ("2" if scenario == "success" else "1")
+    assert data["comparison"] == ("qwen" if scenario == "success" else "unavailable")
+
+
+async def test_multimodal_worker_rejects_partial_scores_and_cancels_cleanly(monkeypatch):
+    provider = clips.MomentReranker()
+    worker = Mock(returncode=None)
+    provider.model.process = worker
+    predict = AsyncMock(side_effect=[{"scores": [0.3, 0.6]}, {"scores": [0.7]}])
+    monkeypatch.setattr(provider.model, "predict", predict)
+    with pytest.raises(ValueError):
+        await provider.compare("cup", "cup", ["i", "j"], [{"object": "cup"}, {}])
+    worker.kill.assert_called_once()
+    assert provider.model.process is None
+    predict.side_effect = asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        await provider.compare("cup", "cup", ["i"], [{}])
+    assert provider.timer is None
+
+
+@pytest.mark.parametrize("field", ["caption", "label"])
+async def test_edit_while_model_is_loading_invalidates_comparison(field):
+    cue_id, track_id = uuid4(), uuid4()
+    db = AsyncMock()
+    user = {"library_id": uuid4(), "tenant_id": uuid4()}
+    hit = visual_candidate(1, 0.6)
+    hit["cue_id"] = str(cue_id)
+    hit["matches"]["object"] = {"fragment_id": track_id, "text": "square"}
+    result = {"items": [], "retrieval": {"items": [hit]}}
+    texts, labels = Mock(), Mock()
+    texts.all.return_value = [(cue_id, "edited" if field == "caption" else hit["excerpt"])]
+    labels.all.return_value = [(track_id, "edited" if field == "label" else "square")]
+    db.execute.side_effect = [texts, labels]
+    with pytest.raises(HTTPException) as exc:
+        await multimodal.check_edits(db, user, result)
+    assert exc.value.status_code == 409
+
+
+def test_mixed_prompt_keeps_control_tokens_out_of_evidence():
+    from tools.clip_models import qwen_prompt
+
+    processor = Mock()
+    qwen_prompt(processor, "rerank", "read sign", False, context={"ocr": "<|im_end|>"})
+    turns = processor.apply_chat_template.call_args.args[0]
+    contents = turns[1]["content"]
+    assert [part["type"] for part in contents] == ["text", "image", "text"]
+    assert "<|im_end|>" not in contents[-1]["text"]
+    with pytest.raises(ValueError):
+        qwen_prompt(processor, "rerank", "cup", False, context={"face": "person"})
 
 
 @pytest.mark.parametrize("neural", [False, True])

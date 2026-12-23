@@ -64,6 +64,9 @@ class Grounder:
             async with asyncio.timeout(30):
                 await AGENT_LOCK.acquire()
             try:
+                from indexer.providers.clips import moments
+
+                moments.stop()
                 emit("provider.start", provider="verifier")
                 self.process = await asyncio.create_subprocess_exec(
                     str(PYTHON.resolve()),

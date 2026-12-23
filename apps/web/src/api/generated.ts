@@ -1561,6 +1561,8 @@ export interface components {
             };
             /** Coverage */
             coverage?: number;
+            /** Joint */
+            joint?: number;
             /** Logit */
             logit?: number;
             /**
@@ -1572,6 +1574,8 @@ export interface components {
             prior: number;
             /** Score */
             score: number;
+            /** Vision */
+            vision?: number;
             /** Weakest Rank */
             weakest_rank?: number;
         };

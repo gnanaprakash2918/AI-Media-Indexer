@@ -124,10 +124,7 @@ async def candidates(db, user, generation, video, key, vector, frame_vector=None
 
 def accepted(rows, scores):
     """The reranker compares yes vs no over the full query and ordered clip."""
-    if len(scores) != len(rows) or any(
-        type(v) not in (float, int) or not math.isfinite(v) or not 0 <= v <= 1 for v in scores
-    ):
-        raise ValueError("Invalid clip verdict")
+    clips.validate_scores(scores, len(rows))
     items: list[dict] = []
     # Gate on the full-query verdict alone. Keep a small rank contribution
     # from retrieval so a near-tie cannot erase a clear first-pass preference.
@@ -240,6 +237,7 @@ async def find_clips(
         raise HTTPException(429, "Clip search is busy")
     try:
         async with AGENT_LOCK, asyncio.timeout(240):
+            clips.moments.stop()
             return await run(body, request, user, db, key)
     except TimeoutError:
         raise HTTPException(504, "Clip comparison timed out") from None
