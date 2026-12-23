@@ -10,6 +10,7 @@ import { ScanSearch } from "lucide-react";
 export type Results = {
   items: Scene[];
   missing: string[];
+  preferred_channels?: string[];
   query_shortened?: boolean;
   constrained?: boolean;
   joint?: {
@@ -73,7 +74,17 @@ export function relatedSections({
       (m.keyword && m.frame) ||
       eventTypes.some((kind) => m[kind]),
   );
-  const reranked = mixed.some((s) => s.explanation?.rerank);
+  const priority = [
+    ["frame", "visuals"],
+    ["transcript", "speech"],
+    ["sound", "sound"],
+    ["ocr", "on-screen text"],
+  ]
+    .filter(([channel]) => result.preferred_channels?.includes(channel))
+    .map(([, label]) => label);
+  const reranked =
+    (mixed.length > 0 || priority.length > 0) &&
+    result.items.some((s) => s.explanation?.rerank);
   const scenes = reranked ? result.items : mixed;
   const hasEvents = scenes.some((s) => eventTypes.some((k) => s.matches[k]));
   const visualPanel =
@@ -224,13 +235,17 @@ export function relatedSections({
               ? "Shared moments"
               : result.constrained
                 ? "Scene + speech"
-                : hasEvents
+                : hasEvents || priority.length > 0
                   ? "Combined matches"
                   : "Related scenes"}
           </h2>
           <small>
+            {priority.length > 0 &&
+              "Your query gives more weight to " +
+                new Intl.ListFormat("en").format(priority) +
+                ". "}
             {reranked
-              ? "Reranked locally. Expand a score to see the original position and supporting evidence."
+              ? "Open a score to see how each signal affected the ranking."
               : hasEvents
                 ? "Open the ranking details to check which signals matched at this time."
                 : "Play the clip to check what appears on screen."}

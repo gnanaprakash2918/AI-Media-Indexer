@@ -786,7 +786,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.812
+          "seconds": 4.89
         },
         {
           "command": [
@@ -799,13 +799,14 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 45.719
+          "seconds": 48.703
         }
       ],
       "blocked_by": [
-        "Independent action precision and translations, large-library performance and human review remain open."
+        "Independent action precision and translations, large-library performance and human review remain open.",
+        "Representative usability checks for query priorities and per-channel explanations across real languages and recordings remain open."
       ],
-      "revision_or_diff_id": "5702db7fc86a7672e9130d73e3a945de7fbe4c747b54ad58525f50185b0630c7",
+      "revision_or_diff_id": "2b0c6bc4ee7ff66f4c29de8b8df1c605feb1fa63462852668b1cb31b19f37fe5",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

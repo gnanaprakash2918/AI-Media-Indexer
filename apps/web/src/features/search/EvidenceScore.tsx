@@ -56,6 +56,7 @@ const reasons: Record<string, string> = {
     "The evidence check did not support this candidate for the question. It remains available for review.",
 };
 const names: Record<string, string> = {
+  fusion: "Initial ranking",
   appearance: "Appearance similarity",
   action: "Action similarity",
   place: "Location similarity",
@@ -161,15 +162,34 @@ export function EvidenceScore({
               {info.rerank.method === "facets"
                 ? "Balanced visual details · weakest requested detail ranked #" +
                   info.rerank.weakest_rank
-                : (info.rerank.method === "minilm"
-                    ? "Local MiniLM · text relevance " +
-                      info.rerank.logit?.toFixed(2) +
-                      " (raw)"
-                    : "Indexed signals only") +
-                  " · " +
-                  Math.round((info.rerank.coverage ?? 0) * 100) +
-                  "% of query words in the text or labels"}
+                : info.rerank.method === "minilm"
+                  ? "Local MiniLM · text relevance " +
+                    info.rerank.logit?.toFixed(2) +
+                    " (raw)"
+                  : "Indexed signals only"}
+              {info.rerank.coverage != null &&
+                (info.metric === "filter" ||
+                  info.signals.some(
+                    (s) =>
+                      s.channel === "transcript" || s.channel === "keyword",
+                  )) &&
+                " · " +
+                  Math.round(info.rerank.coverage * 100) +
+                  "% of caption query words matched"}
             </small>
+            {info.rerank.contributions &&
+              Object.entries(info.rerank.contributions)
+                .sort(([, a], [, b]) => b - a)
+                .map(([kind, value]) => (
+                  <span className="evidence-line" key={kind}>
+                    <span>
+                      {kind === "transcript"
+                        ? "Caption relevance"
+                        : (names[kind] ?? kind)}
+                    </span>
+                    <span>+{value.toFixed(5)}</span>
+                  </span>
+                ))}
             <small>
               {score(info)} before reranking. Scores compare candidates for this
               search only. Confidence reflects the evidence checks.
@@ -200,19 +220,19 @@ export function EvidenceScore({
         })}
         {info.metric === "fusion" && (
           <>
-            <strong>Rank contributions</strong>
+            <strong>Initial rank contributions</strong>
             {info.votes.map((v) => (
               <span className="evidence-line" key={v.source}>
                 <span>
                   {names[v.source] ?? v.source} #{v.rank}
+                  {v.weight != null && " · weight " + v.weight}
                 </span>
-                <span>+{(1 / (60 + v.rank)).toFixed(6)}</span>
+                <span>+{((v.weight ?? 1) / (60 + v.rank)).toFixed(6)}</span>
               </span>
             ))}
             <small>
-              Each list contributes 1 ÷ (60 + position). The sum gives the
-              initial rank score. A cited clip or a different source can be
-              shown first.
+              Each vote adds weight ÷ (60 + position). The default weight is 1.
+              A caption found by both terms and similarity votes once.
             </small>
           </>
         )}

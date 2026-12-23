@@ -375,6 +375,18 @@ export function SearchPage({
 
   const sections = [];
   if (response && !response.measure && !response.tracks) {
+    // At equal confidence, lead with the query-aware ranking. Exact
+    // matches and verified answers still come first across all sections.
+    if (lookup && !onlyText && response.retrieval) {
+      sections.push(
+        ...relatedSections({
+          api,
+          root,
+          result: response.retrieval,
+          language: lookup.language,
+        }),
+      );
+    }
     const named = response.named_clips;
     const overlap = response.overlap_clips;
     if (named)
@@ -490,16 +502,6 @@ export function SearchPage({
           </>
         )),
       );
-    if (lookup && !onlyText && response.retrieval) {
-      sections.push(
-        ...relatedSections({
-          api,
-          root,
-          result: response.retrieval,
-          language: lookup.language,
-        }),
-      );
-    }
     if (overlap)
       sections.push(
         section("overlap", overlap.items, (items, first) => (

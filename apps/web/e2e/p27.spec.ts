@@ -43,9 +43,7 @@ test("clip search keeps verified moments on Back and separates no match from mis
       },
     });
   });
-  await page
-    .getByRole("button", { name: "Video clips", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Video clips", exact: true }).click();
   const field = page.getByLabel("Describe an action");
   await field.fill("turning on a light");
   await field.press("Enter");
@@ -149,6 +147,100 @@ test("All media shows higher confidence first across result types and breaks tie
     "Related",
     "Weak",
   ]);
+});
+
+test("Fast search leads with fused results and explains query weights", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  expect(video_id).toBeTruthy();
+  const base = {
+    video_id,
+    start_ms: 100,
+    end_ms: 900,
+    excerpt: "holding a cup",
+  };
+  const direct = {
+    ...base,
+    id: "cue",
+    title: "Caption alone",
+    language: "en",
+    score: 1,
+    explanation: {
+      confidence: 1,
+      score: 1,
+      reason: "terms",
+      metric: "filter",
+      signals: [],
+      votes: [],
+    },
+  };
+  const score = 1.35 / 61;
+  const fused = {
+    ...base,
+    id: "fused",
+    title: "Frame and caption",
+    rank_score: score,
+    matches: {
+      frame: { at: 200, score: 0.2, rank: 1 },
+      keyword: { at: 100, score: 1, rank: 1 },
+    },
+    explanation: {
+      metric: "fusion",
+      reason: "terms",
+      confidence: 1,
+      score,
+      signals: [
+        { channel: "frame", at: 200, value: 0.2, rank: 1 },
+        { channel: "keyword", at: 100, value: 1, rank: 1 },
+      ],
+      votes: [
+        { source: "frame", rank: 1 },
+        { source: "keyword", rank: 1, weight: 0.35 },
+      ],
+      rerank: {
+        method: "signals",
+        prior: 1,
+        score: 0.87,
+        coverage: 1,
+        contributions: { fusion: 0.3, frame: 0.5, transcript: 0.07 },
+      },
+    },
+  };
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "complete",
+        citations: [],
+        items: [direct],
+        retrieval: {
+          missing: [],
+          preferred_channels: ["frame"],
+          items: [fused],
+        },
+      },
+    }),
+  );
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill("holding a cup");
+  await query.press("Enter");
+  await expect(
+    page.locator(".search-page .card h2, .search-page .match-card h2"),
+  ).toHaveText(["Frame and caption", "Caption alone"]);
+  await expect(page.getByText(/more weight to visuals/)).toBeVisible();
+  const proof = page.locator(".cards .evidence-score").first();
+  await proof.getByText("Why this ranked").click();
+  await expect(proof.getByText("Caption terms #1 · weight 0.35")).toBeVisible();
+  await expect(proof.getByText("+0.005738", { exact: true })).toBeVisible();
+  await expect(proof.getByText("+0.016393", { exact: true })).toBeVisible();
+  await expect(proof.getByText("+0.07000", { exact: true })).toBeVisible();
+  await expect(proof.getByText("+0.50000", { exact: true })).toBeVisible();
 });
 
 test("Present results, explanations and grounded answers", async ({ page }) => {
