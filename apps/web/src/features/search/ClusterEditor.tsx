@@ -15,6 +15,7 @@ import {
 import { post, RequestError, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 import { labelTracks, type Track } from "./TrackGroups";
+import { nameKey, TrackName, type Suggestion } from "./TrackName";
 import "./clusters.css";
 
 type Choice = {
@@ -171,7 +172,7 @@ export function useClusterEditor(
     const pending = new Map(drafts);
     const names = new Set<string>();
     for (const [id, items] of all) {
-      const value = (pending.get(id) ?? items[0].label).trim().toLowerCase();
+      const value = nameKey(pending.get(id) ?? items[0].label);
       if (!selectable(items)) continue;
       if (!value || names.has(value)) {
         fail(
@@ -298,7 +299,11 @@ export function useClusterEditor(
     );
   }
 
-  function panel(current: string, filter: (id: string) => void) {
+  function panel(
+    current: string,
+    filter: (id: string) => void,
+    suggestions: Suggestion[],
+  ) {
     async function save() {
       if (drafts.size) {
         fail("Save or discard the pending names first.");
@@ -365,6 +370,10 @@ export function useClusterEditor(
           {message}
         </p>
       ) : null;
+    const pending = new Set(Array.from(drafts.values(), nameKey));
+    const availableNames = suggestions.filter(
+      ({ name }) => !pending.has(nameKey(name)),
+    );
     return (
       <section
         className="panel cluster-editor"
@@ -479,11 +488,11 @@ export function useClusterEditor(
                   <strong dir="auto">{first.label}</strong>
                 </label>
                 {selectable(items) && (
-                  <input
+                  <TrackName
                     className="cluster-alias"
                     data-name-field
                     aria-label={"Name cluster " + first.label}
-                    maxLength={64}
+                    options={availableNames}
                     disabled={saving}
                     placeholder={
                       kind === "face" ? "Enter face name" : "Enter voice name"
@@ -492,9 +501,8 @@ export function useClusterEditor(
                       drafts.get(id) ??
                       (first.original === first.label ? "" : first.label)
                     }
-                    onChange={(e) => {
+                    change={(text) => {
                       const next = new Map(drafts);
-                      const text = e.target.value;
                       if (
                         text ===
                         (first.label === first.original ? "" : first.label)
@@ -654,13 +662,13 @@ export function useClusterEditor(
           }}
         >
           {action === "create" ? (
-            <input
+            <TrackName
               aria-label="New cluster name"
               placeholder="Cluster name (optional)"
-              maxLength={64}
+              options={availableNames}
               value={label}
               disabled={saving}
-              onChange={(e) => name(e.target.value)}
+              change={name}
             />
           ) : action === "move" ? (
             <select

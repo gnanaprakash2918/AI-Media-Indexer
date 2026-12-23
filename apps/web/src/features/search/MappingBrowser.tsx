@@ -23,6 +23,7 @@ import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 import { Clip } from "./Clip";
 import { labelTracks, type Track } from "./TrackGroups";
+import { nameKey, TrackName, useTrackNames } from "./TrackName";
 import type { TrackPage, Hit } from "./Tracks";
 import "./mapping.css";
 
@@ -530,9 +531,26 @@ export function MappingDialog({
       (a, b) =>
         Number(named(b[0])) - Number(named(a[0])) || count(b) - count(a),
     );
-  const options = [
-    ...new Set(targets.filter((m) => named(m[0])).map((m) => m[0].label)),
-  ];
+  const suggestions = useTrackNames(
+    api,
+    video,
+    kind,
+    groups,
+    action === "name" || target === "new",
+  );
+  const mergeTargets = targets.filter((m) => named(m[0]));
+  const matchingGroup = mergeTargets.find(
+    ([t]) => nameKey(t.label) === nameKey(value),
+  );
+  const options = move
+    ? suggestions
+    : [
+        ...suggestions,
+        ...mergeTargets.map(([t]) => ({
+          name: t.label,
+          source: kind === "face" ? "Merge faces" : "Merge voices",
+        })),
+      ];
   useEffect(() => {
     const node = ref.current!;
     node.showModal();
@@ -564,11 +582,9 @@ export function MappingDialog({
           );
       } else {
         const label = value.trim();
-        const dest = targets.find((m) =>
-          move
-            ? m[0].group_id === target
-            : named(m[0]) && m[0].label.toLowerCase() === label.toLowerCase(),
-        );
+        const dest = move
+          ? targets.find((m) => m[0].group_id === target)
+          : matchingGroup;
         if (
           action === "name" &&
           !dest &&
@@ -611,12 +627,7 @@ export function MappingDialog({
       wait(false);
     }
   }
-  const matches =
-    action === "name" &&
-    targets.some(
-      (m) =>
-        named(m[0]) && m[0].label.toLowerCase() === value.trim().toLowerCase(),
-    );
+  const matches = action === "name" && !!matchingGroup;
   return (
     <dialog
       ref={ref}
@@ -710,24 +721,19 @@ export function MappingDialog({
                           : `This name applies to ${count(rows)} ${count(rows) === 1 ? "clip" : "clips"} in this recording.`}
                       </p>
                     )}
-                    <label>
+                    <label htmlFor="mapping-name">
                       {kind === "face" ? "Name" : "Speaker Name"}
-                      <input
-                        autoFocus
-                        autoComplete="off"
-                        list="mapping-names"
-                        required={!move}
-                        maxLength={64}
-                        placeholder="Enter or select name"
-                        value={value}
-                        onChange={(e) => set(e.target.value)}
-                      />
                     </label>
-                    <datalist id="mapping-names">
-                      {options.map((name) => (
-                        <option key={name} value={name} />
-                      ))}
-                    </datalist>
+                    <TrackName
+                      id="mapping-name"
+                      autoFocus
+                      required={!move}
+                      placeholder="Enter or select name"
+                      value={value}
+                      change={set}
+                      options={options}
+                      disabled={saving}
+                    />
                     {matches && (
                       <p>
                         This name already exists. Saving will merge the

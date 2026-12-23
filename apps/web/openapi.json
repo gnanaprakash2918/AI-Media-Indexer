@@ -5026,6 +5026,74 @@
         "summary": "Edit Tracks"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/names": {
+      "get": {
+        "description": "Saved names for one recording, without loading tracks or preview data.",
+        "operationId": "track_names_api_v1_libraries__library_id__videos__video_id__tracks__kind__names_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Track Names Api V1 Libraries  Library Id  Videos  Video Id  Tracks  Kind  Names Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Track Names"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/tracks/{kind}/preview": {
       "post": {
         "operationId": "choose_preview_api_v1_libraries__library_id__videos__video_id__tracks__kind__preview_post",

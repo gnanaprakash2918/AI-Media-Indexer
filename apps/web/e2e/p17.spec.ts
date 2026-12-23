@@ -151,6 +151,50 @@ async function mockFaceTracks(page: Page, method = () => "face_dbscan_edge") {
   );
 }
 
+test("the cluster editor shares voice names across fields and keeps naming available offline", async ({
+  page,
+}) => {
+  await mockFaceTracks(page);
+  let requests = 0;
+  await page.route("**/tracks/voice/names", (route) => {
+    requests++;
+    return requests === 1
+      ? route.fulfill({ json: ["Alex Rivera", "ALEX RIVERA", "Nora", "Sam"] })
+      : route.fulfill({ status: 503 });
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  await button("Clip details").click();
+  await button("Manage clusters").click();
+  const first = page.getByLabel("Name cluster Face 1");
+  await first.fill("ale");
+  const options = page.getByRole("listbox").getByRole("option");
+  await expect(options).toHaveCount(1);
+  await options.first().click();
+  await expect(first).toHaveValue("Alex Rivera");
+  await first.press("Enter");
+  const second = page.getByLabel("Name cluster Face 2");
+  await expect(second).toBeFocused();
+  await expect(options).toHaveCount(2);
+  await second.fill("no");
+  await second.press("ArrowDown");
+  await second.press("Enter");
+  await expect(second).toHaveValue("Nora");
+  const create = page.getByLabel("New cluster name");
+  await create.fill("sam");
+  await options.first().click();
+  await expect(create).toHaveValue("Sam");
+  expect(requests).toBe(1);
+  await button("Close cluster editor").click();
+  const unavailable = page.waitForResponse("**/tracks/voice/names");
+  await button("Manage clusters").click();
+  await unavailable;
+  await first.fill("Alex");
+  await expect(first).toHaveValue("Alex");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+});
+
 test("automatic grouping waits only on busy, diagnoses stale services and never replays failed writes", async ({
   page,
 }) => {
@@ -350,9 +394,16 @@ for (const kind of ["face", "voice"]) {
       await expect(button("Select all matches")).toBeVisible();
       expect(compared).toBe(1);
       await button("Select all matches").click();
+      const other = kind === "face" ? "voice" : "face";
+      await page.route("**/tracks/" + other + "/names", (route) =>
+        route.fulfill({ json: ["Reviewed"] }),
+      );
       await button("Group selected tracks").click();
       await expect(page.getByText("10 tracks selected")).toBeVisible();
-      await page.getByLabel("Group name", { exact: true }).fill("Reviewed");
+      const name = page.getByLabel("Group name", { exact: true });
+      await name.fill("review");
+      await page.getByRole("listbox").getByRole("option").click();
+      await expect(name).toHaveValue("Reviewed");
       let merged;
       await page.route(collection + "/labels", (route) => {
         merged = route.request().postDataJSON().members;
@@ -511,8 +562,37 @@ test("Face Gallery labels one track, zooms, merges and rechecks the affected clu
   await button("Zoom Face 2").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
+  let requests = 0;
+  await page.route("**/videos/" + video + "/tracks/voice/names", (route) => {
+    requests++;
+    return route.fulfill({ json: ["Alex Rivera", "Morgan", "Sam"] });
+  });
   await button("Label Face 2").click();
-  await page.getByLabel("Name", { exact: true }).fill("Morgan");
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill("a");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await button("Save").click({ trial: true });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await button("Cancel").click({ trial: true });
+  await name.fill("rIv");
+  const choices = page.getByRole("dialog").getByRole("option");
+  await expect(choices).toHaveCount(1);
+  await expect(choices.first()).toContainText("Alex Rivera");
+  await expect(choices.first()).toContainText("Voice name");
+  await name.press("ArrowDown");
+  await name.press("Enter");
+  await expect(name).toHaveValue("Alex Rivera");
+  await expect(button("Save")).toBeVisible();
+  await name.fill("a");
+  await name.press("Escape");
+  await expect(name).toHaveValue("a");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await name.fill("mor");
+  await expect(choices).toHaveCount(1);
+  await expect(choices.first()).toContainText("Merge faces");
+  await choices.first().click();
+  await expect(name).toHaveValue("Morgan");
+  expect(requests).toBe(1);
   await button("Merge").click();
   await button("Named (2)").click();
   await expect(page.locator(".map-faces article")).toHaveCount(2);

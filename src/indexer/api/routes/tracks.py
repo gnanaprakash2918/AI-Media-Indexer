@@ -449,6 +449,38 @@ async def remove_group(
     await event(db, user, "track.group_removed", video_id)
 
 
+@library.get("/videos/{video_id}/tracks/{kind}/names")
+async def track_names(
+    video_id: UUID,
+    kind: Literal["face", "voice"],
+    user=Depends(require("review")),
+    db=Depends(transaction),
+) -> list[str]:
+    """Saved names for one recording, without loading tracks or preview data."""
+    revision = await db.scalar(recordings(user, kind).where(v.id == video_id))
+    if not revision or not await permitted(db, user, revision, kind):
+        return []
+    names = await db.scalars(
+        published(user, revision, kind)
+        .with_only_columns(k.label)
+        .where(
+            k.state == "estimated",
+            k.label != labels.original(user),
+            select(f.id).where(within(t.fragments, user), f.track_id == k.id).exists(),
+        )
+        .distinct()
+        .order_by(k.label)
+    )
+    # Creating a cluster without a name can also change the original label.
+    return [
+        name
+        for name in names
+        if not re.fullmatch(
+            r"(?:face|voice|speaker)(?: cluster)?\s*\d+|unassigned", name, re.IGNORECASE
+        )
+    ]
+
+
 @library.get("/tracks/{kind}")
 async def catalog(kind: Kind, user=Depends(require("review")), db=Depends(transaction)):
     from itertools import batched

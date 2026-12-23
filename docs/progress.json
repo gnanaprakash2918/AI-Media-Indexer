@@ -500,7 +500,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 9.219
+          "seconds": 5.328
         },
         {
           "command": [
@@ -513,13 +513,14 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 53.578
+          "seconds": 37.328
         }
       ],
       "blocked_by": [
-        "481 simulated lighting pairs still missed after regrouping. Portraits are synthetic and reused. Independent labeled pose, lighting, crowd, lookalike, multilingual diarization, boundary error, identity switches, consent and withdrawal qualification, pyannote 3.1, time to searchable, storage and memory per hour, and long-program throughput remain open. P03 deployment dependencies and release qualification remain open. Future indexing needs a worker restart for the timing change."
+        "481 simulated lighting pairs still missed after regrouping. Portraits are synthetic and reused. Independent labeled pose, lighting, crowd, lookalike, multilingual diarization, boundary error, identity switches, consent and withdrawal qualification, pyannote 3.1, time to searchable, storage and memory per hour, and long-program throughput remain open. P03 deployment dependencies and release qualification remain open. Future indexing needs a worker restart for the timing change.",
+        "Name suggestions still need independent multilingual and physical touchscreen usability checks and live permission change qualification."
       ],
-      "revision_or_diff_id": "255f72150db2fcfd894100de45098a417df3413e5876c4271b48a23869c754b5",
+      "revision_or_diff_id": "711601a6bbcfdb8ca5a24f51c80e6c946f36c39c7077ca5ad97dcc34e7fe9865",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {

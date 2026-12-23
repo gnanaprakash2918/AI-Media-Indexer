@@ -51,6 +51,10 @@ Try `clock sine wave` for the generated example. `detected objects with clock` r
 
 ### Search by reviewed face and voice labels
 
+When you name a face, the field suggests saved voice names from the same recording. When you name a voice, it suggests saved face names. Type part of a name to filter the list. Click a suggestion or use the arrow keys and Enter to copy the spelling. Escape hides the list and keeps your draft. Review the clips before saving.
+
+**Face name** and **Voice name** copy text only. **Merge faces** and **Merge voices** indicate a name already used by another group of the same type. Confirm **Merge** only if those groups belong together.
+
 In **All media**, type a full name saved in **Faces & voices**. A name such as `Alex Rivera` searches both kinds of track in the selected recordings. Results show the shared interval when labels coincide, as well as separate appearances and voice turns. Full tracks preserve the surrounding context. The labels remain independent. Matching names and times cannot establish who spoke.
 
 | Search | Evidence required |

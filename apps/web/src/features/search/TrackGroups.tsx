@@ -4,6 +4,7 @@ import { Clip } from "./Clip";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MappingBrowser, type MappingProps } from "./MappingBrowser";
 import { useClusterEditor } from "./ClusterEditor";
+import { TrackName, useTrackNames } from "./TrackName";
 import {
   ScanFace,
   AudioLines,
@@ -104,6 +105,13 @@ export function useGroups(
     ),
   );
   const editor = useClusterEditor(api, video, kind, groups, reload, filtered);
+  const suggestions = useTrackNames(
+    api,
+    video,
+    kind,
+    groups,
+    editor.open || rows.length > 0,
+  );
   function choose(ids: string[], focus = false) {
     if (editor.saving) return;
     const first = groups.get(ids[0])?.[0];
@@ -612,7 +620,7 @@ export function useGroups(
             )}
           </>
         )}
-        {editor.panel(current, filter)}
+        {editor.panel(current, filter, suggestions)}
         {!rows.length && !editor.open && (
           <small>
             Select a group to name it or add clips. Use Manage clusters to merge
@@ -649,13 +657,14 @@ export function useGroups(
               </button>
             </div>
             <div className="row">
-              <input
+              <TrackName
                 ref={entry}
                 aria-label="Group name"
                 placeholder={kind === "face" ? "Face name" : "Voice name"}
-                maxLength={64}
                 value={name}
-                onChange={(e) => write(e.target.value)}
+                change={write}
+                options={suggestions}
+                disabled={saving}
                 required
               />
               <button disabled={saving || !name.trim()} className="primary">

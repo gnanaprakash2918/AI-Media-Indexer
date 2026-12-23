@@ -1,0 +1,41 @@
+.map-dialog:has(#mapping-name) {
+  margin-block-start: max(12px, 50dvh - 220px);
+}
+.row > .track-names {
+  flex: 1 0 100%;
+  order: 1;
+}
+.track-names {
+  min-width: 0;
+  max-height: min(178px, 28dvh);
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--ink);
+}
+.track-names [role="option"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-height: 42px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.track-names small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.track-names [role="option"]:hover,
+.track-names [aria-selected="true"] {
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--accent);
+}

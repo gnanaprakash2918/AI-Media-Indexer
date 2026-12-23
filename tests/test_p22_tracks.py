@@ -235,11 +235,9 @@ async def test_track_pages_batch_queries_and_preserve_source_order(search_catalo
     assert not (await matches(db, user, "object", selector=TrackRef(tracks[0])))["items"]
 
 
-async def test_fast_search_binds_only_authorized_reviewed_names(search_catalog, monkeypatch):
-    from indexer.api.routes import search, similar
-
-    monkeypatch.setattr(similar, "enabled", lambda *args: False)
-    db, user, scope, generation, videos, revisions = search_catalog
+@pytest.fixture
+async def named_tracks(search_catalog):
+    db, user, scope, _, _, revisions = search_catalog
     await populate(db, user, scope, revisions[:3])
     for revision in revisions[:3]:
         await db.execute(
@@ -319,6 +317,40 @@ async def test_fast_search_binds_only_authorized_reviewed_names(search_catalog, 
     await name(1, "voice", "ALEX RIVERA", 750, 1800)
     await name(2, "voice", "Alex Rivera", 2200, 2800)
     await name(2, "face", "Alex Rivera", 2200, 2800, reviewed=False)
+    return name
+
+
+async def test_name_suggestions_are_reviewed_current_and_recording_scoped(
+    search_catalog, named_tracks
+):
+    from indexer.api.routes.tracks import track_names
+
+    db, user, _, _, videos, revisions = search_catalog
+    await named_tracks(1, "face", "Alex Rivera", 1400, 1500)
+    await named_tracks(1, "face", "Face cluster 2", 1700, 1800)
+    uncertain = await named_tracks(1, "voice", "Unconfirmed", 300, 400)
+    await db.execute(t.tracks.update().where(t.tracks.c.id == uncertain).values(state="uncertain"))
+    await named_tracks(2, "voice", "Elsewhere", 100, 500)
+    assert await track_names(videos[1], "face", user, db) == ["Alex Rivera"]
+    assert await track_names(videos[1], "voice", user, db) == ["ALEX RIVERA"]
+    assert await track_names(videos[0], "voice", user, db) == []
+    assert await track_names(videos[2], "face", user, db) == []
+    assert await track_names(videos[1], "face", user | {"principal_id": uuid4()}, db) == []
+    await db.execute(
+        t.reviews.update()
+        .where(t.reviews.c.revision_id == revisions[1], t.reviews.c.purpose == "voice")
+        .values(decision="unavailable")
+    )
+    assert await track_names(videos[1], "voice", user, db) == []
+
+
+async def test_fast_search_binds_only_authorized_reviewed_names(
+    search_catalog, named_tracks, monkeypatch
+):
+    from indexer.api.routes import search, similar
+
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    db, user, scope, generation, videos, revisions = search_catalog
     stream, part, cue = uuid4(), uuid4(), uuid4()
     media = scope | {"revision_id": revisions[1]}
     timing = {

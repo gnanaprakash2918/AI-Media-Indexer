@@ -55,6 +55,9 @@ test("name a whole voice, find its clips and filter the transcript", async ({
     }),
   );
   let edit;
+  await page.route("**/videos/" + video + "/tracks/face/names", (r) =>
+    r.fulfill({ json: ["River", "Robin"] }),
+  );
   await page.route("**/tracks/voice/labels", (r) => {
     edit = r.request().postDataJSON();
     members.forEach((t) => {
@@ -98,7 +101,11 @@ test("name a whole voice, find its clips and filter the transcript", async ({
     .last()
     .click();
   await expect(page.getByRole("dialog")).toContainText("2 clips");
-  await page.getByLabel("Speaker Name").fill("River");
+  const speaker = page.getByLabel("Speaker Name");
+  await speaker.fill("ri");
+  await page.getByRole("option", { name: /River.*Face name/ }).click();
+  await expect(speaker).toHaveValue("River");
+  expect(edit).toBeUndefined();
   await button("Save").click();
   await expect(
     table.getByRole("button", { name: "River", exact: true }),
