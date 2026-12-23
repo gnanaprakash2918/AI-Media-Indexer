@@ -7,8 +7,36 @@ import subprocess
 from pathlib import Path
 
 
+def inputs_digest():
+    """Identify the checkout, including uncommitted work and excluding receipt output."""
+    digest = hashlib.sha256()
+    if Path(".git").exists():
+        paths = (
+            subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", "-z"])
+            .decode()
+            .split("\0")
+        )
+    else:
+        # An unpacked candidate has no Git index. Use its source inventory.
+        from tools.release import allowed
+
+        paths = [p.as_posix() for p in Path(".").rglob("*") if allowed(p.as_posix())]
+    for name in sorted(set(paths)):
+        path = Path(name)
+        if not path.is_file() or name == "docs/progress.json" or name.startswith("docs/receipts/"):
+            continue
+        data = path.read_bytes()
+        if b"\0" not in data:
+            data = data.replace(b"\r\n", b"\n")
+        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+
 def record(key, state, step, note, blockers):
     log = json.loads(Path(f".local/checks/{key}-local.json").read_text())
+    verified = log.get("inputs_sha256")
+    if not verified or verified != inputs_digest():
+        raise ValueError(f"Verification inputs changed or missing. Rerun tools.verify {key}")
     if not log["passed"] and state in ("verified", "local_pass"):
         raise ValueError("Failed gate")
     if state == "verified" and blockers:
@@ -33,19 +61,10 @@ def record(key, state, step, note, blockers):
         }
     )
     phase = progress["phases"][key]
-    digest = hashlib.sha256()
-    paths = (
-        subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", "-z"])
-        .decode()
-        .split("\0")
-    )
-    for file in sorted(set(paths)):
-        if file and Path(file).is_file() and not file.startswith("docs/"):
-            digest.update(file.encode() + b"\0" + Path(file).read_bytes().replace(b"\r\n", b"\n"))
     phase.update(
         state=state,
         last_step=step,
-        revision_or_diff_id=digest.hexdigest(),
+        revision_or_diff_id=verified,
         checks=log["checks"],
         blocked_by=blockers,
     )
@@ -61,11 +80,7 @@ def record(key, state, step, note, blockers):
         out.write(
             "Rollback uses the previous code checkpoint with current policy and retained volumes.\n\n"
         )
-        out.write(
-            "```json\n"
-            + json.dumps({"inputs_sha256": digest.hexdigest(), "open": blockers, **log}, indent=2)
-            + "\n```\n"
-        )
+        out.write("```json\n" + json.dumps({"open": blockers, **log}, indent=2) + "\n```\n")
     path.with_suffix(".tmp").write_text(json.dumps(progress, indent=2) + "\n")
     path.with_suffix(".tmp").replace(path)
 

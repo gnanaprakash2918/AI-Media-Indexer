@@ -8,6 +8,8 @@ import sys
 import time
 from pathlib import Path
 
+from tools.checkpoint import inputs_digest
+
 NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
 SUITES = {
@@ -152,6 +154,7 @@ def main():
     for key in selected:
         log = {"environment": env, "checks": [], "passed": False}
         try:
+            log["inputs_sha256"] = inputs_digest()
             for command in gates(key, args.profile == "live"):
                 check = run(command)
                 log["checks"].append(check)
@@ -161,6 +164,8 @@ def main():
                 progress = json.loads(Path("docs/progress.json").read_text())
                 if progress["phases"][key]["state"] != "verified":
                     raise ValueError(f"{key} still has open acceptance criteria")
+            if inputs_digest() != log["inputs_sha256"]:
+                raise ValueError(f"{key} inputs changed during verification")
             log["passed"] = True
         except ValueError as exc:
             log["error"] = str(exc)

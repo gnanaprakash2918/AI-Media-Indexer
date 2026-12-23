@@ -2,6 +2,12 @@
 
 Use the isolated fixture instructions in [README](../README.md). Never expose the development ports. Ports 5432, 6333 and 9000 are loopback-only PostgreSQL, Qdrant and SeaweedFS S3. The default fixture uses local disk for media. Keep .env, .local and the Compose volumes private and together. An empty installation needs a fresh Compose project and unused ports. Do not reuse an existing project's database with newly generated credentials.
 
+## Upgrading an existing fixture
+
+Stop the API and workers, keep the current object store and database together, and follow the backup procedure before upgrading. With the existing fixture services running, use `uv run alembic upgrade head` and `uv run alembic check`. Revision 020 adds pending object cleanup and upload approval receipts. Restart the API and workers together. A downgrade that drops those tables loses pending cleanup and retry history.
+
+The worker collects expired upload parts and abandoned previews with recorded keys. This cannot discover files that older workers left without a database reference. Newly generated previews preserve delayed audio. Existing previews and visual indexes are unchanged. Check the first scene cut against playback before relying on older results from recordings with delayed streams.
+
 ## Hosted video intake
 
 With local storage and the loopback owner, `GET /capabilities` returns
@@ -88,6 +94,8 @@ uv run python -m tools.restore --backup .local/backups/check-001
 Restore creates a different database, copies current denial rows, checks epochs, discards sessions, pauses running jobs and leaves the gateway closed. Preserve the current policy ledger separately. Neither command backs up or rebuilds object storage or vectors. Keep all restored data offline pending validation of source digests, withdrawal, projection generations and playback. See [incident procedures](runbooks/incidents.md). Never point the running gateway at the restored database as an automatic recovery step.
 
 ## User controls
+
+In **Search**, select **Transcript** and **All matching transcript cues** to evaluate every matching cue before returning the top page. **Fast** ranks a shortlist. For other media the full scan is unavailable. If a transcript has been replaced while you are editing, copy your draft and reload the recording to find the current cue. A correction to a current cue prevents automatic retranscription.
 
 Select Studio as reviewer. Import the generated MP4 and its SRT. Approval is restricted to this pair. Jobs shows indexing progress. Search terms together, use double quotes for a case-sensitive phrase or ask when the subtitles mention a quoted phrase. Expand **Why this matched**. A cue start cannot confirm speech or a person's identity. Open the cited moment, check the actual frame and surrounding cues, then correct the subtitle only if warranted. Save and undo are revision checked. Reload before retrying a conflict. **Back to search** checks access and restores your place in the results. After a correction, it runs the search again to reflect the edit.
 

@@ -133,3 +133,39 @@ def test_replaced_picture_blocks_packaging(monkeypatch):
     monkeypatch.setattr(release, "git", lambda *args: archive.getvalue())
     with pytest.raises(ValueError, match="Unreviewed fixture"):
         release.snapshot("ignored")
+
+
+def test_checkpoint_requires_the_verified_inputs(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    from tools import checkpoint, verify
+
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    Path(".gitignore").write_text(".local/\n")
+    Path("docs").mkdir()
+    source = Path("file.py")
+    source.write_text("a = 1\n")
+    monkeypatch.setattr(sys, "argv", ["verify", "P39"])
+    monkeypatch.setattr(verify, "versions", dict)
+    monkeypatch.setattr(verify, "gates", lambda *args: [["check"]])
+    monkeypatch.setattr(verify, "run", lambda command: {"command": command, "exit": 0})
+    assert verify.main() == 0
+    source.write_text("a = 2\n")
+    with pytest.raises(ValueError, match="inputs"):
+        checkpoint.record("P39", "working", 1, "Test", [])
+    assert not Path("docs/progress.json").exists()
+    assert verify.main() == 0
+    checkpoint.record("P39", "working", 1, "Test", [])
+    logged = json.loads(Path(".local/checks/P39-local.json").read_text())
+    phase = json.loads(Path("docs/progress.json").read_text())["phases"]["P39"]
+    assert logged["inputs_sha256"] == phase["revision_or_diff_id"]
+
+    def change(command):
+        source.write_text("a = 3\n")
+        return {"command": command, "exit": 0}
+
+    monkeypatch.setattr(verify, "run", change)
+    assert verify.main() != 0
+    assert not json.loads(Path(".local/checks/P39-local.json").read_text())["passed"]

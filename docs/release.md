@@ -1,5 +1,7 @@
 # Internal candidate handoff
 
+Run each phase check against the source you intend to record. Verification fingerprints the inputs before and after the checks. The checkpoint command rejects missing or stale fingerprints. Rerun the affected phase after changing any input, including an uncommitted source file. Generated receipts and progress updates are excluded.
+
 From a clean Git checkout follow [setup](../README.md), [verification](operations.md) and [local model setup](models.md). Build local images from the repository root.
 
 ```sh
