@@ -104,6 +104,10 @@ def parse(text: str):
     if len(parts) != 2:
         return None
     voice = _PREFIX.sub("", parts[0], count=1).strip(" ,")
+    # A clause ending in "while" (e.g. "holding a cup while talking
+    # about trains") describes an action, not a speaker selector.
+    if re.search(r"\b(?:while|and|as|when)$", voice, re.IGNORECASE):
+        return None
     clause = _NEXT.search(parts[1])
     if not clause or not voice or len(voice) > 64 or len(voice.split()) > 5:
         return None

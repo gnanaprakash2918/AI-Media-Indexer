@@ -18,6 +18,7 @@ from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
 from indexer.search import explain, rerank
 from indexer.search.cues import projected_revision, projected_text
+from indexer.search.intent import MediaIntent, media_intent
 from indexer.search.moments import combine
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.track_queries import matches
@@ -296,15 +297,17 @@ async def multimodal(
     screen: dict = {"items": [], "more": False}
     events: list[dict] = []
     truncated = []
+    plan = MediaIntent(body.query, body.query, body.query)
     if not channels and not require_overlap and body.query.strip():
         import unicodedata
 
+        plan = media_intent(body.query)
         report("ocr")
         screen = await matches(
             db,
             user,
             "ocr",
-            selector=unicodedata.normalize("NFKC", body.query.strip()),
+            selector=unicodedata.normalize("NFKC", plan.screen.strip()),
             video_ids=video_ids,
             limit=100,
         )
@@ -324,6 +327,10 @@ async def multimodal(
             if page["more"]:
                 truncated.append(kind)
     signal_videos = {x["video_id"] for x in [*screen["items"], *events]}
+    if not channels and not require_overlap:
+        # A lexical match can still participate if its recording has no
+        # current embeddings. Send it through the same playback checks.
+        signal_videos.update(hit["video_id"] for hit in literal)
     visual_requested = not channels or "frame" in channels
     text_requested = not channels or "subtitle" in channels
     missing = set()
@@ -349,7 +356,7 @@ async def multimodal(
     try:
         if visual_requested:
             report("visual_query")
-            visual = await question_vector(body.query)
+            visual = await question_vector(plan.visual)
     except HTTPException:
         missing.add("visual")
 
@@ -362,7 +369,7 @@ async def multimodal(
     try:
         if text_requested:
             report("text_query")
-            text_query = unpack((await captions.encode([body.query], check))[0], 1, 1024)[0]
+            text_query = unpack((await captions.encode([plan.speech], check))[0], 1, 1024)[0]
     except (RuntimeError, ValueError, OSError, KeyError, TypeError):
         missing.add("multilingual")
     candidates = (
@@ -378,6 +385,8 @@ async def multimodal(
     )
     if video_ids:
         candidates = candidates.where(t.sources.c.id.in_(video_ids))
+    if visual is None and text_query is None:
+        candidates = candidates.where(t.sources.c.id.in_(signal_videos))
     has_video = (
         select(t.renditions.c.id)
         .where(
@@ -421,13 +430,14 @@ async def multimodal(
         require_overlap=require_overlap,
         screen=screen["items"],
         events=events,
+        focus=plan.focus,
     )
     for hit in ranked:
         hit["explanation"] = explain.combined(hit, require_overlap)
     if not require_overlap and (not channels or "subtitle" in channels):
         if ranked:
             report("rerank")
-        ranked = await rerank.rerank(body.query, ranked, language=body.language, limit=limit)
+        ranked = await rerank.rerank(plan.speech, ranked, language=body.language, limit=limit)
         await check()
     fusion_summary(
         ranked[:limit],
@@ -440,6 +450,14 @@ async def multimodal(
     )
     return {
         "items": ranked[:limit],
+        "preferred_channels": sorted(plan.focus)
+        if any(
+            match["score"] > 0
+            for hit in ranked
+            for kind, match in hit["matches"].items()
+            if kind in plan.focus
+        )
+        else [],
         "has_more": len(ranked) > limit,
         "more_screen_text": screen["more"],
         "limited_channels": [*truncated, *(["ocr"] if screen["more"] else [])],

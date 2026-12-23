@@ -384,6 +384,12 @@ async def _search(body, user, db, stream=None):
             result["coverage"]["complete_for_indexed_scope"] = False
             result["state"] = "partial"
     ranked["query_shortened"] = len(description) > 160
+    preferred = ranked.get("preferred_channels")
+    if lookup.kind == "terms" and preferred and "keyword" not in preferred:
+        # Keep literal cue cards consistent with their fused equivalents.
+        # A caption mentioning a requested sight or sound is a suggestion.
+        for hit in result["items"]:
+            hit["explanation"]["confidence"] = 1
     named = ranked.pop("named_clips", None)
     result["retrieval"] = ranked
     if not filters.channels:

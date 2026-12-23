@@ -2,6 +2,8 @@
 
 from typing import Literal, NotRequired, TypedDict
 
+from indexer.search.fuse import vote_weight
+
 
 class Signal(TypedDict):
     channel: str
@@ -14,6 +16,7 @@ class Signal(TypedDict):
 class RankVote(TypedDict):
     source: str
     rank: int
+    weight: NotRequired[float]
 
 
 class Rerank(TypedDict):
@@ -22,6 +25,7 @@ class Rerank(TypedDict):
     score: float
     logit: NotRequired[float]
     coverage: NotRequired[float]
+    contributions: NotRequired[dict[str, float]]
     weakest_rank: NotRequired[int]
 
 
@@ -97,6 +101,16 @@ def combined_basis(matches, paired=False) -> tuple[int, str]:
     else:
         reason = "similar" if positive else "weak"
     confidence = 0 if not positive else 1 if reason in ("similar", "aligned") else 2
+    # A mention of a cup is supporting evidence for "holding a cup". It
+    # cannot satisfy the visual condition ahead of every frame in the index.
+    if (
+        confidence == 2
+        and not paired
+        and not any(
+            matches[k].get("weight", 1.0) == 1.0 for k in positive - {"frame", "transcript"}
+        )
+    ):
+        confidence = 1
     return confidence, reason
 
 
@@ -107,7 +121,12 @@ def combined(row, paired=False) -> Explanation:
         signal: Signal = {"channel": channel, "value": match["score"], "at": match["at"]}
         if rank := match.get("rank"):
             signal["rank"] = rank
-            votes.append({"source": channel, "rank": rank})
+            weight = vote_weight(row["matches"], channel)
+            if weight > 0:
+                vote: RankVote = {"source": channel, "rank": rank}
+                if weight != 1.0:
+                    vote["weight"] = weight
+                votes.append(vote)
         signals.append(signal)
     confidence, reason = combined_basis(row["matches"], paired)
     return {

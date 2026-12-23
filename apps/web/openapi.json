@@ -991,6 +991,10 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
           }
         },
         "required": [
@@ -1134,6 +1138,13 @@
       },
       "Rerank": {
         "properties": {
+          "contributions": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Contributions",
+            "type": "object"
+          },
           "coverage": {
             "title": "Coverage",
             "type": "number"

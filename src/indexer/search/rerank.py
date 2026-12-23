@@ -17,10 +17,6 @@ from indexer.providers import local
 from indexer.search.explain import Rerank, combined_basis
 from indexer.telemetry import elapsed, emit
 
-# Event selectors and person labels are discrete matches. The English text
-# encoder should never interpret a person's name as evidence of their actions.
-CONTENT = {"ocr", "object", "sound"}
-EVENTS = CONTENT | {"face", "voice", "mask"}
 FACETS = {"appearance", "action", "place"}
 
 
@@ -35,14 +31,9 @@ def terms(text):
 
 
 def passage(hit):
-    parts = [
-        signal["text"]
-        for kind, signal in hit.get("matches", {}).items()
-        if kind in CONTENT and signal.get("text")
-    ]
-    if hit.get("excerpt"):
-        parts.append(hit["excerpt"])
-    return " ".join(" ".join(parts).split())[:1024]
+    # Labels, including reviewed names, are separate evidence. Feeding them
+    # into the caption scorer would manufacture a second text match.
+    return " ".join((hit.get("excerpt") or "").split())[:1024]
 
 
 def compatible(text):
@@ -98,38 +89,57 @@ async def cross_scores(query, rows, language):
     return scores
 
 
-def collect(query, hit, peak, logit, position) -> Rerank:
+def strength(signal):
+    if signal["score"] <= 0:
+        return 0.0
+    return signal.get("weight", 1.0) / math.sqrt(signal.get("rank", 1))
+
+
+def collect(query, hit, peak, logit, position, channels, lift) -> Rerank:
     matches = hit.get("matches", {})
     base = hit.get("rank_score", 1.0) / peak
     words = terms(query)
     coverage = len(words & terms(passage(hit))) / max(1, len(words))
 
-    # Channel ranks avoid comparing an image cosine with a detector's confidence.
-    # An absent or non-positive signal cannot lift a result.
-    def strength(kind):
-        match = matches.get(kind)
-        if not match or match["score"] <= 0:
-            return 0.0
-        return 1 / math.sqrt(match.get("rank", 1))
-
-    visual = strength("frame")
-    event = max(map(strength, EVENTS))
-    semantic = strength("transcript")
-    text = max(coverage, semantic)
+    # Compare ranks within each channel. A cue can have both lexical and
+    # semantic evidence, but its caption gets just one share of the score.
+    signals = {kind: strength(match) for kind, match in matches.items()}
+    text = max(signals.pop("transcript", 0.0), signals.pop("keyword", 0.0))
+    text_weight = max(
+        (
+            m.get("weight", 1.0)
+            for k, m in matches.items()
+            if k in ("transcript", "keyword") and m["score"] > 0
+        ),
+        default=0.0 if matches else 1.0,
+    )
+    text = max(text, coverage * text_weight)
     if logit is not None:
         # A monotone bounded transform of the model logit, never a probability.
         # Keep large positive logits distinguishable instead of saturating
         # plausible topic mentions and direct answers at almost the same value.
         neural = max(0.0, min(1.0, 0.5 + logit / 24))
-        text = 0.80 * neural + 0.20 * text
-    # A caption is optional. Reward the strongest channel and independent
-    # corroboration, without counting keyword and dense caption matches twice.
-    first, second, _ = sorted((visual, event, text), reverse=True)
-    score = 0.30 * base + 0.50 * first + 0.20 * second
+        text = 0.80 * neural * text_weight + 0.20 * text
+    signals["transcript"] = text
+
+    # A fixed denominator across the window lets every independent match
+    # add support without rewarding a candidate for missing a channel.
+    parts = {"fusion": 0.30 * base}
+    strongest = max(signals, key=signals.__getitem__)
+    for kind, value in signals.items():
+        if value > 0:
+            parts[kind] = value * (0.50 if kind == strongest else 0.20 / max(1, channels - 1))
+    if lift is not None:
+        parts = {k: v * 0.65 for k, v in parts.items()}
+        kind, extra = lift
+        if extra > 0:
+            parts[kind] = parts.get(kind, 0.0) + 0.35 * extra
+    contributions = {k: round(v, 7) for k, v in parts.items()}
     detail: Rerank = {
         "method": "minilm" if logit is not None else "signals",
         "prior": position,
-        "score": round(score, 6),
+        "score": round(sum(contributions.values()), 6),
+        "contributions": contributions,
         "coverage": round(coverage, 4),
     }
     if logit is not None:
@@ -140,9 +150,8 @@ def collect(query, hit, peak, logit, position) -> Rerank:
 def relative_strength(head):
     """Compare similarity with other moments in the same modality and query.
 
-    A coincident caption gets two reciprocal-rank votes even when neither
-    score stands out. Reserve part of the tie-break for the strongest lift
-    above each channel's own median. Never compare raw cosines across models.
+    Reserve part of the tie-break for the strongest lift above each
+    channel's own median, even when the text model is available.
     """
     rows = [hit.get("matches", {}) for hit in head]
     baseline = {}
@@ -152,13 +161,15 @@ def relative_strength(head):
             return []
         baseline[kind] = max(0, median(values))
 
-    def lift(matches, kind):
-        signal = matches.get(kind)
-        if not signal or signal["score"] <= 0:
-            return 0.0
-        return max(0.0, 1 - baseline[kind] / signal["score"]) / math.sqrt(signal.get("rank", 1))
+    def best(matches):
+        values = {"frame": 0.0, "transcript": 0.0}
+        for kind, typical in baseline.items():
+            signal = matches.get(kind)
+            if signal and signal["score"] > typical:
+                values[kind] = (1 - typical / signal["score"]) * strength(signal)
+        return max(values.items(), key=lambda item: item[1])
 
-    return [max(lift(m, "frame"), lift(m, "transcript")) for m in rows]
+    return [best(m) for m in rows]
 
 
 async def rerank(query, rows, *, language=None, limit=20):
@@ -167,13 +178,19 @@ async def rerank(query, rows, *, language=None, limit=20):
     start = time.perf_counter()
     head = rows[: window_size()]
     cross = await cross_scores(query, head, language)
-    lifts = [] if cross else relative_strength(head)
+    lifts = relative_strength(head)
+    channels = {
+        "transcript" if kind == "keyword" else kind
+        for hit in head
+        for kind, signal in hit.get("matches", {}).items()
+        if strength(signal) > 0
+    }
     peak = max(hit.get("rank_score", 1.0) for hit in head) or 1.0
     for i, hit in enumerate(head):
-        detail = collect(query, hit, peak, cross.get(i), i + 1)
-        if lifts and hit["explanation"].get("confidence") == 1:
-            detail["score"] = round(0.65 * detail["score"] + 0.35 * lifts[i], 6)
-        hit["explanation"]["rerank"] = detail
+        lift = lifts[i] if lifts and hit["explanation"].get("confidence") == 1 else None
+        hit["explanation"]["rerank"] = collect(
+            query, hit, peak, cross.get(i), i + 1, len(channels), lift
+        )
     head.sort(key=lambda hit: -hit["explanation"]["rerank"]["score"])
     # Keep a standalone visual result on a mixed page even if the text list is
     # dense. A best-match request (limit=1) always gets the reranker winner.

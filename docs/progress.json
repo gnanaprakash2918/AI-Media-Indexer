@@ -632,7 +632,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 12.922
+          "seconds": 27.735
         },
         {
           "command": [
@@ -642,15 +642,16 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.828
+          "seconds": 12.547
         }
       ],
       "blocked_by": [
         "Per-channel partial results, concurrent warm latency, large catalogs, long-video quality and independent calibration including the clip cutoff remain open.",
         "The transcript scan returns the top page. Durable continuation, result cursors and exhaustive multimodal ranking remain open.",
-        "Plan behavior on production-sized track and correction histories, cross-tenant load and sustained mixed-media throughput remain unmeasured."
+        "Plan behavior on production-sized track and correction histories, cross-tenant load and sustained mixed-media throughput remain unmeasured.",
+        "Query preferences are English heuristics. Real multilingual rankings and cross-channel relevance weights need representative labeled recordings."
       ],
-      "revision_or_diff_id": "d016358d2087ee17852620089af92a0110d738ed4f4506260321618152add015",
+      "revision_or_diff_id": "26cdf4646647cb23a79ce8256d5c27674c922abf62525ba086e54b526f681a9d",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

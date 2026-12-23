@@ -4,7 +4,7 @@ from bisect import bisect_left
 from collections import defaultdict
 
 from indexer.search.explain import combined_basis
-from indexer.search.fuse import rrf
+from indexer.search.fuse import rrf, vote_weight
 
 
 def moments(cues, frames, texts, keywords, duration, screen):
@@ -29,20 +29,34 @@ def moments(cues, frames, texts, keywords, duration, screen):
     ordered = sorted(frames)
     times = [at for at, _ in ordered]
     used = bytearray(len(times))
+    # Keep the strongest matching screen observation at each measured tick.
+    signs: dict[int, dict] = {}
+    joined = set()
+    for hit in screen:
+        tick = hit["start_ms"]
+        if tick not in signs or hit["confidence"] > signs[tick]["confidence"]:
+            signs[tick] = hit
     for key, (start, end, excerpt, matches) in spans.items():
         end = min(duration, end)
         if not 0 <= start < end:
             continue
         left, right = bisect_left(times, start), bisect_left(times, end)
+        at = start
         if left < right:
             # Endpoints are exclusive. A nearby scene is never evidence for this cue.
             at, value = max(ordered[left:right], key=lambda pair: pair[1])
             matches["frame"] = {"at": at, "score": value}
             used[left:right] = bytes([1]) * (right - left)
+        if at in signs:
+            hit = signs[at]
+            matches["ocr"] = {"at": at, "score": hit["confidence"], "text": hit["label"]}
+            joined.add(hit["fragment_id"])
         yield f"cue/{key}", start, end, excerpt, matches
 
     # Only a sampled observation at the same tick can corroborate screen text.
     for hit in screen:
+        if hit["fragment_id"] in joined:
+            continue
         start = hit["start_ms"]
         idx = bisect_left(times, start)
         evidence = {"ocr": {"at": start, "score": hit["confidence"], "text": hit["label"]}}
@@ -133,7 +147,9 @@ def add_signal(matches, event):
         }
 
 
-def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), events=()):
+def combine(
+    sources, limit=12, *, literal=(), require_overlap=False, screen=(), events=(), focus=frozenset()
+):
     groups: dict[str, dict] = {}
     ranks: dict[str, list] = defaultdict(list)
     keywords: dict[object, list] = defaultdict(list)
@@ -148,6 +164,9 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
             tracks[event["video_id"]].append(event)
     for video, title, duration, cues, frames, texts in sources:
         languages = {str(getattr(c, "id", c.start_ms)): getattr(c, "language", None) for c in cues}
+        for hit in keywords[video]:
+            if hit.get("language"):
+                languages[str(hit.get("id", hit["start_ms"]))] = hit["language"]
         base = moments(cues, frames, texts, keywords[video], duration, visible[video])
         for uid, start, end, excerpt, matches in supported(base, tracks[video], frames):
             aligned = "frame" in matches and len(matches) > 1
@@ -186,13 +205,24 @@ def combine(sources, limit=12, *, literal=(), require_overlap=False, screen=(), 
     # candidates satisfy the phrase, so rank by visual similarity alone.
     if require_overlap:
         rankings = {"frame": rankings.get("frame", [])}
+    # Stay neutral if a requested modality has no usable evidence in this scope.
+    focused = not require_overlap and any(
+        value > 0 for channel in focus for value, _ in ranks.get(channel, ())
+    )
     for channel, keys in rankings.items():
         for rank, key in enumerate(keys, 1):
-            groups[key]["matches"][channel]["rank"] = rank
+            signal = groups[key]["matches"][channel]
+            signal["rank"] = rank
+            if focused and channel not in focus:
+                signal["weight"] = 0.35
+
+    def weight(channel, key):
+        return vote_weight(groups[key]["matches"], channel)
+
     # Never let source or channel variety displace better-supported evidence.
     # The original fusion order remains the tie-break within each level.
     levels: dict[int, list[tuple[str, float]]] = defaultdict(list)
-    for key, score in rrf(rankings):
+    for key, score in rrf(rankings, weight=weight):
         confidence, _ = combined_basis(groups[key]["matches"], require_overlap)
         levels[confidence].append((key, score))
     selected: list[tuple[str, float]] = []

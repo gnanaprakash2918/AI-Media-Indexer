@@ -1496,6 +1496,8 @@ export interface components {
             rank: number;
             /** Source */
             source: string;
+            /** Weight */
+            weight?: number;
         };
         /** Reindex */
         Reindex: {
@@ -1553,6 +1555,10 @@ export interface components {
         };
         /** Rerank */
         Rerank: {
+            /** Contributions */
+            contributions?: {
+                [key: string]: number;
+            };
             /** Coverage */
             coverage?: number;
             /** Logit */

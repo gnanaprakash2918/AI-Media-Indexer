@@ -1,11 +1,15 @@
-"""Exercise the installed local reranker on invented English captions only."""
+"""Exercise the installed local reranker on invented captions and frame scores."""
 
 import asyncio
 import json
 import statistics
 import time
+from types import SimpleNamespace
 
 from indexer.providers import local
+from indexer.search import explain
+from indexer.search.intent import media_intent
+from indexer.search.moments import combine
 from indexer.search.rerank import rerank
 
 CASES = [
@@ -46,6 +50,54 @@ EXTRA = [
     ),
     ("Where did the bus arrive?", "We waited for the bus.", "The bus arrived at the town square."),
 ]
+
+
+VISUAL = [
+    ("lifting a cup", "Now put the cup down on the table.", "It's nine thirty."),
+    ("red train entering the station", "The station closed to all trains.", "Five minutes later."),
+    ("a dog jumps over a fence", "My dog is hiding under the fence.", "Nothing happened."),
+    ("playing the guitar", "He had a guitar lesson last week.", "Thanks for watching."),
+    ("opening the blue suitcase", "That blue suitcase has been missing.", "The next one."),
+    ("cutting an apple with a knife", "Do not cut the apple.", "Hello everyone."),
+]
+
+
+async def visual_wins(*, captioned):
+    # The intended frame stands out within this query. Twelve incidental
+    # frame/caption pairs precede it in the unweighted fusion list.
+    frames = [(i * 10000, 0.057 - i * 0.0004) for i in range(12)] + [(120000, 0.158)]
+    wins = 0
+    for query, other, incidental in VISUAL:
+        lines = [
+            other,
+            "Wait a minute.",
+            "Good morning.",
+            "Only one left.",
+            "Now we begin.",
+            "Look at that.",
+            "It's almost time.",
+            "Which one?",
+            "No idea.",
+            "Yes, we can.",
+            "Nothing else.",
+            "Back to the studio.",
+        ]
+        if captioned:
+            lines.append(incidental)
+        cues = [
+            SimpleNamespace(start_ms=i * 10000, end_ms=i * 10000 + 5000, text=line, language="en")
+            for i, line in enumerate(lines)
+        ]
+        texts = [(i * 10000, 0.50 - i * 0.004) for i in range(len(lines))]
+        plan = media_intent(query)
+        rows = combine([("test", "test", 135000, cues, frames, texts)], limit=20, focus=plan.focus)
+        for row in rows:
+            row["explanation"] = explain.combined(row)
+        results = await rerank(plan.speech, rows)
+        if any("logit" not in r["explanation"]["rerank"] for r in results if r["excerpt"]):
+            raise ValueError("Missing neural scores")
+        wins += results[0]["start_ms"] == 120000
+    return wins
 
 
 async def main():
@@ -92,6 +144,9 @@ async def main():
                     "pairs": len(CASES + EXTRA),
                     "development": sum(wins[: len(CASES)]),
                     "additional": sum(wins[len(CASES) :]),
+                    "visual_queries": len(VISUAL),
+                    "silent_first": await visual_wins(captioned=False),
+                    "captioned_first": await visual_wins(captioned=True),
                     "cold_pair_ms": elapsed[0],
                     "warm_20_p50_ms": round(statistics.median(batches), 2),
                     "warm_20_max_ms": round(max(batches), 2),
