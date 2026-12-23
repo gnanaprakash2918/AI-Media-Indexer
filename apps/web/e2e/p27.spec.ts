@@ -304,6 +304,76 @@ test("Fast search leads with fused results and explains query weights", async ({
   await expect(page.getByText("Frame and caption")).toHaveCount(0);
 });
 
+test("All media distinguishes shared labels from a required face and voice overlap", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  const signal = { at: 1000, score: 1, text: "Alex Rivera" };
+  await page.route("**/search", (route) => {
+    const both = route.request().postDataJSON().query.includes("speaking");
+    const hit = {
+      video_id,
+      title: "Station",
+      id: "pair",
+      start_ms: 1000,
+      end_ms: 1400,
+      rank_score: 0.03,
+      matches: { face: signal, voice: signal },
+    };
+    return route.fulfill({
+      json: {
+        state: "complete",
+        citations: [],
+        items: [],
+        retrieval: {
+          missing: [],
+          person: {
+            label: "Alex Rivera",
+            channels: ["face", "voice"],
+            required: both ? ["face", "voice"] : [],
+            topic: "",
+            visual: "",
+          },
+          items: both
+            ? []
+            : [
+                hit,
+                {
+                  ...hit,
+                  id: "turn",
+                  title: "Departure",
+                  matches: { voice: signal },
+                },
+              ],
+        },
+      },
+    });
+  });
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill("Alex Rivera");
+  await query.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Moments with Alex Rivera" }),
+  ).toBeVisible();
+  const cards = page.locator(".cards .card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("Face + voice · Alex Rivera");
+  await expect(cards.last()).toContainText("Voice label · Alex Rivera");
+  await expect(page.getByText("No literal transcript match.")).toHaveCount(0);
+  await query.fill("Alex Rivera speaking on screen");
+  await query.press("Enter");
+  await expect(
+    page.getByText(/No matching face and voice overlap/),
+  ).toBeVisible();
+  await expect(cards).toHaveCount(0);
+});
+
 test("Present results, explanations and grounded answers", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();

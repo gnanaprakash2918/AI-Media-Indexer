@@ -788,7 +788,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 8.125
+          "seconds": 4.703
         },
         {
           "command": [
@@ -801,15 +801,16 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 52.672
+          "seconds": 55.687
         }
       ],
       "blocked_by": [
         "Independent action precision and translations, large-library performance and human review remain open.",
         "Representative usability checks for query priorities and per-channel explanations across real languages and recordings remain open.",
-        "Real-library responsiveness, accessibility during a live GPU rerank and user evaluation of changing result order remain open."
+        "Real-library responsiveness, accessibility during a live GPU rerank and user evaluation of changing result order remain open.",
+        "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open."
       ],
-      "revision_or_diff_id": "c8dd293d6e4c855d79f3c49b3c56f4978781e93e8b320ef316aabea2b34dd310",
+      "revision_or_diff_id": "06087b762c6b9781722a5e7d28d168a2417eeb8abff1144072de5691b0dd98da",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

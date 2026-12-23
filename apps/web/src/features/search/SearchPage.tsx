@@ -400,12 +400,21 @@ export function SearchPage({
       );
     }
     const named = response.named_clips;
+    const person = response.retrieval?.person;
     const overlap = response.overlap_clips;
     if (named)
       sections.push(
         section("named", named.items, (items, first) => (
           <section aria-label="Named tracks">
-            <h2>Clips named {lookup?.query}</h2>
+            <h2>
+              {person ? (
+                <>
+                  Full tracks for <bdi>{person.label}</bdi>
+                </>
+              ) : (
+                <>Clips named {lookup?.query}</>
+              )}
+            </h2>
             <TrackResults api={api} root={root} page={{ ...named, items }} />
             {first && named.more && (
               <p>
@@ -416,7 +425,10 @@ export function SearchPage({
           </section>
         )),
       );
-    if (!response.retrieval?.constrained)
+    if (
+      !response.retrieval?.constrained &&
+      (!person || response.items.length > 0)
+    )
       sections.push(
         section("transcript", response.items, (items, first) => (
           <>
@@ -734,17 +746,19 @@ export function SearchPage({
                 <option value="ar">العربية</option>
               </select>
               <small>
-                {response?.retrieval?.joint
-                  ? "Voice + face + scene"
-                  : trackLookup
-                    ? "Track lookup"
-                    : combined
-                      ? "Same time"
-                      : /^".+"$/s.test(query.trim())
-                        ? "Exact phrase"
-                        : query.trim().endsWith("?")
-                          ? "Question"
-                          : "All terms"}
+                {response?.retrieval?.person
+                  ? "Reviewed labels"
+                  : response?.retrieval?.joint
+                    ? "Voice + face + scene"
+                    : trackLookup
+                      ? "Track lookup"
+                      : combined
+                        ? "Same time"
+                        : /^".+"$/s.test(query.trim())
+                          ? "Exact phrase"
+                          : query.trim().endsWith("?")
+                            ? "Question"
+                            : "All terms"}
               </small>
               <button
                 className="end"

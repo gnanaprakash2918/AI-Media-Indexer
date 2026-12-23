@@ -49,6 +49,21 @@ Search **All media** for a description. **Combined matches** shows clips with ma
 
 Try `clock sine wave` for the generated example. `detected objects with clock` returns detected tracks, `sounds with music` filters sound events, and `objects` continues to list saved mask tracks. The detector uses English category labels. **Sequence** supports both sound and object categories. Search considers up to 100 matching intervals per auxiliary channel. Narrow the recording or use a direct channel search to page through more hits.
 
+### Search by reviewed face and voice labels
+
+In **All media**, type a full name saved in **Faces & voices**. A name such as `Alex Rivera` searches both kinds of track in the selected recordings. Results show the shared interval when labels coincide, as well as separate appearances and voice turns. Full tracks preserve the surrounding context. The labels remain independent. Matching names and times cannot establish who spoke.
+
+| Search | Evidence required |
+| --- | --- |
+| `Alex Rivera speaking` | A voice turn with that label, including off-camera speech |
+| `Alex Rivera on screen` | A face track with that label |
+| `Alex Rivera speaking on screen` | The two labels overlapping in the same recording |
+| `Alex Rivera speaking about trains` | A matching caption during the voice turn |
+| `Alex Rivera said "Three trains"` | The quoted text in a caption during the voice turn |
+| `Alex Rivera wearing green while talking about trains` | A matching frame and caption where both labels overlap |
+
+Use the full label, including all words. Letter case is ignored for names. A phrase in quotes by itself still searches caption text. Natural-language role cues use English. Search considers up to 100 matching fragments per track type and uses the active recording and language filters.
+
 ### Look up an unfamiliar object
 
 Open **Identify an object** on a visual result, a detected object, a recognized screen label or in **Tracking & masks**. Choose a suggested category or product code when available. You can also type a description. Check the exact text in **Public search terms** and remove private details.

@@ -7,11 +7,19 @@ import { section } from "./resultOrder";
 import { Link } from "react-router-dom";
 import type { VisualResult } from "./FrameSearch";
 import { ScanSearch } from "lucide-react";
+type NamedPerson = {
+  label: string;
+  channels: ("face" | "voice")[];
+  required: ("face" | "voice")[];
+  visual: string;
+  topic: string;
+};
 export type Results = {
   items: Scene[];
   missing: string[];
   preferred_channels?: string[];
   comparison?: "qwen" | "unavailable";
+  person?: NamedPerson | null;
   query_shortened?: boolean;
   constrained?: boolean;
   joint?: {
@@ -56,6 +64,62 @@ interface Scene extends Timing {
   alignment?: "overlap" | "single";
   excerpt?: string;
 }
+
+function describePersonResults(person: NamedPerson, empty: boolean) {
+  const both = person.required.length === 2;
+  if (empty) {
+    return both
+      ? "No matching face and voice overlap was found in this selection."
+      : "No indexed moment matched all requested details.";
+  }
+  if (both) return "Only intervals where the two labels overlap are shown.";
+  const roles = person.required.length ? person.required : person.channels;
+  if (roles.length === 2)
+    return "Showing clips with either label and where they overlap.";
+  return roles[0] === "voice"
+    ? "Showing voice turns with this label."
+    : "Showing appearances with this label.";
+}
+
+function PersonSummary({
+  person,
+  empty,
+}: {
+  person: NamedPerson;
+  empty: boolean;
+}) {
+  return (
+    <section className="paired-summary" aria-label="Reviewed labels">
+      <h2>
+        Moments with <bdi>{person.label}</bdi>
+      </h2>
+      <div className="row signal-labels">
+        {person.channels.map((kind) => (
+          <span className="alignment" key={kind}>
+            {kind === "voice" ? "Voice label" : "Face label"}
+          </span>
+        ))}
+        {person.topic && (
+          <span className="alignment">
+            Caption · <bdi>{person.topic}</bdi>
+          </span>
+        )}
+        {person.visual && (
+          <span className="alignment">
+            Scene · <bdi>{person.visual}</bdi>
+          </span>
+        )}
+      </div>
+      <p role="status">{describePersonResults(person, empty)}</p>
+      {person.channels.length === 2 && (
+        <small>
+          Matching labels and timing alone cannot confirm who spoke.
+        </small>
+      )}
+    </section>
+  );
+}
+
 export function relatedSections({
   api,
   root,
@@ -195,6 +259,9 @@ export function relatedSections({
           {result.missing.length > 0 && (
             <p>Unavailable channels · {result.missing.join(", ")}</p>
           )}
+          {result.person && (
+            <PersonSummary person={result.person} empty={scenes.length === 0} />
+          )}
           {result.joint && (
             <section className="paired-summary" aria-label="Shared moment">
               <div className="row signal-labels">
@@ -237,15 +304,17 @@ export function relatedSections({
       )}
       {rows.length > 0 && (
         <>
-          <h2>
-            {result.joint
-              ? "Shared moments"
-              : result.constrained
-                ? "Scene + speech"
-                : hasEvents || priority.length > 0
-                  ? "Combined matches"
-                  : "Related scenes"}
-          </h2>
+          {!result.person && (
+            <h2>
+              {result.joint
+                ? "Shared moments"
+                : result.constrained
+                  ? "Scene + speech"
+                  : hasEvents || priority.length > 0
+                    ? "Combined matches"
+                    : "Related scenes"}
+            </h2>
+          )}
           <small>
             {result.comparison === "qwen" &&
               "Qwen3-VL compared the closest frames. "}
@@ -262,9 +331,16 @@ export function relatedSections({
           <div className="cards">
             {rows.map((item) => {
               const { frame, transcript, keyword, ocr } = item.matches;
-              const events = eventTypes.filter((kind) => item.matches[kind]);
-              const at =
-                ocr?.at ?? frame?.at ?? transcript?.at ?? item.start_ms;
+              const shared =
+                result.person && item.matches.face && item.matches.voice;
+              const events = eventTypes.filter(
+                (kind) =>
+                  item.matches[kind] &&
+                  !(shared && (kind === "face" || kind === "voice")),
+              );
+              const at = result.person
+                ? (frame?.at ?? item.start_ms)
+                : (ocr?.at ?? frame?.at ?? transcript?.at ?? item.start_ms);
               // Older combined results used the preview start for frame slots.
               const hit =
                 frame &&
@@ -288,8 +364,13 @@ export function relatedSections({
                     <h2 style={{ marginTop: 12 }}>{item.title}</h2>
                   </ClipLink>
                   <small>{timeSpan(hit.start_ms, matchEnd(hit))}</small>
-                  {events.length > 0 && (
+                  {(shared || events.length > 0) && (
                     <div className="row signal-labels">
+                      {shared && (
+                        <span className="alignment">
+                          Face + voice · <bdi>{result.person?.label}</bdi>
+                        </span>
+                      )}
                       {events.map((kind) => (
                         <span className="alignment" key={kind}>
                           {eventNames[kind]} · {item.matches[kind]?.text}
