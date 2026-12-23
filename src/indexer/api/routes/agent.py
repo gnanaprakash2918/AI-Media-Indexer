@@ -25,6 +25,7 @@ from indexer.search.agent import Plan, Scope, clean, evaluate, plan, retry_terms
 from indexer.search.cues import projected_revision, projected_text
 from indexer.search.parse import Lookup
 from indexer.search.sources import snapshot
+from indexer.search.track_queries import published
 from indexer.telemetry import emit, tracked
 
 from . import track_labels as labels
@@ -32,7 +33,7 @@ from .review import playback_path
 from .search import Filters, Search, transcript_matches
 from .sequence import Sequence, Step, sequence
 from .similar import Related, multimodal, reviewed
-from .tracks import published, query_matches, track_query
+from .tracks import query_matches, track_query
 
 
 class Anchor(Contract):

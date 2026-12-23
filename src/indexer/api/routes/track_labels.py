@@ -7,11 +7,12 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import Field, model_validator
-from sqlalchemy import Text, cast, func, select
+from sqlalchemy import func, select
 
 from indexer.api.deps import scope, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
+from indexer.search.track_labels import group_id, latest, original, revision
 from indexer.worker.scheduler import digest, event
 
 Editable = Literal["face", "voice", "mask"]
@@ -37,29 +38,6 @@ class Edit(Contract):
             if not value or any(unicodedata.category(ch) == "Cc" for ch in value):
                 raise ValueError("Invalid label")
         return self
-
-
-def latest(user, field):
-    return (
-        select(field)
-        .where(within(t.corrections, user), c.action == "label_track", c.target_ref == k.id)
-        .order_by(c.new_revision.desc())
-        .limit(1)
-        .correlate(t.tracks)
-        .scalar_subquery()
-    )
-
-
-def revision(user):
-    return func.coalesce(latest(user, c.new_revision), 0).label("revision")
-
-
-def group_id(user):
-    return func.coalesce(latest(user, c.patch["group"].astext), cast(k.id, Text)).label("group_id")
-
-
-def original(user):
-    return func.coalesce(latest(user, c.patch["original"].astext), k.label).label("original")
 
 
 async def apply(db, user, authorized, kind: Editable, body: Edit, key: UUID):

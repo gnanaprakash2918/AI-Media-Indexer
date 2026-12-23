@@ -13,13 +13,12 @@ from indexer.domain.types import Contract
 from indexer.media.tracking import MAX_TRACK_GAP_MS, validate_box
 from indexer.policy.tracks import permitted
 from indexer.providers.mask import installed
+from indexer.search.track_labels import revision
+from indexer.search.track_queries import published, recordings
 from indexer.storage import store
 from indexer.storage.purge import schedule, sweep
 from indexer.worker.scheduler import enqueue
 from indexer.worker.stages.mask import MAX_BYTES
-
-from .track_labels import revision
-from .tracks import published, recordings
 
 k = t.tracks.c
 p = t.mask_prompts.c

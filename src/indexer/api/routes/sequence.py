@@ -17,10 +17,10 @@ from indexer.search.cues import subtitle_rows
 from indexer.search.sequence import Event, frame_events, ordered_pairs
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.track_ids import reference
+from indexer.search.track_queries import sequence_events
 from indexer.telemetry import tracked
 
 from .similar import question_vector, visual_batch
-from .tracks import matches
 
 
 class Step(Contract):
@@ -70,26 +70,10 @@ async def page_events(db, user, page, generation, steps, vectors):
                     events[cue.revision_id][i].append(
                         Event(cue.start_ms, cue.end_ms, 1, str(cue.revision_id), cue.text)
                     )
-    frames = []
-    for i, step in enumerate(steps):
-        if step.channel == "frame":
-            frames.append(i)
-        elif step.channel != "subtitle":
-            for row in page:
-                result = await matches(
-                    db,
-                    user,
-                    step.channel,
-                    video_ids=[row.video],
-                    selector=step.selector,
-                    exact_name=step.channel in ("voice", "face") and isinstance(step.selector, str),
-                    limit=1000,
-                )
-                partial |= result["more"]
-                events[row.id][i] = [
-                    Event(x["start_ms"], x["end_ms"], 1, str(row.id), x["label"])
-                    for x in result["items"]
-                ]
+    frames = [i for i, step in enumerate(steps) if step.channel == "frame"]
+    tracks = [(i, step) for i, step in enumerate(steps) if i not in terms and i not in frames]
+    if tracks:
+        partial = await sequence_events(db, user, tracks, events)
     if frames:
         eligible = [
             rev for rev, pair in events.items() if all(pair[i] for i in range(2) if i not in frames)

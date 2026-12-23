@@ -11,6 +11,7 @@ from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.media import grouping
 from indexer.policy.tracks import permitted
+from indexer.search.track_queries import published, recordings
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.worker.scheduler import event
@@ -20,7 +21,6 @@ from .track_compare import _busy, observations
 
 
 async def eligible(db, user, source, kind):
-    from .tracks import published
 
     k, c = t.tracks.c, t.corrections.c
     query = (
@@ -108,7 +108,7 @@ def face_changes(tracks, groups, usable):
 
 
 async def run(db, user, video_id: UUID, kind, request):
-    from .tracks import ensure_editable, recordings
+    from .tracks import ensure_editable
 
     async def source_for(conn, actor, *, lock=False):
         query = recordings(actor, kind).where(t.sources.c.id == video_id)

@@ -9,11 +9,11 @@ from indexer.api.deps import library, require, transaction, within
 from indexer.db import tables as t
 from indexer.media.tracking import MAX_TRACK_GAP_MS
 from indexer.policy.tracks import permitted
+from indexer.search.track_labels import group_id
+from indexer.search.track_queries import published, recordings
 
 from .masks import measured_ms, measurement_clock, measurements
 from .masks import source as recording_source
-from .track_labels import group_id
-from .tracks import published, recordings
 
 f = t.fragments.c
 k = t.tracks.c

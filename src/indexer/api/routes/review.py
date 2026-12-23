@@ -17,6 +17,7 @@ from indexer.media.refine import transitions
 from indexer.policy.decide import decide
 from indexer.search.cues import active_ids, projected_revision, projected_text
 from indexer.search.sources import snapshot
+from indexer.search.track_queries import matches
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.worker.scheduler import digest, event
@@ -207,8 +208,6 @@ async def evidence(
     video_id: UUID | None = None, user=Depends(require("read")), db=Depends(transaction)
 ):
     from indexer.providers.local import image_space
-
-    from .tracks import matches
 
     generation = await snapshot(db, user)
     rows = await db.execute(

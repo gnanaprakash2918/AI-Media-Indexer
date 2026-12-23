@@ -9,11 +9,11 @@ from sqlalchemy import func, select
 from indexer.api.deps import latest_revision, within
 from indexer.db import tables as t
 from indexer.policy.tracks import approved_purposes
+from indexer.search import track_labels
+from indexer.search import track_queries as tracks
 from indexer.search.aggregate import Intervals
 from indexer.search.cues import projected_text
 from indexer.search.sources import reviewed_pages, snapshot
-
-from . import track_labels, tracks
 
 
 def eligible(user, filters, channel, generation):

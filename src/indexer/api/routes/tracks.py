@@ -7,15 +7,14 @@ from uuid import UUID, uuid4
 
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import Field
-from sqlalchemy import Text, and_, cast, func, or_, select
+from sqlalchemy import Text, cast, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
-from indexer.api.deps import latest_revision, library, require, scope, transaction, within
+from indexer.api.deps import library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media import grouping
 from indexer.policy.tracks import (
-    STREAMS,
     Kind,
     approve_track,
     approved_purposes,
@@ -23,16 +22,13 @@ from indexer.policy.tracks import (
     permitted,
     voice_method,
 )
-from indexer.search import explain
-from indexer.search.cues import projected_text
-from indexer.search.sources import snapshot
-from indexer.search.track_ids import TrackRef, reference
+from indexer.search.track_ids import reference
+from indexer.search.track_queries import matches, published, published_tracks, recordings
 from indexer.worker.scheduler import enqueue, event
 
 from . import auto_groups, track_clusters, track_compare
 from . import track_labels as labels
 
-r = t.revisions.c
 v = t.sources.c
 k = t.tracks.c
 f = t.fragments.c
@@ -41,27 +37,6 @@ j = t.jobs.c
 
 class Approval(Contract):
     decision: Literal["reviewed_local_nonpersonal"]
-
-
-def recordings(user, kind):
-    return (
-        select(r.id, v.id.label("video_id"), v.title, r.duration_ms)
-        .join(t.sources, v.id == r.video_id)
-        .where(
-            within(t.sources, user),
-            latest_revision(user),
-            v.state == "published",
-            r.id.in_(select(t.streams.c.revision_id).where(t.streams.c.kind == STREAMS[kind])),
-            r.id.in_(
-                select(t.uploads.c.revision_id).where(
-                    within(t.uploads, user),
-                    t.uploads.c.kind == "media",
-                    t.uploads.c.principal_id == user["principal_id"],
-                )
-            ),
-        )
-        .order_by(v.created_at.desc(), v.id)
-    )
 
 
 @library.post("/videos/{video_id}/tracks/{kind}", status_code=202)
@@ -96,26 +71,6 @@ async def schedule_tracks(
     if not await permitted(db, user, row.id, kind):
         await approve_track(db, user, row.id, row.duration_ms, kind)
     return {"job_id": await enqueue(db, user, user["epoch"], kind, str(idempotency_key), row.id)}
-
-
-def published(user, revision, kind):
-    return published_tracks(user, kind).where(k.revision_id == revision)
-
-
-def published_tracks(user, kind):
-    return (
-        select(k.id, k.label, k.state, k.kind)
-        .join(t.jobs, j.id == k.session_id)
-        .where(
-            within(t.tracks, user),
-            within(t.jobs, user),
-            k.kind == kind,
-            j.stage == kind,
-            j.revision_id == k.revision_id,
-            j.epoch == user["epoch"],
-            j.state == "committed",
-        )
-    )
 
 
 class Comparison(Approval):
@@ -619,14 +574,6 @@ def track_query(query):
     return kind, int(parsed[2]) if parsed[2] else None, (parsed[4] or "").strip('" ')
 
 
-async def approved_tracks(db, user, statement, kind):
-    for page in (await db.execute(statement)).partitions(128):
-        approved = await approved_purposes(db, user, [row.id for row in page])
-        for source in page:
-            if kind in approved.get(source.id, ()):
-                yield source
-
-
 async def query_matches(db, user, kind, **options):
     """Resolve a bare track UUID through the same scoped lookups as a typed ID."""
     if kind != "track":
@@ -636,159 +583,6 @@ async def query_matches(db, user, kind, **options):
         if page["items"]:
             return page
     return {"items": [], "more": False}
-
-
-async def matches(
-    db,
-    user,
-    kind,
-    *,
-    video_ids=(),
-    track_id=None,
-    group_id=None,
-    exact_name=False,
-    event_terms=(),
-    selector=None,
-    words="",
-    language=None,
-    limit=24,
-    offset=0,
-    spans=None,
-):
-    generation = await snapshot(db, user)
-    if not generation:
-        return {"items": [], "more": False}
-    sources = recordings(user, kind).where(
-        r.id.in_(select(k.revision_id).where(within(t.tracks, user), k.kind == kind))
-    )
-    if video_ids:
-        sources = sources.where(v.id.in_(video_ids))
-    if isinstance(selector, TrackRef):
-        key_match = (
-            labels.group_id(user) == str(selector.value)
-            if selector.group
-            else k.id == selector.value
-        )
-        sources = sources.where(
-            r.id.in_(select(k.revision_id).where(within(t.tracks, user), k.kind == kind, key_match))
-        )
-    if event_terms:
-        terms_match = and_(func.lower(k.label).in_(event_terms), k.state != "uncertain")
-        sources = sources.where(
-            r.id.in_(
-                select(k.revision_id).where(within(t.tracks, user), k.kind == kind, terms_match)
-            )
-        )
-    if exact_name:
-        sources = sources.where(
-            r.id.in_(
-                select(k.revision_id).where(
-                    within(t.tracks, user),
-                    k.kind == kind,
-                    func.lower(k.label) == func.lower(selector),
-                    k.state != "uncertain",
-                )
-            )
-        )
-    items: list[dict] = []
-    async for source in approved_tracks(db, user, sources, kind):
-        o = t.observations.c
-        text = projected_text()
-        cue = (
-            select(text)
-            .join(t.publications, t.publications.c.partition_id == o.partition_id)
-            .where(
-                within(t.observations, user),
-                within(t.publications, user),
-                t.publications.c.generation_id == generation,
-                o.channel == "subtitle",
-                o.revision_id == source.id,
-                o.end_ms > f.start_ms,
-                o.start_ms < f.end_ms,
-            )
-            .correlate(t.fragments)
-        )
-        if words:
-            cue = cue.where(func.lower(text).contains(words.lower(), autoescape=True))
-        if language:
-            cue = cue.where(o.language == language)
-        query = (
-            published(user, source.id, kind)
-            .join(t.fragments, f.track_id == k.id)
-            .outerjoin(t.turns, t.turns.c.fragment_id == f.id)
-            .add_columns(
-                f.id.label("fragment_id"),
-                labels.original(user),
-                labels.group_id(user),
-                f.start_ms,
-                f.end_ms,
-                f.method,
-                f.confidence,
-                select(t.detections.c.box)
-                .where(within(t.detections, user), t.detections.c.fragment_id == f.id)
-                .order_by(t.detections.c.pts)
-                .limit(1)
-                .correlate(t.fragments)
-                .scalar_subquery()
-                .label("box"),
-                t.turns.c.overlap_group.is_not(None).label("overlap"),
-                cue.order_by(o.start_ms, o.id).limit(1).scalar_subquery().label("excerpt"),
-            )
-            .where(within(t.fragments, user))
-            .order_by(f.start_ms, f.id)
-        )
-        if spans is not None:
-            query = query.where(
-                or_(*(and_(f.start_ms < b, f.end_ms > a) for a, b in spans[source.video_id]))
-            )
-        if track_id:
-            query = query.where(k.id == track_id)
-        if group_id:
-            query = query.where(labels.group_id(user) == str(group_id))
-        if event_terms:
-            query = query.where(terms_match)
-        if isinstance(selector, TrackRef):
-            query = query.where(key_match)
-        elif exact_name:
-            query = query.where(func.lower(k.label) == func.lower(selector), k.state != "uncertain")
-        elif isinstance(selector, str):
-            if kind in ("face", "voice"):
-                query = query.where(k.state != "uncertain", k.label != labels.original(user))
-            query = query.where(func.lower(k.label).contains(selector.lower(), autoescape=True))
-        elif selector is not None:
-            query = query.where(labels.original(user) == f"{kind.title()} {selector}")
-        if (words or language) and kind not in ("ocr", "object", "sound"):
-            query = query.where(cue.exists())
-        if offset:
-            count = await db.scalar(
-                select(func.count()).select_from(query.order_by(None).subquery())
-            )
-            if count <= offset:
-                offset -= count
-                continue
-        rows = await db.execute(query.offset(offset).limit(limit + 1 - len(items)))
-        offset = 0
-        for row in rows.mappings():
-            if len(items) == limit:
-                return {"items": items, "more": True}
-            info = explain.direct(
-                "overlap"
-                if spans is not None
-                else "screen"
-                if kind == "ocr" and selector
-                else "group_id"
-                if isinstance(selector, TrackRef) and selector.group
-                else "track_id"
-                if isinstance(selector, TrackRef)
-                else "number"
-                if isinstance(selector, int) and kind in ("voice", "face")
-                else "track",
-                detector=row["confidence"],
-                at=row["start_ms"],
-                channel=kind,
-            )
-            items.append(dict(row, video_id=source.video_id, title=source.title, explanation=info))
-    return {"items": items, "more": False}
 
 
 async def overlap_clips(db, user, result, language, *, include_visual=True):

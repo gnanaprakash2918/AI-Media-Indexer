@@ -529,7 +529,7 @@ async def test_progress_follows_enabled_channels_without_disclosing_query(monkey
         return {"items": [], "more": False}
 
     monkeypatch.setattr(search, "transcript_matches", transcript)
-    monkeypatch.setattr(tracks, "matches", events)
+    monkeypatch.setattr(similar, "matches", events)
     monkeypatch.setattr(tracks, "overlap_clips", AsyncMock())
     monkeypatch.setattr(similar, "enabled", lambda *args: False)
 

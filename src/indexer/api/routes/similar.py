@@ -20,6 +20,7 @@ from indexer.search import explain, rerank
 from indexer.search.cues import projected_revision, projected_text
 from indexer.search.moments import combine
 from indexer.search.sources import reviewed_pages, snapshot
+from indexer.search.track_queries import matches
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
@@ -297,8 +298,6 @@ async def multimodal(
     truncated = []
     if not channels and not require_overlap and body.query.strip():
         import unicodedata
-
-        from .tracks import matches
 
         report("ocr")
         screen = await matches(
