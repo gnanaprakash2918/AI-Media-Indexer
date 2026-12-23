@@ -3,13 +3,108 @@
 from datetime import timedelta
 from uuid import uuid4
 
-from sqlalchemy import func
+from sqlalchemy import event, func
 
-from indexer.api.routes import jobs, recordings
+from indexer.api.routes import jobs, recordings, search
 from indexer.db import tables as t
 from indexer.db.session import engine, settings
 from indexer.worker.scheduler import enqueue
 from tools.seed import identity, seed
+
+
+async def test_catalog_previews_batch_permissions_and_require_current_video_playback():
+    await seed()
+    scope = {"tenant_id": uuid4(), "library_id": uuid4()}
+    viewer = dict(scope, role="viewer", epoch=0)
+    generation = uuid4()
+    videos, revisions, assets = ([uuid4() for _ in range(100)] for _ in range(3))
+    async with engine.connect() as db:
+        await db.execute(t.tenants.insert().values(id=scope["tenant_id"]))
+        await db.execute(
+            t.libraries.insert().values(
+                tenant_id=scope["tenant_id"], id=scope["library_id"], title="Test"
+            )
+        )
+        await db.execute(
+            t.generations.insert().values(**scope, id=generation, state="active", model_set="test")
+        )
+        await db.execute(
+            t.libraries.update()
+            .where(t.libraries.c.id == scope["library_id"])
+            .values(active_generation_id=generation)
+        )
+        await db.execute(
+            t.sources.insert(),
+            [
+                dict(**scope, id=video, title="Synthetic", kind="video", state="published")
+                for video in videos
+            ],
+        )
+        await db.execute(
+            t.revisions.insert(),
+            [
+                dict(
+                    **scope,
+                    id=rev,
+                    video_id=videos[i],
+                    version=1,
+                    object_ref=str(rev),
+                    object_version="1",
+                    size=1,
+                    content_digest="0" * 64,
+                    duration_ms=4000,
+                )
+                for i, rev in enumerate(revisions)
+            ],
+        )
+        await db.execute(
+            t.renditions.insert(),
+            [
+                dict(
+                    **scope,
+                    id=asset,
+                    revision_id=revisions[i],
+                    version="1",
+                    object_ref=str(asset),
+                    size=1,
+                    mime="audio/mp4" if i == 1 else "video/mp4",
+                )
+                for i, asset in enumerate(assets)
+            ],
+        )
+
+        def review(i, purpose, **changes):
+            return (
+                dict(
+                    **scope,
+                    revision_id=revisions[i],
+                    start_ms=0,
+                    end_ms=4000,
+                    modality="all",
+                    decision="nonpersonal",
+                    reviewer=identity("reviewer"),
+                    purpose=purpose,
+                    epoch=0,
+                )
+                | changes
+            )
+
+        await db.execute(
+            t.reviews.insert(),
+            [
+                *(review(i, "search") for i in range(99)),
+                *(review(i, "playback") for i in range(1, 100)),
+                review(2, "playback", end_ms=1000),
+                review(3, "playback", decision="unavailable"),
+            ],
+        )
+        queries = []
+        event.listen(db.sync_connection, "before_cursor_execute", lambda *args: queries.append(1))
+        items = (await search.videos(viewer, db))["items"]
+        assert {item["id"]: item["preview_asset_id"] for item in items} == {
+            videos[i]: assets[i] if i >= 4 else None for i in range(99)
+        }
+        assert len(queries) <= 6
 
 
 async def test_resume_list_filters_scope_live_workers_and_replaced_failures(monkeypatch):

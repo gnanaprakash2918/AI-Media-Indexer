@@ -27,6 +27,7 @@ type Item = {
   id: string;
   title: string;
   duration_ms?: number;
+  preview_asset_id?: string | null;
   frame_count?: number;
   cue_count?: number;
 };
@@ -138,6 +139,7 @@ export function RecordingShelf({
                 <Preview
                   api={api}
                   video={v.id}
+                  asset={v.preview_asset_id}
                   at={Math.floor((v.duration_ms ?? 0) / 2)}
                 />
                 <span>

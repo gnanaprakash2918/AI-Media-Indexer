@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Film, Play } from "lucide-react";
 import { useParams } from "react-router-dom";
 import type { Client } from "../../api/client";
@@ -9,39 +9,51 @@ export function Preview({
   api,
   video,
   at,
+  asset,
   box,
   crop = false,
 }: {
   api: Client;
   video: string;
   at: number;
+  // Missing on older servers and search hits. Null rules out a video preview.
+  asset?: string | null;
   box?: number[];
   crop?: boolean;
 }) {
   const { id } = useParams();
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = ref.current;
-    if (!canvas || !id) return;
     setReady(false);
+    if (!canvas || !id || asset === null) return;
     const controller = new AbortController();
-    const source = document.createElement("video");
-    source.muted = true;
-    source.playsInline = true;
+    let decoder: HTMLVideoElement | undefined;
     function release() {
-      source.onloadedmetadata = source.onseeked = source.onerror = null;
-      source.removeAttribute("src");
-      source.load();
+      if (!decoder) return;
+      decoder.onloadedmetadata = decoder.onseeked = decoder.onerror = null;
+      decoder.removeAttribute("src");
+      decoder.load();
+      decoder = undefined;
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting || controller.signal.aborted) return;
       observer.disconnect();
-      api<{ asset_id: string }>("/videos/" + video + "/playback", {
-        signal: controller.signal,
-      })
+      const playback =
+        asset === undefined
+          ? api<{ asset_id: string }>("/videos/" + video + "/playback", {
+              signal: controller.signal,
+            })
+          : Promise.resolve({ asset_id: asset });
+      playback
         .then(({ asset_id }) => {
           if (controller.signal.aborted) return;
+          const source = document.createElement("video");
+          decoder = source;
+          source.muted = true;
+          source.playsInline = true;
+          source.preload = "metadata";
           source.onloadedmetadata = () => {
             source.currentTime = at / 1000;
           };
@@ -120,10 +132,11 @@ export function Preview({
       observer.disconnect();
       release();
     };
-  }, [api, video, at, id, box, crop]);
+  }, [api, video, at, id, box, crop, asset]);
   return (
     <div className="preview" aria-hidden="true">
       <canvas
+        key={asset ?? video}
         ref={ref}
         width={crop ? 128 : 360}
         height={crop ? 128 : 203}

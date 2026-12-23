@@ -61,18 +61,15 @@ async def snapshot(db, user):
 @library.get("/videos")
 async def videos(user=Depends(require("read")), db=Depends(transaction)):
     generation = await snapshot(db, user)
-    has_video = (
-        select(t.renditions.c.id)
-        .where(
-            within(t.renditions, user),
-            t.renditions.c.revision_id == r.id,
-            t.renditions.c.mime == "video/mp4",
-        )
-        .exists()
-    )
+    media = t.renditions.c
     statement = (
-        select(v.id, v.title, r.id.label("revision"), r.duration_ms, has_video.label("has_video"))
+        select(v.id, v.title, r.id.label("revision"), r.duration_ms, media.id.label("asset"))
+        .select_from(t.sources)
         .join(t.revisions, r.video_id == v.id)
+        .outerjoin(
+            t.renditions,
+            within(t.renditions, user) & (media.revision_id == r.id) & (media.mime == "video/mp4"),
+        )
         .where(latest_revision(user), within(t.sources, user), v.state == "published")
         .order_by(v.created_at.desc(), v.id.desc())
         .execution_options(yield_per=128)
@@ -93,7 +90,7 @@ async def videos(user=Depends(require("read")), db=Depends(transaction)):
 
 
 async def video_page(db, user, rows, generation):
-    items = []
+    items = {}
     allowed = (
         await decide_many(
             db, user, [r.revision for r in rows], ("search",), generation, user["epoch"]
@@ -103,62 +100,63 @@ async def video_page(db, user, rows, generation):
     )
     clip_space = clips.active_space()
     recovery = await resumable_jobs(db, user, allowed)
+    # The catalog only needs a poster, not the player's full coverage report.
+    # Search alone cannot disclose an asset. /media rechecks every byte request.
+    candidates = [row.revision for row in rows if row.asset and row.revision in allowed]
+    playable = await decide_many(db, user, candidates, ("playback",), generation, user["epoch"])
     rebuildable = set()
     if user.get("role") == "reviewer" and clips.allowed() and enabled():
-        candidates = [row.revision for row in rows if row.has_video and row.revision in allowed]
         rebuildable = await decide_many(
             db, user, candidates, ("process",), generation, user["epoch"]
         )
     for row in rows:
         if row.revision in allowed:
-            items.append(
-                {
-                    "id": row.id,
-                    "title": row.title,
-                    "duration_ms": row.duration_ms,
-                    "frame_count": 0,
-                    "clip_count": 0 if clip_space and row.has_video else None,
-                    "can_reindex": row.revision in rebuildable,
-                    "resumable": recovery.get(row.revision, []),
-                    "cue_count": 0,
-                }
-            )
+            items[row.revision] = {
+                "id": row.id,
+                "title": row.title,
+                "duration_ms": row.duration_ms,
+                "frame_count": 0,
+                "preview_asset_id": row.asset if row.revision in playable else None,
+                "clip_count": 0 if clip_space and row.asset else None,
+                "can_reindex": row.revision in rebuildable,
+                "resumable": recovery.get(row.revision, []),
+                "cue_count": 0,
+            }
     if items:
-        # Aggregate only the same reviewed set that the search and player can open.
-        ids = {item["id"]: item for item in items}
+        # Use exactly the authorized latest revisions from this page in both
+        # aggregates. Do not resolve the latest revision again by video ID.
         frames = t.frame_batches.c
         spaces = [image_space()]
         if clip_space:
             spaces.append(clip_space)
         counts = await db.execute(
-            select(r.video_id, frames.space, func.sum(func.jsonb_array_length(frames.times_ms)))
-            .join(t.frame_batches, frames.revision_id == r.id)
+            select(
+                frames.revision_id, frames.space, func.sum(func.jsonb_array_length(frames.times_ms))
+            )
             .where(
                 within(t.frame_batches, user),
-                latest_revision(user),
-                r.video_id.in_(list(ids)),
+                frames.revision_id.in_(allowed),
                 frames.space.in_(spaces),
             )
-            .group_by(r.video_id, frames.space)
+            .group_by(frames.revision_id, frames.space)
         )
-        for video, space, count in counts:
-            ids[video]["clip_count" if space == clip_space else "frame_count"] = count
+        for revision, space, count in counts:
+            items[revision]["clip_count" if space == clip_space else "frame_count"] = count
         counts = await db.execute(
-            select(r.video_id, func.count(o.id))
-            .join(t.observations, o.revision_id == r.id)
+            select(o.revision_id, func.count(o.id))
             .join(t.publications, pub.partition_id == o.partition_id)
             .where(
                 within(t.observations, user),
-                latest_revision(user),
-                r.video_id.in_(list(ids)),
+                within(t.publications, user),
+                o.revision_id.in_(allowed),
                 pub.generation_id == generation,
                 o.channel == "subtitle",
             )
-            .group_by(r.video_id)
+            .group_by(o.revision_id)
         )
-        for video, count in counts:
-            ids[video]["cue_count"] = count
-    return items
+        for revision, count in counts:
+            items[revision]["cue_count"] = count
+    return list(items.values())
 
 
 @library.post("/search")

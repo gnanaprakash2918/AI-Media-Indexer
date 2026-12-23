@@ -3,6 +3,70 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("large libraries page locally, filter all recordings and skip playback lookups", async ({
+  page,
+}) => {
+  const items = Array.from({ length: 1000 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    title: "Interview " + i + ".mp4",
+    duration_ms: 350000,
+    cue_count: i % 2 ? 72 : 0,
+    frame_count: i % 3 ? 200 : 0,
+    can_reindex: true,
+    preview_asset_id: i === 0 ? crypto.randomUUID() : null,
+  }));
+  let lists = 0;
+  const playback: string[] = [];
+  const media = new Set<string>();
+  await page.route("**/libraries/*/videos", (route) => {
+    lists++;
+    return route.fulfill({ json: { items } });
+  });
+  await page.route("**/videos/*/playback", (route) => {
+    playback.push(route.request().url());
+    return route.abort();
+  });
+  await page.route("**/media/*", (route) => {
+    media.add(route.request().url().split("/").pop()!);
+    return route.abort();
+  });
+  await page.route("**/events", (route) => route.fulfill({ status: 204 }));
+  await enter(page);
+  const rows = page.locator(".recording-entry");
+  await expect(rows).toHaveCount(36);
+  await expect.poll(() => [...media]).toEqual([items[0].preview_asset_id]);
+  const next = page.getByRole("button", { name: "Next page" }).first();
+  await next.press("Enter");
+  await expect(rows.first()).toContainText(items[36].title);
+  const evidence = page.getByLabel("Available evidence");
+  await evidence.selectOption("transcript");
+  await expect(rows.first()).toContainText(items[1].title);
+  await page.getByLabel("Filter recordings").fill("999.mp4");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(items[999].title);
+  await evidence.selectOption("frames");
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await expect(rows).toHaveCount(36);
+  await next.click();
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await expect(rows.first()).toContainText(items[36].title);
+  expect(lists).toBe(1);
+  expect(playback).toEqual([]);
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page.goBack();
+  await expect(rows.first()).toContainText(items[36].title);
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  for (const width of [320, 375, 820, 1024, 1340, 1600]) {
+    await page.setViewportSize({ width, height: 850 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+});
+
 test("ingest lists the whole library separately from imports and resumes only interrupted stages", async ({
   page,
 }) => {

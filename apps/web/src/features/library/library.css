@@ -8,33 +8,31 @@
 .summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-block: 20px 34px;
-}
-.summary > div {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 22px;
+  margin-block: 18px 24px;
+  padding-block: 16px;
   background: var(--panel);
   border-radius: var(--r-card);
   border: 1px solid var(--line);
 }
+.summary > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-inline: clamp(16px, 2vw, 32px);
+  overflow-wrap: anywhere;
+}
+.summary > div + div {
+  border-inline-start: 1px solid var(--line);
+}
 .summary svg {
-  box-sizing: content-box;
   flex-shrink: 0;
-  padding: 12px;
   color: var(--accent);
-  border-radius: 12px;
-  background: var(--soft);
 }
 .summary > div:nth-child(2) svg {
   color: var(--rose);
-  background: color-mix(in srgb, var(--rose) 12%, transparent);
 }
 .summary > div:nth-child(3) svg {
   color: var(--mint);
-  background: color-mix(in srgb, var(--mint) 12%, transparent);
 }
 .summary small {
   font-size: 13px;
@@ -54,6 +52,31 @@
 }
 .library-tools h2 {
   font-size: 20px;
+  scroll-margin-block-start: 90px;
+}
+.library-tools .filter {
+  flex: 0 1 280px;
+}
+.library-tools .filter:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.recording-pages {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-block: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.recording-pages span {
+  margin-inline-end: auto;
+}
+.recording-pages button {
+  padding: 0;
+  width: 40px;
+  color: var(--ink);
 }
 .views {
   display: flex;
@@ -252,25 +275,26 @@
 }
 @media (max-width: 1110px) {
   .summary > div {
-    padding: 16px;
     gap: 10px;
   }
   .summary b {
     font-size: 20px;
   }
   .summary svg {
-    padding: 8px;
     width: 20px;
     height: 20px;
   }
 }
 @media (max-width: 730px) {
-  .summary {
-    gap: 8px;
-  }
   .summary > div {
-    padding: 12px;
+    padding-inline: 12px;
     display: block;
+  }
+  .library-tools h2 {
+    width: 100%;
+  }
+  .library-tools .filter {
+    flex: 1 1 180px;
   }
   .summary small {
     display: block;
@@ -301,11 +325,16 @@
     padding-inline: 10px;
     font-size: 13px;
   }
-  .library-tools h2 {
-    width: 100%;
-  }
   .library-tools .filter {
-    flex: 1 1 0;
+    flex-basis: 100%;
+  }
+  .library-tools select {
+    flex: 1;
+    min-height: 44px;
+  }
+  .recording-pages button {
+    width: 44px;
+    min-height: 44px;
   }
   .views button {
     min-height: 36px;
