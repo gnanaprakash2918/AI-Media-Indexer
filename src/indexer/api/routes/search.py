@@ -253,6 +253,8 @@ async def _search(body, user, db, stream=None):
             stream.report(stage)
 
     filters = body.filters
+    if body.mode == "exhaustive" and filters.channels != ("subtitle",):
+        raise HTTPException(422, "Exhaustive matching is available for transcripts only")
     if plan := parse_measure(body.query):
         report("measure")
         return await measure(db, user, body, plan)
@@ -313,7 +315,7 @@ async def _search(body, user, db, stream=None):
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
-    rescore = text_only and lookup.kind == "terms"
+    rescore = text_only and lookup.kind == "terms" and body.mode == "fast"
     request = (
         body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
         if rescore
@@ -438,7 +440,7 @@ async def transcript_matches(body, user, db, lookup):
     test = (
         projected_text().contains(query, autoescape=True)
         if quoted
-        else func.to_tsvector(config, projected_text()).op("@@")(
+        else func.to_tsvector(config, projected_text()).bool_op("@@")(
             func.plainto_tsquery(config, query)
         )
         | func.lower(projected_text()).contains(query.lower(), autoescape=True)
@@ -472,14 +474,36 @@ async def transcript_matches(body, user, db, lookup):
     if filters.language:
         sql = sql.where(o.language == filters.language)
     items: list[dict] = []
-    citations = []
+    citations: list[dict] = []
     partial = False
+    exhaustive = body.mode == "exhaustive"
+    score_all = exhaustive and lookup.kind == "terms"
+    count = 0
+    best: list[tuple[dict, dict]] = []
+
+    async def score_batch():
+        # Direct cue hits share the same base score and confidence, so their
+        # scores are comparable across windows. Preserve SQL order on ties.
+        ranked = await rerank.rerank(query, items, language=filters.language, limit=body.limit)
+        by_id = {c["id"]: c for c in citations}
+        for hit in ranked:
+            hit["explanation"]["rerank"]["prior"] += count - len(items)
+            best.append((hit, by_id[hit["id"]]))
+        best.sort(key=lambda pair: -pair[0]["explanation"]["rerank"]["score"])
+        del best[body.limit :]
+        items.clear()
+        citations.clear()
+
     ordered = sql.order_by(t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
     async with aclosing(_approved_hits(db, user, ordered, generation)) as hits:
         async for row in hits:
-            if not lookup.visual and len(items) == body.limit:
+            count += 1
+            if not lookup.visual and count > body.limit:
                 partial = True
-                break
+                if not exhaustive:
+                    break
+                if not score_all:
+                    continue
             base = {"video_id": row.video_id, "revision_id": row.revision_id}
             span = {"start_ms": row.start_ms, "end_ms": row.end_ms}
             items.append(
@@ -518,6 +542,13 @@ async def transcript_matches(body, user, db, lookup):
                     else "supplied_text",
                 )
             )
+            if score_all and len(items) == rerank.window_size():
+                await score_batch()
+    if score_all:
+        if items:
+            await score_batch()
+        items = [hit for hit, _ in best]
+        citations = [citation for _, citation in best]
     # Extract only from the exact, authorized result set for this request.
     answer = None
     if lookup.kind == "question":
@@ -538,7 +569,10 @@ async def transcript_matches(body, user, db, lookup):
         "snapshot": generation,
         "epoch": str(user["epoch"]),
         "next_cursor": None,
-        "coverage": {"complete_for_indexed_scope": not partial},
+        "coverage": {
+            "complete_for_indexed_scope": not partial,
+            **({"matching_cues": count} if exhaustive else {}),
+        },
     }
 
 

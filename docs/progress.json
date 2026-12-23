@@ -629,7 +629,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 5.359
+          "seconds": 8.859
         },
         {
           "command": [
@@ -639,13 +639,14 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 2.25
+          "seconds": 10.5
         }
       ],
       "blocked_by": [
-        "Per-channel partial results, concurrent warm latency, large catalogs, long-video quality and independent calibration including the clip cutoff remain open."
+        "Per-channel partial results, concurrent warm latency, large catalogs, long-video quality and independent calibration including the clip cutoff remain open.",
+        "The transcript scan returns the top page. Durable continuation, result cursors and exhaustive multimodal ranking remain open."
       ],
-      "revision_or_diff_id": "318f05dd6d97068228d6bfb4911198ab35d028fc2662c7dc7a86a16b04b7cdc7",
+      "revision_or_diff_id": "dbc6ed673ba0e83969c9ee76b31b57096b5b516670d46f2705cab2d5bbcf2aef",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

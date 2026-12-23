@@ -259,3 +259,63 @@ async def check_cue_versions(db, user, revision, generation, candidates, vector)
                 assert hits == [(20, 1.0)]
                 assert scores == ([(100, 1.0, obs)] if language == "en" else [])
         assert encode.await_count == 1
+
+
+def test_exhaustive_transcript_ranks_late_cue_before_limiting(transfer, monkeypatch):
+    import asyncio
+    from pathlib import Path
+    from uuid import UUID
+
+    from indexer.search import rerank
+    from indexer.worker.scheduler import claim
+    from indexer.worker.stages.index import index
+
+    client, root, send = transfer
+    _, uid, complete = send(Path(".local/fixtures/lantern.mp4").read_bytes())
+    cues = "".join(
+        f"{i + 1}\n00:00:{i // 10:02},{i % 10}00 --> 00:00:{i // 10:02},{i % 10}90\nlantern {i}\n\n"
+        for i in range(101)
+    )
+    _, sid, finish = send(cues.encode(), uid)
+    finish()
+    video = complete(sid)["video_id"]
+    url = root + "/videos/" + video
+    approved = (
+        client.post(
+            url + "/review",
+            json={"expected_revision": 0, "decision": "reviewed_local_nonpersonal"},
+            headers={"Idempotency-Key": "scan"},
+        )
+        .raise_for_status()
+        .json()
+    )
+    job = asyncio.run(claim("test", UUID(approved["job_id"])))
+    asyncio.run(index(job))
+    seen = []
+
+    async def score(query, rows, language):
+        assert 0 < len(rows) <= rerank.window_size()
+        seen.extend(row["excerpt"] for row in rows)
+        return {i: 10 if row["excerpt"] == "lantern 100" else -10 for i, row in enumerate(rows)}
+
+    monkeypatch.setattr(rerank, "cross_scores", score)
+    body = {
+        "query": "lantern",
+        "filters": {"channels": ["subtitle"], "video_ids": [video]},
+        "limit": 20,
+    }
+    search = root + "/search"
+    fast = client.post(search, json=body).raise_for_status().json()
+    assert len(seen) == 20 and fast["items"][0]["excerpt"] == "lantern 0"
+    seen.clear()
+    body["mode"] = "exhaustive"
+    result = client.post(search, json=body).raise_for_status().json()
+    assert seen == [f"lantern {i}" for i in range(101)]
+    assert len(result["items"]) == 20
+    assert result["coverage"]["matching_cues"] == 101
+    assert result["items"][0]["excerpt"] == "lantern 100"
+    assert result["items"][0]["explanation"]["rerank"]["prior"] == 101
+    assert [hit["id"] for hit in result["items"]] == [c["id"] for c in result["citations"]]
+    assert result["items"][1]["excerpt"] == "lantern 0"
+    assert client.post(search, json=dict(body, filters={})).status_code == 422
+    client.delete(url).raise_for_status()

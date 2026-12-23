@@ -67,6 +67,7 @@ interface Saved extends Scope {
   id: string;
 }
 interface Result {
+  coverage?: { matching_cues?: number };
   measure?: Measurement;
   tracks?: TrackPage;
   overlap_clips?: TrackPage;
@@ -166,7 +167,7 @@ export function SearchPage({
     video_id: video || null,
     transcript_only: onlyText,
     language,
-    mode,
+    mode: onlyText ? mode : "fast",
   };
 
   const [response, setResponse] = useSearchResult<Result>(
@@ -429,7 +430,9 @@ export function SearchPage({
               <p role="status">
                 {response.items.length
                   ? response.state === "partial"
-                    ? "Partial results"
+                    ? response.coverage?.matching_cues
+                      ? `Showing ${response.items.length} of ${response.coverage.matching_cues} matching cues`
+                      : "Partial results"
                     : response.items.length +
                       (response.items.length === 1 ? " moment" : " moments")
                   : response.state === "insufficient_evidence"
@@ -698,11 +701,12 @@ export function SearchPage({
             <div className="row filters">
               <select
                 aria-label="Mode"
-                value={mode}
+                value={currentScope.mode}
+                disabled={!onlyText}
                 onChange={(e) => setMode(e.target.value)}
               >
                 <option value="fast">Fast</option>
-                <option value="exhaustive">All indexed records</option>
+                <option value="exhaustive">All matching transcript cues</option>
               </select>
               <select
                 aria-label="Subtitle language"

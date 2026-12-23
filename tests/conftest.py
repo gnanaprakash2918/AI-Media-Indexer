@@ -44,11 +44,11 @@ def transfer(tmp_path, monkeypatch):
             headers={"Digest": digest, "Content-Range": f"bytes 0-{len(data) - 1}/{len(data)}"},
         ).raise_for_status()
 
-        def finish():
+        def finish(*sidecar_ids):
             return (
                 client.post(
                     url + "/complete",
-                    json={"digests": [digest]},
+                    json={"digests": [digest], "sidecar_ids": list(sidecar_ids)},
                     headers={"Idempotency-Key": row["id"]},
                 )
                 .raise_for_status()
