@@ -27,6 +27,8 @@ See [BUILD.md](BUILD.md) for phase contracts. The [branch comparison](docs/branc
 
 ## Local fixture workflow
 
+After the one-time setup, use [start.cmd](start.cmd) on Windows or [start.sh](start.sh) on Linux to launch the API, worker and web app in separate terminals. See [Windows instructions](RUN.md#start-in-separate-terminals) and [Linux instructions](RUN.md#linux).
+
 Use Git, Docker Compose, FFmpeg with libx264 and FFprobe. From the repository root, after the locked installs above, run these once in order.
 
 ```sh

@@ -46,6 +46,8 @@ ROOT_FILES = {
     "BUILD.md",
     "README.md",
     "RUN.md",
+    "start.cmd",
+    "start.sh",
     "alembic.ini",
     "pyproject.toml",
     "uv.lock",
@@ -149,6 +151,15 @@ def image_ids(image_tag="local"):
     return result
 
 
+def archive_entry(name: str) -> ZipInfo:
+    info = ZipInfo(name)
+    if name == "start.sh":
+        # Preserve the Linux entry point even when packaging on Windows.
+        info.create_system = 3
+        info.external_attr = 0o100755 << 16
+    return info
+
+
 def package(out: Path, image_tag="local"):
     if git("status", "--porcelain"):
         raise ValueError("Commit or isolate unfinished work before packaging")
@@ -187,7 +198,7 @@ def package(out: Path, image_tag="local"):
     buffer = io.BytesIO()
     with ZipFile(buffer, "w") as zipped:
         for name, data in sorted(files.items()):
-            zipped.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+            zipped.writestr(archive_entry(name), data, compress_type=ZIP_DEFLATED)
     with ZipFile(buffer) as zipped:
         assert zipped.testzip() is None and set(zipped.namelist()) == set(files)
         for name, digest in metadata["sha256"].items():

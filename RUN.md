@@ -1,10 +1,38 @@
-# Run AI Media Indexer on Windows
+# Run AI Media Indexer
 
-Open **Docker Desktop** and wait for it to start. Open **three PowerShell tabs**.
-Run each block in its own tab and keep all three tabs open. If a command fails,
-stop there and check the error before continuing.
+Choose [Windows](#start-in-separate-terminals) or [Linux](#linux). Both launchers use the current checkout, its existing configuration and Docker volumes. They apply pending migrations. Follow the [upgrade and backup instructions](docs/operations.md#upgrading-an-existing-fixture) before starting an existing library on a new version.
 
-This checkout is already set up. For a new checkout, follow [First run](#first-run) first.
+## Start in separate terminals
+
+On Windows, complete [First run](#first-run) once for a new checkout.
+
+Double-click **`start.cmd`** or run it from the repository root.
+
+```powershell
+.\start.cmd
+```
+
+The launcher checks ports 18001 and 5173, starts Docker Desktop if needed, brings up storage, checks the bucket and applies pending database migrations. It opens three PowerShell windows named **API**, **Worker** and **Web**. The worker and web app start once the API is ready. Open **[http://localhost:5173](http://localhost:5173/)** when the Web window shows the address.
+
+Leave the three service windows open. To stop, wait for active jobs to finish, then press **Ctrl+C** in each window. [Stop storage separately](#stop-without-deleting-data). If startup fails, check the terminal errors and stop any services started by the launcher before retrying.
+
+## Linux
+
+Complete [setup](README.md#setup) and the [local fixture workflow](README.md#local-fixture-workflow) once. Start the Docker daemon and check that `docker info` works with your account. From the repository root, run the following command.
+
+```sh
+./start.sh
+```
+
+If an extracted archive lost its executable permissions, use `sh start.sh`. On a desktop the launcher tries GNOME Terminal, Konsole, Xfce Terminal, `x-terminal-emulator` and xterm. Open [http://localhost:5173](http://localhost:5173/) when the web app is ready.
+
+Over SSH or without a supported desktop terminal, install `tmux` before launching. The launcher creates a dedicated session with **API**, **Worker** and **Web** windows. Attach with `tmux -L media-indexer attach`. Use **Ctrl+B**, then **N** to switch windows, or **Ctrl+B**, then **D** to detach. The services listen on loopback. When connecting remotely, forward port 5173 over SSH.
+
+To stop, wait for jobs to finish and press **Ctrl+C** in each service window. [Stop storage separately](#stop-without-deleting-data) from the repository root.
+
+## Manual startup
+
+Open **Docker Desktop** and wait for it to start. Run the following blocks in three separate PowerShell tabs and keep all three open. If a command fails, check the error before continuing.
 
 ## Tab 1 — Storage and API
 
@@ -213,7 +241,7 @@ uv run python -m tools.setup_models check
 
 ## Stop without deleting data
 
-Wait for active jobs to finish. Press **Ctrl+C** in each tab, then run this in tab 1.
+Wait for active jobs to finish. Press **Ctrl+C** in each service window, then run this from the repository root.
 
 ```powershell
 docker compose --env-file .env -f infra/compose.yaml stop
@@ -258,7 +286,6 @@ Follow the [model setup guide](docs/model-setup.md) to install individual featur
 
 ### Start the studio
 
-Start the API with the
-last line of tab 1, then follow tabs 2 and 3. To try a generated clip, open
+Run [start.cmd](start.cmd) or follow [Manual startup](#manual-startup). To try a generated clip, open
 **Ingest media**, choose `lantern.mp4` and `lantern.srt` in `.local\fixtures`,
 select **Start upload**, then **Approve and index**. Follow progress in **Jobs**.

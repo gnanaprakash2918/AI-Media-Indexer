@@ -18,7 +18,7 @@ SUITES = {
     "P36": ["tests/test_p36_restore.py"],
     "P37": ["tests/test_p37_telemetry.py", "tests/test_p37_logging.py"],
     "P38": ["tests/test_p38_rehearsal.py"],
-    "P39": ["tests/test_p39_candidate.py"],
+    "P39": ["tests/test_p39_candidate.py", "tests/test_p39_start.py"],
     **{f"P{i}": [] for i in range(24, 34)},
     "P24": ["tests/test_p24_library.py"],
     "P30": ["tests/test_p30_follow.py"],
