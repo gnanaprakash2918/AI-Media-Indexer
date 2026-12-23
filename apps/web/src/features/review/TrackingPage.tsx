@@ -1,3 +1,4 @@
+import { useLoad } from "../../api/useLoad";
 import {
   CaptionButton,
   TimedCaptions,
@@ -27,7 +28,7 @@ import {
 } from "lucide-react";
 import { post, RequestError } from "../../api/client";
 import { RenameMask, maskFailure } from "./MaskControls";
-import { type Selected, type Manifest, useLoad } from "../tools/RecordingTool";
+import type { Selected, Manifest } from "../tools/RecordingTool";
 import { formatElapsed } from "./clock";
 import { Clip } from "../search/Clip";
 import {

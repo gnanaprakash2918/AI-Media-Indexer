@@ -688,7 +688,7 @@
             "tests/test_p24_library.py"
           ],
           "exit": 0,
-          "seconds": 4.781
+          "seconds": 8.063
         },
         {
           "command": [
@@ -701,14 +701,15 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 47.0
+          "seconds": 54.312
         }
       ],
       "blocked_by": [
         "Full intake wizard, interval consent, large-library and long-queue qualification, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted hosted download starts over.",
-        "The API still returns all authorized catalog metadata. Paging bounds browser rendering, and does not qualify large-library server latency."
+        "The API still returns all authorized catalog metadata. Paging bounds browser rendering, and does not qualify large-library server latency.",
+        "Large real poster decoding, assistive technology and remote catalog latency are still unverified."
       ],
-      "revision_or_diff_id": "864b732546056db2c3173b51fd35a020a8e87c82482304f7e0750dae904150a6",
+      "revision_or_diff_id": "5ab846384d4dcfa1cee5cff8bce9093e74c437a0e142ab3cfee2d76837001e77",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {

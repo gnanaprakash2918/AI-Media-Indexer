@@ -22,7 +22,7 @@
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: thin;
-  scroll-snap-type: x proximity;
+  overflow-anchor: none;
   padding: 3px;
 }
 .shelf-cards a {
@@ -34,10 +34,17 @@
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
-  scroll-snap-align: start;
 }
-.shelf-cards a:has(.preview) {
-  width: clamp(186px, 24vw, 245px);
+.shelf-window {
+  --card-width: clamp(186px, 24vw, 245px);
+  --step: calc(var(--card-width) + 8px);
+  position: relative;
+  flex: none;
+  height: 62px;
+}
+.shelf-window a {
+  position: absolute;
+  width: var(--card-width);
   padding-left: 6px;
 }
 .shelf-cards a span {

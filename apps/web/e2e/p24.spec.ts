@@ -3,6 +3,63 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("the recording shelf stays bounded across scrolling, keyboard selection and resize", async ({
+  page,
+}) => {
+  const items = Array.from({ length: 1000 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    title: "Interview " + i + ".mp4",
+    duration_ms: 30000,
+    frame_count: 0,
+    cue_count: 0,
+    preview_asset_id: null,
+  }));
+  await page.route("**/libraries/*/videos", (r) =>
+    r.fulfill({ json: { items } }),
+  );
+  await page.route("**/events", (r) => r.fulfill({ status: 204 }));
+  await page.route("**/stats?video_id=*", (r) => r.fulfill({ json: {} }));
+  await enter(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Search", exact: true })
+    .click();
+  const rail = page.locator(".shelf-cards");
+  const previews = rail.locator("canvas");
+  const selected = rail.locator('a[aria-current="true"]');
+  const choose = page.getByRole("combobox", { name: "Recording", exact: true });
+  await expect(previews.first()).toBeVisible();
+  expect(await previews.count()).toBeLessThan(20);
+  await choose.selectOption(items[999].id);
+  await expect(selected).toContainText(items[999].title);
+  await expect(selected).toBeInViewport();
+  await page.setViewportSize({ width: 375, height: 750 });
+  await expect(selected).toBeInViewport();
+  await selected.press("Shift+Tab");
+  await expect(rail.locator("a:focus")).toContainText(items[998].title);
+  await page.keyboard.press("Enter");
+  await expect(choose).toHaveValue(items[998].id);
+  await page.goBack();
+  await expect(selected).toContainText(items[999].title);
+  await expect(selected).toBeInViewport();
+  await rail.evaluate((el) => {
+    el.scrollLeft = 0;
+  });
+  await expect(
+    rail.getByRole("link", { name: /Open recording Interview 0\.mp4/ }),
+  ).toBeInViewport();
+  await rail.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth / 2;
+  });
+  await expect(
+    rail.getByRole("link", { name: /Open recording Interview 500\.mp4/ }),
+  ).toBeInViewport();
+  expect(await previews.count()).toBeLessThan(20);
+  await choose.selectOption(items[235].id);
+  await expect(selected).toContainText(items[235].title);
+  await expect(selected).toBeInViewport();
+});
+
 test("large libraries page locally, filter all recordings and skip playback lookups", async ({
   page,
 }) => {

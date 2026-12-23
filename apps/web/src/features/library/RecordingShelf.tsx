@@ -1,4 +1,11 @@
-import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { useLoad } from "../../api/useLoad";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   ChevronLeft,
@@ -19,7 +26,7 @@ import {
   ListChecks,
 } from "lucide-react";
 import { Preview } from "./Preview";
-import { useLoad, type ToolProps } from "../tools/RecordingTool";
+import type { ToolProps } from "../tools/RecordingTool";
 import { formatElapsed } from "../review/clock";
 import "./recordings.css";
 
@@ -74,7 +81,10 @@ export function RecordingShelf({
   const { pathname, search } = useLocation();
   const permissions = useContext(RecordingAccess);
   const rail = useRef<HTMLDivElement>(null);
-  const selected = items.find((v) => v.id === source);
+  const strip = useRef<HTMLDivElement>(null);
+  const selectedIndex = items.findIndex((v) => v.id === source);
+  const selected = items[selectedIndex];
+  const [range, setRange] = useState({ first: 0, end: 10 });
   const people = pathname === root + "/people";
   const current = new URLSearchParams(search);
   function href(id: string) {
@@ -90,12 +100,47 @@ export function RecordingShelf({
     return pathname + "?" + params;
   }
   useLayoutEffect(() => {
-    const list = rail.current;
-    const tile = list?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (list && tile)
-      list.scrollLeft =
-        tile.offsetLeft - (list.clientWidth - tile.offsetWidth) / 2;
-  }, [source, items.length]);
+    const list = rail.current,
+      track = strip.current;
+    if (!list || !track || !items.length) return;
+    // CSS owns the responsive card size. Keep the entire scroll range available
+    // and mount a few links on either side for keyboard and touch navigation.
+    const count = items.length;
+    function update() {
+      if (!list || !track) return;
+      const step = track.getBoundingClientRect().width / count;
+      if (!step) return;
+      const first = Math.max(
+        0,
+        Math.floor((list.scrollLeft - track.offsetLeft) / step) - 3,
+      );
+      const end = first + Math.ceil(list.clientWidth / step) + 7;
+      setRange((prev) =>
+        prev.first === first && prev.end === end ? prev : { first, end },
+      );
+    }
+    const center = () => {
+      if (selectedIndex >= 0) {
+        const step = track.getBoundingClientRect().width / count;
+        list.scrollLeft =
+          track.offsetLeft +
+          (selectedIndex + 0.5) * step -
+          list.clientWidth / 2;
+      } else if (all && !source) {
+        list.scrollLeft = 0;
+      }
+      update();
+    };
+    const resize = new ResizeObserver(center);
+    resize.observe(list);
+    resize.observe(track);
+    list.addEventListener("scroll", update, { passive: true });
+    center();
+    return () => {
+      list.removeEventListener("scroll", update);
+      resize.disconnect();
+    };
+  }, [selectedIndex, source, items.length, all, permissions.read]);
   if (!permissions.read || (!items.length && !source)) return null;
   return (
     <section className="recording-shelf" aria-label="Browse recordings">
@@ -125,34 +170,41 @@ export function RecordingShelf({
                 All recordings
               </Link>
             )}
-            {items.map((v) => (
-              <Link
-                key={v.id}
-                aria-label={
-                  "Open recording " + v.title + " · " + v.id.slice(0, 6)
-                }
-                title={v.title}
-                aria-current={v.id === source}
-                to={href(v.id)}
-                state={voices ? { fresh: true, voices: true } : undefined}
-              >
-                <Preview
-                  api={api}
-                  video={v.id}
-                  asset={v.preview_asset_id}
-                  at={Math.floor((v.duration_ms ?? 0) / 2)}
-                />
-                <span>
-                  <strong dir="auto">{v.title}</strong>
-                  <small>
-                    {v.duration_ms != null &&
-                      formatElapsed(v.duration_ms).slice(0, -4)}
-                    {v.duration_ms != null && " · "}
-                    {v.id.slice(0, 6)}
-                  </small>
-                </span>
-              </Link>
-            ))}
+            <div
+              className="shelf-window"
+              ref={strip}
+              style={{ width: `calc(var(--step) * ${items.length})` }}
+            >
+              {items.slice(range.first, range.end).map((v, i) => (
+                <Link
+                  key={v.id}
+                  style={{ left: `calc(var(--step) * ${range.first + i})` }}
+                  aria-label={
+                    "Open recording " + v.title + " · " + v.id.slice(0, 6)
+                  }
+                  title={v.title}
+                  aria-current={v.id === source}
+                  to={href(v.id)}
+                  state={voices ? { fresh: true, voices: true } : undefined}
+                >
+                  <Preview
+                    api={api}
+                    video={v.id}
+                    asset={v.preview_asset_id}
+                    at={Math.floor((v.duration_ms ?? 0) / 2)}
+                  />
+                  <span>
+                    <strong dir="auto">{v.title}</strong>
+                    <small>
+                      {v.duration_ms != null &&
+                        formatElapsed(v.duration_ms).slice(0, -4)}
+                      {v.duration_ms != null && " · "}
+                      {v.id.slice(0, 6)}
+                    </small>
+                  </span>
+                </Link>
+              ))}
+            </div>
           </div>
           {items.length > 2 && (
             <button

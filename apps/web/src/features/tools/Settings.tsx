@@ -1,8 +1,9 @@
+import { useLoad } from "../../api/useLoad";
 import { setCaptions, useCaptions } from "../review/Captions";
 import { getLevel, levels, setLevel } from "../../telemetry";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useLoad, type ToolProps } from "./RecordingTool";
+import type { ToolProps } from "./RecordingTool";
 import { Settings2, Microchip, Clapperboard, RotateCcw } from "lucide-react";
 import {
   defaultSeconds,

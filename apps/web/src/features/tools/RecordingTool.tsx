@@ -88,22 +88,6 @@ export function RecordingTool({
   );
 }
 
-export function useLoad<T>(api: Client, path: string) {
-  const [value, set] = useState<T>();
-  const [error, fail] = useState(false);
-  useEffect(() => {
-    const ac = new AbortController();
-    fail(false);
-    set(undefined);
-    api<T>(path, { signal: ac.signal })
-      .then(set)
-      .catch(() => {
-        if (!ac.signal.aborted) fail(true);
-      });
-    return () => ac.abort();
-  }, [api, path]);
-  return { value, error };
-}
 export interface Manifest {
   alternate_language?: string | null;
   asset_id: string;
