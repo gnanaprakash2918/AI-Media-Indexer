@@ -105,7 +105,7 @@ Restore creates a different database, copies current denial rows, checks epochs,
 
 ## User controls
 
-In **Search**, select **Transcript** and **All matching transcript cues** to evaluate every matching cue before returning the top page. **Fast** ranks a shortlist. For other media the full scan is unavailable. If a transcript has been replaced while you are editing, copy your draft and reload the recording to find the current cue. A correction to a current cue prevents automatic retranscription.
+In **Search**, choose **All matching transcript cues** from **All media** or **Transcript** to evaluate every matching cue before returning the top page. The full scan covers transcripts only. **Fast** ranks a shortlist and restores the scope you started from. If a transcript has been replaced while you are editing, copy your draft and reload the recording to find the current cue. A correction to a current cue prevents automatic retranscription.
 
 Select Studio as reviewer. Import the generated MP4 and its SRT. Approval is restricted to this pair. Jobs shows indexing progress. Search terms together, use double quotes for a case-sensitive phrase or ask when the subtitles mention a quoted phrase. Expand **Why this matched**. A cue start cannot confirm speech or a person's identity. Open the cited moment, check the actual frame and surrounding cues, then correct the subtitle only if warranted. Save and undo are revision checked. Reload before retrying a conflict. **Back to search** checks access and restores your place in the results. After a correction, it runs the search again to reflect the edit.
 

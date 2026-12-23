@@ -123,7 +123,7 @@ export function SearchPage({
     "Scene + speech",
     "Sequence",
   ] as const;
-  const [tab, selectTab] = useViewState<(typeof tabs)[number]>(
+  const [selectedTab, selectTab] = useViewState<(typeof tabs)[number]>(
     "SearchPage.tab",
     location.state?.voices
       ? "Voices"
@@ -133,6 +133,14 @@ export function SearchPage({
           ? "Transcript"
           : "All media",
   );
+  const [mode, setMode] = useViewState(
+    "SearchPage.mode",
+    submittedSearch?.mode ?? "fast",
+  );
+  // The full scan only supports captions. Remember where it was chosen so
+  // Fast restores All media without widening an explicit Transcript search.
+  const fromAllMedia = selectedTab === "All media" && mode === "exhaustive";
+  const tab = fromAllMedia ? "Transcript" : selectedTab;
   const combined = tab === "Scene + speech",
     onlyText = tab === "Transcript",
     visual = tab === "Video frames" || tab === "Video clips";
@@ -158,16 +166,12 @@ export function SearchPage({
     "SearchPage.language",
     submittedSearch?.language ?? "",
   );
-  const [mode, setMode] = useViewState(
-    "SearchPage.mode",
-    submittedSearch?.mode ?? "fast",
-  );
   const currentScope: Scope = {
     query: combined ? `show "${scene.trim()}" during "${query.trim()}"` : query,
     video_id: video || null,
     transcript_only: onlyText,
     language,
-    mode: onlyText ? mode : "fast",
+    mode: combined ? "fast" : mode,
   };
 
   const [finished, setResponse] = useSearchResult<Result>(
@@ -581,7 +585,9 @@ export function SearchPage({
             key={t}
             aria-pressed={t === tab}
             onClick={() => {
-              if (t !== tab) reset();
+              if (t === tab) return;
+              reset();
+              if (t === "All media") setMode("fast");
               selectTab(t);
             }}
           >
@@ -725,15 +731,18 @@ export function SearchPage({
               </button>
             </div>
             <div className="row filters">
-              <select
-                aria-label="Mode"
-                value={currentScope.mode}
-                disabled={!onlyText}
-                onChange={(e) => setMode(e.target.value)}
-              >
-                <option value="fast">Fast</option>
-                <option value="exhaustive">All matching transcript cues</option>
-              </select>
+              {!combined && (
+                <select
+                  aria-label="Mode"
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value)}
+                >
+                  <option value="fast">Fast</option>
+                  <option value="exhaustive">
+                    All matching transcript cues
+                  </option>
+                </select>
+              )}
               <select
                 aria-label="Subtitle language"
                 value={language}
@@ -770,6 +779,13 @@ export function SearchPage({
                 Save search
               </button>
             </div>
+            {currentScope.mode === "exhaustive" && (
+              <p className="paired-hint" role="status">
+                This preset checks every matching transcript cue and shows up to{" "}
+                {trackPageSize} results.
+                {fromAllMedia && " Fast returns to All media."}
+              </p>
+            )}
           </form>
           <SearchActivity
             key={activity.run?.started}

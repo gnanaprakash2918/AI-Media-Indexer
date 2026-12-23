@@ -1,5 +1,61 @@
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
+
+test("switch search presets from All media without losing the draft or filters", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const tab = (name: string) => page.getByRole("button", { name, exact: true });
+  const mode = page.getByRole("combobox", { name: "Mode", exact: true });
+  const recording = page.getByLabel("Recording", { exact: true });
+  const language = page.getByLabel("Subtitle language");
+  const query = page.getByRole("searchbox", { name: /Search subtitles/ });
+  const [video] = await recording.selectOption({ label: "lantern.mp4" });
+  await language.selectOption("ta");
+  await query.fill('"Blue Lantern"');
+  await expect(tab("All media")).toHaveAttribute("aria-pressed", "true");
+  await expect(mode).toBeEnabled();
+  await mode.selectOption("exhaustive");
+  await expect(mode).toHaveValue("exhaustive");
+  await expect(tab("Transcript")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/Fast returns to All media/)).toBeVisible();
+  await expect(query).toHaveValue('"Blue Lantern"');
+  await expect(recording).toHaveValue(video);
+  await expect(language).toHaveValue("ta");
+  await language.selectOption("");
+  async function search() {
+    const sent = page.waitForResponse(
+      (r) => r.url().endsWith("/search") && r.request().method() === "POST",
+    );
+    await query.press("Enter");
+    const response = await sent;
+    expect(response.ok()).toBeTruthy();
+    await expect(page.getByRole("article").first()).toBeVisible();
+    return response.request().postDataJSON();
+  }
+  expect(await search()).toMatchObject({
+    mode: "exhaustive",
+    filters: { channels: ["subtitle"], video_ids: [video] },
+  });
+  await mode.selectOption("fast");
+  await expect(tab("All media")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("article")).toHaveCount(0);
+  expect(await search()).toMatchObject({
+    mode: "fast",
+    filters: { channels: [], video_ids: [video] },
+  });
+  await tab("Transcript").click();
+  await mode.selectOption("exhaustive");
+  await mode.selectOption("fast");
+  await expect(tab("Transcript")).toHaveAttribute("aria-pressed", "true");
+  await mode.selectOption("exhaustive");
+  await tab("All media").click();
+  await expect(mode).toHaveValue("fast");
+  await tab("Scene + speech").click();
+  await expect(mode).toHaveCount(0);
+});
+
 test("Build a multilingual search composer", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
@@ -245,6 +301,20 @@ test("activity follows streamed work, respects reduced motion and stops without 
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("blue lantern");
   await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await page.evaluate(() => delete document.body.dataset.stopped);
+  await field.press("Enter");
+  await expect(panel).toBeVisible();
+  await page.getByLabel("Mode", { exact: true }).selectOption("exhaustive");
+  await expect(page.locator("body")).toHaveAttribute("data-stopped", "yes");
+  await expect(panel).toHaveCount(0);
+  await expect(field).toHaveValue("blue lantern");
+  await expect(
+    page.getByRole("button", { name: "Find moments", exact: true }),
+  ).toBeEnabled();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("frame and sequence searches can be stopped without losing the input", async ({

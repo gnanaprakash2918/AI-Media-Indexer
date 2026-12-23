@@ -259,6 +259,9 @@
   .saved small {
     display: none;
   }
+  .filters select[aria-label="Mode"] {
+    flex-basis: 100%;
+  }
   .filters button {
     width: 100%;
   }

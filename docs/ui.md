@@ -45,6 +45,8 @@ After the core index commits, selected analyses run in parallel. Each card shows
 
 ## Search more than the transcript
 
+The **Mode** menu starts on **Fast**. In **All media**, choose **All matching transcript cues** to switch to **Transcript** and check every matching cue before showing up to 20 results. Select **Fast** to return to **All media**. If you started on **Transcript**, both presets stay there. Switching presets stops any running search and keeps the draft, recording and language. Press Enter to search again.
+
 Search **All media** for a description. **Combined matches** shows clips with matching object and sound categories or reviewed names. A clip can also have visual similarity, caption matches and on-screen text. Open **Why this ranked** to inspect individual scores, source times and rank contributions. A matching detector label contributes at most once per channel. Each supporting interval must contain the same instant in the same recording. Nearby evidence remains separate. Face and voice labels never establish who is speaking.
 
 Try `clock sine wave` for the generated example. `detected objects with clock` returns detected tracks, `sounds with music` filters sound events, and `objects` continues to list saved mask tracks. The detector uses English category labels. **Sequence** supports both sound and object categories. Search considers up to 100 matching intervals per auxiliary channel. Narrow the recording or use a direct channel search to page through more hits.
