@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     local_retrieval: bool = False
     clip_model: Literal["off", "gemma", "qwen"] = "off"
     multimodal_rerank: bool = True
+    hybrid_retrieval: bool = True
+    visual_review_budget: int = Field(default=3, ge=1, le=9)
     face_grouping: Literal["main", "hybrid", "query-decompose"] = "hybrid"
     voice_grouping: Literal["auto", "main", "wespeaker", "eres2net", "hybrid"] = "auto"
     indexer_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"

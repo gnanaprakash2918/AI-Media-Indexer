@@ -13,6 +13,18 @@ def hit(start, score, video=1):
     return search.Hit(video, video, "Sample", 10000, start, score)
 
 
+def test_clip_review_allocates_one_slot_per_event_before_repeats(monkeypatch):
+    monkeypatch.setattr(search, "LIMIT", 2)
+    scene = uuid4()
+    a = hit(0, 0.9)._replace(scene=scene)
+    b = hit(2000, 0.8)._replace(scene=scene)
+    c = hit(6000, 0.7)._replace(scene=uuid4())
+    assert search.shortlist([b, a]) == [a, b]
+    assert search.shortlist([b, c, a]) == [a, c]
+    assert search.shortlist([*search.shortlist([b, a]), c]) == [a, c]
+    assert search.shortlist([a, hit(0, 0.91, video=2), c])[1] == a
+
+
 def test_joint_check_culls_weak_hits_and_suppresses_overlapping_windows_per_video():
     rows = [hit(0, 0.9), hit(2000, 0.7), hit(4000, 0.6), hit(6000, 0.5), hit(2000, 0.4, video=2)]
     result = search.accepted(rows, [0.11, 0.95, 0.8, 0.6, 0.76])

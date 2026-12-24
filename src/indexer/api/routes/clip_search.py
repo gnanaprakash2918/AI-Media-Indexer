@@ -17,6 +17,7 @@ from indexer.providers import clips
 from indexer.providers.grounding import AGENT_LOCK
 from indexer.providers.local import enabled, image_space, unpack
 from indexer.search.sources import reviewed_pages, snapshot
+from indexer.search.timeline import timelines
 
 from .agent import renew
 from .review import playback_path
@@ -32,10 +33,26 @@ class Hit(NamedTuple):
     duration: int
     start: int
     similarity: float
+    scene: UUID | None = None
 
 
 def order(row):
     return -row.similarity, row.video, row.start
+
+
+def shortlist(rows):
+    """Keep the best window per event, then backfill unused review slots."""
+    seen = set()
+    leaders, repeats = [], []
+    for hit in sorted(rows, key=order):
+        if hit.scene is not None and hit.scene in seen:
+            repeats.append(hit)
+        else:
+            leaders.append(hit)
+            seen.add(hit.scene)
+            if len(leaders) == LIMIT:
+                break
+    return (leaders + repeats)[:LIMIT]
 
 
 async def candidates(db, user, generation, video, key, vector, frame_vector=None):
@@ -65,6 +82,7 @@ async def candidates(db, user, generation, video, key, vector, frame_vector=None
     total = missing = 0
     async for page in reviewed_pages(db, user, statement, generation):
         by_id = {row.id: row for row in page}
+        outlines = await timelines(db, user, by_id) if settings.hybrid_retrieval else {}
         counted = {i: 0 for i in by_id}
         frames: dict[UUID, Hit] = {}
         query = (
@@ -88,11 +106,16 @@ async def candidates(db, user, generation, video, key, vector, frame_vector=None
                         if ms != counted[row.id] * clips.STRIDE:
                             raise ValueError("Discontinuous clip index")
                         counted[row.id] += 1
+                        # The middle of the actual, possibly truncated window
+                        # allocates a slot only. Verify the full original clip.
+                        center = ms + min(clips.WINDOW, row.duration_ms - ms) // 2
+                        if (timeline := outlines.get(row.id)) and (scene := timeline.at(center)):
+                            hit = hit._replace(scene=scene.id)
                         selected.append(hit)
                     elif row.id not in frames or order(hit) < order(frames[row.id]):
                         frames[row.id] = hit
                 if clip:
-                    selected = sorted(selected, key=order)[:LIMIT]
+                    selected = shortlist(selected)
         for rev, count in counted.items():
             if not count:
                 missing += 1

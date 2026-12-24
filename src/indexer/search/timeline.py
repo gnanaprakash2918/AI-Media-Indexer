@@ -7,6 +7,7 @@ from itertools import groupby, pairwise
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from indexer.db import tables as t
 from indexer.db.scope import within
@@ -87,7 +88,7 @@ async def timelines(db, user, revisions):
         .where(
             within(t.corrections, user), c.target_ref.in_(revisions), c.action == "event_boundaries"
         )
-        .distinct(c.target_ref, chapter)
+        .ext(distinct_on(c.target_ref, chapter))
         .order_by(c.target_ref, chapter, c.new_revision.desc())
     )
     edits: dict = defaultdict(dict)

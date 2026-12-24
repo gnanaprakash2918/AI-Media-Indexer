@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from indexer.api.deps import current, library, require, transaction, within
 from indexer.db import tables as t
-from indexer.db.session import engine
+from indexer.db.session import engine, settings
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.policy.tracks import permitted
@@ -40,6 +40,7 @@ from indexer.search.intent import MOTION, SOUND, media_intent
 from indexer.search.parse import Lookup
 from indexer.search.people import Person
 from indexer.search.sources import snapshot
+from indexer.search.timeline import timelines
 from indexer.search.track_queries import attach_tracks, matches, published
 from indexer.telemetry import emit, tracked
 
@@ -47,7 +48,7 @@ from . import track_labels as labels
 from .review import playback_path
 from .search import Filters, Search, compare_leaders, media_matches, transcript_matches
 from .sequence import Sequence, Step, sequence
-from .similar import Related, multimodal, reviewed, reviewed_subject
+from .similar import Related, multimodal, reviewed, reviewed_subject, sampled_frame
 from .tracks import query_matches, track_query
 
 
@@ -277,20 +278,21 @@ def encode_frame(frame, box=None):
     return base64.b64encode(out.getvalue()).decode()
 
 
-def motion_images(media, ms):
+def motion_images(media, ms, span=None):
     """One bounded decode, including the actual indexed tick even at the edges."""
     duration = media.duration_ms
-    gap = min(600, duration // 4)
+    start, end = span or (0, duration)
+    if not 0 <= start <= ms < end <= duration:
+        return []
+    gap = min(600, (end - start) // 4)
     if gap < 100:
         return []
-    first = ms if ms < gap else ms - 2 * gap if ms + gap >= duration else ms - gap
+    first = ms if ms - start < gap else ms - 2 * gap if ms + gap >= end else ms - gap
     targets = [first, first + gap, first + 2 * gap]
     pictures: list[str] = []
     with (
         playback_path(media) as path,
-        closing(
-            frames(path, first, min(duration, targets[-1] + 101), allowed=(0, duration))
-        ) as stream,
+        closing(frames(path, first, min(end, targets[-1] + 101), allowed=(0, duration))) as stream,
     ):
         for tick, frame in stream:
             target = targets[len(pictures)]
@@ -379,11 +381,27 @@ def visual_candidates(result):
         # Caption or label agreement by itself cannot confirm a visual action.
         hit["explanation"] = {**hit["explanation"], "confidence": 1}
         hits[key] = hit
+    fused = set(hits)
     for item in visual.get("items", []):
         key = item["video_id"], item["start_ms"]
         if item["score"] > 0 and key not in hits:
             hits[key] = frame_candidate(item)
-    return list(hits.values())
+    review = result.get("_review")
+    if not review or not hits:
+        return list(hits.values())
+    priority = {next(iter(hits)): None}
+    for key, peak in review.choose(hits, settings.visual_review_budget, fused):
+        if key not in hits:
+            assert peak is not None
+            frame = sampled_frame(peak.video, peak.title, peak.duration, peak.at, peak.score)
+            hits[key] = frame_candidate(dict(frame, explanation=explain.similarity(frame)))
+        priority[key] = None
+    for (video, tick), hit in hits.items():
+        if scene := review.locate(video, tick):
+            hit["_event"] = (scene.start, scene.end)
+    return [hits[key] for key in priority] + [
+        hit for key, hit in hits.items() if key not in priority
+    ]
 
 
 def frame_candidate(hit):
@@ -573,11 +591,14 @@ async def retrieve(db, user, body, action, query, generation):
         literal=literal,
         limit=24,
         require_overlap=intent == "paired",
+        for_review=intent == "visual" and isinstance(body, SearchQuestion),
         use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
         **({"visual_prompt": query} if len(query) > 160 and intent in ("visual", "paired") else {}),
         progress=progress,
     )
     missing.update(coverage_gaps(result))
+    if intent == "visual" and result.get("_review"):
+        return visual_candidates(result), missing
     visual = result["visual"] or {}
     ranked = []
     exact_text = {str(hit["id"]): hit["excerpt"] for hit in literal}
@@ -770,6 +791,14 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False, retry=Fals
                 )
             if not await permitted(db, user, rev, kind) or not await db.scalar(statement):
                 raise HTTPException(409)
+    indexed = [hit for hit in hits if "_event" in hit]
+    if indexed:
+        current = await timelines(db, user, {hit["revision_id"] for hit in indexed})
+        for hit in indexed:
+            timeline = current.get(hit["revision_id"])
+            scene = timeline.at(hit["frame_ms"]) if timeline else None
+            if not scene or (scene.start, scene.end) != hit["_event"]:
+                raise HTTPException(409)
     if recheck and not retry and isinstance(body, SearchQuestion):
         report(body, "overlap")
         await attach_tracks(db, user, hits)
@@ -845,13 +874,14 @@ async def inputs(hits, sources, inspected, *, motion=False):
         evidence = {"id": index, "channel": hit["channel"]}
         if "frame_ms" in hit:
             key = hit["video_id"], hit["frame_ms"]
-            if key in inspected or pictures >= 3:
+            if key in inspected or pictures >= settings.visual_review_budget:
                 continue
             try:
                 picture = await asyncio.to_thread(
                     motion_images if motion else frame_image,
                     sources[hit["video_id"]],
                     hit["frame_ms"],
+                    *((hit["_event"],) if motion and "_event" in hit else ()),
                 )
             except (OSError, ValueError, PermissionError):
                 continue

@@ -489,6 +489,7 @@ async def media_matches(
         subject=subject,
         capture=capture,
         use_reranker=body.rerank,
+        for_review=for_review,
     )
     if subject and subject.quoted and not ranked.get("person"):
         raise HTTPException(422, "Use a reviewed voice label with a quoted phrase")

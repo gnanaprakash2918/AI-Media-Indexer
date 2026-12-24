@@ -164,6 +164,28 @@ async def test_bulk_search_scope_is_bounded_and_denials_win():
         ]
         assert page == [(revisions[2], [(20, 1.0)])]
         assert len(queries) == 4
+        from indexer.media.boundaries import hierarchy
+
+        for rev in revisions[:3]:
+            await db.execute(
+                t.segments.insert(),
+                [dict(**scope, **segment) for segment in hierarchy(rev, 4000, [], [], "clock")],
+            )
+        outlines = {}
+        queries.clear()
+        rows = [
+            r.video
+            async for r, *_ in scored_sources(
+                db,
+                user,
+                candidates.add_columns(t.revisions.c.video_id.label("video")),
+                vector,
+                outlines=outlines,
+            )
+        ]
+        assert rows == list(outlines) == [ids[2]]
+        assert outlines[ids[2]].at(20).end == 4000
+        assert len(queries) == 6
         await check_cue_versions(db, user, revisions[2], generation, candidates, vector)
         await db.rollback()
 

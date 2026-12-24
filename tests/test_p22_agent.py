@@ -1,5 +1,6 @@
 """The model may suggest text and channels. Only the server can cite a time or source."""
 
+import itertools
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -254,6 +255,93 @@ def test_motion_images_use_real_presentation_times_and_require_the_anchor(monkey
     for tick in (0, 4000, 13960):
         assert len(agent.motion_images(media, tick)) == 3
     assert not agent.motion_images(media, 4001)
+    assert len(agent.motion_images(media, 4000, (4000, 4600))) == 3
+    assert not agent.motion_images(media, 4000, (3900, 4050))
+    assert not agent.motion_images(media, 4000, (0, 4000))
+
+
+def test_visual_review_recovers_short_shots_and_preserves_the_fused_winner(monkeypatch):
+    from indexer.api.routes import similar
+    from indexer.search.timeline import Scene, Timeline
+
+    video, chapter = uuid4(), uuid4()
+    frames = [(0, 0.99), (4100, 0.97), (5010, 0.96), (5300, 0.95), (9700, 0.80)]
+    outline = Timeline(
+        [
+            Scene(chapter, uuid4(), 0, 5000, (0,)),
+            Scene(chapter, uuid4(), 5000, 5200, (5010,)),
+            Scene(chapter, uuid4(), 5200, 11200, (5300,)),
+        ]
+    )
+    raw = list(similar.frame_candidates(video, "Cuts", 11200, frames))
+    winner = raw[1]
+    speech = {"at": 4100, "score": 1, "fragment_id": uuid4(), "text": "reviewed"}
+    fused = dict(
+        winner,
+        explanation=explain.similarity(winner),
+        matches={"frame": {"at": 4100, "score": 0.97}, "voice": speech},
+    )
+    result = {"items": [fused], "visual": {"items": similar.explained_frames(raw)}}
+    assert [h["frame_ms"] for h in agent.visual_candidates(result)] == [4100, 0, 9700]
+    result["_review"] = similar.review_index(
+        [(video, "Cuts", 11200, [], frames, [])], {video: outline}
+    )
+    monkeypatch.setattr(agent.settings, "visual_review_budget", 1)
+    assert [h["frame_ms"] for h in agent.visual_candidates(result)] == [4100, 0, 9700]
+    monkeypatch.setattr(agent.settings, "visual_review_budget", 3)
+    hits = agent.visual_candidates(result)
+    assert [h["frame_ms"] for h in hits[:3]] == [4100, 5010, 5300]
+    assert hits[0]["_supports"] == [("voice", speech)]
+    assert hits[1]["_supports"] == []
+    assert hits[1]["_event"] == (5000, 5200)
+    assert hits[1]["match_end_ms"] == 5010
+    assert {hit["frame_ms"] for hit in hits} == {4100, 0, 5010, 5300, 9700}
+    assert len(hits) == 5
+
+
+def test_a_suppressed_sample_is_unranked_by_fusion_not_ranked_last(monkeypatch):
+    from indexer.api.routes import similar
+    from indexer.search.timeline import Scene, Timeline
+
+    monkeypatch.setattr(agent.settings, "visual_review_budget", 2)
+    video, chapter = uuid4(), uuid4()
+    times = [0, 220, 6000, 12000, 18000, 24000, 30000]
+    outline = Timeline([Scene(chapter, uuid4(), a, b, (a,)) for a, b in itertools.pairwise(times)])
+    frames = [(tick, 1 - i / 10) for i, tick in enumerate(times[:-1])]
+    raw = list(similar.frame_candidates(video, "Cuts", times[-1], frames))
+    assert [hit["start_ms"] for hit in raw[:2]] == [0, 6000]
+    result = {
+        "items": [],
+        "visual": {"items": similar.explained_frames(raw)},
+        "_review": similar.review_index(
+            [(video, "Cuts", times[-1], [], frames, [])], {video: outline}
+        ),
+    }
+    assert [h["frame_ms"] for h in agent.visual_candidates(result)[:2]] == [0, 220]
+
+
+async def test_event_edits_during_review_invalidate_old_motion_context(monkeypatch):
+    from indexer.search.timeline import Scene, Timeline
+
+    video, revision = uuid4(), uuid4()
+    source = SimpleNamespace(revision_id=revision)
+    monkeypatch.setattr(agent, "reviewed", AsyncMock(return_value=source))
+    monkeypatch.setattr(agent, "permitted", AsyncMock(return_value=True))
+    edited = Timeline([Scene(uuid4(), uuid4(), 0, 850, ())])
+    monkeypatch.setattr(agent, "timelines", AsyncMock(return_value={revision: edited}))
+    hit = {
+        "video_id": video,
+        "channel": "frame",
+        "start_ms": 500,
+        "end_ms": 3000,
+        "frame_ms": 500,
+        "_event": (0, 3000),
+    }
+    db = AsyncMock()
+    user = {"tenant_id": uuid4(), "library_id": uuid4()}
+    with pytest.raises(HTTPException) as error:
+        await agent.hydrate(db, user, uuid4(), [hit], SimpleNamespace(video_id=None), recheck=True)
+    assert error.value.status_code == 409
 
 
 async def test_long_visual_queries_batch_the_tail_and_keep_the_original_constraints(monkeypatch):

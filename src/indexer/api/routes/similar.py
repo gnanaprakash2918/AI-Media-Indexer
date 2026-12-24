@@ -14,15 +14,18 @@ from sqlalchemy import func, select
 
 from indexer.api.deps import current, latest_revision, library, require, transaction, within
 from indexer.db import tables as t
+from indexer.db.session import settings
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
 from indexer.search import explain, people, rerank
 from indexer.search.cues import latest_edits
+from indexer.search.hybrid import review_index
 from indexer.search.intent import MediaIntent, media_intent
 from indexer.search.moments import combine, distinct_frames
 from indexer.search.sources import reviewed_pages, snapshot
+from indexer.search.timeline import timelines
 from indexer.search.track_queries import face_names, matches, paired_faces
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
@@ -136,19 +139,23 @@ class Related(FrameQuery):
 VISUAL_LIMIT = 24
 
 
+def sampled_frame(video, title, duration, ms, score):
+    return {
+        "video_id": video,
+        "start_ms": ms,
+        "clip_start_ms": max(0, ms - 2000),
+        "match_end_ms": ms,
+        "end_ms": min(duration, ms + 4000),
+        "title": title,
+        "score": round(score, 4),
+    }
+
+
 def frame_candidates(video, title, duration, hits):
     """Keep visually distinct times independent of transcript segmentation."""
     valid = (hit for hit in hits if 0 <= hit[0] < duration)
     for ms, score in islice(distinct_frames(valid), VISUAL_LIMIT):
-        yield {
-            "video_id": video,
-            "start_ms": ms,
-            "clip_start_ms": max(0, ms - 2000),
-            "match_end_ms": ms,
-            "end_ms": min(duration, ms + 4000),
-            "title": title,
-            "score": round(score, 4),
-        }
+        yield sampled_frame(video, title, duration, ms, score)
 
 
 def text_scores(cues, vectors, query):
@@ -258,6 +265,7 @@ async def scored_sources(
     check=None,
     missing=None,
     need_cues=False,
+    outlines=None,
 ):
     generation = await snapshot(db, user)
     if not generation:
@@ -265,6 +273,11 @@ async def scored_sources(
     async for page in reviewed_pages(db, user, statement, generation):
         ids = [row.id for row in page]
         frames = await visual_batch(db, user, ids, visual) if visual is not None else {}
+        if outlines is not None and frames:
+            page_timelines = await timelines(db, user, [rev for rev in ids if frames.get(rev)])
+            outlines.update(
+                {row.video: page_timelines[row.id] for row in page if row.id in page_timelines}
+            )
         cues, scores = (
             await score_cues(db, user, ids, generation, language, text, check, missing)
             if text is not None or need_cues
@@ -359,6 +372,7 @@ async def multimodal(
     visual_prompt=None,
     capture=None,
     use_reranker=True,
+    for_review=False,
 ):
     def report(stage):
         if progress is not None:
@@ -531,6 +545,11 @@ async def multimodal(
         report("frames")
     elif text_query is not None:
         report("semantic")
+    outlines: dict | None = (
+        {}
+        if for_review and settings.hybrid_retrieval and not require_overlap and not person
+        else None
+    )
     async for row, hits, cues, texts in scored_sources(
         db,
         user,
@@ -541,6 +560,7 @@ async def multimodal(
         check=check,
         missing=missing,
         need_cues=bool(person and person.topic),
+        outlines=outlines,
     ):
         if visual is not None and not hits and row.has_video:
             unindexed += 1
@@ -597,6 +617,7 @@ async def multimodal(
     tracks = [event for batch in zip_longest(*groups) for event in batch if event]
     return {
         "items": ranked[:limit],
+        **({"_review": review_index(sources, outlines)} if outlines else {}),
         "person": person_info,
         "preferred_channels": sorted(plan.focus)
         if not person
