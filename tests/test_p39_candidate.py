@@ -13,14 +13,20 @@ from tools import release
 from tools.release import allowed, state
 
 
-def test_architecture_handoff_is_navigable():
-    guide = Path("docs/architecture.md")
+@pytest.mark.parametrize("name", ["architecture.md", "production-audit.md"])
+def test_handoff_is_navigable(name):
+    guide = Path("docs") / name
     content = guide.read_text(encoding="utf-8")
     assert allowed(guide.as_posix())
-    assert "(docs/architecture.md)" in Path("README.md").read_text(encoding="utf-8")
+    assert f"({guide.as_posix()})" in Path("README.md").read_text(encoding="utf-8")
     for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", content):
         if "://" not in target:
             assert (guide.parent / target).exists(), target
+
+
+def test_architecture_figures_are_accessible():
+    guide = Path("docs/architecture.md")
+    content = guide.read_text(encoding="utf-8")
     for name in ("architecture.svg", "indexing-benchmark.svg"):
         path = guide.with_name(name)
         assert f"({name})" in content and allowed(path.as_posix())
