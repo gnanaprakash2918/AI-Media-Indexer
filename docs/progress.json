@@ -692,7 +692,7 @@
             "tests/test_p24_library.py"
           ],
           "exit": 0,
-          "seconds": 13.156
+          "seconds": 11.969
         },
         {
           "command": [
@@ -705,7 +705,7 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 51.953
+          "seconds": 56.891
         }
       ],
       "blocked_by": [
@@ -713,7 +713,7 @@
         "All catalog views still return every authorized recording. Server paging, backend filter parity and large-library latency remain open.",
         "Large real poster decoding, assistive technology and remote catalog latency are still unverified."
       ],
-      "revision_or_diff_id": "61a9e6a7be1498f0a6e1a24e81d321cc7f80f87abf2bb1734b234ab1694b4b7b",
+      "revision_or_diff_id": "93f555c38fb2283c465ff5481ad3a7efd45685aae46aca029a9006f9ea4949f7",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {

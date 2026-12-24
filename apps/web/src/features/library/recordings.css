@@ -27,6 +27,9 @@
 }
 .shelf-cards a {
   flex: none;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 12px;

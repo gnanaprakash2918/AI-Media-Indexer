@@ -37,6 +37,54 @@ test("identical recording titles stay distinct through filtering, deletion and c
   await expect(options.nth(2)).toHaveText("Meeting.mp4 · 2468ace0");
 });
 
+test("layout indicator follows selection and preview feedback leaves the poster fixed", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.route("**/videos", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id,
+            title: "Frame study.mp4",
+            duration_ms: 14000,
+            frame_count: 14,
+            cue_count: 1,
+            preview_asset_id: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  const views = page.getByRole("group", { name: "Recording layout" });
+  const indicator = () =>
+    views.evaluate((el) => {
+      const css = getComputedStyle(el, "::before");
+      return [css.transitionProperty, new DOMMatrix(css.transform).m41];
+    });
+  await expect.poll(indicator).toEqual(["transform", 38]);
+  await views.getByRole("button", { name: "Grid view" }).click();
+  await expect.poll(indicator).toEqual(["transform", 0]);
+  const card = page.getByRole("link", { name: /Frame study/ });
+  const poster = card.locator("canvas");
+  const bounds = await poster.boundingBox();
+  await views.getByRole("button", { name: "List view" }).press("Tab");
+  await expect(card).toBeFocused();
+  const ring = () =>
+    card
+      .locator(".preview")
+      .evaluate((el) => getComputedStyle(el, "::after").opacity);
+  await expect.poll(ring).toBe("1");
+  expect(await poster.boundingBox()).toEqual(bounds);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await views.getByRole("button", { name: "List view" }).click();
+  expect(await indicator()).toEqual(["none", 38]);
+  await expect.poll(ring).toBe("0");
+});
+
 test("recording layout follows the controls across refresh and ingest", async ({
   page,
 }) => {
