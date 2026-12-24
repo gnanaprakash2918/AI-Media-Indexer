@@ -14,6 +14,9 @@ import {
   Images,
   Layers,
   ListOrdered,
+  RefreshCw,
+  ShieldCheck,
+  Split,
   ScanFace,
   ScanText,
   Search,
@@ -27,6 +30,36 @@ import type { SearchStep } from "../../api/client";
 import "./activity.css";
 
 const stages = {
+  agent_plan: [
+    Split,
+    "Planning the search",
+    "Separating names, actions and exact constraints.",
+  ],
+  agent_retrieve: [
+    Search,
+    "Finding candidates",
+    "Searching within the selected recordings and filters.",
+  ],
+  agent_sources: [
+    Fingerprint,
+    "Opening the sources",
+    "Checking that each candidate is current and accessible.",
+  ],
+  agent_verify: [
+    ShieldCheck,
+    "Checking the evidence",
+    "Comparing the original request with the retrieved sources.",
+  ],
+  agent_correct: [
+    RefreshCw,
+    "Revisiting the search",
+    "Looking for better wording while keeping your constraints.",
+  ],
+  agent_done: [
+    CircleCheck,
+    "Evidence review complete",
+    "Preparing the results and their source references.",
+  ],
   subtitles: [
     Captions,
     "Searching transcripts",
@@ -169,6 +202,63 @@ function seconds(ms: number) {
   return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " s";
 }
 
+function EvidenceFlow({ stage, retry }: { stage: Stage; retry: boolean }) {
+  const phase =
+    stage === "agent_correct"
+      ? "correct"
+      : stage === "agent_verify" || stage === "agent_done"
+        ? "verify"
+        : stage === "agent_sources"
+          ? "sources"
+          : stage === "agent_plan"
+            ? "plan"
+            : "retrieve";
+  // The join and the return path illustrate the operation in progress.
+  // Only server events advance it. Timing is indeterminate.
+  return (
+    <div className="evidence-flow" data-phase={phase} aria-hidden="true">
+      <svg viewBox="0 0 360 54" fill="none">
+        {[
+          "M8 8 H88 C122 8 124 27 158 27 H194",
+          "M8 27 H194",
+          "M8 46 H88 C122 46 124 27 158 27 H194",
+        ].map((d, i) => (
+          <g key={d} className={"feed feed-" + i}>
+            <path d={d} opacity=".32" />
+            <path d={d} pathLength={100} className="moving-signal" />
+          </g>
+        ))}
+        <path d="M198 27 H338" stroke="var(--outline)" />
+        {Array.from({ length: 5 }, (_, i) => (
+          <rect
+            key={i}
+            x={200 + i * 23}
+            y={17}
+            width={18}
+            height={20}
+            rx={3}
+            className="review-frame"
+            style={{ animationDelay: i * 0.19 + "s" }}
+          />
+        ))}
+        <path
+          className="return-rail"
+          d="M339 39 Q339 50 322 50 H195 Q177 50 177 33 L172 39 M177 33 L182 39"
+        />
+        <circle cx="339" cy="27" r="11" className="lens" />
+        <path d="M347 35 L354 42" stroke="var(--accent)" strokeWidth={3} />
+      </svg>
+      <span>
+        {retry
+          ? "Second pass"
+          : phase === "correct"
+            ? "Query revision"
+            : "First pass"}
+      </span>
+    </div>
+  );
+}
+
 // An indeterminate graphic. The actual stage and elapsed time stay in the status.
 // Keep the waveform stationary and move one light across the whole strip.
 const waveform = Array.from({ length: 144 }, (_, i) => {
@@ -300,7 +390,17 @@ export function SearchActivity({
             </button>
           </div>
           {scope && <div className="activity-scope">{scope}</div>}
-          <SearchSignal />
+          {run.steps.some((step) => step.stage === "agent_plan") && current ? (
+            <EvidenceFlow
+              stage={current.stage as Stage}
+              retry={run.steps.some(
+                (step, i) =>
+                  step.stage === "agent_correct" && i < run.steps.length - 1,
+              )}
+            />
+          ) : (
+            <SearchSignal />
+          )}
         </div>
       )}
       {(showLog || !live) &&

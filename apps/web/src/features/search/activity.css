@@ -78,6 +78,96 @@
   overflow: hidden;
   --sweep: activity-sweep 2.8s linear infinite;
 }
+.evidence-flow {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-block: 4px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.evidence-flow svg {
+  flex: 1;
+  min-width: 0;
+  max-height: 76px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+.evidence-flow .feed-0 {
+  stroke: var(--violet);
+}
+.evidence-flow .feed-1 {
+  stroke: var(--blue);
+}
+.evidence-flow .feed-2 {
+  stroke: var(--mint);
+}
+.moving-signal {
+  stroke-dasharray: 8 92;
+}
+.review-frame {
+  fill: var(--soft);
+  stroke: var(--outline);
+}
+.evidence-flow .lens {
+  fill: var(--panel);
+  stroke: var(--accent);
+}
+.return-rail {
+  stroke: var(--gold);
+  visibility: hidden;
+}
+[data-phase="correct"] .return-rail {
+  visibility: visible;
+}
+[data-phase="verify"] .review-frame {
+  stroke: var(--mint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moving-signal {
+    animation: evidence-travel 1.6s linear infinite;
+  }
+  .feed-1 .moving-signal {
+    animation-delay: -0.32s;
+  }
+  .feed-2 .moving-signal {
+    animation-delay: -0.64s;
+  }
+  [data-phase="correct"] .moving-signal {
+    animation-direction: reverse;
+  }
+  [data-phase="correct"] .return-rail {
+    stroke-dasharray: 6 5;
+    animation: evidence-return 600ms linear infinite;
+  }
+  [data-phase="verify"] .review-frame,
+  [data-phase="sources"] .review-frame {
+    animation: evidence-scan 1.25s ease-out infinite;
+  }
+}
+@keyframes evidence-travel {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes evidence-return {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+@keyframes evidence-scan {
+  0%,
+  52%,
+  100% {
+    fill: var(--soft);
+  }
+  20% {
+    fill: var(--mint);
+  }
+}
 .activity-wave svg {
   display: block;
   height: 100%;

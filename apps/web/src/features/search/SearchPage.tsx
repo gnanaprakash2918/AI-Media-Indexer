@@ -5,6 +5,8 @@ import {
 } from "../library/RecordingShelf";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
+import { AgentEvidence } from "../tools/AgentEvidence";
+import type { components } from "../../api/generated";
 import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { MeasuredResults, type Measurement } from "./MeasuredResults";
 import { SequenceSearch } from "./SequenceSearch";
@@ -82,6 +84,7 @@ interface Saved extends Scope {
 }
 interface Result {
   run_id?: string;
+  agent?: components["schemas"]["AgentResult"];
   coverage?: { matching_cues?: number };
   measure?: Measurement;
   tracks?: TrackPage;
@@ -186,7 +189,7 @@ export function SearchPage({
     video_id: video || null,
     transcript_only: onlyText,
     language,
-    mode: combined ? "fast" : mode,
+    mode: combined || (onlyText && mode === "accurate") ? "fast" : mode,
   };
 
   const [finished, setResponse] = useSearchResult<Result>(
@@ -374,6 +377,13 @@ export function SearchPage({
         const frames =
           data.retrieval?.visual?.frame_count ?? data.retrieval?.joint?.frames;
         const coverage = [
+          data.agent
+            ? data.agent.answer
+              ? "Source checked"
+              : data.agent.state === "insufficient"
+                ? "Insufficient evidence"
+                : "Candidate clips"
+            : "",
           frames !== undefined
             ? frames.toLocaleString() + " frames compared"
             : "",
@@ -435,7 +445,7 @@ export function SearchPage({
     !response.retrieval.missing.includes("visual"),
   );
   const sections = [];
-  if (response && !response.measure && !response.tracks) {
+  if (response && !response.measure && !response.tracks && !response.agent) {
     // At equal confidence, lead with the query-aware ranking. Exact
     // matches and verified answers still come first across all sections.
     if (lookup && !onlyText && response.retrieval) {
@@ -626,7 +636,7 @@ export function SearchPage({
             onClick={() => {
               if (t === tab) return;
               reset();
-              if (t === "All media") setMode("fast");
+              if (t === "All media" || mode === "accurate") setMode("fast");
               selectTab(t);
             }}
           >
@@ -774,10 +784,18 @@ export function SearchPage({
               {!combined && (
                 <select
                   aria-label="Mode"
+                  aria-describedby={
+                    selectedTab === "All media" && !fromAllMedia
+                      ? "preset-help"
+                      : undefined
+                  }
                   value={mode}
                   onChange={(e) => setMode(e.target.value)}
                 >
                   <option value="fast">Fast</option>
+                  {selectedTab === "All media" && (
+                    <option value="accurate">Accurate</option>
+                  )}
                   <option value="exhaustive">
                     All matching transcript cues
                   </option>
@@ -795,19 +813,21 @@ export function SearchPage({
                 <option value="ar">العربية</option>
               </select>
               <small>
-                {response?.retrieval?.person
-                  ? "Reviewed labels"
-                  : response?.retrieval?.joint
-                    ? "Voice + face + scene"
-                    : trackLookup
-                      ? "Track lookup"
-                      : combined
-                        ? "Same time"
-                        : /^".+"$/s.test(query.trim())
-                          ? "Exact phrase"
-                          : query.trim().endsWith("?")
-                            ? "Question"
-                            : "All terms"}
+                {response?.agent
+                  ? "Evidence review"
+                  : response?.retrieval?.person
+                    ? "Reviewed labels"
+                    : response?.retrieval?.joint
+                      ? "Voice + face + scene"
+                      : trackLookup
+                        ? "Track lookup"
+                        : combined
+                          ? "Same time"
+                          : /^".+"$/s.test(query.trim())
+                            ? "Exact phrase"
+                            : query.trim().endsWith("?")
+                              ? "Question"
+                              : "All terms"}
               </small>
               <button
                 className="end"
@@ -819,6 +839,13 @@ export function SearchPage({
                 Save search
               </button>
             </div>
+            {tab === "All media" && (
+              <p className="preset-help" id="preset-help">
+                {mode === "accurate"
+                  ? "Check sources with local AI and retry once if evidence is weak. Takes longer. Exact filters stay fixed."
+                  : "Rank indexed evidence quickly. Choose Accurate for an extra source check."}
+              </p>
+            )}
             {currentScope.mode === "exhaustive" && (
               <p className="paired-hint" role="status">
                 This preset checks every matching transcript cue and shows up to{" "}
@@ -912,6 +939,14 @@ export function SearchPage({
             </div>
           )}
           {response && <LayerControls />}
+          {response?.agent && lookup && (
+            <AgentEvidence
+              api={api}
+              root={root}
+              result={response.agent}
+              last={lookup.query}
+            />
+          )}
           {response?.measure && lookup && (
             <MeasuredResults
               api={api}
@@ -950,6 +985,7 @@ export function SearchPage({
             response &&
             !response.measure &&
             !response.tracks &&
+            !response.agent &&
             !response.retrieval && (
               <p>
                 No visual results were returned.{" "}

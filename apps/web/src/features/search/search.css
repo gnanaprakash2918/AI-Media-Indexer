@@ -124,6 +124,17 @@
 .filters option {
   background: var(--panel);
 }
+.composer .preset-help {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 10px 2px 0;
+  color: var(--muted);
+}
+.filters select[aria-describedby="preset-help"] {
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 600;
+}
 .filters small {
   margin-left: 8px;
   color: var(--accent);

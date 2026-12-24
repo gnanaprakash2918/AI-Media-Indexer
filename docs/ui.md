@@ -51,7 +51,11 @@ After the core index commits, selected analyses run in parallel. Each card shows
 
 ## Search more than the transcript
 
-The **Mode** menu starts on **Fast**. In **All media**, choose **All matching transcript cues** to switch to **Transcript** and check every matching cue before showing up to 20 results. Select **Fast** to return to **All media**. If you started on **Transcript**, both presets stay there. Switching presets stops any running search and keeps the draft, recording and language. Press Enter to search again.
+In **All media**, choose a preset in **Mode**. Switching presets stops a running search and keeps the draft, recording and language. Press Enter to search again.
+
+- **Fast** is the default. It ranks the indexed evidence and can compare close frames locally.
+- **Accurate** checks scene descriptions and questions with the local AI. It can try one revised search if the first evidence is weak. The original question, reviewed names and selected recording stay fixed. The animated display follows the server as it retrieves, checks and revisits evidence. Open **Search activity** for the event times. A supported answer links to its source. If verification is unavailable, review any suggested clips manually. Exact phrases, counts and label filters retain their direct lookups.
+- **All matching transcript cues** switches to **Transcript** and checks every matching cue before showing up to 20 results. Select **Fast** to return to **All media**. If you started on **Transcript**, both transcript presets stay there.
 
 Search **All media** for a description. **Combined matches** shows clips with matching object and sound categories or reviewed names. A clip can also have visual similarity, caption matches and on-screen text. Open **Why this ranked** to inspect individual scores, source times and rank contributions. A matching detector label contributes at most once per channel. Each supporting interval must contain the same instant in the same recording. Nearby evidence remains separate. Face and voice labels never establish who is speaking.
 

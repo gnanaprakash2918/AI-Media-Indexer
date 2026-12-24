@@ -404,6 +404,188 @@ test("two face labels are required and scene similarity stays a suggestion", asy
   ).toHaveCount(0);
 });
 
+test("Accurate runs inside All media and never broadens a missing face pair", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const mode = page.getByRole("combobox", { name: "Mode", exact: true });
+  await mode.selectOption("accurate");
+  await expect(page.getByText(/retry once/i)).toBeVisible();
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill("River and Sam performing rituals");
+  const request = page.waitForRequest("**/search");
+  await query.press("Enter");
+  expect((await request).postDataJSON().mode).toBe("accurate");
+  await expect(
+    page.getByText("No supported answer in the evidence checked."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /Review source/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Transcript matches" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: /Search activity/ }).click();
+  await expect(
+    page.getByText("Planning the search", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Checking the evidence", { exact: true }),
+  ).toHaveCount(0);
+  await mode.selectOption("fast");
+  await expect(page.getByLabel("Answer and sources")).toHaveCount(0);
+});
+
+test("Accurate plays the cited scene directly on Search and saves the preset", async ({
+  page,
+}) => {
+  await enter(page);
+  const href = await page
+    .getByRole("link", { name: /lantern.mp4/ })
+    .first()
+    .getAttribute("href");
+  const video_id = href!.split("/video/")[1].split("/")[0];
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption("accurate");
+  await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .selectOption(video_id);
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const scene = "Find a blue screen";
+  await query.fill(scene);
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "complete",
+        items: [],
+        citations: [],
+        agent: {
+          strategy: "hybrid",
+          state: "grounded",
+          limitations: [],
+          steps: [
+            { tool: "correct", result: "rewrite" },
+            { tool: "verify", result: "supported", count: 1 },
+          ],
+          items: [
+            {
+              video_id,
+              title: "lantern.mp4",
+              reference: 1,
+              channel: "frame",
+              frame_ms: 4000,
+              start_ms: 4000,
+              end_ms: 5500,
+              explanation: {
+                confidence: 3,
+                score: 0.5,
+                metric: "similarity",
+                reason: "verified_image",
+                signals: [],
+                votes: [],
+              },
+            },
+          ],
+          answer: { citation: 1, kind: "visual", text: "The screen is blue." },
+        },
+      },
+    }),
+  );
+  const sent = page.waitForRequest("**/search");
+  await query.press("Enter");
+  expect((await sent).postDataJSON()).toMatchObject({
+    query: scene,
+    mode: "accurate",
+    filters: { video_ids: [video_id] },
+  });
+  await expect(page.getByText("The screen is blue.")).toBeVisible();
+  await expect(page.getByText("Retried with alternate wording")).toBeVisible();
+  await expect(
+    page.getByText("No visual results were returned.", { exact: false }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "Review source 1" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Clip preview" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close clip" }).click();
+  const saving = page.waitForResponse("**/saved-searches");
+  await page.getByRole("button", { name: "Save search", exact: true }).click();
+  expect((await saving).ok()).toBeTruthy();
+  await expect(page.getByText(/accurate · All languages/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Delete saved search " + scene })
+    .first()
+    .click();
+  await expect(page.getByText("Search removed")).toBeVisible();
+});
+
+test("Accurate animates real stage events and stays interruptible", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption("accurate");
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, options) => {
+      if (!String(url).endsWith("/search")) return original(url, options);
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const send = (stage: string) =>
+              controller.enqueue(
+                new TextEncoder().encode(
+                  "event: progress\ndata: " +
+                    JSON.stringify({ stage, elapsed_ms: 200 }) +
+                    "\n\n",
+                ),
+              );
+            ["agent_plan", "agent_retrieve", "fusion", "agent_verify"].forEach(
+              send,
+            );
+            window.addEventListener("correct", () => send("agent_correct"), {
+              once: true,
+            });
+            options?.signal?.addEventListener(
+              "abort",
+              () => controller.close(),
+              { once: true },
+            );
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    };
+  });
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill("River and Sam performing a dance");
+  await query.press("Enter");
+  const activity = page.getByLabel("Search activity", { exact: true });
+  await expect(activity.getByText("Checking the evidence")).toBeVisible();
+  await expect(activity.locator('[data-phase="verify"]')).toBeVisible();
+  await page.screenshot({ path: "../../.local/screens/accurate-search.png" });
+  await page.evaluate(() => window.dispatchEvent(new Event("correct")));
+  await expect(activity.locator('[data-phase="correct"]')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(
+    await activity.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBeTruthy();
+  expect(
+    await activity
+      .locator(".evidence-flow")
+      .evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+  await page.getByRole("button", { name: "Stop search" }).click();
+  await expect(query).toBeFocused();
+  await expect(activity).toHaveCount(0);
+});
+
 test("pair verification submits the original scope and explains correction", async ({
   page,
 }) => {
