@@ -5,6 +5,7 @@ import base64
 import io
 import logging
 from contextlib import closing
+from dataclasses import replace
 from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
 
@@ -20,9 +21,21 @@ from indexer.media.decode import frames
 from indexer.policy.tracks import permitted
 from indexer.providers import grounding
 from indexer.providers.local import image_space
+from indexer.providers.prompts import pair_v1
 from indexer.search import explain
-from indexer.search.agent import Plan, Scope, clean, evaluate, plan, retry_terms, revise, shortlist
+from indexer.search.agent import (
+    Plan,
+    Scope,
+    clean,
+    evaluate,
+    evaluate_action,
+    plan,
+    retry_terms,
+    revise,
+    shortlist,
+)
 from indexer.search.cues import projected_revision, projected_text
+from indexer.search.intent import media_intent
 from indexer.search.parse import Lookup
 from indexer.search.sources import snapshot
 from indexer.search.track_queries import published
@@ -32,7 +45,7 @@ from . import track_labels as labels
 from .review import playback_path
 from .search import Filters, Search, transcript_matches
 from .sequence import Sequence, Step, sequence
-from .similar import Related, multimodal, reviewed
+from .similar import Related, multimodal, reviewed, reviewed_subject
 from .tracks import query_matches, track_query
 
 
@@ -107,7 +120,8 @@ def row(hit, channel, **kwargs):
         "explanation": hit["explanation"],
         "_supports": [
             (kind, signal)
-            for kind, signal in hit.get("matches", {}).items()
+            for kind, match in hit.get("matches", {}).items()
+            for signal in match.get("faces", [match])
             if signal.get("fragment_id")
         ],
         **kwargs,
@@ -132,9 +146,10 @@ def frame_image(media, ms, box=None):
         if box:
             from PIL import ImageDraw
 
-            x, y, r, b = box
             w, h = pic.size
-            ImageDraw.Draw(pic).rectangle((x * w, y * h, r * w, b * h), outline="#ff00fa", width=2)
+            draw = ImageDraw.Draw(pic)
+            for x, y, r, b in box if len(box) == 2 else [box]:
+                draw.rectangle((x * w, y * h, r * w, b * h), outline="#ff00fa", width=2)
         out = io.BytesIO()
         pic.save(out, format="JPEG", quality=91)
         return base64.b64encode(out.getvalue()).decode()
@@ -202,7 +217,35 @@ async def retrieve(db, user, body, action, query, generation):
     if body.anchor:
         return await neighbor(db, user, generation, body.anchor), missing
     if action.tool == "track":
-        kind, selector, words = track_query(query)
+        parsed = track_query(action.query)
+        if not parsed:
+            subject = action.subject
+            if not subject or not subject.pair:
+                return [], {"clarify"}
+            if query != action.query:
+                subject = replace(subject, visual=query)
+            result = await multimodal(
+                Related(query=query), user, db, video_ids=ids, subject=subject, limit=9
+            )
+            missing.update(result["missing"])
+            if result.get("limited_channels") or result["has_more"]:
+                missing.add("limited")
+            if not result["items"] and not (result.get("person") or {}).get("channels"):
+                missing.add("labels")
+            return [
+                row(
+                    hit,
+                    "face",
+                    label=hit["matches"]["face"]["text"],
+                    **(
+                        {"frame_ms": hit["matches"]["frame"]["at"]}
+                        if "frame" in hit["matches"]
+                        else {}
+                    ),
+                )
+                for hit in result["items"]
+            ], missing
+        kind, selector, words = parsed
         page = await query_matches(
             db,
             user,
@@ -349,7 +392,10 @@ async def retrieve(db, user, body, action, query, generation):
         for hit in visual.get("items", [])[:5]
     ]
     return shortlist(
-        [ranked, lines, pictures], limit=12, origins=("combined", "terms", "frames")
+        [ranked, lines, pictures],
+        limit=12,
+        origins=("combined", "terms", "frames"),
+        weights=media_intent(body.question).retrieval_weights(),
     ), missing
 
 
@@ -458,6 +504,60 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
 
 
 @tracked
+async def pair_inputs(db, user, hits, sources, inspected, motion):
+    """Only use observations of both reviewed fragments in one authorized clip."""
+    from .compound import observation_times
+
+    entries: list[dict] = []
+    d = t.detections.c
+    for index, hit in enumerate(hits, 1):
+        ms = hit.get("frame_ms")
+        fragments = tuple(
+            signal["fragment_id"] for kind, signal in hit["_supports"] if kind == "face"
+        )
+        key = (hit["video_id"], ms, fragments)
+        if ms is None or len(fragments) != 2 or key in inspected:
+            continue
+        if len(entries) >= 3:
+            break
+        inspected.add(key)
+        samples: dict = {}
+        rows = await db.execute(
+            select(d.fragment_id, d.pts, d.box).where(
+                within(t.detections, user),
+                d.fragment_id.in_(fragments),
+                d.status == "observed",
+                d["class"] == "face",
+            )
+        )
+        for fragment, pts, box in rows:
+            num, den = box["tb"]
+            tick = pts * num * 1000 // den
+            if hit["start_ms"] <= tick < hit["end_ms"] and abs(ms - tick) <= 1200:
+                samples.setdefault((pts, num, den), {})[fragment] = box["xyxy"]
+        boxes = {
+            pts * num * 1000 // den: [pair[f] for f in fragments]
+            for (pts, num, den), pair in samples.items()
+            if len(pair) == 2
+        }
+        pictures = []
+        for tick in observation_times(boxes, ms, motion):
+            try:
+                image = await asyncio.to_thread(
+                    frame_image, sources[hit["video_id"]], tick, boxes[tick]
+                )
+            except (OSError, ValueError, PermissionError):
+                image = None
+            if not image:
+                break
+            pictures.append(image)
+        if len(pictures) == (3 if motion else 1):
+            evidence = {"images": pictures} if motion else {"image": pictures[0]}
+            entries.append({"id": index, "channel": "frame", **evidence})
+    return entries
+
+
+@tracked
 async def inputs(hits, sources, inspected):
     entries = []
     pictures = 0
@@ -531,6 +631,7 @@ async def run_agent(body, request, user, db, model):
     from . import compound
 
     question = body.question.strip()
+    pair_scene = ""
     if (
         not question
         or body.anchor
@@ -549,7 +650,21 @@ async def run_agent(body, request, user, db, model):
             raise HTTPException(422)
         action = Plan(tool="literal", query=question)
     else:
-        action = plan(question, body.scope, bool(track_query(question)))
+        # Preserve both reviewed names. A keyword rewrite drops the conjunction
+        # and a model cannot establish the identities in a similar scene.
+        ids = (body.video_id,) if body.video_id else ()
+        subject = (
+            await reviewed_subject(db, user, question, ids)
+            if body.scope == "all" and len(question) <= 160
+            else None
+        )
+        if subject and subject.pair and not track_query(question):
+            pair_scene = subject.visual
+        action = plan(
+            question, body.scope, bool(track_query(question) or (subject and subject.pair))
+        )
+        if subject and subject.pair:
+            action = action.model_copy(update={"subject": subject})
     steps: list[dict[str, str | int]] = [{"tool": "plan", "result": action.tool}]
     if action.tool == "clarify":
         return response(action, steps, {"clarify"}, [])
@@ -589,30 +704,56 @@ async def run_agent(body, request, user, db, model):
             kind="extract",
             citation=1,
         )
-    if action.tool in ("sequence", "track"):
+    if action.tool in ("sequence", "track") and not pair_scene:
         await renew(db, request, user, generation)
         return response(action, steps, missing, hits)
     can_generate = grounding.available()
     if not can_generate:
         missing.add("verifier")
+    if pair_scene and (not can_generate or "labels" in missing or "visual" in missing):
+        await renew(db, request, user, generation)
+        return response(action, steps, missing, hits)
     quote = None
-    scene = action.scene(question)
+    scene = pair_scene or action.scene(question)
+    motion = bool(
+        pair_scene
+        and not pair_scene.casefold().startswith(
+            ("wear", "dressed", "in a", "holding", "standing", "sitting")
+        )
+    )
     # The initial scoped transaction protects projection reads only. Never hold
     # it while waiting on a local generation process or a queued request.
     inspected: set[tuple] = set()
+    entries = await pair_inputs(db, user, hits, sources, inspected, motion) if pair_scene else []
     await db.commit()
     for attempt in range(2):
-        entries = await inputs(hits, sources, inspected) if can_generate else []
+        if not pair_scene:
+            entries = await inputs(hits, sources, inspected) if can_generate else []
+        elif hits and not entries:
+            missing.add("shared_samples")
         if can_generate and len(entries) < len(hits) and not attempt:
             missing.add("limited")
         if can_generate and entries:
             try:
                 declined: set[int] = set()
-                quote = await evaluate(model, question, entries, scene, declined=declined)
+                if motion:
+                    quote = await evaluate_action(
+                        model, pair_scene, entries, declined, prompts=pair_v1
+                    )
+                elif pair_scene:
+                    target = "both people outlined in magenta " + pair_scene
+                    quote = await evaluate(model, target, entries, target, declined=declined)
+                else:
+                    quote = await evaluate(model, question, entries, scene, declined=declined)
                 for ref in declined:
                     hits[ref - 1]["_declined"] = True
-                checked = len(entries)
-                if scene and quote and hits[quote[0] - 1].get("frame_ms") is not None:
+                checked = len(declined) + int(bool(quote)) if pair_scene else len(entries)
+                if (
+                    not pair_scene
+                    and scene
+                    and quote
+                    and hits[quote[0] - 1].get("frame_ms") is not None
+                ):
                     checked = sum(
                         1 for entry in entries if entry["id"] <= quote[0] and entry.get("image")
                     )
@@ -633,7 +774,8 @@ async def run_agent(body, request, user, db, model):
             (not hits and action.tool == "visual" and "visual" in missing)
             or quote
             or attempt
-            or not action.correctable
+            or not (action.correctable or pair_scene)
+            or (pair_scene and not can_generate)
             or (not can_generate and any(h.get("literal") for h in hits))
         ):
             break
@@ -641,7 +783,7 @@ async def run_agent(body, request, user, db, model):
         rewrite = None
         if can_generate:
             try:
-                proposal = await revise(model, question, action.query)
+                proposal = await revise(model, pair_scene or question, pair_scene or action.query)
                 rewrite = proposal.rewrite
                 if (
                     action.tool == "hybrid"
@@ -655,7 +797,7 @@ async def run_agent(body, request, user, db, model):
                 raise HTTPException(499) from None
             except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
                 missing.add("rewrite")
-        corrected = retry_terms(question, action.query, rewrite)
+        corrected = retry_terms(pair_scene or question, pair_scene or action.query, rewrite)
         if not corrected:
             break
         steps.append({"tool": "correct", "result": "rewrite" if corrected == rewrite else "focus"})
@@ -666,8 +808,10 @@ async def run_agent(body, request, user, db, model):
             await hydrate(fresh, user, generation, hits, body, recheck=True)
             more, unavailable = await retrieve(fresh, user, body, followup, corrected, generation)
             missing.update(unavailable)
-            hits = shortlist([more, hits], origins=("retry", "original"))
+            hits = shortlist([more, hits], origins=("retry", "original"), weights={"retry": 0.65})
             sources = await hydrate(fresh, user, generation, hits, body)
+            if pair_scene:
+                entries = await pair_inputs(fresh, user, hits, sources, inspected, motion)
             steps.append({"tool": "retrieve", "count": len(more)})
     async with engine.begin() as fresh:
         await renew(fresh, request, user, generation)
@@ -675,6 +819,12 @@ async def run_agent(body, request, user, db, model):
         if quote:
             ref, answer = quote
             selected = hits[ref - 1]
+            if pair_scene:
+                selected["_verified_pair"] = True
+                # A positive check applies to this scene alone. Do not present
+                # unchecked or rejected alternatives alongside a verified action.
+                hits = [selected]
+                ref = 1
             if "frame_ms" not in selected:
                 # Bind the delivered answer to the original projection even if
                 # prompt delimiters in source material had to be escaped.
@@ -690,6 +840,8 @@ async def run_agent(body, request, user, db, model):
                 kind="visual" if "frame_ms" in selected else "extract",
                 citation=ref,
             )
+        if pair_scene:
+            hits = [hit for hit in hits if not hit.get("_declined")]
         return response(action, steps, missing, hits)
 
 

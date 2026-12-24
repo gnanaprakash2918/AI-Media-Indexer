@@ -9,6 +9,7 @@ from indexer.providers.prompts import action_v1
 from indexer.providers.prompts import rag_v1 as tasks
 from indexer.search import explain
 from indexer.search.parse import parse_subtitles
+from indexer.search.people import Person
 
 
 def clean(value):
@@ -40,7 +41,7 @@ async def supported(model, question, selected, answer):
     return tasks.Verdict.model_validate_json(verdict).supported
 
 
-async def evaluate_action(model, scene, entries, declined):
+async def evaluate_action(model, scene, entries, declined, *, prompts=action_v1):
     """Keep each clip separate. The model cannot choose an ID or a timestamp."""
     for entry in entries:
         images = entry["images"]
@@ -49,12 +50,12 @@ async def evaluate_action(model, scene, entries, declined):
         evidence = [
             {"id": i, "channel": "frame", "image": image} for i, image in enumerate(images, 1)
         ]
-        raw = await model.predict(action_v1.DESCRIBE, packet(scene=scene), evidence, 86)
+        raw = await model.predict(prompts.DESCRIBE, packet(scene=scene), evidence, 86)
         match = tasks.Picture.model_validate_json(raw)
         answer = match.description.strip()
         if match.match and answer and not unsafe_answer(answer, True):
             raw = await model.predict(
-                action_v1.VERIFY, packet(scene=scene, answer=answer), evidence, 24
+                prompts.VERIFY, packet(scene=scene, answer=answer), evidence, 24
             )
             if tasks.Verdict.model_validate_json(raw).supported:
                 return entry["id"], answer
@@ -211,6 +212,7 @@ class Plan(Contract):
     query: str
     phrase: str | None = None
     then: str | None = None
+    subject: Person | None = None
     direction: Literal["next", "previous"] | None = None
 
     def scene(self, question: str):
@@ -312,7 +314,7 @@ def plan(question: str, scope: Scope, is_track=False):
     return Plan(tool=cast(Literal["hybrid", "visual", "caption"], tool), query=focused)
 
 
-def shortlist(sets, limit=9, *, origins=()):
+def shortlist(sets, limit=9, *, origins=(), weights=None):
     """Fuse across attempts by immutable source identity, keeping visual diversity."""
     scores: dict[tuple, float] = {}
     records: dict[tuple, dict] = {}
@@ -320,12 +322,16 @@ def shortlist(sets, limit=9, *, origins=()):
     votes: dict[tuple, list] = {}
     for group, rows in enumerate(sets):
         seen = set()
+        weight = (weights or {}).get(origins[group], 1.0) if origins else 1.0
         for rank, row in enumerate(rows):
             key = (
                 row["video_id"],
                 row["channel"],
                 row.get("cue_id") or row.get("fragment_id") or row["start_ms"],
                 row.get("frame_ms"),
+                tuple(signal["fragment_id"] for _, signal in row.get("_supports", ()))
+                if row["channel"] == "face"
+                else (),
             )
             if key in seen:
                 continue
@@ -343,15 +349,36 @@ def shortlist(sets, limit=9, *, origins=()):
                 )
             records[key] = row
             if origins:
-                votes.setdefault(key, []).append({"source": origins[group], "rank": rank + 1})
+                vote = {"source": origins[group], "rank": rank + 1}
+                if weight != 1.0:
+                    vote["weight"] = weight
+                votes.setdefault(key, []).append(vote)
                 sources.setdefault(key, []).append(row)
-            scores[key] = scores.get(key, 0) + 1 / (61 + rank)
+            scores[key] = scores.get(key, 0) + weight / (61 + rank)
     order = sorted(scores, key=lambda k: -scores[k])
     leaders: dict[str, tuple] = {}
     for key in order:
         leaders.setdefault(records[key]["channel"], key)
-    first = list(leaders.values())
+    # Give requested channels first choice. An incidental caption should
+    # not push another relevant image out of a small verification window.
+    first = [
+        key
+        for key in leaders.values()
+        if not weights or any(v.get("weight", 1.0) == 1.0 for v in votes[key])
+    ]
     chosen = first + [k for k in order if k not in first]
+    if weights and "retry" in origins:
+        # Reserve verification slots for new evidence even if the original
+        # list filled the window. Retain explicit rejections at the end.
+        fresh = [k for k in order if all(v["source"] == "retry" for v in votes[k])][:3]
+        kept = set(fresh)
+        for k in sorted(chosen, key=lambda k: bool(records[k].get("_declined"))):
+            if len(kept) >= limit:
+                break
+            kept.add(k)
+        chosen = sorted(
+            (k for k in chosen if k in kept), key=lambda k: bool(records[k].get("_declined"))
+        )
     if origins:
         for key in chosen[:limit]:
             records[key] = dict(

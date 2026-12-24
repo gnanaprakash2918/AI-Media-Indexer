@@ -23,7 +23,8 @@ _SPEECH = re.compile(
 _VISUAL = re.compile(
     r"\b(?:see|seen|visible|appears?|wear(?:s|ing)|hold(?:s|ing)|carrying|lift(?:s|ing)"
     r"|enter(?:s|ing)|jump(?:s|ing)|walk(?:s|ing)|running|opening|cutting|driving|standing"
-    r"|sitting|looking|smiling|dancing|pictured|foreground|background)\b",
+    r"|sitting|looking|smiling|dancing|perform(?:s|ing|ed)?|pictured|foreground|background"
+    r"|showing|gestur(?:es|ing)|bowing|exchang(?:es|ing)|hugging|waving|kneeling)\b",
     re.IGNORECASE,
 )
 _SOUND = re.compile(
@@ -39,6 +40,26 @@ class MediaIntent:
     speech: str
     screen: str
     focus: frozenset[str] = frozenset()
+
+    def retrieval_weights(self):
+        """The combined list already reflects all requested channels."""
+        if not self.focus:
+            return {}
+        return {
+            "combined": 1.0,
+            "terms": 1.0 if self.focus & SPEECH else 0.35,
+            "frames": 1.0 if self.focus & VISUAL else 0.35,
+        }
+
+    def channel_weights(self):
+        """Keep object presence and scene similarity separate for action requests."""
+        if not self.focus:
+            return {}
+        weights = dict.fromkeys(self.focus, 1.0)
+        if self.focus & VISUAL and _VISUAL.search(self.visual):
+            # A matching object can support an action but cannot establish it.
+            weights.update(object=0.55, mask=0.55)
+        return weights
 
 
 def media_intent(query: str) -> MediaIntent:

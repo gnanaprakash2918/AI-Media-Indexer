@@ -51,6 +51,30 @@ def test_named_subject_and_roles(query, label, roles, topic, visual):
     assert (plan.label, plan.required, plan.topic, plan.visual) == (label, roles, topic, visual)
 
 
+def test_two_visual_subjects_keep_the_action_separate():
+    from indexer.search.people import parse
+
+    for query in (
+        "river and sam performing rituals",
+        "Show me river & sam are performing rituals",
+        "Where were river and sam performing rituals?",
+    ):
+        plan = parse(query)
+        assert plan.pair == ("river", "sam")
+        assert plan.required == {"face"}
+        assert plan.visual == "performing rituals"
+    assert parse("Alex Rivera and Sam Lee together").pair == ("Alex Rivera", "Sam Lee")
+    assert parse("alex and rivera and sam lee").pair == ("alex rivera", "sam lee")
+    assert parse("alex and rivera and sam lee performing rituals").visual == "performing rituals"
+    for query in ("alex rivera and sam lee", "alex & sam lee", "Alex Rivera and Sam"):
+        pair = parse(query)
+        assert pair.pair and pair.required == {"face"} and not pair.visual
+    for query in ("rock and roll", "a dog and a cat playing", "River holding red and blue flags"):
+        assert not parse(query).pair
+    assert parse('"River and Sam performing rituals"') is None
+    assert parse("River without Sam performing rituals") is None
+
+
 def test_same_name_requires_same_recording_and_actual_intersection():
     from indexer.search.people import parse
 
@@ -318,6 +342,156 @@ async def named_tracks(search_catalog):
     await name(2, "voice", "Alex Rivera", 2200, 2800)
     await name(2, "face", "Alex Rivera", 2200, 2800, reviewed=False)
     return name
+
+
+async def test_two_faces_are_a_filter_before_visual_ranking(
+    search_catalog, named_tracks, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from fastapi import HTTPException
+    from sqlalchemy import select
+
+    from indexer.api.routes import agent, multimodal, search, similar
+
+    db, user, scope, _, videos, revisions = search_catalog
+    await named_tracks(1, "face", "Sam", 700, 1550)
+    await named_tracks(1, "face", "Sam", 1000, 1100)
+    await named_tracks(1, "face", "Sam", 1200, 1900)  # touches the exclusive end
+    await named_tracks(2, "face", "Sam", 2200, 2600)  # only voice and unreviewed face
+    await named_tracks(1, "face", "Alex Rivera", 2400, 2900)
+    second = await named_tracks(1, "face", "SAM", 2500, 3600)
+    # One high-scoring frame falls inside both fragments but only one
+    # face was observed there. The strongest shared sample must win.
+    fragments = await db.execute(
+        select(t.fragments.c.id, t.fragments.c.start_ms)
+        .join(t.tracks, t.tracks.c.id == t.fragments.c.track_id)
+        .where(t.tracks.c.revision_id == revisions[1], t.tracks.c.kind == "face")
+    )
+    samples = {200: [700, 900, 1050], 700: [700], 1000: [1050], 2400: [2600], 2500: [2600]}
+    await db.execute(
+        t.detections.insert(),
+        [
+            dict(
+                **scope,
+                id=uuid4(),
+                fragment_id=fragment,
+                pts=ms * 90,
+                box={"tb": [1, 90000]},
+                score=0.9,
+                status="observed",
+                **{"class": "face"},
+            )
+            for fragment, start in fragments
+            for ms in samples.get(start, ())
+        ],
+    )
+    encoded = []
+
+    async def encode(query):
+        encoded.append(query)
+        return "visual"
+
+    async def frames(db, user, ids, visual):
+        assert set(ids) == {revisions[1]}
+        return {revisions[1]: [(400, 0.99), (700, 0.1), (900, 0.95), (1200, 0.96), (2600, 0.52)]}
+
+    monkeypatch.setattr(similar, "enabled", lambda *args: True)
+    monkeypatch.setattr(similar, "question_vector", encode)
+    monkeypatch.setattr(similar, "visual_batch", frames)
+    body = search.Search(query="alex rivera and sam performing rituals")
+    response = await search.search(body, user, db)
+    result = response["retrieval"]
+    assert encoded == ["performing rituals"]
+    assert result["person"]["pair"] == ["Alex Rivera", "Sam"]
+    assert not result["visual"] and not response["items"] and not response["citations"]
+    assert not response.get("named_clips") and not response.get("overlap_clips")
+    assert [(r["start_ms"], r["end_ms"], r["matches"]["frame"]["at"]) for r in result["items"]] == [
+        (2500, 2900, 2600),
+        (700, 1200, 700),
+    ]
+    for hit in result["items"]:
+        assert hit["video_id"] == videos[1]
+        assert hit["explanation"]["confidence"] == 1
+        assert hit["explanation"]["reason"] == "face_scene"
+        assert [vote["source"] for vote in hit["explanation"]["votes"]] == ["frame"]
+        assert len(hit["matches"]["face"]["faces"]) == 2
+    await multimodal.check_edits(db, user, response)
+    # Ask AI must not discard the conjunction in its keyword rewrite or
+    # ask a model to identify people when selecting evidence.
+    hydrate = AsyncMock()
+    monkeypatch.setattr(agent.grounding, "available", lambda: False)
+    monkeypatch.setattr(agent, "hydrate", hydrate)
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    answer = await agent.run_agent(agent.Question(question=body.query), None, user, db, None)
+    assert answer["strategy"] == "track" and answer["answer"] is None
+    assert [h["frame_ms"] for h in answer["items"]] == [2600, 700]
+    assert all(len(h["_supports"]) == 2 for h in hydrate.await_args.args[3])
+    assert encoded.pop() == "performing rituals"
+    for query in (
+        "alex rivera and sam",
+        "alex rivera & sam",
+        "alex and sam",
+        "Alex and Sam together",
+    ):
+        direct = await search.search(search.Search(query=query), user, db)
+        assert not direct["items"] and not direct.get("overlap_clips")
+        assert not direct["retrieval"]["visual"]
+        assert direct["retrieval"]["person"]["pair"] == ["Alex Rivera", "Sam"]
+        assert {row["video_id"] for row in direct["retrieval"]["items"]} == {videos[1]}
+        reply = await agent.run_agent(agent.Question(question=query), None, user, db, None)
+        assert reply["strategy"] == "track"
+        assert {row["video_id"] for row in reply["items"]} == {videos[1]}
+    short = await search.search(search.Search(query="alex and sam performing rituals"), user, db)
+    assert short["retrieval"]["person"]["pair"] == ["Alex Rivera", "Sam"]
+    assert short["retrieval"]["items"] == result["items"]
+    assert encoded.pop() == "performing rituals"
+    assert encoded == ["performing rituals"]
+    await db.execute(t.tracks.update().where(t.tracks.c.id == second).values(label="Changed"))
+    with pytest.raises(HTTPException) as exc:
+        await multimodal.check_edits(db, user, response)
+    assert exc.value.status_code == 409
+
+    for query in (
+        "Alex Rivera and Nobody dancing",
+        "Missing and Unknown performing rituals",
+        "alex rivera and anita lee",
+        "alex rivera and missing",
+        "missing and sam",
+        "alex and rivera and sam lee",
+    ):
+        absent = await search.search(search.Search(query=query), user, db)
+        assert not absent["retrieval"]["items"] and not absent["retrieval"]["visual"]
+        assert absent["retrieval"]["person"]["pair"]
+    limited = body.model_copy(update={"filters": search.Filters(video_ids=(videos[2],))})
+    assert not (await search.search(limited, user, db))["retrieval"]["items"]
+    english = body.model_copy(update={"filters": search.Filters(language="en")})
+    assert not (await search.search(english, user, db))["retrieval"]["items"]
+    assert not (await search.search(body, user | {"principal_id": uuid4()}, db))["retrieval"][
+        "items"
+    ]
+    assert encoded == ["performing rituals"]
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    unavailable = await search.search(body, user, db)
+    assert not unavailable["retrieval"]["items"]
+    assert unavailable["state"] == "partial" and unavailable["retrieval"]["missing"] == ["visual"]
+    both = await search.search(search.Search(query="Alex Rivera and Sam together"), user, db)
+    items = both["retrieval"]["items"]
+    assert [item["matches"]["face"]["at"] for item in items] == [700, 1050]
+    item = items[0]
+    assert item["explanation"]["confidence"] == 2
+    assert item["explanation"]["reason"] == "face_pair"
+
+    # A shared first name must never merge distinct reviewed labels. Scope
+    # is applied before resolving full names, and uncertain tracks do not count.
+    other = await named_tracks(2, "face", "Alex Ridge", 2800, 3000)
+    brief = search.Search(query="alex and sam")
+    ambiguous = await search.search(brief, user, db)
+    assert ambiguous["retrieval"]["items"] == [] and not ambiguous["retrieval"]["visual"]
+    scoped = brief.model_copy(update={"filters": search.Filters(video_ids=(videos[1],))})
+    assert (await search.search(scoped, user, db))["retrieval"]["items"] == items
+    await db.execute(t.tracks.update().where(t.tracks.c.id == other).values(state="uncertain"))
+    assert (await search.search(brief, user, db))["retrieval"]["items"] == items
 
 
 async def test_name_suggestions_are_reviewed_current_and_recording_scoped(

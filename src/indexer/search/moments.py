@@ -157,27 +157,46 @@ def named_moments(person, events, frames, cues, texts):
     for start, end, tracks, cue in people.windows(person, events, cues):
         # Suppress a shorter version only after the pair has satisfied all
         # requested conditions. Another caption in the same turn can be off camera.
-        evidence = [(t["fragment_id"], cue.id if cue else None) for t in tracks]
-        if len(tracks) == 1 and evidence[0] in covered:
+        faces = tracks[0].get("faces")
+        observed = tracks[0].get("observed")
+        evidence = [(t["fragment_id"], cue.id if cue else None) for t in (faces or tracks)]
+        if len(evidence) == 1 and evidence[0] in covered:
             continue
         matches: dict = {}
-        uid = "person/" + "/".join(str(t["fragment_id"]) for t in tracks)
-        for event in tracks:
-            add_signal(matches, event)
+        uid = "person/" + "/".join(str(fragment) for fragment, _ in evidence)
+        if faces:
+            matches["face"] = {
+                "at": start,
+                "end_ms": end,
+                "text": tracks[0]["label"],
+                "faces": faces,
+                "score": 1.0,
+            }
+        else:
+            for event in tracks:
+                add_signal(matches, event)
         if cue:
             uid = f"cue/{cue.id}/{uid}"
             matches["keyword"] = {"at": cue.start_ms, "score": 1.0}
             if cue.id in dense:
                 matches["transcript"] = {"at": cue.start_ms, "score": dense[cue.id]}
-        at = start
+        at = min(observed) if observed else start
         if person.visual:
             left, right = bisect_left(times, start), bisect_left(times, end)
-            if left == right:
-                continue
-            at, value = max(ordered[left:right], key=lambda row: row[1])
+            at, value = max(
+                (row for row in ordered[left:right] if observed is None or row[0] in observed),
+                key=lambda row: row[1],
+                default=(start, 0.0),
+            )
             if value <= 0:
                 continue
             matches["frame"] = {"at": at, "score": value}
+            # All candidates passed the same label test. Chronological label
+            # ranks must not outweigh stronger visual support for the action.
+            for kind in people.ROLES.intersection(matches):
+                matches[kind]["weight"] = 0.0
+        if faces:
+            matches["face"]["at"] = at
         for event in other:
             if event["start_ms"] <= at < event["end_ms"]:
                 add_signal(matches, event)
@@ -194,6 +213,7 @@ def combine(
     screen=(),
     events=(),
     focus=frozenset(),
+    weights=None,
     person=None,
 ):
     groups: dict[str, dict] = {}
@@ -219,7 +239,11 @@ def combine(
             base = moments(cues, frames, texts, keywords[video], duration, visible[video])
             rows = supported(base, tracks[video], frames)
         for uid, start, end, excerpt, matches in rows:
-            aligned = "frame" in matches and len(matches) > 1
+            # Keep signed observations available for auditing a real match,
+            # but never fill the page with zero-vote nearest neighbours.
+            if not any(signal["score"] > 0 for signal in matches.values()):
+                continue
+            aligned = "frame" in matches and matches["frame"]["score"] > 0 and len(matches) > 1
             if require_overlap and not aligned:
                 continue
             key = f"{video}/{uid}"
@@ -266,8 +290,10 @@ def combine(
         for rank, key in enumerate(keys, 1):
             signal = groups[key]["matches"][channel]
             signal["rank"] = rank
-            if focused and channel not in focus:
-                signal["weight"] = 0.35
+            if focused:
+                weight_value = (weights or {}).get(channel, 1.0 if channel in focus else 0.35)
+                if weight_value != 1:
+                    signal["weight"] = weight_value
 
     def weight(channel, key):
         return vote_weight(groups[key]["matches"], channel)

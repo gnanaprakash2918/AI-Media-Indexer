@@ -31,6 +31,8 @@ async def check_edits(db, user, result):
         for signal in hit["matches"].values():
             if "fragment_id" in signal:
                 labels[signal["fragment_id"]] = signal["text"]
+            for face in signal.get("faces", ()):
+                labels[face["fragment_id"]] = face["text"]
     for section in ("named_clips", "overlap_clips"):
         for track in result.get(section, {}).get("items", []):
             labels[track["fragment_id"]] = track["label"]
@@ -44,7 +46,12 @@ async def check_edits(db, user, result):
         statement = (
             select(t.fragments.c.id, t.tracks.c.label)
             .join(t.tracks, t.fragments.c.track_id == t.tracks.c.id)
-            .where(within(t.fragments, user), within(t.tracks, user), t.fragments.c.id.in_(labels))
+            .where(
+                within(t.fragments, user),
+                within(t.tracks, user),
+                t.fragments.c.id.in_(labels),
+                t.tracks.c.state != "uncertain",
+            )
         )
         if dict((await db.execute(statement)).all()) != labels:
             raise HTTPException(409)
@@ -63,12 +70,13 @@ async def refine(query, result, request, user, db, preview):
 
     async with AGENT_LOCK:
         generation = result["snapshot"]
+        purpose = "face" if (retrieval.get("person") or {}).get("pair") else None
         media = {}
         for hit in selected:
             video = hit["video_id"]
             if video not in media:
                 media[video] = await reviewed(db, user, video)
-                if not await permitted(db, user, media[video].revision_id):
+                if not await permitted(db, user, media[video].revision_id, purpose):
                     return
         preview()
         # Decode only the exact frame already retrieved. A nearby frame can
@@ -108,7 +116,7 @@ async def refine(query, result, request, user, db, preview):
             for video, previous in media.items():
                 current = await reviewed(fresh, user, video)
                 if current.revision_id != previous.revision_id or not await permitted(
-                    fresh, user, current.revision_id
+                    fresh, user, current.revision_id, purpose
                 ):
                     raise HTTPException(409)
             await check_edits(fresh, user, result)

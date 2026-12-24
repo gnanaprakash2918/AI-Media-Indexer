@@ -2,6 +2,7 @@ import asyncio
 import base64
 from collections import defaultdict
 from contextlib import closing
+from dataclasses import replace
 from itertools import batched, zip_longest
 from typing import Literal, NamedTuple
 from uuid import UUID
@@ -21,7 +22,7 @@ from indexer.search.cues import latest_edits
 from indexer.search.intent import MediaIntent, media_intent
 from indexer.search.moments import combine
 from indexer.search.sources import reviewed_pages, snapshot
-from indexer.search.track_queries import matches
+from indexer.search.track_queries import face_names, matches, paired_faces
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
@@ -266,14 +267,41 @@ async def scored_sources(
             yield row, hits, cues.get(row.id, []), scores.get(row.id, [])
 
 
+async def reviewed_subject(db, user, query, video_ids):
+    """Disambiguate short conjunctions against the caller's searchable face labels."""
+    subject = people.parse(query)
+    if not subject:
+        return subject
+    candidate: people.Person | None = subject
+    if not subject.pair:
+        if subject.required or len(people.name_list(subject.label)) != 2:
+            return subject
+        candidate = people.visual_pair(subject.label, "")
+    if not candidate or not candidate.pair:
+        return subject
+    found = await face_names(db, user, candidate.pair, video_ids)
+    if not found and not subject.pair:
+        return subject
+
+    def resolve(part):
+        choices = found.get(part.lower(), set())
+        # Exact labels still work as written. Never expand an ambiguous
+        # token, guess a spelling, or merge people across recordings.
+        return next(iter(choices)) if len(choices) == 1 else part
+
+    first, second = candidate.pair
+    return replace(candidate, pair=(resolve(first), resolve(second)))
+
+
 @library.post("/search/related")
 async def related(body: Related, user=Depends(require("read")), db=Depends(transaction)):
+    ids = (body.video_id,) if body.video_id else ()
     return await multimodal(
         body,
         user,
         db,
-        video_ids=(body.video_id,) if body.video_id else (),
-        subject=people.parse(body.query),
+        video_ids=ids,
+        subject=await reviewed_subject(db, user, body.query, ids),
     )
 
 
@@ -317,7 +345,13 @@ async def multimodal(
     truncated = []
     person = None
     plan = MediaIntent(body.query, body.query, body.query)
-    if not channels and not require_overlap and body.query.strip():
+    if not channels and not require_overlap and subject and subject.pair:
+        report("face")
+        person = subject
+        events, more = await paired_faces(db, user, subject.pair, video_ids, body.language)
+        if more:
+            truncated.append("face")
+    elif not channels and not require_overlap and body.query.strip():
         import unicodedata
 
         plan = media_intent(body.query)
@@ -368,8 +402,29 @@ async def multimodal(
         signal_videos.update(hit["video_id"] for hit in literal)
     visual_requested = not channels or "frame" in channels
     text_requested = not channels or "subtitle" in channels
+    person_info = None
     if person:
         named = [e for e in events if person.accepts(e)]
+        person_info = {
+            "label": named[0]["label"] if named else person.label,
+            "channels": sorted({e["kind"] for e in named}),
+            "required": sorted(person.required),
+            "visual": person.visual,
+            "topic": person.topic,
+        }
+        if person.pair:
+            person_info["pair"] = (
+                [f["text"] for f in named[0]["faces"]] if named else list(person.pair)
+            )
+        if not named:
+            return {
+                "items": [],
+                "person": person_info,
+                "missing": [],
+                "visual": None,
+                "has_more": False,
+                "limited_channels": truncated,
+            }
         video_ids = tuple({e["video_id"] for e in named})
         visual_requested = bool(person.visual)
         text_requested = bool(person.topic)
@@ -475,6 +530,7 @@ async def multimodal(
         screen=screen["items"],
         events=events,
         focus=plan.focus,
+        weights=plan.channel_weights(),
         person=person,
     )
     for hit in ranked:
@@ -499,15 +555,7 @@ async def multimodal(
     tracks = [event for batch in zip_longest(*groups) for event in batch if event]
     return {
         "items": ranked[:limit],
-        "person": {
-            "label": named[0]["label"],
-            "channels": sorted({e["kind"] for e in named}),
-            "required": sorted(person.required),
-            "visual": person.visual,
-            "topic": person.topic,
-        }
-        if person
-        else None,
+        "person": person_info,
         "preferred_channels": sorted(plan.focus)
         if not person
         and any(
@@ -520,7 +568,9 @@ async def multimodal(
         "has_more": len(ranked) > limit,
         "more_screen_text": screen["more"],
         "limited_channels": [*truncated, *(["ocr"] if screen["more"] else [])],
-        "named_clips": {
+        "named_clips": None
+        if person and person.required
+        else {
             "items": tracks[:18],
             "more": bool(set(truncated) & {"face", "voice", "mask"}) or len(tracks) > 18,
         },
@@ -566,7 +616,9 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
 
 
 def explained_frames(items):
-    best = sorted(items, key=lambda item: -item["score"])[:24]
+    best = sorted((item for item in items if item["score"] > 0), key=lambda item: -item["score"])[
+        :24
+    ]
     return [dict(item, explanation=explain.similarity(item)) for item in best]
 
 

@@ -98,6 +98,154 @@ def fragments(user, kind, criteria):
     )
 
 
+async def face_names(db, user, pair, video_ids):
+    """Resolve whole first words only when unique among current reviewed face labels.
+
+    Do this before the co-observation join. A second name in a separate
+    recording can make a first name ambiguous even if it never overlaps.
+    """
+    short = {part.lower() for part in pair if " " not in part}
+    if not short or not await snapshot(db, user):
+        return {}
+    head = func.lower(func.split_part(k.label, " ", 1))
+    criteria = [head.in_(short), k.state != "uncertain", k.label != labels.original(user)]
+    matching = select(k.revision_id).where(within(t.tracks, user), k.kind == "face", *criteria)
+    sources = recordings(user, "face").where(r.id.in_(matching))
+    if video_ids:
+        sources = sources.where(v.id.in_(video_ids))
+    found: dict[str, set[str]] = {}
+    async with aclosing(approved_pages(db, user, sources, "face")) as pages:
+        async for page in pages:
+            query = (
+                fragments(user, "face", criteria)
+                .where(k.revision_id.in_([row.id for row in page]))
+                .with_only_columns(head, func.lower(k.label), maintain_column_froms=True)
+                .distinct()
+            )
+            for word, label in await db.execute(query):
+                found.setdefault(word, set()).add(label)
+    return found
+
+
+async def paired_faces(db, user, pair, video_ids, language, *, limit=100):
+    """Apply the candidate limit to shared intervals, never to one person's timeline."""
+    generation = await snapshot(db, user)
+    if not generation:
+        return [], False
+    names = [name.lower() for name in pair]
+    criteria = [
+        func.lower(k.label).in_(names),
+        k.state != "uncertain",
+        k.label != labels.original(user),
+    ]
+    d = t.detections.c
+    current = fragments(user, "face", criteria).with_only_columns(
+        k.revision_id, k.label, f.id, f.start_ms, f.end_ms, maintain_column_froms=True
+    )
+    matching = (
+        select(k.revision_id)
+        .where(within(t.tracks, user), k.kind == "face", *criteria)
+        .group_by(k.revision_id)
+        .having(func.count(func.distinct(func.lower(k.label))) == 2)
+    )
+    sources = recordings(user, "face").where(r.id.in_(matching))
+    if video_ids:
+        sources = sources.where(v.id.in_(video_ids))
+    events: list[dict] = []
+    async with aclosing(approved_pages(db, user, sources, "face")) as pages:
+        async for page in pages:
+            videos = {row.id: row.video_id for row in page}
+            # Resolve corrections once per fragment, before the much larger
+            # detection join. Otherwise PostgreSQL can look up a label per tick.
+            tracks = (
+                current.where(k.revision_id.in_(list(videos))).cte().prefix_with("MATERIALIZED")
+            )
+            eligible = (
+                select(tracks, d.pts, d.box["tb"].label("tb"))
+                .join_from(tracks, t.detections, d.fragment_id == tracks.c.id)
+                .where(within(t.detections, user), d.status == "observed", d["class"] == "face")
+                .cte()
+            )
+            a, b = eligible.alias(), eligible.alias()
+            start = func.greatest(a.c.start_ms, b.c.start_ms)
+            end = func.least(a.c.end_ms, b.c.end_ms)
+            # Tracks can bridge missed detections. Join on the original clock
+            # before converting to the visual index's integer milliseconds.
+            keys = (
+                a.c.revision_id,
+                a.c.tb,
+                a.c.id,
+                a.c.label,
+                a.c.start_ms,
+                a.c.end_ms,
+                b.c.id,
+                b.c.label,
+                b.c.start_ms,
+                b.c.end_ms,
+            )
+            pairs = (
+                select(*keys, func.array_agg(a.c.pts))
+                .join_from(
+                    a,
+                    b,
+                    and_(a.c.revision_id == b.c.revision_id, a.c.pts == b.c.pts, a.c.tb == b.c.tb),
+                )
+                .where(
+                    func.lower(a.c.label) == names[0],
+                    func.lower(b.c.label) == names[1],
+                    a.c.start_ms < b.c.end_ms,
+                    b.c.start_ms < a.c.end_ms,
+                )
+                .group_by(*keys)
+                .order_by(a.c.revision_id, start, end, a.c.id, b.c.id)
+            )
+            if language:
+                o, p = t.observations.c, t.publications.c
+                pairs = pairs.where(
+                    select(o.id)
+                    .join(t.publications, p.partition_id == o.partition_id)
+                    .where(
+                        within(t.observations, user),
+                        within(t.publications, user),
+                        p.generation_id == generation,
+                        o.revision_id == a.c.revision_id,
+                        o.channel == "subtitle",
+                        o.language == language,
+                        o.start_ms < end,
+                        o.end_ms > start,
+                    )
+                    .correlate(a, b)
+                    .exists()
+                )
+            room = limit - len(events)
+            rows = (await db.execute(pairs.limit(room + 1))).all()
+            for revision, tb, first, one, a0, a1, second, two, b0, b1, ticks in rows[:room]:
+                if not tb or len(tb) != 2 or not all(isinstance(n, int) and n > 0 for n in tb):
+                    continue
+                left, right = max(a0, b0), min(a1, b1)
+                observed = {pts * tb[0] * 1000 // tb[1] for pts in ticks}
+                observed = {ms for ms in observed if left <= ms < right}
+                if not observed:
+                    continue
+                events.append(
+                    {
+                        "kind": "face",
+                        "video_id": videos[revision],
+                        "start_ms": left,
+                        "end_ms": right,
+                        "label": f"{one} and {two}",
+                        "observed": observed,
+                        "faces": [
+                            {"fragment_id": first, "text": one, "at": a0, "end_ms": a1},
+                            {"fragment_id": second, "text": two, "at": b0, "end_ms": b1},
+                        ],
+                    }
+                )
+            if len(rows) > room:
+                return events, True
+    return events, False
+
+
 async def sequence_events(db, user, steps, events):
     """Keep the first 1,000 per step and revision, plus one to detect truncation."""
     approved = await approved_purposes(db, user, list(events))

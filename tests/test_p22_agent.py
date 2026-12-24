@@ -222,6 +222,140 @@ def harness(monkeypatch):
     return db
 
 
+def test_extracted_intent_weights_apply_to_every_shortlist_vote():
+    from indexer.search.intent import media_intent
+
+    frame = {
+        "video_id": "A",
+        "channel": "frame",
+        "start_ms": 100,
+        "explanation": explain.similarity({"start_ms": 100, "score": 0.35}),
+    }
+    text = {
+        "video_id": "B",
+        "channel": "subtitle",
+        "start_ms": 100,
+        "explanation": explain.direct("terms"),
+    }
+    for query, expected in (("performing a dance", "frame"), ("talking about a dance", "subtitle")):
+        intent = media_intent(query)
+        hits = shortlist(
+            [[], [text], [frame]],
+            origins=("combined", "terms", "frames"),
+            weights=intent.retrieval_weights(),
+        )
+        assert hits[0]["channel"] == expected
+        for hit in hits:
+            info = hit["explanation"]
+            assert info["score"] == pytest.approx(
+                sum(v.get("weight", 1) / (60 + v["rank"]) for v in info["votes"])
+            )
+    assert media_intent("performing a dance while discussing trains").speech == "trains"
+    assert media_intent("sign reads EXIT").retrieval_weights()["terms"] < 1
+
+
+async def test_pair_inputs_only_decode_shared_ticks_and_require_motion(monkeypatch):
+    hits = [
+        {
+            "video_id": 1,
+            "start_ms": 100,
+            "end_ms": 900,
+            "frame_ms": 500,
+            "_supports": [("face", {"fragment_id": key}) for key in ("a", "b")],
+        }
+    ]
+    rows = [
+        (key, ms * 90, {"tb": [1, 90000], "xyxy": key})
+        for ms in [50, 100, 500, 600, 700, 900]
+        for key in ("a", "b")
+        if ms != 700 or key == "a"
+    ]
+    db = SimpleNamespace(execute=AsyncMock(return_value=rows))
+    monkeypatch.setattr(agent, "frame_image", lambda source, ms, boxes: (source, ms, boxes))
+    inspected = set()
+    args = (db, {"tenant_id": uuid4(), "library_id": uuid4()}, hits, {1: "clip"})
+    (entry,) = await agent.pair_inputs(*args, inspected, True)
+    assert entry["images"] == [("clip", ms, ["a", "b"]) for ms in (100, 500, 600)]
+    assert await agent.pair_inputs(*args, inspected, True) == []
+    hits[0]["end_ms"] = 600
+    assert await agent.pair_inputs(*args, set(), True) == []
+    hits[0]["frame_ms"] = 400
+    assert await agent.pair_inputs(*args, set(), False) == []
+
+
+@pytest.mark.parametrize("supported", [True, False])
+async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
+    monkeypatch, harness, supported
+):
+    from indexer.api.routes import similar
+
+    source = uuid4()
+    body = agent.Question(question="River and Sam performing rituals", video_id=source)
+    names = AsyncMock(return_value={})
+    monkeypatch.setattr(similar, "face_names", names)
+    calls = []
+
+    async def related(request, user, db, *, subject, video_ids, limit):
+        assert subject.pair == ("River", "Sam") and video_ids == (source,)
+        calls.append(subject.visual)
+        tick = 1000 * len(calls)
+        return {
+            "has_more": False,
+            "missing": [],
+            "items": [
+                {
+                    "title": "Test",
+                    "video_id": source,
+                    "start_ms": tick,
+                    "end_ms": tick + 900,
+                    "matches": {
+                        "face": {
+                            "text": "River and Sam",
+                            "faces": [{"fragment_id": "one"}, {"fragment_id": "two"}],
+                        },
+                        "frame": {"at": tick},
+                    },
+                    "explanation": dict(explain.direct("face_scene"), confidence=1),
+                }
+            ],
+        }
+
+    async def evidence(db, user, hits, sources, inspected, motion):
+        assert motion
+        entries = []
+        for i, hit in enumerate(hits, 1):
+            key = (source, hit["frame_ms"])
+            if key not in inspected:
+                entries.append({"id": i, "images": ["first", "middle", "last"]})
+                inspected.add(key)
+        return entries
+
+    monkeypatch.setattr(agent, "multimodal", related)
+    monkeypatch.setattr(agent, "pair_inputs", evidence)
+    model = scripted(
+        '{"match":false,"description":""}',
+        '{"rewrite":"ceremonial gestures","channel":"text"}',
+        '{"match":true,"description":"Both marked people exchange flowers."}',
+        '{"supported":true}' if supported else '{"supported":false}',
+    )
+    result = await agent.run_agent(body, None, {}, harness, model)
+    assert calls == ["performing rituals", "ceremonial gestures"]
+    assert names.await_count == 1
+    if supported:
+        assert len(result["items"]) == 1
+        assert result["items"][result["answer"]["citation"] - 1]["frame_ms"] == 2000
+        assert result["answer"]["kind"] == "visual"
+        assert result["items"][0]["explanation"]["reason"] == "verified_pair"
+    else:
+        assert result["answer"] is None
+        assert result["items"] == [] and result["state"] == "insufficient"
+    assert len([s for s in result["steps"] if s["tool"] == "correct"]) == 1
+    assert all("performing rituals" in call.args[1] for call in model.predict.await_args_list)
+    assert all(name not in str(model.predict.await_args_list) for name in ("River", "Sam"))
+    assert agent.hydrate.await_args.kwargs == {"recheck": True}
+    assert agent.renew.await_count == 2
+
+
 @pytest.mark.parametrize(
     ("scope", "first", "retry"),
     [

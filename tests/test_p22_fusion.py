@@ -22,9 +22,23 @@ def test_confidence_precedes_channel_rank_and_source_diversity_at_the_cutoff():
     for size in range(1, 7):
         hits = combine(sources, limit=size, literal=literal)
         levels = [explain.combined(h)["confidence"] for h in hits]
-        assert levels == [2, 2, 2, 1, 1, 0][:size]
-        assert len({h["id"] for h in hits}) == size
+        assert levels == [2, 2, 2, 1, 1][:size]
+        assert len({h["id"] for h in hits}) == min(5, size)
+        assert all(hit["video_id"] != "weak" for hit in hits)
         assert [h["start_ms"] for h in hits[:3]] == [1000, 2000, 3000][:size]
+
+
+def test_unsupported_frames_do_not_fill_the_page_or_bypass_fusion():
+    from indexer.api.routes.similar import explained_frames
+
+    sources = [("silent", "Film", 16000, [], [(0, 0.0), (12200, -0.3)], [])]
+    assert combine(sources) == []
+    frames = [{"score": score, "start_ms": ms} for ms, score in sources[0][4]]
+    assert explained_frames(frames) == []
+    cue = {"video_id": "silent", "start_ms": 0, "end_ms": 1000, "score": 1.0}
+    assert not combine(sources, literal=[cue], require_overlap=True)
+    (valid,) = combine(sources, literal=[cue])
+    assert valid["matches"]["keyword"]["score"] == 1
 
 
 def test_joint_query_preserves_long_tail_and_separates_visual_facets():

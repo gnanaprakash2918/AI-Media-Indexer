@@ -90,6 +90,10 @@ def ordered(row, first, then) -> Explanation:
 def combined_basis(matches, paired=False) -> tuple[int, str]:
     """Use the same evidence scale for shortlist selection and the displayed explanation."""
     positive = {channel for channel, match in matches.items() if match["score"] > 0}
+    if "face" in positive and matches["face"].get("weight") == 0:
+        return 1, "face_scene"
+    if "face" in positive and matches["face"].get("faces"):
+        return 2, "face_pair"
     if paired:
         reason = "paired"
     elif positive & {"sound", "object", "face", "voice", "mask"}:
@@ -177,7 +181,11 @@ def final(hit, *, cited=False, literal=False) -> Explanation:
         return {
             **info,
             "confidence": 3,
-            "reason": "verified_image" if "frame_ms" in hit else "verified_text",
+            "reason": "verified_pair"
+            if hit.get("_verified_pair")
+            else "verified_image"
+            if "frame_ms" in hit
+            else "verified_text",
         }
     if hit.get("_declined"):
         return {**info, "confidence": 0, "reason": "declined"}

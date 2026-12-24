@@ -257,6 +257,27 @@ async def test_query_changes_both_cutoff_and_rerank(monkeypatch, query, winner):
         )
 
 
+def test_a_detected_object_cannot_outrank_the_requested_action_by_itself():
+    event = {
+        "video_id": "other",
+        "kind": "object",
+        "label": "cup",
+        "start_ms": 100,
+        "end_ms": 200,
+        "confidence": 0.99,
+        "fragment_id": "cup",
+    }
+    sources = [
+        ("other", "Cup on table", 1000, [], [], []),
+        ("image", "Lifting", 1000, [], [(100, 0.32)], []),
+    ]
+    intent = media_intent("holding a cup")
+    rows = combine(sources, events=[event], focus=intent.focus, weights=intent.channel_weights())
+    assert [row["video_id"] for row in rows] == ["image", "other"]
+    assert rows[1]["rank_score"] == pytest.approx(0.55 / 61)
+    assert explain.combined(rows[1])["confidence"] == 1
+
+
 async def test_all_independent_signals_contribute_only_at_shared_tick(monkeypatch):
     plan = media_intent("holding a cup while talking about trains and the sign reads EXIT")
     assert (plan.visual, plan.speech, plan.screen) == ("holding a cup", "trains", "EXIT")

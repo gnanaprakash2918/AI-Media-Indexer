@@ -25,7 +25,7 @@ from indexer.domain.types import Contract
 from indexer.policy.decide import decide, decide_many
 from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
-from indexer.search import explain, people, rerank
+from indexer.search import explain, rerank
 from indexer.search.aggregate import parse_measure
 from indexer.search.cues import latest_edits, projected_revision, projected_text
 from indexer.search.parse import Lookup, parse_subtitles
@@ -350,8 +350,10 @@ async def _search(body, user, db, stream=None):
         }
     if filters.track_id or filters.group_id or body.offset:
         raise HTTPException(422)
+    from .similar import Related, multimodal, reviewed_subject
+
     subject = (
-        people.parse(body.query)
+        await reviewed_subject(db, user, body.query, filters.video_ids)
         if not filters.channels and len(body.query.strip()) <= 160
         else None
     )
@@ -363,6 +365,9 @@ async def _search(body, user, db, stream=None):
         lookup = Lookup("terms", body.query)
     if lookup.kind in ("exact", "question"):
         subject = None
+    if subject and subject.pair:
+        # A caption mentioning the names cannot prove simultaneous appearance.
+        lookup = Lookup("unsupported", "")
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
@@ -406,8 +411,6 @@ async def _search(body, user, db, stream=None):
             result["items"] = ordered[: body.limit]
             result["citations"] = [by_id[hit["id"]] for hit in result["items"]]
         return result
-    from .similar import Related, multimodal
-
     # Quoted text stays literal for citations. Independently look for the
     # described image, including when the cue lookup cannot answer a question.
     exact = lookup.kind in ("exact", "question")
@@ -427,8 +430,7 @@ async def _search(body, user, db, stream=None):
     if subject and subject.quoted and not ranked.get("person"):
         raise HTTPException(422, "Use a reviewed voice label with a quoted phrase")
     if ranked.get("person"):
-        # The name was resolved inside the permitted scope. A caption simply
-        # mentioning that name cannot fulfill a request to see or hear them.
+        # A caption mentioning names cannot fulfill a request to see or hear them.
         if ranked["person"]["required"] or lookup.kind == "unsupported":
             result.update(
                 items=[],

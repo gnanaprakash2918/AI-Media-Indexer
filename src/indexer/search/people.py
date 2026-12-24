@@ -5,13 +5,14 @@ import unicodedata
 from dataclasses import dataclass
 
 from indexer.search.compound import tokens
+from indexer.search.intent import media_intent
 from indexer.search.parse import QUOTE
 
 ROLES = frozenset({"face", "voice"})
 _PREFIX = re.compile(
     r"^(?:(?:show|find|play|get|locate|give)(?: me)? )?"
     r"(?:(?:all |the )?(?:clips?|videos?|moments?|scenes?|segments?) (?:of |with |where )?)?"
-    r"(?:(?:when|where|what) )?(?:(?:can i see|does|did|is|was) )?",
+    r"(?:(?:when|where|what) )?(?:(?:can i see|does|did|is|was|are|were) )?",
     re.IGNORECASE,
 )
 _VOICE = (
@@ -23,10 +24,12 @@ _ACTION = (
     r"(?:wear(?:s|ing)|dressed|hold(?:s|ing)|carr(?:ies|ying)|lift(?:s|ing)|"
     r"walk(?:s|ing)|run(?:s|ning)|play(?:s|ing)|stand(?:s|ing)|sit(?:s|ting)|"
     r"danc(?:es|ing)|smil(?:es|ing)|bowl(?:s|ing)|hit(?:s|ting)|throw(?:s|ing)|"
-    r"jump(?:s|ing)|driv(?:es|ing)|rid(?:es|ing)|in a|in an)"
+    r"jump(?:s|ing)|driv(?:es|ing)|rid(?:es|ing)|perform(?:s|ing|ed)?|"
+    r"exchang(?:es|ing)|hugging|waving|kneeling|bowing|in a|in an)"
 )
 _PREDICATE = re.compile(
-    rf" (?:is |was )?(?:both )?(?P<phrase>(?:{_VOICE}|{_VISIBLE}|{_ACTION})\b.*)$", re.IGNORECASE
+    rf" (?:is |was |are |were )?(?:both )?(?P<phrase>(?:{_VOICE}|{_VISIBLE}|{_ACTION})\b.*)$",
+    re.IGNORECASE,
 )
 
 
@@ -37,13 +40,57 @@ class Person:
     topic: str = ""
     visual: str = ""
     quoted: bool = False
+    pair: tuple[str, str] | None = None
 
     def accepts(self, event):
+        if self.pair:
+            return event["kind"] == "face" and [
+                face["text"].casefold() for face in event.get("faces", ())
+            ] == [name.casefold() for name in self.pair]
         return event["kind"] in ROLES and event["label"].casefold() == self.label.casefold()
 
 
+def visual_pair(name: str, scene: str) -> Person | None:
+    """A shared visual predicate binds two labels. Leave other conjunctions intact."""
+    parts = re.split(r" (?:and|&) ", name, flags=re.IGNORECASE)
+    # An extra conjunction can split a two-word label. Keep all four
+    # tokens and require two exact reviewed labels at the same tick.
+    if len(parts) == 3 and [len(part.split()) for part in parts] == [1, 1, 2]:
+        parts = [f"{parts[0]} {parts[1]}", parts[2]]
+        name = " and ".join(parts)
+    if len(parts) != 2 or parts[0].casefold() == parts[1].casefold():
+        return None
+    if any(
+        not part or len(part) > 64 or re.match(r"^(?:a|an|the|two|some) ", part, re.IGNORECASE)
+        for part in parts
+    ):
+        return None
+    return Person(name, frozenset({"face"}), visual=scene, pair=(parts[0], parts[1]))
+
+
+def name_list(text: str) -> list[str]:
+    """Recognize short label lists, excluding ordinary clauses and descriptions."""
+    parts = re.split(r" (?:and|&) ", text, flags=re.IGNORECASE)
+    if len(parts) < 2 or any(
+        len(part) > 64 or not re.fullmatch(r"[^\W\d_][\w.'’\-]*(?: [^\W\d_][\w.'’\-]*){0,3}", part)
+        for part in parts
+    ):
+        return []
+    if re.search(
+        r"\b(?:a|an|the|two|some|with|at|in|of|on|by|from|to|is|was|are|were|while)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return []
+    if media_intent(text).focus or any(
+        re.match(rf"(?:{_ACTION}|{_VOICE})\b", part, re.IGNORECASE) for part in parts
+    ):
+        return []
+    return parts
+
+
 def parse(query: str) -> Person | None:
-    """Propose one complete subject. Only a scoped, reviewed match activates it."""
+    """Resolve reviewed labels in scope. Explicit co-appearance must never fall back."""
     text = query.strip().rstrip("?!.,")
     if not re.search('["“”]', text):
         text = " ".join(unicodedata.normalize("NFC", text).split())
@@ -67,6 +114,16 @@ def parse(query: str) -> Person | None:
         return Person(role[1], frozenset(k.lower() for k in role.groups()[1:] if k))
     predicate = _PREDICATE.search(body)
     name = body[: predicate.start()] if predicate else body
+    if predicate and not re.match(rf"{_VOICE}\b", predicate["phrase"], re.IGNORECASE):
+        scene = predicate["phrase"]
+        if re.fullmatch(_VISIBLE, scene, re.IGNORECASE):
+            scene = ""
+        if pair := visual_pair(name, scene):
+            return pair
+    if (together := re.fullmatch(r"(.+?)(?: are| were)? together", body, re.IGNORECASE)) and (
+        pair := visual_pair(together[1], "")
+    ):
+        return pair
     if (
         not name
         or len(name) > 64
@@ -74,6 +131,13 @@ def parse(query: str) -> Person | None:
     ):
         return None
     if not predicate:
+        parts = name_list(name)
+        if (
+            parts
+            and (any(" " in p for p in parts) or all(p.istitle() for p in parts))
+            and (pair := visual_pair(name, ""))
+        ):
+            return pair
         return Person(name, frozenset({"face"}) if "can i see " in text.casefold() else frozenset())
     required = set()
     topic = visual = ""
