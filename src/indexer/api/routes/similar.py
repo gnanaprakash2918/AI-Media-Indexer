@@ -279,7 +279,19 @@ async def scored_sources(
 
 async def reviewed_subject(db, user, query, video_ids):
     """Disambiguate short conjunctions against the caller's searchable face labels."""
+    if caption := people.caption_scene(query):
+        scene, phrase = caption
+        subject = await reviewed_subject(db, user, scene, video_ids)
+        if subject and subject.pair and subject.visual:
+            return replace(subject, topic=phrase, quoted=True)
+        return None
     subject = people.parse(query)
+    found = None
+    if leading := people.leading_pair(query, subject):
+        first_name, tail = leading
+        heads = (first_name.split()[0], tail.split()[0])
+        found = await face_names(db, user, heads, video_ids)
+        subject = people.bind_activity(first_name, tail, found, subject) or subject
     if not subject:
         return subject
     if len(query.strip()) > 160 and not subject.pair:
@@ -293,7 +305,8 @@ async def reviewed_subject(db, user, query, video_ids):
         candidate = people.visual_pair(subject.label, "")
     if not candidate or not candidate.pair:
         return subject
-    found = await face_names(db, user, candidate.pair, video_ids)
+    if found is None:
+        found = await face_names(db, user, candidate.pair, video_ids)
     if not found and not subject.pair:
         return subject
 

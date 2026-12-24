@@ -2,13 +2,14 @@
 
 import re
 import unicodedata
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from indexer.search.compound import tokens
 from indexer.search.intent import INTERACTION, media_intent
 from indexer.search.parse import QUOTE, parse_subtitles
 
 ROLES = frozenset({"face", "voice"})
+_EXCLUDED = re.compile(r"\b(?:not|never|without|before|after|then|except)\b", re.IGNORECASE)
 _PREFIX = re.compile(
     r"^(?:(?:can you |could you |please )?(?:show|find|play|get|locate|give)(?: me)? )?"
     r"(?:(?:all |the |a )?(?:clips?|videos?|moments?|scenes?|segments?) (?:of |with |where )?)?"
@@ -96,26 +97,82 @@ def name_list(text: str) -> list[str]:
     return parts
 
 
+def caption_scene(text: str):
+    """Separate a literal caption before resolving any labels in its scene."""
+    if re.search('["“”]', text):
+        try:
+            lookup = parse_subtitles(text)
+        except ValueError:
+            return None
+        if lookup.visual:
+            return lookup.visual, lookup.text
+    return None
+
+
+def leading_pair(query: str, subject: Person | None):
+    """Find potential label heads when the verb boundary is uncertain."""
+    if subject and (
+        subject.quoted
+        or (subject.pair and " " not in subject.pair[1])
+        or (not subject.pair and subject.required)
+    ):
+        return None
+    if re.search('["“”]', query) or _EXCLUDED.search(query):
+        return None
+    text = " ".join(unicodedata.normalize("NFC", query).split()).rstrip("?!.,")
+    parts = re.split(
+        r" (?:and|&) ", _PREFIX.sub("", text, count=1), maxsplit=1, flags=re.IGNORECASE
+    )
+    if len(parts) != 2 or " " not in parts[1]:
+        return None
+    first, tail = parts
+    if subject and subject.pair and subject.pair[0] != first:
+        return None  # A conjunction inside a full label was already normalized.
+    if not name_list(first + " and " + tail.split()[0]):
+        return None
+    return first, tail
+
+
+def bind_activity(first, tail, found, subject):
+    """Use complete label prefixes. Never discard an apparent surname as an action."""
+    word = tail.split()[0]
+    labels = found.get(word.lower(), set())
+    if not labels or first.split()[0].lower() not in found:
+        return None
+    words = tail.split()
+    length = max(
+        (len(label.split()) for label in labels if (tail.lower() + " ").startswith(label + " ")),
+        default=1,
+    )
+    name, scene = " ".join(words[:length]), " ".join(words[length:])
+    if not scene or (subject and subject.pair and subject.pair[1].lower() == name.lower()):
+        return None
+    # A second word might be an unreviewed surname. Require a grammatical
+    # boundary before splitting a label that the original parse treated as whole.
+    if (
+        not re.search(
+            r"(?:^[a-z]{3,}ing$|\b(?:while|together|at|in|on|by|from|to|with|under|near|into)\b)",
+            scene,
+        )
+        or scene.split()[0].istitle()
+    ):
+        return None
+    if subject and subject.pair and subject.visual:
+        extra = subject.pair[1].split()[length:]
+        if len(extra) == 1 and not extra[0].endswith("ing"):
+            return None
+    return visual_pair(f"{first} and {name}", scene)
+
+
 def parse(query: str) -> Person | None:
     """Resolve reviewed labels in scope. Explicit co-appearance must never fall back."""
     text = query.strip().rstrip("?!.,")
     if not re.search('["“”]', text):
         text = " ".join(unicodedata.normalize("NFC", text).split())
-    if not text or re.search(
-        r"\b(?:not|never|without|before|after|then|except)\b", text, re.IGNORECASE
-    ):
+    if not text or _EXCLUDED.search(text):
         return None
     body = _PREFIX.sub("", text, count=1)
     if re.search('["“”]', body):
-        try:
-            lookup = parse_subtitles(text)
-        except ValueError:
-            lookup = None
-        if lookup and lookup.visual:
-            subject = parse(lookup.visual)
-            if subject and subject.pair and subject.visual:
-                return replace(subject, topic=lookup.text, quoted=True)
-            return None
         quote = re.fullmatch(
             rf'([^"“”]{{1,64}}?) (?:is |was )?{_VOICE} {QUOTE}', body, re.IGNORECASE
         )

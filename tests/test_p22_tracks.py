@@ -372,6 +372,42 @@ async def named_tracks(search_catalog):
     return name
 
 
+async def test_reviewed_labels_bound_unfamiliar_predicates_in_scope(search_catalog, named_tracks):
+    from indexer.api.routes.similar import reviewed_subject
+
+    db, user, _, _, videos, _ = search_catalog
+    await named_tracks(1, "face", "Sam Lee", 700, 1550)
+    for scene in (
+        "open gifts while standing by a tree",
+        "celebrate together at a concert",
+        "dance together on stage",
+        "pack suitcases in a crowded station",
+        "juggling",
+    ):
+        for names in ("alex and sam", "Alex Rivera & Sam Lee"):
+            resolved = await reviewed_subject(db, user, f"{names} {scene}", ())
+            assert resolved.pair and tuple(s.lower() for s in resolved.pair) == (
+                "alex rivera",
+                "sam lee",
+            )
+            assert resolved.visual == scene
+    for words in (
+        "Alex and Sam Smith dancing",
+        "Alex and Sam Fleming",
+        "Alex and sam smith dancing",
+    ):
+        resolved = await reviewed_subject(db, user, words, ())
+        assert resolved.pair[1].lower() != "sam lee"
+    await named_tracks(2, "face", "Sam West", 1000, 2000)
+    query = "alex and sam dance together on stage"
+    ambiguous = await reviewed_subject(db, user, query, ())
+    assert ambiguous.pair == ("alex rivera", "sam")
+    scoped = await reviewed_subject(db, user, query, (videos[1],))
+    assert scoped.pair == ("alex rivera", "sam lee")
+    assert not await reviewed_subject(db, user, "Alex and Sam sing then walk", ())
+    assert not (await reviewed_subject(db, user, "rock and roll", ())).pair
+
+
 async def test_two_faces_are_a_filter_before_visual_ranking(
     search_catalog, named_tracks, monkeypatch
 ):
@@ -669,6 +705,7 @@ async def test_pair_action_and_exact_caption_require_shared_time(
         for query in (
             'show "Alex and Sam waving" during "Three trains"',
             'Alex and Sam waving while the subtitles say "Three trains"',
+            'Alex and Sam open gifts while standing by a tree when the captions read "Three trains"',
         ):
             for words in ("Three trains", "Other words"):
                 body = search.Search(
@@ -692,7 +729,10 @@ async def test_pair_action_and_exact_caption_require_shared_time(
                     else:
                         assert hit["matches"]["frame"]["at"] == 1050
                         assert hit["cue_id"] == str(subtitle_window)
-    assert {c.args[0] for c in encoder.await_args_list} == {"waving"}
+    assert {c.args[0] for c in encoder.await_args_list} == {
+        "waving",
+        "open gifts while standing by a tree",
+    }
 
 
 async def test_caption_constrained_pair_rechecks_the_exact_evidence(
