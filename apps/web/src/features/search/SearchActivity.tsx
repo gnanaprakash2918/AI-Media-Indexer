@@ -32,8 +32,8 @@ import "./activity.css";
 const stages = {
   agent_plan: [
     Split,
-    "Planning the search",
-    "Separating names, actions and exact constraints.",
+    "Choosing a search method",
+    "Matching the request to label, caption or scene search.",
   ],
   agent_retrieve: [
     Search,
@@ -57,7 +57,7 @@ const stages = {
   ],
   agent_done: [
     CircleCheck,
-    "Evidence review complete",
+    "Preparing results",
     "Preparing the results and their source references.",
   ],
   subtitles: [

@@ -56,7 +56,7 @@ const limits: Record<string, string> = {
   clarify:
     "Try one scene, an exact quote or two quoted phrases joined by “then”. Identity, absence and exact counts cannot be established here.",
 };
-function describe(step: Step) {
+function describe(step: Step, strategy: string) {
   if (step.tool === "retrieve")
     return step.count === 1
       ? "1 candidate clip"
@@ -66,6 +66,8 @@ function describe(step: Step) {
       ? "Retried with alternate wording"
       : "Retried with a focused term";
   if (step.tool === "context") return "Checked adjacent captions";
+  if (step.tool === "verify" && strategy === "track" && step.count)
+    return `Qwen3-VL checked ${step.count} ${step.count === 1 ? "clip" : "clips"}`;
   if (step.tool === "verify")
     return (
       (step.result === "supported"
@@ -85,11 +87,13 @@ export function AgentEvidence({
   last,
   ask,
   follow,
+  reviewFast,
 }: Pick<ToolProps, "api" | "root"> & {
   result: Result;
   last: string;
   ask?: (hit: Hit, direction: "previous" | "next") => void;
   follow?: (id: string) => void;
+  reviewFast?: () => void;
 }) {
   const answer = result?.answer;
   const citation = result?.items.find((h) => h.reference === answer?.citation);
@@ -97,6 +101,16 @@ export function AgentEvidence({
   const ordered = citation
     ? [citation, ...hits.filter((h) => h !== citation)]
     : hits;
+  const checkedPair =
+    result.strategy === "track" &&
+    result.steps.some((s) => s.tool === "verify" && (s.count ?? 0) > 0);
+  const unverifiedAction = checkedPair && result.state === "insufficient";
+  const morePairs =
+    checkedPair &&
+    (result.limitations.includes("limited") ||
+      result.steps.some(
+        (s) => s.tool === "retrieve" && (s.count ?? 0) > hits.length,
+      ));
   return (
     <article
       className="panel card agent-response"
@@ -135,6 +149,11 @@ export function AgentEvidence({
             <ChevronRight size={15} />
           </ClipLink>
         </div>
+      ) : unverifiedAction ? (
+        <p role="status">
+          Both face labels appeared together. The checked clips didn’t confirm
+          the requested action.
+        </p>
       ) : (
         <p role="status">
           {result.strategy === "track" && hits.length
@@ -148,18 +167,37 @@ export function AgentEvidence({
       )}
       <div className="row agent-steps" aria-label="Evidence checks">
         {result.steps.map((step, i) => (
-          <span key={i}>{describe(step)}</span>
+          <span key={i}>{describe(step, result.strategy)}</span>
         ))}
       </div>
       {result.limitations.map((key) => (
-        <small key={key}>{limits[key] ?? "Coverage is incomplete."}</small>
+        <small key={key}>
+          {key === "labels" && result.strategy === "track"
+            ? "No shared observation matched both reviewed labels in this selection. No action check ran."
+            : (limits[key] ?? "Coverage is incomplete.")}
+        </small>
       ))}
+      {(unverifiedAction || morePairs) && reviewFast && (
+        <div className="row">
+          <button type="button" onClick={reviewFast}>
+            {unverifiedAction
+              ? "Review unverified clips in Fast"
+              : "Review all candidates in Fast"}
+          </button>
+        </div>
+      )}
       {hits.length > 0 && (
-        <h3>{citation ? "Cited clip" : "Candidate clips"}</h3>
+        <h3>
+          {checkedPair && citation && hits.length > 1
+            ? "Verified clips"
+            : citation
+              ? "Cited clip"
+              : "Candidate clips"}
+        </h3>
       )}
       {ordered.map((h, i) => (
         <section key={h.reference} className="agent-hit">
-          {i === 1 && citation && <h3>Other candidates</h3>}
+          {i === 1 && citation && !checkedPair && <h3>Other candidates</h3>}
           <ClipLink
             hit={h}
             api={api}

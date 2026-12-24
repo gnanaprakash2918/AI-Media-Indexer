@@ -24,6 +24,7 @@ export class RequestError extends Error {
   constructor(
     public status: number,
     public groupingIssue?: string | null,
+    public beforeSearch = false,
   ) {
     super(
       (
@@ -128,6 +129,7 @@ export function client(
         throw new RequestError(
           response.status,
           response.headers.get("X-Grouping-Issue"),
+          path === "/search" && !!streaming,
         );
       const value =
         response.status === 204

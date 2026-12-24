@@ -404,6 +404,31 @@ test("two face labels are required and scene similarity stays a suggestion", asy
   ).toHaveCount(0);
 });
 
+test("an older API rejecting Accurate explains the update and keeps the query", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption("accurate");
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const words = "River and Sam performing a dance";
+  const modes: string[] = [];
+  await page.route("**/search", (route) => {
+    modes.push(route.request().postDataJSON().mode);
+    return route.fulfill({
+      status: 422,
+      json: { detail: [{ msg: "Invalid request" }] },
+    });
+  });
+  await query.fill(words);
+  await query.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Restart the API");
+  await expect(query).toHaveValue(words);
+  expect(modes).toEqual(["accurate"]);
+});
+
 test("Accurate runs inside All media and never broadens a missing face pair", async ({
   page,
 }) => {
@@ -420,6 +445,9 @@ test("Accurate runs inside All media and never broadens a missing face pair", as
   await expect(
     page.getByText("No supported answer in the evidence checked."),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Review unverified/ }),
+  ).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Review source/ })).toHaveCount(
     0,
   );
@@ -428,13 +456,78 @@ test("Accurate runs inside All media and never broadens a missing face pair", as
   ).toHaveCount(0);
   await page.getByRole("button", { name: /Search activity/ }).click();
   await expect(
-    page.getByText("Planning the search", { exact: true }),
+    page.getByText("Choosing a search method", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Checking the evidence", { exact: true }),
   ).toHaveCount(0);
   await mode.selectOption("fast");
   await expect(page.getByLabel("Answer and sources")).toHaveCount(0);
+});
+
+test("Accurate separates an unverified action from missing people and offers scoped Fast review", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const mode = page.getByRole("combobox", { name: "Mode", exact: true });
+  const recording = page.getByRole("combobox", {
+    name: "Recording",
+    exact: true,
+  });
+  const [id] = await recording.selectOption({ index: 1 });
+  await page.getByLabel("Subtitle language").selectOption("en");
+  await mode.selectOption("accurate");
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const words = "River and Sam kissing each other";
+  const requests: unknown[] = [];
+  await page.route("**/search", (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (body.mode === "fast") return route.continue();
+    return route.fulfill({
+      json: {
+        state: "complete",
+        items: [],
+        citations: [],
+        agent: {
+          strategy: "track",
+          state: "insufficient",
+          limitations: [],
+          steps: [
+            { tool: "retrieve", count: 3 },
+            { tool: "verify", result: "insufficient", count: 3 },
+          ],
+          items: [],
+          answer: null,
+        },
+      },
+    });
+  });
+  await query.fill(words);
+  await query.press("Enter");
+  await expect(
+    page.getByRole("article", { name: "Answer and sources" }),
+  ).toContainText("Both face labels appeared together");
+  await expect(page.getByText(/Qwen3-VL checked 3 clips/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Review source/ })).toHaveCount(
+    0,
+  );
+  expect(requests).toHaveLength(1);
+  const fast = page.waitForResponse("**/search");
+  await page
+    .getByRole("button", { name: "Review unverified clips in Fast" })
+    .click();
+  expect((await fast).ok()).toBeTruthy();
+  await expect(mode).toHaveValue("fast");
+  await expect(query).toHaveValue(words);
+  expect(requests).toMatchObject(
+    ["accurate", "fast"].map((mode) => ({
+      mode,
+      query: words,
+      filters: { video_ids: [id], language: "en" },
+    })),
+  );
 });
 
 test("Accurate plays the cited scene directly on Search and saves the preset", async ({
@@ -722,9 +815,11 @@ test("Present results, explanations and grounded answers", async ({ page }) => {
     .getByRole("searchbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
-  await expect(
-    page.getByRole("article").first().locator("canvas"),
-  ).toHaveAttribute("data-ready", "true");
+  // The decoder starts on intersection, even with a tall catalog header.
+  const poster = page.locator(".match-card").first().locator("canvas");
+  await poster.scrollIntoViewIfNeeded();
+  await expect(poster).toBeInViewport();
+  await expect(poster).toHaveAttribute("data-ready", "true");
   await expect(page.locator(".match-card").first()).toContainText(
     "Source checked",
   );

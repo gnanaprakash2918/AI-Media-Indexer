@@ -180,7 +180,21 @@ test("full player Back restores the exact results and scroll without replaying a
   const hits = page.getByRole("link", { name: /Play moment in/ });
   await expect(hits).toHaveCount(12);
   for (const i of [8, 9]) {
-    await hits.nth(i).scrollIntoViewIfNeeded();
+    // A link near the bottom edge can be visible but still scroll when
+    // clicked. Center it after the search bar has docked, then measure.
+    await page
+      .locator(".search-page")
+      .evaluate((node) =>
+        Promise.all(
+          node.getAnimations().map((animation) => animation.finished),
+        ),
+      );
+    await hits
+      .nth(i)
+      .evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+    await expect(hits.nth(i)).toBeInViewport({ ratio: 1 });
     const y = await page.evaluate(() => window.scrollY);
     expect(y).toBeGreaterThan(100);
     await hits.nth(i).click();

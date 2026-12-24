@@ -383,7 +383,9 @@ export function SearchPage({
               : data.agent.state === "insufficient"
                 ? "Insufficient evidence"
                 : "Candidate clips"
-            : "",
+            : searchMode === "accurate"
+              ? "Direct lookup · no agent review"
+              : "",
           frames !== undefined
             ? frames.toLocaleString() + " frames compared"
             : "",
@@ -404,13 +406,25 @@ export function SearchPage({
     } catch (e) {
       if (!controller.signal.aborted) {
         activity.finish();
-        setError(
-          e instanceof RequestError &&
-            e.status === 422 &&
+        if (e instanceof RequestError && e.status === 422) {
+          // A rejected mode fails before the event stream opens. Invalid
+          // query syntax arrives as an error event from the active search.
+          if (searchMode === "accurate" && e.beforeSearch) {
+            setError(
+              "The server didn’t accept Accurate mode. Restart the API after updating, then run this search again.",
+            );
+          } else if (
             /^(?:show\s+)?(?:faces?|voices?|speakers?)/i.test(submitted.trim())
-            ? "Select All media and enter a track number or a complete ID. Try Face ID 1 or Voice ID 2."
-            : (e as Error).message,
-        );
+          ) {
+            setError(
+              "Select All media and enter a track number or a complete ID. Try Face ID 1 or Voice ID 2.",
+            );
+          } else {
+            setError(e.message);
+          }
+        } else {
+          setError((e as Error).message);
+        }
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -945,6 +959,10 @@ export function SearchPage({
               root={root}
               result={response.agent}
               last={lookup.query}
+              reviewFast={() => {
+                setMode("fast");
+                void submit({ ...lookup, mode: "fast" });
+              }}
             />
           )}
           {response?.measure && lookup && (

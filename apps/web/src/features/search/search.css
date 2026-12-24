@@ -39,6 +39,12 @@
 }
 .search-page.showing {
   margin-top: 10px;
+  /* ViewHistory restores this page by its saved scroll offset. Loading
+     shelf thumbnails must not move the browser's anchor a second time. */
+  overflow-anchor: none;
+}
+.search-page.showing .preset-help {
+  display: none;
 }
 .search-page[data-docking] {
   animation: composer-dock 220ms var(--ease-out);
