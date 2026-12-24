@@ -1,3 +1,4 @@
+import { NearbyScenes, type ReviewScene } from "./NearbyScenes";
 import {
   RecordingAccess,
   RecordingShelf,
@@ -86,14 +87,7 @@ interface Saved extends Scope {
 }
 interface Result {
   run_id?: string;
-  nearby?: {
-    video_id: string;
-    title: string;
-    start_ms: number;
-    end_ms: number;
-    frame_ms: number;
-    shared_ms: number;
-  }[];
+  nearby?: ReviewScene[];
   agent?: components["schemas"]["AgentResult"];
   coverage?: { matching_cues?: number };
   measure?: Measurement;
@@ -1003,39 +997,12 @@ export function SearchPage({
           )}
           {response && <LayerControls />}
           {!!response?.nearby?.length && (
-            <section
-              className="nearby-scenes"
-              aria-label="Nearby scenes to review"
-            >
-              <h2>Nearby scenes to review</h2>
-              <p>
-                Both face labels appeared together within 3 seconds of these
-                frames. Check who is visible and what happens in each clip.
-              </p>
-              <div className="nearby-grid">
-                {response.nearby.map((hit) => (
-                  <ClipLink
-                    key={hit.video_id + "/" + hit.frame_ms}
-                    className="nearby-scene"
-                    hit={hit}
-                    api={api}
-                    channel="visual"
-                    to={
-                      root +
-                      "/video/" +
-                      hit.video_id +
-                      "/review?at=" +
-                      hit.frame_ms
-                    }
-                  >
-                    <Preview api={api} video={hit.video_id} at={hit.frame_ms} />
-                    <b dir="auto">{hit.title}</b>
-                    <time>{formatElapsed(hit.frame_ms)}</time>
-                    <small>Both labels at {formatElapsed(hit.shared_ms)}</small>
-                  </ClipLink>
-                ))}
-              </div>
-            </section>
+            <NearbyScenes
+              hits={response.nearby}
+              api={api}
+              root={root}
+              key={response.run_id ?? lookup?.query}
+            />
           )}
           {response?.agent && lookup && (
             <AgentEvidence
@@ -1215,14 +1182,18 @@ export function SearchPage({
           )}
           {orderedSections(sections, response?.run_id ?? lookup?.query)}
           {lookup?.mode === "fast" &&
-            response?.retrieval?.person?.pair &&
-            response.retrieval.has_more &&
+            response?.retrieval?.has_more &&
+            response.retrieval.items.some(({ matches }) =>
+              Object.keys(matches).some((channel) => channel !== "frame"),
+            ) &&
             response.retrieval.items.length < 100 && (
               <button
                 disabled={pending}
                 onClick={() => void submit(lookup, 0, 100)}
               >
-                Show more shared moments
+                {response.retrieval.person?.pair
+                  ? "Show more shared moments"
+                  : "Show more ranked moments"}
               </button>
             )}
         </>

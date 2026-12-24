@@ -193,6 +193,7 @@
 }
 .nearby-scene {
   display: grid;
+  align-content: start;
   gap: 4px;
   min-width: 0;
   max-width: 300px;
@@ -210,6 +211,43 @@
 }
 .nearby-scene small {
   color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.nearby-scenes > button {
+  margin-top: 14px;
+}
+.nearby-track {
+  display: block;
+  position: relative;
+  height: 2px;
+  margin: 7px 5px;
+  background-color: var(--line);
+}
+.nearby-track i {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translate(-50%, -50%);
+}
+.nearby-track .scene-point {
+  background: var(--accent);
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nearby-scene {
+    animation: var(--surface-in);
+  }
+  .nearby-track .scene-point {
+    transition: height 160ms var(--ease-out);
+  }
+  .nearby-scene:is(:hover, :focus-visible) .scene-point {
+    height: 18px;
+  }
 }
 .composer .preset-help {
   font-size: 13px;

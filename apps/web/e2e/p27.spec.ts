@@ -338,6 +338,18 @@ test("two face labels are required and scene similarity stays a suggestion", asy
           ? [
               {
                 video_id,
+                title: "Gift exchange",
+                start_ms: 8000,
+                end_ms: 11500,
+                frame_ms: 9400,
+                observations: [
+                  { label: "Sam", at: 8700 },
+                  { label: "River", at: 10000 },
+                ],
+                score: 0.45,
+              },
+              {
+                video_id,
                 title: "Ceremony",
                 start_ms: 4000,
                 end_ms: 7300,
@@ -345,6 +357,15 @@ test("two face labels are required and scene similarity stays a suggestion", asy
                 shared_ms: 4000,
                 score: 0.2,
               },
+              ...Array.from({ length: 4 }, (_, i) => ({
+                video_id,
+                title: "Later scene " + (i + 1),
+                start_ms: 13000 + i * 4000,
+                end_ms: 15000 + i * 4000,
+                frame_ms: 14000 + i * 4000,
+                shared_ms: 13500 + i * 4000,
+                score: 0.11 - i * 0.01,
+              })),
             ]
           : [],
         retrieval: {
@@ -412,7 +433,19 @@ test("two face labels are required and scene similarity stays a suggestion", asy
   await expect(nearby).toContainText("00:00:06.800");
   await expect(nearby).toContainText("00:00:04.000");
   await expect(nearby.locator(".evidence-level")).toHaveCount(0);
-  await nearby.getByRole("link").click();
+  const best = nearby.getByRole("link").first();
+  await expect(best).toHaveAttribute("href", /review\?at=9400$/);
+  await expect(best).toContainText("Sam");
+  await expect(best).toContainText("00:00:08.700");
+  await expect(best).toContainText("River");
+  await expect(best).toContainText("00:00:10.000");
+  await expect(best).not.toContainText("Both labels");
+  await expect(nearby.getByRole("link")).toHaveCount(5);
+  await nearby.getByRole("button", { name: /Show 1 more/ }).click();
+  await expect(nearby.getByRole("link")).toHaveCount(6);
+  await nearby.getByRole("button", { name: "Show fewer scenes" }).click();
+  await expect(nearby.getByRole("link")).toHaveCount(5);
+  await best.click();
   await expect(
     page.getByRole("dialog", { name: "Clip preview" }),
   ).toBeVisible();
