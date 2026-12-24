@@ -173,6 +173,25 @@ a[aria-haspopup="dialog"]:hover h2 {
 .clip-controls .clip-repeat {
   padding-inline: 9px;
 }
+.clip-toggle path {
+  transition: d 160ms var(--ease-out);
+}
+.clip-replay {
+  animation: clip-rewind 220ms var(--ease-out);
+}
+@keyframes clip-rewind {
+  from {
+    transform: rotate(90deg);
+  }
+}
+.clip-repeat[aria-pressed="true"] svg {
+  animation: clip-loop 220ms var(--ease-out);
+}
+@keyframes clip-loop {
+  from {
+    transform: rotate(-180deg);
+  }
+}
 .clip-controls .clip-repeat[aria-pressed="true"] {
   color: var(--accent);
   background: var(--soft);

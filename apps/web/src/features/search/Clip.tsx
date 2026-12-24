@@ -23,7 +23,6 @@ import {
 } from "react-router-dom";
 import {
   Play,
-  Pause,
   X,
   RotateCcw,
   ExternalLink,
@@ -379,12 +378,33 @@ function Player({
                 }
                 onClick={() => (playing ? media.current?.pause() : play())}
               >
-                {playing ? (
-                  <Pause size={18} />
-                ) : at >= end ? (
-                  <RotateCcw size={18} />
+                {!playing && at >= end ? (
+                  <RotateCcw className="clip-replay" size={18} />
                 ) : (
-                  <Play size={18} />
+                  <svg
+                    className="clip-toggle"
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    {/* Matching vertices let the play triangle split into two pause bars. */}
+                    <path
+                      d={
+                        playing
+                          ? "M4 3L10 3L10 21L4 21Z"
+                          : "M5 3L13 7.5L13 16.5L5 21Z"
+                      }
+                    />
+                    <path
+                      d={
+                        playing
+                          ? "M14 3L20 3L20 21L14 21Z"
+                          : "M12.8 7.4L21 12L21 12L12.8 16.6Z"
+                      }
+                    />
+                  </svg>
                 )}
               </button>
               <button

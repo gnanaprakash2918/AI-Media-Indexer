@@ -450,6 +450,7 @@ test("saved definitions reload and rerun under the current account", async ({
 test("Play and replay a bounded cue without losing the search", async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
   const box = page.getByRole("searchbox", { name: "Search subtitles" });
@@ -463,6 +464,10 @@ test("Play and replay a bounded cue without losing the search", async ({
   const dialog = page.getByRole("dialog", { name: "Clip preview" });
   await expect(dialog).toBeVisible();
   const range = dialog.getByRole("slider", { name: "Clip position" });
+  await expect(dialog).toHaveCSS("animation-name", "dialog-enter");
+  await expect(range).toHaveCSS("animation-name", "none");
+  const glyph = dialog.locator(".clip-toggle path").first();
+  await expect(glyph).toHaveCSS("transition-property", "d");
   await expect(range).toBeEnabled();
   await expect(range).toHaveAttribute("min", "2000");
   await expect(range).toHaveAttribute("max", "7300");
@@ -481,11 +486,17 @@ test("Play and replay a bounded cue without losing the search", async ({
   expect(replay).toBeGreaterThanOrEqual(2);
   expect(replay).toBeLessThan(4);
   await dialog.getByRole("button", { name: "Pause clip" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Resume clip" }),
+  ).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(glyph).toHaveCSS("transition-property", "none");
   await dialog.getByRole("button", { name: "Jump to match" }).click();
   await expect(movie).toHaveJSProperty("currentTime", 4);
   const repeat = dialog.getByRole("button", { name: "Loop clip" });
   await repeat.click();
   await expect(repeat).toHaveAttribute("aria-pressed", "true");
+  await expect(repeat.locator("svg")).toHaveCSS("animation-name", "none");
   await page.keyboard.press("j");
   await expect(movie).toHaveJSProperty("currentTime", 2);
   await page.keyboard.press("l");
