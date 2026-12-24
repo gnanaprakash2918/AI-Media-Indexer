@@ -403,7 +403,9 @@ export function SearchPage({
             ? data.agent.answer
               ? "Source checked"
               : data.agent.state === "insufficient"
-                ? "Insufficient evidence"
+                ? data.agent.items.length
+                  ? "Unverified clips"
+                  : "Insufficient evidence"
                 : "Candidate clips"
             : searchMode === "accurate"
               ? "Direct lookup · no agent review"
@@ -485,14 +487,29 @@ export function SearchPage({
   if (response && !response.measure && !response.tracks && !response.agent) {
     // At equal confidence, lead with the query-aware ranking. Exact
     // matches and verified answers still come first across all sections.
+    let transcripts = response.items;
     if (lookup && !onlyText && response.retrieval) {
-      sections.push(
-        ...relatedSections({
-          api,
-          root,
-          result: response.retrieval,
-          language: lookup.language,
-        }),
+      const related = relatedSections({
+        api,
+        root,
+        result: response.retrieval,
+        language: lookup.language,
+      });
+      sections.push(...related.sections);
+      // Keep an answer's primary citation and direct transcript-only results.
+      transcripts = response.items.filter(
+        (hit) =>
+          hit === evidence ||
+          !related.scenes.some(
+            (scene) =>
+              scene.cue_id === hit.id &&
+              scene.video_id === hit.video_id &&
+              scene.excerpt === hit.excerpt &&
+              scene.start_ms === hit.start_ms &&
+              scene.end_ms === hit.end_ms &&
+              (scene.explanation?.confidence ?? -1) >=
+                (hit.explanation?.confidence ?? -1),
+          ),
       );
     }
     const named = response.named_clips;
@@ -523,10 +540,11 @@ export function SearchPage({
       );
     if (
       !response.retrieval?.constrained &&
+      (transcripts.length > 0 || response.items.length === 0) &&
       (!person || response.items.length > 0)
     )
       sections.push(
-        section("transcript", response.items, (items, first) => (
+        section("transcript", transcripts, (items, first) => (
           <>
             {!onlyText && <h2>Transcript matches</h2>}
             {evidence && items.includes(evidence) && (

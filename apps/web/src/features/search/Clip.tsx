@@ -37,6 +37,7 @@ import { LayerControls, PlayingTracks, TrackLayer } from "./PreviewTracks";
 
 import {
   clipBounds,
+  matchAt,
   matchEnd,
   readContext,
   type Timing,
@@ -163,7 +164,7 @@ export function Clip(props: Props) {
         Play clip{" "}
         <small>
           {bounds
-            ? timeSpan(bounds.start, bounds.end)
+            ? "Preview " + timeSpan(bounds.start, bounds.end)
             : length
               ? length / 1000 + " s match"
               : "Frame"}
@@ -186,8 +187,13 @@ function Player({
   const dialog = useRef<HTMLDialogElement>(null);
   const media = useRef<HTMLVideoElement>(null);
   const [context] = useState(readContext);
+  const anchor = matchAt(hit);
+  const first = hit.samples?.first;
+  const last = hit.samples?.last;
   const from = hit.start_ms,
     to = matchEnd(hit);
+  const [duration, setDuration] = useState(0);
+  const [full, setFull] = useState(false);
   const [bounds, setBounds] = useState<{ start: number; end: number } | null>(
     null,
   );
@@ -200,7 +206,9 @@ function Player({
   const [alternate, setAlternate] = useState<string | null>();
   const captionTracks = useCaptionTracks(api, hit.video_id, alternate);
   const [error, fail] = useState(false);
-  const { start, end } = bounds ?? { start: from, end: to };
+  const { start, end } = full
+    ? { start: 0, end: duration }
+    : (bounds ?? { start: from, end: to });
 
   function goTo(ms: number) {
     media.current!.currentTime = ms / 1000;
@@ -220,6 +228,7 @@ function Player({
     log("DEBUG", "preview.open");
     const abort = new AbortController();
     setBounds(null);
+    setFull(false);
     setAlternate(undefined);
     fail(false);
     api<{
@@ -230,7 +239,11 @@ function Player({
     }>("/videos/" + hit.video_id + "/playback", { signal: abort.signal })
       .then((data) => {
         if (abort.signal.aborted) return;
-        const timing = { start_ms: from, end_ms: to };
+        const timing = {
+          start_ms: from,
+          end_ms: to,
+          samples: first != null && last != null ? { first, last } : undefined,
+        };
         if (!id || !clipBounds(timing, context, data.duration_ms))
           throw Error();
         isAudio(data.mime.startsWith("audio/"));
@@ -245,6 +258,7 @@ function Player({
           if (!window) return fail(true);
           node.currentTime = window.start / 1000;
           seek(window.start);
+          setDuration(duration);
           setBounds(window);
         };
         node.src = "/api/v1/libraries/" + id + "/media/" + data.asset_id;
@@ -261,7 +275,7 @@ function Player({
       modal.close();
       log("DEBUG", "preview.close");
     };
-  }, [api, id, hit.video_id, from, to, context]);
+  }, [api, id, hit.video_id, from, to, context, first, last]);
 
   useLayoutEffect(() => {
     if (!bounds || start === end) return;
@@ -444,6 +458,13 @@ function Player({
                       right: ((end - to) / (end - start)) * 100 + "%",
                     }}
                   />
+                  {hit.frame_ms != null && from !== to && (
+                    <i
+                      style={{
+                        left: ((anchor - start) / (end - start)) * 100 + "%",
+                      }}
+                    />
+                  )}
                 </div>
                 <input
                   aria-label="Clip position"
@@ -463,21 +484,41 @@ function Player({
             <div className="row clip-bounds">
               <div>
                 <small>
-                  {from === to
+                  {from === to || hit.frame_ms != null
                     ? "Matched frame"
                     : hit.then && hit.match_end_ms == null
                       ? "Event starts"
                       : "Match"}
                 </small>
-                <time>{timeSpan(from, to)}</time>
+                <time>
+                  {hit.frame_ms != null
+                    ? formatElapsed(anchor)
+                    : timeSpan(from, to)}
+                </time>
               </div>
               <div>
-                <small>Playback</small>
+                <small>{full ? "Full recording" : "Playback"}</small>
                 <time>{timeSpan(start, end)}</time>
               </div>
               {start !== end && (
-                <button className="end" onClick={() => goTo(from)}>
+                <button className="end" onClick={() => goTo(anchor)}>
                   <SkipForward size={15} /> Jump to match
+                </button>
+              )}
+              {(bounds.start > 0 || bounds.end < duration) && (
+                <button
+                  onClick={() => {
+                    const node = media.current!;
+                    const now = node.currentTime * 1000;
+                    if (full) {
+                      if (bounds.start === bounds.end) node.pause();
+                      if (now < bounds.start || now >= bounds.end)
+                        goTo(bounds.start);
+                    } else if (node.ended || now >= duration) goTo(0);
+                    setFull(!full);
+                  }}
+                >
+                  {full ? "Clip only" : "Full recording"}
                 </button>
               )}
             </div>
@@ -494,12 +535,7 @@ function Player({
               state={{ fromSearch: location.state?.viewKey }}
               to={
                 destination ??
-                "/l/" +
-                  id +
-                  "/video/" +
-                  hit.video_id +
-                  "/review?at=" +
-                  hit.start_ms
+                "/l/" + id + "/video/" + hit.video_id + "/review?at=" + anchor
               }
             >
               Open recording <ExternalLink size={15} />
@@ -523,7 +559,7 @@ function Rating({ api, hit, channel }: Required<Props>) {
       const data = await api<Record<Channel, { useful: number; miss: number }>>(
         "/search/feedback",
         post(
-          { video_id: hit.video_id, at_ms: hit.start_ms, channel, outcome },
+          { video_id: hit.video_id, at_ms: matchAt(hit), channel, outcome },
           key,
         ),
       );

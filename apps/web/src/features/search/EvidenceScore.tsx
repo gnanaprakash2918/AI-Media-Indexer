@@ -54,6 +54,8 @@ const reasons: Record<string, string> = {
     "The events occur in order within the allowed gap. The visual step uses similarity and needs review.",
   verified_image:
     "The local model checked the proposed answer against the actual sampled frame and the original request.",
+  verified_motion:
+    "The local model checked the requested action against three frames from the recording in time order.",
   verified_pair:
     "The local model checked the original scene and its proposed description against the two marked subjects. The names come from reviewed labels.",
   verified_text:

@@ -1,9 +1,9 @@
 import "../library/frame-strip.css";
 import { ObjectLookup } from "../search/ObjectLookup";
 import { Clip, ClipLink, timeSpan } from "./Clip";
-import { matchEnd, type Timing } from "./clipBounds";
+import { groupFrames, matchAt, matchEnd, type Timing } from "./clipBounds";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
-import { section } from "./resultOrder";
+import { ranked, section } from "./resultOrder";
 import { Link } from "react-router-dom";
 import type { VisualResult } from "./FrameSearch";
 import { ScanSearch } from "lucide-react";
@@ -61,6 +61,7 @@ interface Scene extends Timing {
     ocr?: Match & { text: string };
   };
   id?: string;
+  cue_id?: string | null;
   rank_score: number;
   alignment?: "overlap" | "single";
   excerpt?: string;
@@ -171,11 +172,31 @@ export function relatedSections({
   const reranked =
     (mixed.length > 0 || priority.length > 0 || !!result.comparison) &&
     result.items.some((s) => s.explanation?.rerank);
-  const scenes = reranked ? result.items : mixed;
+  const candidates = reranked ? result.items : mixed;
+  const scenes = groupFrames(
+    ranked(candidates),
+    (s) => !!s.matches.frame && Object.keys(s.matches).length === 1,
+  );
+  // A fused result already plays its caption and the frames inside it.
+  // Keep other recordings and separate cues (including translations).
+  const visual = groupFrames(
+    ranked(frames?.items ?? []).filter(
+      (hit) =>
+        !candidates.some(
+          (s) =>
+            s.video_id === hit.video_id &&
+            s.matches.frame &&
+            (s.matches.frame.at === hit.start_ms ||
+              (hit.start_ms >= s.start_ms && hit.start_ms < matchEnd(s))),
+        ),
+    ),
+  );
   const hasEvents = scenes.some((s) => eventTypes.some((k) => s.matches[k]));
   const visualPanel =
-    frames && !result.constrained
-      ? section("visual", frames.items, (rows, first) => (
+    frames &&
+    !result.constrained &&
+    (visual.length || !frames.items.length || frames.unindexed_video_count)
+      ? section("visual", visual, (rows, first) => (
           <section className="visual-results" aria-label="Visual matches">
             <div className="row">
               <ScanSearch size={20} />
@@ -363,13 +384,12 @@ export function relatedSections({
                   item.matches[kind] &&
                   !(shared && (kind === "face" || kind === "voice")),
               );
-              const at = result.person
-                ? (frame?.at ??
-                  (result.person.pair ? item.matches.face?.at : null) ??
-                  item.start_ms)
-                : (ocr?.at ?? frame?.at ?? transcript?.at ?? item.start_ms);
+              const frame_ms =
+                frame?.at ??
+                ocr?.at ??
+                (result.person?.pair ? item.matches.face?.at : undefined);
               // Older combined results used the preview start for frame slots.
-              const hit =
+              const timed =
                 frame &&
                 item.match_end_ms == null &&
                 item.id?.startsWith(item.video_id + "/frame/")
@@ -380,6 +400,8 @@ export function relatedSections({
                       match_end_ms: frame.at,
                     }
                   : item;
+              const hit = { ...timed, frame_ms };
+              const at = matchAt(hit);
               const link = root + "/video/" + item.video_id + "/review?at=";
               return (
                 <section
@@ -390,7 +412,18 @@ export function relatedSections({
                     <Preview api={api} video={item.video_id} at={at} />
                     <h2 style={{ marginTop: 12 }}>{item.title}</h2>
                   </ClipLink>
-                  <small>{timeSpan(hit.start_ms, matchEnd(hit))}</small>
+                  {frame_ms != null && (
+                    <div>
+                      <small>Matched frame {formatElapsed(at)}</small>
+                    </div>
+                  )}
+                  {(frame_ms == null || hit.start_ms !== matchEnd(hit)) && (
+                    <small>
+                      {frame_ms != null &&
+                        (keyword || transcript ? "Caption " : "Interval ")}
+                      {timeSpan(hit.start_ms, matchEnd(hit))}
+                    </small>
+                  )}
                   {(shared || events.length > 0) && (
                     <div className="row signal-labels">
                       {shared && (
@@ -493,5 +526,8 @@ export function relatedSections({
       )}
     </>
   ));
-  return visualPanel ? [combined, visualPanel] : [combined];
+  return {
+    sections: visualPanel ? [combined, visualPanel] : [combined],
+    scenes,
+  };
 }

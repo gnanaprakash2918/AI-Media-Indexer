@@ -1,5 +1,6 @@
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { ranked } from "./resultOrder";
+import { groupFrames } from "./clipBounds";
 import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { Clip, ClipLink } from "./Clip";
 import { EvidenceScore, type Explanation } from "./EvidenceScore";
@@ -189,7 +190,10 @@ export function FrameSearch({
             </p>
           )}
           <div className="cards">
-            {ranked(result.items).map((item) => {
+            {(clips
+              ? ranked(result.items)
+              : groupFrames(ranked(result.items))
+            ).map((item) => {
               const r = clips ? { ...item, match_end_ms: item.end_ms } : item;
               return (
                 <article

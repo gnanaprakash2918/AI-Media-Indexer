@@ -39,7 +39,7 @@
 .clip-player video {
   background: #000;
   width: 100%;
-  max-height: clamp(150px, 94dvh - 338px, 56dvh);
+  max-height: clamp(150px, 94dvh - 392px, 56dvh);
   vertical-align: middle;
 }
 .clip-stage {
@@ -90,6 +90,13 @@
   border-radius: 2px;
   inset-block: -2px;
 }
+.clip-rail i {
+  position: absolute;
+  width: 3px;
+  background: var(--ink);
+  inset-block: -5px;
+  transform: translateX(-50%);
+}
 .clip-controls input {
   position: relative;
   margin: 0;
@@ -117,6 +124,7 @@
 }
 .clip-player .clip-bounds {
   padding-top: 0;
+  flex-wrap: wrap;
   gap: 10px 22px;
 }
 .clip-bounds small {

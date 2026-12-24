@@ -158,6 +158,94 @@ test("All media orders by evidence level across result types and breaks ties by 
   ]);
 });
 
+test("one scene plays continuously around the actual frame and can continue to the end", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first()
+    .getAttribute("value");
+  const scene = {
+    video_id,
+    title: "lantern.mp4",
+    start_ms: 4000,
+    end_ms: 7300,
+    excerpt: "Lantern",
+  };
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "complete",
+        citations: [],
+        items: [{ ...scene, id: "cue", language: "en" }],
+        retrieval: {
+          missing: [],
+          items: [
+            {
+              ...scene,
+              id: "combined",
+              cue_id: "cue",
+              rank_score: 1,
+              matches: {
+                frame: { at: 6800, score: 1 },
+                keyword: { at: 4000, score: 1 },
+              },
+            },
+          ],
+          visual: {
+            frame_count: 100,
+            video_count: 1,
+            items: [6800, 7000].map((start_ms) => ({
+              video_id,
+              title: scene.title,
+              start_ms,
+              clip_start_ms: start_ms - 2000,
+              end_ms: start_ms + 4000,
+              score: 1,
+            })),
+          },
+        },
+      },
+    }),
+  );
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill("lantern");
+  await query.press("Enter");
+  const play = page.getByRole("button", { name: /Play clip/ });
+  await expect(play).toHaveCount(1);
+  await expect(play).toContainText("00:00:00.000 – 00:00:12.300");
+  await expect(page.getByText("Matched frame 00:00:06.800")).toBeVisible();
+  await play.click();
+  const dialog = page.getByRole("dialog", { name: "Clip preview" });
+  const range = dialog.getByRole("slider", { name: "Clip position" });
+  await expect(range).toHaveAttribute("max", "12300");
+  await dialog.getByRole("button", { name: "Pause clip" }).click();
+  await dialog.getByRole("button", { name: "Jump to match" }).click();
+  await expect(range).toHaveValue("6800");
+  await expect(
+    dialog.getByRole("link", { name: "Open recording" }),
+  ).toHaveAttribute("href", /review\?at=6800$/);
+  await range.press("End");
+  await dialog.getByRole("button", { name: "Full recording" }).click();
+  await expect(range).toHaveAttribute("max", "14000");
+  await expect
+    .poll(() =>
+      dialog.locator("video").evaluate((m: HTMLVideoElement) => m.currentTime),
+    )
+    .toBeGreaterThan(12.4);
+  await expect(
+    dialog.getByRole("button", { name: "Replay clip" }),
+  ).toBeVisible();
+  await expect(range).toHaveValue("14000");
+  await dialog.getByRole("button", { name: "Clip only" }).click();
+  await expect(range).toHaveAttribute("max", "12300");
+  await page.screenshot({ path: "../../.local/screens/frame-clip.png" });
+});
+
 test("Fast search leads with fused results and explains query weights", async ({
   page,
 }) => {
@@ -449,6 +537,11 @@ test("two face labels are required and scene similarity stays a suggestion", asy
   await expect(
     page.getByRole("dialog", { name: "Clip preview" }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Pause clip" }).click();
+  await page.getByRole("button", { name: "Jump to match" }).click();
+  await expect(page.getByRole("slider", { name: "Clip position" })).toHaveValue(
+    "9400",
+  );
   await page.getByRole("button", { name: "Close clip" }).click();
   const more = page.getByRole("button", { name: "Show more shared moments" });
   await more.click();
@@ -533,6 +626,70 @@ test("Accurate runs inside All media and never broadens a missing face pair", as
   ).toHaveCount(0);
   await mode.selectOption("fast");
   await expect(page.getByLabel("Answer and sources")).toHaveCount(0);
+});
+
+test("Accurate retains unconfirmed visual matches in search order and offers Fast review", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const [video_id] = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .selectOption({ index: 1 });
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption("accurate");
+  const words = "women walking under an umbrella";
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "partial",
+        items: [],
+        citations: [],
+        agent: {
+          strategy: "visual",
+          state: "insufficient",
+          limitations: ["limited"],
+          answer: null,
+          steps: [{ tool: "verify", result: "insufficient", count: 1 }],
+          items: [6000, 10000, 0].map((at, i) => ({
+            video_id,
+            reference: i + 1,
+            title: "lantern.mp4",
+            start_ms: at,
+            frame_ms: at,
+            match_end_ms: at,
+            clip_start_ms: Math.max(at - 2000, 0),
+            end_ms: at + 4000,
+            channel: "frame",
+            explanation: {
+              confidence: i === 0 ? 0 : 1,
+              score: 1 - i / 10,
+              metric: "frame",
+              reason: i === 0 ? "declined" : "frame",
+              votes: [],
+              signals: [],
+            },
+          })),
+        },
+      },
+    }),
+  );
+  await query.fill(words);
+  await query.press("Enter");
+  const panel = page.getByRole("article", { name: "Answer and sources" });
+  await expect(panel).toContainText("Unverified clips");
+  await expect(panel.locator(".agent-hit time")).toHaveText([
+    "00:00:06.000",
+    "00:00:00.000",
+  ]);
+  await expect(
+    panel.getByRole("button", { name: /Play clip/ }).first(),
+  ).toContainText("00:00:01.000 – 00:00:14.000");
+  await expect(
+    panel.getByRole("button", { name: "Review unverified clips in Fast" }),
+  ).toBeVisible();
 });
 
 test("Accurate separates an unverified action from missing people and offers scoped Fast review", async ({
@@ -1061,6 +1218,12 @@ test("Play and replay a bounded cue without losing the search", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "clip-context-seconds",
+      JSON.stringify({ before: 2, after: 2 }),
+    ),
+  );
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
   const box = page.getByRole("searchbox", { name: "Search subtitles" });
@@ -1188,8 +1351,8 @@ test("Clip settings persist independent context, clamp to the recording and rese
   await settings.click();
   const before = page.getByLabel("Seconds before match");
   const after = page.getByLabel("Seconds after match");
-  await expect(before).toHaveValue("2");
-  await expect(after).toHaveValue("2");
+  await expect(before).toHaveValue("5");
+  await expect(after).toHaveValue("5");
   await before.fill("-1");
   await expect(before).toHaveAttribute("aria-invalid", "true");
   await before.fill("0.75");
@@ -1229,10 +1392,10 @@ test("Clip settings persist independent context, clamp to the recording and rese
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 800 });
   await settings.click();
-  await page.getByRole("button", { name: "Reset to 2 seconds" }).click();
+  await page.getByRole("button", { name: "Reset to 5 seconds" }).click();
   await page.reload();
-  await expect(before).toHaveValue("2");
-  await expect(after).toHaveValue("2");
+  await expect(before).toHaveValue("5");
+  await expect(after).toHaveValue("5");
   await before.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "../../.local/screens/clip-settings.png" });
 });
@@ -1462,9 +1625,9 @@ test("Measure all indexed intervals before paging and play the evidence", async 
   await expect(panel.getByRole("heading")).toHaveText("1 matching interval");
   await expect(panel.getByText("00:00:04.000 – 00:00:05.300")).toBeVisible();
   await panel.getByRole("button", { name: /Play clip/ }).click();
-  await expect(
-    page.getByRole("slider", { name: "Clip position" }),
-  ).toHaveAttribute("min", "2000");
+  const position = page.getByRole("slider", { name: "Clip position" });
+  await expect(position).toHaveAttribute("min", "0");
+  await expect(position).toHaveAttribute("max", "10300");
   await page.keyboard.press("Escape");
   await expect(panel).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });

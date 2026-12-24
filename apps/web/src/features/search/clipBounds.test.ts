@@ -5,11 +5,14 @@ import {
   saveContext,
   validSeconds,
   matchEnd,
+  matchAt,
+  groupFrames,
 } from "./clipBounds";
 
 const cue = { start_ms: 4000, end_ms: 5300 };
 const frame = { start_ms: 4000, clip_start_ms: 2000, end_ms: 8000 };
 const context = { before: 2, after: 2 };
+const defaults = { before: 5, after: 5 };
 const none = { before: 0, after: 0 };
 
 describe("Clip previews", () => {
@@ -18,8 +21,8 @@ describe("Clip previews", () => {
     localStorage.clear();
   });
 
-  it("uses two seconds by default and saves the two sides independently", () => {
-    expect(readContext()).toEqual(context);
+  it("uses five seconds by default and saves the two sides independently", () => {
+    expect(readContext()).toEqual(defaults);
     const custom = { before: 0, after: 0.125 };
     saveContext(custom);
     expect(readContext()).toEqual(custom);
@@ -37,11 +40,55 @@ describe("Clip previews", () => {
       .mockImplementationOnce(() => {
         throw new Error("disabled");
       });
-    for (let i = 0; i < 3; i++) expect(readContext()).toEqual(context);
+    for (let i = 0; i < 3; i++) expect(readContext()).toEqual(defaults);
     expect([60, 0.001, 0].every(validSeconds)).toBe(true);
     expect(
       [Infinity, NaN, -0.5, 60.001, 0.0001, "", null].some(validSeconds),
     ).toBe(false);
+  });
+
+  it("targets the measured frame within a half-open evidence interval", () => {
+    expect(matchAt({ ...cue, frame_ms: 5189 })).toBe(5189);
+    for (const frame_ms of [3999, 5300, 4100.5, NaN])
+      expect(matchAt({ ...cue, frame_ms })).toBe(4000);
+  });
+
+  it("plays close samples together while retaining the top anchor, separate recordings and later occurrences", () => {
+    const sample = (at: number, video_id = "a") => ({
+      video_id,
+      start_ms: at,
+      match_end_ms: at,
+      end_ms: at + 4000,
+    });
+    const rows = [
+      sample(6000),
+      sample(1500),
+      sample(6000, "b"),
+      sample(10000),
+      sample(14000),
+      sample(6000),
+    ];
+    const clips = groupFrames(rows);
+    expect(clips.map((h) => [h.video_id, matchAt(h), matchEnd(h)])).toEqual([
+      ["a", 6000, 6000],
+      ["b", 6000, 6000],
+      ["a", 14000, 14000],
+    ]);
+    expect(clipBounds(clips[0], context, 20000)).toEqual({
+      start: 0,
+      end: 12000,
+    });
+    expect(clipBounds(clips[0], none, 20000)).toEqual({
+      start: 1500,
+      end: 10000,
+    });
+    expect(rows[0]).toEqual(sample(6000));
+    expect(
+      groupFrames([
+        { ...cue, video_id: "a" },
+        { ...cue, video_id: "a", end_ms: 5800 },
+      ]),
+    ).toHaveLength(2);
   });
 
   it("clips context at both ends, keeping evidence and subsecond precision", () => {

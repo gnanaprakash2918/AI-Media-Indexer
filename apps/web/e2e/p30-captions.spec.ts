@@ -176,10 +176,11 @@ test("audio previews show overlapping multilingual cues, then clear them when ac
     });
   });
   let permitted = true;
+  let end = "10300";
   await page.route("**/videos/*/window?*", async (route) => {
     const params = new URL(route.request().url()).searchParams;
-    expect(params.get("start_ms")).toBe("2000");
-    expect(params.get("end_ms")).toBe("7300");
+    expect(params.get("start_ms")).toBe("0");
+    expect(params.get("end_ms")).toBe(end);
     await route.fulfill(
       permitted
         ? {
@@ -215,6 +216,12 @@ test("audio previews show overlapping multilingual cues, then clear them when ac
     "lang",
     "ar",
   );
+  end = "14000";
+  const expanded = page.waitForResponse("**/window?*end_ms=14000");
+  await dialog.getByRole("button", { name: "Full recording" }).click();
+  await expanded;
+  await dialog.getByRole("button", { name: "Pause clip" }).click();
+  await expect(dialog.locator(".caption span")).toHaveCount(2);
   const toggle = dialog.getByRole("button", { name: "Captions", exact: true });
   await toggle.click();
   permitted = false;
