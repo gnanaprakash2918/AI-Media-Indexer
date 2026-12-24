@@ -44,6 +44,19 @@ async def test_model_operation_checks_owner_approval_and_busy_state(workspace, m
     assert "private filesystem path" not in str(info)
 
 
+def test_settings_urls_identify_the_primary_model_and_never_a_shared_dependency(workspace):
+    from tools import model_settings as manager
+
+    choices = manager.options()
+    urls = [item["url"] for item in choices.values() if item["url"]]
+    assert len(urls) == len(set(urls))
+    for clip in ("gemma", "qwen"):
+        url = manager.HF + setup.clip_models.MODELS[clip]["model"]
+        assert manager.resolve("clip/" + clip, url)["key"] == "clip/" + clip
+        with pytest.raises(ValueError):
+            manager.resolve("clip/" + clip, choices["clip-rerank"]["url"])
+
+
 def test_settings_only_downloads_named_pinned_releases(workspace, monkeypatch):
     from tools import model_settings as manager
     from tools import query_faces

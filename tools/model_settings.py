@@ -111,13 +111,19 @@ def options():
             for k in missing
             for name, spec in bundles[k].files.items()
         ]
+        # Resolve the selected model itself. Several choices may share the
+        # image encoder or reranker, neither should identify a clip encoder.
+        primary = {
+            "face/main": "comparison",
+            "face/hybrid": "edgeface",
+            "voice/eres2net": "voice",
+            "voice/wespeaker": "wespeaker",
+        }.get(key, key.replace("/", "-"))
         choices[key] = {
             "key": key,
             "task": task,
             "name": label,
-            "url": None
-            if key in ("voice/hybrid", "face/query-decompose")
-            else next((urls[k] for k in reversed(required) if k in urls), None),
+            "url": urls.get(primary),
             "sources": [urls[k] for k in required if k in urls],
             "active": active,
             "saved": saved,
