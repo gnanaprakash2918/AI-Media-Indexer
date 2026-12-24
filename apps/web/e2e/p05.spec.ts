@@ -23,6 +23,60 @@ test("skip navigation focuses the workspace without changing history", async ({
   await expect(page.locator("main :focus")).toHaveCount(1);
 });
 
+test("workspace motion follows navigation, native focus and reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    document.addEventListener("animationstart", (event) => {
+      const root = document.documentElement;
+      root.dataset.effects =
+        (root.dataset.effects ?? "") + event.animationName + " ";
+    });
+    document.addEventListener("transitionrun", (event) => {
+      if (
+        event.target instanceof HTMLDialogElement &&
+        event.propertyName === "translate"
+      )
+        document.documentElement.dataset.drawer = event.target.open
+          ? "opening"
+          : "closing";
+    });
+  });
+  await enter(page);
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-effects", /mark-scan/);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search subtitles" }),
+  ).toBeVisible();
+  await expect(root).toHaveAttribute("data-effects", /surface-enter/);
+  await page.setViewportSize({ width: 375, height: 750 });
+  const toggle = page.getByRole("button", { name: "Open navigation" });
+  await toggle.click();
+  await expect(root).toHaveAttribute("data-drawer", "opening");
+  await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(root).toHaveAttribute("data-drawer", "closing");
+  await expect(toggle).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    document.documentElement.dataset.effects = "";
+    document.documentElement.dataset.drawer = "";
+  });
+  await toggle.click();
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(root).toHaveAttribute("data-effects", "");
+  await expect(root).toHaveAttribute("data-drawer", "");
+  const grid = page.getByRole("button", { name: "Grid view" });
+  await grid.hover();
+  await page.mouse.down();
+  await expect(grid).toHaveCSS("translate", "none");
+  await expect(grid).toHaveCSS("transform", "none");
+  await page.mouse.up();
+});
+
 test("expired sessions clear the workspace even when the event stream is down", async ({
   page,
 }) => {

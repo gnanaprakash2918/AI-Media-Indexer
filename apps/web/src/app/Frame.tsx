@@ -28,7 +28,30 @@ import "./workspace.css";
 function Brand() {
   return (
     <Link to="/" className="brand" aria-label="AI Media Indexer">
-      <img width="27" height="27" src="/indexer.svg" alt="" />
+      <svg
+        className="brand-mark"
+        width="27"
+        height="27"
+        viewBox="0 0 32 32"
+        aria-hidden="true"
+      >
+        <rect width="32" height="32" rx="9" fill="#939aff" />
+        <path
+          className="mark-frame"
+          d="M6 11V6h5m10 0h5v5m0 10v5h-5M11 26H6v-5"
+          fill="none"
+          stroke="#0d1028"
+          strokeWidth="2.25"
+          strokeLinejoin="round"
+        />
+        <path d="M12 9.5v13L23 16z" fill="#0d1028" />
+        <path
+          className="mark-beam"
+          d="M16 4v24"
+          stroke="white"
+          strokeWidth="2"
+        />
+      </svg>
       <span>AI Media Indexer</span>
     </Link>
   );

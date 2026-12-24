@@ -20,6 +20,8 @@
   --danger: #ffa09d;
   --r-control: 9px;
   --r-card: 14px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --surface-in: surface-enter 160ms var(--ease-out);
   --font: "Inter Variable", system-ui, "Noto Sans", sans-serif;
   --mono: ui-monospace, "Cascadia Mono", monospace;
   font-synthesis: none;
@@ -103,7 +105,8 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  dialog::backdrop {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;

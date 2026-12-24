@@ -3,7 +3,13 @@ import { ViewHistory } from "./ViewHistory";
 import { log } from "../telemetry";
 import { lazy, Suspense, useEffect, useRef, useMemo, useState } from "react";
 import { OpenTrackSearch } from "../features/search/TrackIdentity";
-import { Navigate, Routes, Route, useNavigate } from "react-router-dom";
+import {
+  Navigate,
+  Routes,
+  Route,
+  useNavigate,
+  useNavigationType,
+} from "react-router-dom";
 import {
   client,
   type Library as LibraryInfo,
@@ -100,6 +106,7 @@ export function Workspace({
   );
   const search = useRef<SearchState | null>(null);
   const navigate = useNavigate();
+  const navigation = useNavigationType();
   const [controller] = useState(() => new AbortController());
   const prefix = "/libraries/" + library.id;
   const root = "/l/" + library.id;
@@ -153,8 +160,8 @@ export function Workspace({
     };
   }, [controller, prefix, invalidate, recheck, library.epoch, changeKey]);
   const routes = (
-    <div className="work-pane">
-      <Suspense fallback={<p role="status">Loading workspace…</p>}>
+    <Suspense fallback={<p role="status">Loading workspace…</p>}>
+      <div className="work-pane" data-navigation={navigation}>
         <Routes>
           <Route
             path="/l/:id"
@@ -314,8 +321,8 @@ export function Workspace({
             element={<p>This feature is unavailable in this profile.</p>}
           />
         </Routes>
-      </Suspense>
-    </div>
+      </div>
+    </Suspense>
   );
   return (
     <OpenTrackSearch.Provider

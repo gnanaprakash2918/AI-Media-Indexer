@@ -2,6 +2,9 @@
 .work-pane {
   min-width: 0;
 }
+.work-pane[data-navigation="PUSH"] {
+  animation: var(--surface-in);
+}
 .desk {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
@@ -48,7 +51,38 @@ dialog.side {
   max-height: 100dvh;
 }
 dialog.side::backdrop {
-  background: #030410ad;
+  background: rgb(3 4 16 / 45%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.side,
+  dialog.side::backdrop {
+    --slide-time: 140ms;
+    transition:
+      translate var(--slide-time) var(--ease-out),
+      opacity 150ms ease-out,
+      display var(--slide-time) allow-discrete,
+      overlay var(--slide-time) allow-discrete;
+  }
+  dialog.side[open],
+  dialog.side[open]::backdrop {
+    --slide-time: 220ms;
+  }
+  dialog.side:not([open]) {
+    pointer-events: none;
+    translate: -100% 0;
+  }
+  dialog.side:not([open])::backdrop {
+    opacity: 0;
+    pointer-events: none;
+  }
+  @starting-style {
+    dialog.side[open] {
+      translate: -100% 0;
+    }
+    dialog.side[open]::backdrop {
+      opacity: 0;
+    }
+  }
 }
 body:has(.side[open]) {
   overflow: hidden;
@@ -79,6 +113,47 @@ body:has(.side[open]) {
   background-clip: text;
   color: transparent;
 }
+.brand-mark {
+  flex-shrink: 0;
+}
+.mark-beam {
+  opacity: 0;
+}
+.mark-frame {
+  transform-origin: center;
+  transition: transform 220ms var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .side .mark-frame {
+    animation: mark-focus 520ms var(--ease-out);
+  }
+  .side .mark-beam {
+    animation: mark-scan 580ms var(--ease-out);
+  }
+  .brand:is(:hover, :focus-visible) .mark-frame {
+    transform: scale(1.16);
+  }
+}
+@keyframes mark-focus {
+  from {
+    transform: scale(1.35);
+  }
+  58% {
+    transform: scale(0.9);
+  }
+}
+@keyframes mark-scan {
+  from {
+    transform: translateX(-13px);
+  }
+  20%,
+  65% {
+    opacity: 0.88;
+  }
+  to {
+    transform: translateX(13px);
+  }
+}
 .side nav {
   display: grid;
   padding: 12px;
@@ -105,7 +180,9 @@ body:has(.side[open]) {
   font-weight: 540;
   padding: 9px 16px;
   border-radius: 28px;
-  transition: background 0.14s;
+  transition:
+    background-color 120ms,
+    color 120ms;
 }
 .side nav svg {
   width: 19px;
@@ -243,7 +320,7 @@ body:has(.side[open]) {
     font-size: 15px;
     gap: 7px;
   }
-  .topbar .brand img {
+  .topbar .brand-mark {
     width: 23px;
     height: 23px;
   }
