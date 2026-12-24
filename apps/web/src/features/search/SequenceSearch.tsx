@@ -108,17 +108,11 @@ export function SequenceSearch({
   const [pending, wait] = useState(false);
   const [error, warn] = useState(false);
   const controller = useRef<AbortController | null>(null);
-  const [submitted, remember] = useViewState(
-    "sequence.submitted" + video,
-    false,
-  );
   useEffect(() => {
-    if (submitted && !result) void submit();
     return () => controller.current?.abort();
   }, []);
   function reset() {
     activity.clear();
-    remember(false);
     controller.current?.abort();
     wait(false);
     show(undefined);
@@ -126,7 +120,6 @@ export function SequenceSearch({
   }
   async function submit() {
     reset();
-    remember(true);
     const request = (controller.current = new AbortController());
     activity.start("sequence");
     wait(true);
@@ -141,7 +134,6 @@ export function SequenceSearch({
       }
     } catch {
       if (!request.signal.aborted) {
-        remember(false);
         activity.finish();
         warn(true);
       }

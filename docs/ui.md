@@ -57,6 +57,8 @@ After the core index commits, selected analyses run in parallel. Each card shows
 
 In **All media** and **Scene + speech**, choose Fast or Accurate in **Mode**. Switching presets stops a running search and keeps the draft, recording and language. Press Enter to search again.
 
+Opening **Search** from the sidebar restores your recent results for the same view without running the query again. If results have expired, the draft stays ready to submit. Press Enter or choose **Find moments** to fetch fresh results. **Run saved search** and **Find clips** explicitly start searches.
+
 - **Fast** is the default. It ranks the indexed evidence and can compare close frames locally.
 - **Accurate** checks scene descriptions and questions with the local AI. It can try one revised search if the first evidence is weak. The original question, reviewed names and selected recording stay fixed. The animated display follows the server as it retrieves, checks and revisits evidence. Open **Search activity** for the event times. A supported answer links to its source. If verification is unavailable, review any suggested clips manually. Exact phrases, counts and label filters retain their direct lookups.
 - **All matching transcript cues** switches to **Transcript** and checks every matching cue before showing up to 20 results. Select **Fast** to return to **All media**. If you started on **Transcript**, both transcript presets stay there.

@@ -333,7 +333,7 @@ export function Workspace({
           mode: "fast",
           language: "",
         };
-        navigate(root + "/search", { state: { fresh: true } });
+        navigate(root + "/search", { state: { fresh: true, findTrack: true } });
       }}
     >
       <RecordingAccess.Provider

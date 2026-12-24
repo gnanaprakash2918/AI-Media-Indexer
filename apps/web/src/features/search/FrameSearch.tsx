@@ -80,13 +80,8 @@ export function FrameSearch({
   const [query, setQuery] = useViewState(slot + ".query" + video, () =>
     initial.replace(/["“”]/g, "").slice(0, 160),
   );
-  const [submitted, remember] = useViewState(
-    slot + ".submitted" + video,
-    false,
-  );
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (submitted && !result) void search();
     return () => active.current?.abort();
   }, []);
   const [result, setResult] = useSearchResult<VisualResult | ClipResult>(
@@ -99,7 +94,6 @@ export function FrameSearch({
   function reset() {
     active.current?.abort();
     activity.clear();
-    remember(false);
     wait(false);
     warn("");
     setResult(undefined);
@@ -108,7 +102,6 @@ export function FrameSearch({
     active.current?.abort();
     activity.start(slot);
     const ac = (active.current = new AbortController());
-    remember(true);
     wait(true);
     warn("");
     setResult(undefined);
@@ -123,7 +116,6 @@ export function FrameSearch({
       }
     } catch (e) {
       if (!ac.signal.aborted) {
-        remember(false);
         activity.finish();
         warn(
           !clips

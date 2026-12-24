@@ -202,7 +202,65 @@ test("track pages retain the submitted track ID and recording", async ({
   await expect(clips).toContainText("Track page one");
   await returnToSearch();
   await expect(clips).toContainText("Track page one");
-  expect(requested).toEqual([0, 20, 20, 0, 0]);
+  expect(requested).toEqual([0, 20, 0]);
+});
+
+test("opening Search never resubmits Accurate, frame, clip or sequence requests", async ({
+  page,
+}) => {
+  await enter(page);
+  const nav = (name: string) =>
+    page.getByRole("link", { name, exact: true }).click();
+  const queries: string[] = [];
+  await page.route(
+    /\/api\/v1\/libraries\/[^/]+\/search(\/(frames|clips|sequence))?$/,
+    (route) => {
+      const request = route.request();
+      queries.push(
+        request.postDataJSON().mode ?? request.url().split("/").pop(),
+      );
+      return route.fulfill({
+        json: {
+          items: [],
+          citations: [],
+          state: "complete",
+          frame_count: 0,
+          clip_count: 0,
+        },
+      });
+    },
+  );
+  await nav("Search");
+  for (const tab of ["All media", "Video frames", "Video clips", "Sequence"]) {
+    await page.getByRole("button", { name: tab, exact: true }).click();
+    if (tab === "All media") {
+      await page.getByLabel("Mode", { exact: true }).selectOption("accurate");
+      await page
+        .getByRole("searchbox", { name: /Search subtitles/ })
+        .fill("women walking under an umbrella");
+      await page.getByRole("button", { name: "Find moments" }).click();
+    } else if (tab === "Sequence") {
+      await page.getByLabel("First description").fill("rain");
+      await page.getByLabel("Then description").fill("umbrella");
+      await page.getByRole("button", { name: "Find sequences" }).click();
+    } else {
+      const field = page.getByLabel(
+        tab === "Video frames" ? "Describe a scene" : "Describe an action",
+      );
+      await field.fill("umbrella");
+      await field.press("Enter");
+    }
+    const activity = page.getByRole("region", { name: "Search activity" });
+    await expect(activity).toBeVisible();
+    await expect(
+      activity.getByRole("button", { name: "Stop search" }),
+    ).toHaveCount(0);
+    await nav("Jobs");
+    await expect(activity).toHaveCount(0);
+    await nav("Search");
+    await expect(activity).toBeVisible();
+  }
+  expect(queries).toEqual(["accurate", "frames", "clips", "sequence"]);
 });
 
 test("one progressive search returns a final result on the same request", async ({

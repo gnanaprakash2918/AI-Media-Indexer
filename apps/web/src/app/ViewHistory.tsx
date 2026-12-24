@@ -29,8 +29,7 @@ export function HistoryScope({ children }: { children: ReactNode }) {
   );
 }
 
-// Only controls may be copied to another view. Never persist private data
-// in a URL, history.state or browser storage.
+// Never persist private data in a URL, history.state or browser storage.
 export function useForgetPage() {
   const entries = useContext(HistoryEntries);
   const view = useContext(View);
@@ -43,8 +42,8 @@ export function useForgetPage() {
     });
 }
 
-// A completed search belongs to one history entry, including the original
-// index snapshot. Never use it to answer a new submission or a sidebar visit.
+// A restored snapshot only describes a completed search with the same input.
+// New submissions always clear the old result before fetching.
 export function useSearchResult<T>(slot: string, input = "", keep = true) {
   const view = useContext(View);
   const pair = useState<T | undefined>(() => {
@@ -143,7 +142,11 @@ export function ViewHistory({
               ? origin.url
               : undefined,
           fields: new Map(previous?.fields),
-          results: new Map(),
+          // A sidebar visit to the same search restores the workspace without
+          // starting inference. Explicit new views have no previous entry.
+          results: new Map(
+            path.endsWith("/search") ? previous?.results : undefined,
+          ),
           scroll: previous?.scroll ?? 0,
         }
       }

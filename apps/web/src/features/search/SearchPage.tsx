@@ -8,7 +8,11 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { AgentEvidence } from "../tools/AgentEvidence";
 import type { components } from "../../api/generated";
-import { useSearchResult, useViewState } from "../../app/ViewHistory";
+import {
+  useRestoredView,
+  useSearchResult,
+  useViewState,
+} from "../../app/ViewHistory";
 import { MeasuredResults, type Measurement } from "./MeasuredResults";
 import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
@@ -119,6 +123,7 @@ export function SearchPage({
   const location = useLocation();
   const { review } = useContext(RecordingAccess);
   const requested = params.get("source");
+  const restored = useRestoredView("submitted");
   const [submittedSearch, setSubmittedSearch] =
     useViewState<SearchState | null>(
       "submitted",
@@ -262,16 +267,10 @@ export function SearchPage({
       .catch(() => {
         if (!controller.signal.aborted) setNotice("Saved searches unavailable");
       });
-    if (
-      !response &&
-      submittedSearch &&
-      (tab === "All media" || onlyText || combined)
-    )
-      void submit(
-        submittedSearch,
-        submittedSearch.offset ?? 0,
-        submittedSearch.limit,
-      );
+    // Only an explicit Find clips action starts a query on navigation.
+    // A missing or invalidated snapshot leaves the fields ready for submission.
+    if (location.state?.findTrack && !restored && submittedSearch)
+      void submit(submittedSearch);
     return () => {
       controller.abort();
       request.current.abort();
