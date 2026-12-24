@@ -3,6 +3,31 @@ import pytest
 from eval.score import evaluate
 
 
+def test_review_budget_measures_distinct_exact_occurrences_at_sample_ticks():
+    from eval.hybrid import measure
+
+    spans = [(0, 500), (1000, 1200)]
+    assert measure([0, 50, 500], spans) == (True, 1)
+    assert measure([500, 1000, 1200], spans) == (False, 1)
+    assert measure([499, 1000], spans) == (True, 2)
+    assert measure([], spans) == (False, 0)
+
+
+def test_hybrid_benchmark_uses_the_identical_first_pass_for_both_modes(monkeypatch):
+    from uuid import uuid4
+
+    from eval.hybrid import candidates
+    from indexer.db.session import settings
+    from indexer.search.timeline import Scene, Timeline
+
+    video, chapter = uuid4(), uuid4()
+    timeline = Timeline([Scene(chapter, uuid4(), a, b, (a,)) for a, b in [(0, 6000), (6000, 7000)]])
+    monkeypatch.setattr(settings, "visual_review_budget", 2)
+    frames = [(0, 0.9), (5000, 0.8), (6000, 0.7)]
+    assert candidates(video, 7000, frames, None) == [0, 5000]
+    assert candidates(video, 7000, frames, timeline) == [0, 6000]
+
+
 def test_unique_hits():
     def hit(video, start=0):
         return {"video_id": video, "revision_id": "r1", "start_ms": start, "end_ms": start + 1000}

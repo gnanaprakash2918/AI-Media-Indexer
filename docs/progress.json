@@ -1020,13 +1020,13 @@
             "tests/test_p34_inventory.py"
           ],
           "exit": 0,
-          "seconds": 3.219
+          "seconds": 3.5
         }
       ],
       "blocked_by": [
         "Static coverage leaves 34 open signatures, 87 partial mappings and three out of the local profile. Runtime parity, independent action labels, locked human labels and live qualification remain open."
       ],
-      "revision_or_diff_id": "318f05dd6d97068228d6bfb4911198ab35d028fc2662c7dc7a86a16b04b7cdc7",
+      "revision_or_diff_id": "e3d22d4a6c8a3f5f829b9f8b0159ab5c84daa73e03279f5bb03b40bab79d553e",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {

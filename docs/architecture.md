@@ -340,6 +340,8 @@ The current playback response exposes a zero-based map for the full duration. Fr
 
 Accurate visual search uses the same retrieval channels with or without the reranker. A requested sound can supply its own interval inside a longer caption. On the final authorization pass, [track queries](../src/indexer/search/track_queries.py) also collect up to three examples per channel for the matched frame tick or interval. These face, voice and sound examples describe temporal overlap only. They never add ranking votes for incidental nearby activity.
 
+The [hybrid retrieval comparison](hybrid-retrieval.md) explains how Accurate and clip search use the corrected timeline. Accurate retains the leading Fast frame and allocates later review slots using multimodal ranks, event peaks and keyframe means. Motion checks stay inside known event bounds. The clip endpoint uses event membership to prioritize different windows before verifying the original frame sequences.
+
 Combined search bounds auxiliary lookups to 100 matching intervals per kind and shortens long semantic descriptions to 160 characters. Inspect `state`, `coverage.complete_for_indexed_scope`, `missing`, `limited_channels` and unindexed counts where present. The accepted `exhaustive` mode field alone provides no guarantee that every channel was scanned. Zero matches describe the searched evidence only.
 
 ### Ask, graph and saved context
