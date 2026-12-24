@@ -19,6 +19,10 @@
   line-height: 1.6;
   text-wrap: balance;
 }
+.search-page .index-summary a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .search-page.showing {
   margin-top: 10px;
 }
@@ -184,11 +188,24 @@
 }
 @media (max-width: 700px) {
   .search-page {
-    margin-block: 24px;
+    margin-top: 8px;
+  }
+  .search-page .search-heading {
+    font-size: clamp(20px, 6.4vw, 30px);
   }
   .search-heading + p {
     font-size: 14px;
-    margin-bottom: 24px;
+    margin: 10px 0 16px;
+  }
+  .search-page .search-modes {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .search-modes button,
+  .search-modes .track-link {
+    min-height: 44px;
+    font-size: 13px;
+    padding-inline: 10px;
   }
   .search-field {
     gap: 10px;

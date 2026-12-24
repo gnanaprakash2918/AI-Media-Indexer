@@ -1,6 +1,29 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { enter, review } from "./studio";
+
+test("search is reachable above the fold and its coverage link is distinguishable", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const inspect = page.getByRole("link", { name: "Inspect index" });
+  await expect(inspect).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: width === 375 ? 667 : 840 });
+    await expect
+      .soft(page.getByRole("searchbox", { name: "Search subtitles" }))
+      .toBeInViewport({ ratio: 1, timeout: 2000 });
+    const scan = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+      .analyze();
+    expect
+      .soft(scan.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]))
+      .toEqual([]);
+  }
+});
+
 test("keyboard access, review layout and contrast", async ({ page }) => {
   await enter(page);
   await review(page);
