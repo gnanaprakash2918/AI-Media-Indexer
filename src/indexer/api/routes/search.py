@@ -28,6 +28,7 @@ from indexer.providers.local import enabled, image_space
 from indexer.search import explain, rerank
 from indexer.search.aggregate import parse_measure
 from indexer.search.cues import latest_edits, projected_revision, projected_text
+from indexer.search.nearby import Nearby
 from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
@@ -48,6 +49,7 @@ class Search(Contract):
     query: str = Field(min_length=1, max_length=4096)
     language: str = "und"
     mode: Literal["fast", "accurate", "exhaustive"] = "fast"
+    rerank: bool = Field(default=True, strict=True)
     filters: Filters = Filters()
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=20, ge=1, le=100)
@@ -246,11 +248,13 @@ async def search_events(body, user, db, request=None):
 
 
 async def collected(body, user, db, stream=None, request=None):
-    result = await _search(body, user, db, stream, request)
+    nearby = Nearby()
+    result = await _search(body, user, db, stream, request, nearby.capture)
     retrieval = result.get("retrieval") or {}
     if (
         request is not None
         and body.mode == "fast"
+        and body.rerank
         and not body.filters.channels
         and result.get("snapshot")
         and retrieval.get("items")
@@ -273,6 +277,21 @@ async def collected(body, user, db, stream=None, request=None):
                 db,
                 preview,
             )
+    if nearby.frames and nearby.generation:
+        if db.in_transaction():
+            suggestions = await nearby.review(db, user)
+        elif request is not None:
+            from indexer.api.deps import request_engine
+
+            from .agent import renew
+
+            async with request_engine(request).begin() as fresh:
+                await renew(fresh, request, user, nearby.generation)
+                suggestions = await nearby.review(fresh, user)
+        else:
+            suggestions = []
+        if suggestions:
+            result["nearby"] = suggestions
     emit(
         "search.complete",
         mode=body.mode,
@@ -286,7 +305,7 @@ async def collected(body, user, db, stream=None, request=None):
     return result
 
 
-async def _search(body, user, db, stream=None, request=None):
+async def _search(body, user, db, stream=None, request=None, capture=None):
     from . import agent, compound
     from .measure import measure
     from .tracks import overlap_clips, query_matches, track_query
@@ -390,11 +409,11 @@ async def _search(body, user, db, stream=None, request=None):
                 db, user, subject, filters.video_ids
             )
         if use_agent:
-            return await agent.accurate_search(body, request, user, db, report, subject)
+            return await agent.accurate_search(body, request, user, db, report, subject, capture)
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
-    rescore = text_only and lookup.kind == "terms" and body.mode == "fast"
+    rescore = body.rerank and text_only and lookup.kind == "terms" and body.mode == "fast"
     request = (
         body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
         if rescore
@@ -449,6 +468,8 @@ async def _search(body, user, db, stream=None, request=None):
         require_overlap=bool(lookup.visual),
         progress=report,
         subject=subject,
+        capture=capture,
+        use_reranker=body.rerank,
     )
     if subject and subject.quoted and not ranked.get("person"):
         raise HTTPException(422, "Use a reviewed voice label with a quoted phrase")
@@ -594,7 +615,7 @@ async def transcript_matches(body, user, db, lookup):
     citations: list[dict] = []
     partial = False
     exhaustive = body.mode == "exhaustive"
-    score_all = exhaustive and lookup.kind == "terms"
+    score_all = body.rerank and exhaustive and lookup.kind == "terms"
     count = 0
     best: list[tuple[dict, dict]] = []
 

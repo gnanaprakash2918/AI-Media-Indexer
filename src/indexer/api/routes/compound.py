@@ -125,7 +125,7 @@ async def score_frames(db, user, source, spans, features):
     return scored, len(samples)
 
 
-def ranked(rows, facets, limit):
+def ranked(rows, facets, limit, *, use_reranker=True):
     # Label and time restrictions are gates. Each independent visual clause votes
     # once. An uncorroborated visual suggestion never qualifies as a verified hit.
     pool = []
@@ -170,7 +170,8 @@ def ranked(rows, facets, limit):
         item["explanation"] = dict(explanation, reason="compound", confidence=1)
         output.append(item)
     output.sort(key=lambda x: (-x["rank_score"], x["frame_ms"], x["id"]))
-    rerank.balance(output)
+    if use_reranker:
+        rerank.balance(output)
     result: list[dict] = []
     for item in output:
         if any(
@@ -195,7 +196,9 @@ async def eligible_sources(db, user, candidates):
 
 
 @tracked
-async def retrieve(db, user, plan, *, video_ids=(), language=None, limit=12, vectors=None):
+async def retrieve(
+    db, user, plan, *, video_ids=(), language=None, limit=12, vectors=None, use_reranker=True
+):
     generation = await snapshot(db, user)
     missing = set()
     facets = plan.descriptions()
@@ -237,7 +240,7 @@ async def retrieve(db, user, plan, *, video_ids=(), language=None, limit=12, vec
                 missing.add("unindexed")
             rows.extend((source, ms, span, values) for ms, span, values in scored)
             frame_count += len(scored)
-    hits = ranked(rows, facets, limit)
+    hits = ranked(rows, facets, limit, use_reranker=use_reranker)
     emit(
         "search.joint",
         logging.WARNING if missing else logging.INFO,
@@ -271,6 +274,7 @@ async def search(db, user, plan, body):
         video_ids=body.filters.video_ids,
         language=body.filters.language,
         limit=body.limit,
+        use_reranker=body.rerank,
     )
     return {
         "items": [],
@@ -342,7 +346,10 @@ async def ask(db, user, request, body, plan, model):
     report(body, "agent_retrieve")
     generation = await snapshot(db, user)
     ids = (body.video_id,) if body.video_id else ()
-    result, vectors = await retrieve(db, user, plan, video_ids=ids, limit=9)
+    use_reranker = getattr(body, "rerank", True)
+    result, vectors = await retrieve(
+        db, user, plan, video_ids=ids, limit=9, use_reranker=use_reranker
+    )
     items = result["items"]
     steps = [{"tool": "plan", "result": "compound"}, {"tool": "retrieve", "count": len(items)}]
     limitations = set(result["missing"]) | {"labels"}
@@ -392,7 +399,15 @@ async def ask(db, user, request, body, plan, model):
         )
         async with engine.begin() as fresh_db:
             await renew(fresh_db, request, user, generation)
-            fresh, _ = await retrieve(fresh_db, user, plan, video_ids=ids, limit=9, vectors=vectors)
+            fresh, _ = await retrieve(
+                fresh_db,
+                user,
+                plan,
+                video_ids=ids,
+                limit=9,
+                vectors=vectors,
+                use_reranker=use_reranker,
+            )
             if fresh != result:
                 raise HTTPException(409)
     else:

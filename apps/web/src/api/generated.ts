@@ -1316,6 +1316,11 @@ export interface components {
             /** Query */
             query: string;
             /**
+             * Rerank
+             * @default true
+             */
+            rerank: boolean;
+            /**
              * Transcript Only
              * @default false
              */
@@ -1658,6 +1663,11 @@ export interface components {
             offset: number;
             /** Query */
             query: string;
+            /**
+             * Rerank
+             * @default true
+             */
+            rerank: boolean;
         };
         /** Segment */
         Segment: {

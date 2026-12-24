@@ -72,6 +72,8 @@ class SearchQuestion(Question):
     subject: Person | None
     progress: Callable[[str], None]
     limit: int
+    capture: Callable | None
+    rerank: bool
 
 
 def report(body, stage):
@@ -145,7 +147,7 @@ async def has_named_track(db, user, subject, ids):
     return False
 
 
-async def accurate_search(body, request, user, db, progress, subject):
+async def accurate_search(body, request, user, db, progress, subject, capture=None):
     """Share the bounded agent loop without exposing its internal evidence handles."""
     from uuid import uuid4
 
@@ -157,6 +159,8 @@ async def accurate_search(body, request, user, db, progress, subject):
         subject=subject,
         progress=progress,
         limit=body.limit,
+        capture=capture,
+        rerank=body.rerank,
     )
     reviewed_result = await ask(question, request, user, db)
     # /search has no FastAPI response model. Apply the same allowlist as
@@ -322,7 +326,11 @@ async def retrieve(db, user, body, action, query, generation):
                 video_ids=ids,
                 subject=subject,
                 limit=9,
+                use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
                 progress=progress,
+                capture=body.capture
+                if isinstance(body, SearchQuestion) and query == action.query
+                else None,
             )
             missing.update(result["missing"])
             if result.get("limited_channels") or result["has_more"]:
@@ -433,6 +441,7 @@ async def retrieve(db, user, body, action, query, generation):
         literal=literal,
         limit=24,
         require_overlap=intent == "paired",
+        use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
         **({"visual_prompt": query} if len(query) > 160 and intent == "visual" else {}),
         progress=progress,
     )

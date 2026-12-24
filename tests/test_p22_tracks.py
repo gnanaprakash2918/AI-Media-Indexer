@@ -150,6 +150,56 @@ def test_same_name_requires_same_recording_and_actual_intersection():
     assert not combine(sources, events=events, person=parse("Alex speaking about planes on screen"))
 
 
+def test_earliest_matching_labels_cannot_displace_a_stronger_visual_match():
+    from indexer.search.people import parse
+
+    frames = [(n * 1000, n / 10) for n in range(1, 5)]
+    events = [
+        {
+            "kind": "face",
+            "video_id": "one",
+            "label": "River and Sam",
+            "start_ms": at,
+            "end_ms": at + 500,
+            "observed": {at},
+            "faces": [{"text": name, "fragment_id": uuid4()} for name in ("River", "Sam")],
+        }
+        for at, _ in frames
+    ]
+    hits = combine(
+        [("one", "Test", 5000, [], frames, [])],
+        events=events,
+        person=parse("River and Sam waving"),
+        limit=2,
+    )
+    assert [h["matches"]["frame"]["at"] for h in hits] == [4000, 3000]
+
+
+def test_long_shared_interval_keeps_distinct_peaks_without_a_duplicate_or_gap():
+    from indexer.search.people import parse
+
+    pair = {
+        "video_id": "one",
+        "kind": "face",
+        "label": "River and Sam",
+        "start_ms": 0,
+        "end_ms": 12000,
+        "observed": {1000, 1050, 7500, 9500},
+        "faces": [{"text": name, "fragment_id": uuid4()} for name in ("River", "Sam")],
+    }
+    frames = [(1000, 0.8), (1050, 0.79), (4400, 1.0), (7500, 0.9), (9500, -0.2)]
+    rows = combine(
+        [("one", "Fixture", 12000, [], frames, [])],
+        events=[pair],
+        person=parse("River and Sam waving"),
+    )
+    assert [r["matches"]["frame"]["at"] for r in rows] == [7500, 1000]
+    assert rows[0]["id"] != rows[1]["id"]
+    assert rows[1]["end_ms"] <= rows[0]["start_ms"]
+    for row in rows:
+        assert row["start_ms"] <= row["matches"]["face"]["at"] < row["end_ms"]
+
+
 async def populate(db, user, scope, revisions):
     jobs = [uuid4() for _ in revisions]
     tracks = [uuid4() for _ in revisions]
@@ -655,6 +705,97 @@ async def subtitle_window(search_catalog, named_tracks):
         )
     )
     return cue
+
+
+@pytest.mark.parametrize("mode", ["fast", "accurate"])
+async def test_nearby_scene_is_only_manual_review_with_recent_shared_evidence(
+    search_catalog, named_tracks, monkeypatch, mode
+):
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy import select
+
+    from indexer.api.routes import agent, search, similar
+
+    db, user, scope, _, videos, revisions = search_catalog
+    await named_tracks(1, "face", "Sam", 300, 1100)
+    later = await named_tracks(1, "face", "Sam", 2900, 3200)
+    await named_tracks(1, "face", "Alex Rivera", 3300, 3800)
+    rows = await db.execute(
+        select(t.fragments.c.id, t.fragments.c.start_ms)
+        .join(t.tracks)
+        .where(t.tracks.c.revision_id == revisions[1], t.tracks.c.kind == "face")
+    )
+    times = {200: [500], 300: [500], 2900: [3100], 3300: [3400]}
+    await db.execute(
+        t.detections.insert(),
+        [
+            dict(
+                **scope,
+                id=uuid4(),
+                fragment_id=f,
+                pts=ms,
+                box={"tb": [1, 1000]},
+                score=0.9,
+                status="observed",
+                **{"class": "face"},
+            )
+            for f, begin in rows
+            for ms in times[begin]
+        ],
+    )
+    monkeypatch.setattr(similar, "enabled", lambda *a: True)
+    monkeypatch.setattr(similar, "question_vector", AsyncMock(return_value="scene"))
+    frames = [(500, 0.43), (1700, 0.97), (3200, 0.88), (3700, 0.96)]
+    monkeypatch.setattr(similar, "visual_batch", AsyncMock(return_value={revisions[1]: frames}))
+    monkeypatch.setattr(agent.grounding, "available", lambda: False)
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    monkeypatch.setattr(agent, "hydrate", AsyncMock())
+
+    async def run(query="Alex and Sam waving", video=videos[1]):
+        return await search.search(
+            search.Search(query=query, mode=mode, filters=search.Filters(video_ids=(video,))),
+            user,
+            db,
+            request=SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+        )
+
+    result = await run()
+    hits = result["retrieval" if mode == "fast" else "agent"]["items"]
+    assert len(hits) == 1
+    assert (hits[0]["matches"]["frame"]["at"] if mode == "fast" else hits[0]["frame_ms"]) == 500
+    (hint,) = result["nearby"]
+    assert (hint["frame_ms"], hint["shared_ms"]) == (3200, 500)
+    assert hint["video_id"] == videos[1] and "confidence" not in hint
+    assert not result["answer"]
+    assert "rerank" in hits[0]["explanation"]
+    from indexer.api.routes import multimodal
+
+    refine = AsyncMock()
+    monkeypatch.setattr(multimodal, "refine", refine)
+    stages = []
+    direct = await search.collected(
+        search.Search(
+            query="Alex and Sam waving",
+            mode=mode,
+            rerank=False,
+            filters=search.Filters(video_ids=(videos[1],)),
+        ),
+        user,
+        db,
+        SimpleNamespace(report=stages.append),
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+    raw = direct["retrieval" if mode == "fast" else "agent"]["items"]
+    assert len(raw) == 1 and "rerank" not in raw[0]["explanation"]
+    assert "rerank" not in stages and "fusion" in stages
+    assert direct["nearby"] == result["nearby"]
+    refine.assert_not_awaited()
+    assert not (await run(video=videos[2])).get("nearby")
+    assert not (await run("Alex and Sam together")).get("nearby")
+    assert not (await run('show "Alex and Sam waving" during "missing"')).get("nearby")
+    await db.execute(t.tracks.update().where(t.tracks.c.id == later).values(label="Changed"))
+    assert not (await run()).get("nearby")
 
 
 async def test_pair_action_and_exact_caption_require_shared_time(

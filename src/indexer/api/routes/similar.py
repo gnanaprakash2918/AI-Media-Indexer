@@ -358,6 +358,8 @@ async def multimodal(
     progress=None,
     subject=None,
     visual_prompt=None,
+    capture=None,
+    use_reranker=True,
 ):
     def report(stage):
         if progress is not None:
@@ -548,6 +550,16 @@ async def multimodal(
                 visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
         if hits or texts or row.video in signal_videos:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
+    if (
+        capture
+        and person
+        and person.pair
+        and person.visual
+        and not person.topic
+        and not body.language
+        and visual is not None
+    ):
+        capture(await snapshot(db, user), person, events, sources)
     report("fusion")
     if person and unindexed:
         missing.add("visual")
@@ -564,7 +576,7 @@ async def multimodal(
     )
     for hit in ranked:
         hit["explanation"] = explain.combined(hit, require_overlap)
-    if not require_overlap and (not channels or "subtitle" in channels):
+    if use_reranker and not require_overlap and (not channels or "subtitle" in channels):
         if ranked:
             report("rerank")
         ranked = await rerank.rerank(plan.speech, ranked, language=body.language, limit=limit)

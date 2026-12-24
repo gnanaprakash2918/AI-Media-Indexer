@@ -27,11 +27,13 @@ def test_saved_definitions_are_private():
         "query": "a synthetic phrase",
         "language": "und",
         "mode": "fast",
+        "rerank": False,
         "video_id": "00000000-0000-0000-0000-000000000012",
         "transcript_only": True,
     }
     assert client.post(url, json=definition).status_code == 403
     entry = client.post(url, json=definition, headers=headers).json()
+    assert entry["rerank"] is False
     assert entry["video_id"] == definition["video_id"] and entry["transcript_only"]
     target = url + "/" + entry["id"]
 

@@ -473,6 +473,11 @@
             "title": "Query",
             "type": "string"
           },
+          "rerank": {
+            "default": true,
+            "title": "Rerank",
+            "type": "boolean"
+          },
           "transcript_only": {
             "default": false,
             "title": "Transcript Only",
@@ -1310,6 +1315,11 @@
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "rerank": {
+            "default": true,
+            "title": "Rerank",
+            "type": "boolean"
           }
         },
         "required": [

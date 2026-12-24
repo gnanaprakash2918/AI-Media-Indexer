@@ -148,6 +148,23 @@ def add_signal(matches, event):
         }
 
 
+def shared_peaks(frames, observed, start, end):
+    """Retain distinct moments in a long shared interval without adjacent duplicates."""
+    peaks: list[tuple[int, float]] = []
+    for at, value in sorted(frames, key=lambda sample: -sample[1]):
+        if value <= 0:
+            break
+        if at in observed and all(abs(at - tick) >= 3000 for tick, _ in peaks):
+            peaks.append((at, value))
+            if len(peaks) == 6:
+                break
+    peaks.sort()
+    for i, (at, value) in enumerate(peaks):
+        left = (peaks[i - 1][0] + at) // 2 if i else start
+        right = (at + peaks[i + 1][0]) // 2 if i + 1 < len(peaks) else end
+        yield left, right, at, value
+
+
 def named_moments(person, events, frames, cues, texts):
     ordered = sorted(frames)
     times = [at for at, _ in ordered]
@@ -183,6 +200,15 @@ def named_moments(person, events, frames, cues, texts):
         at = min(observed) if observed else start
         if person.visual:
             left, right = bisect_left(times, start), bisect_left(times, end)
+            if faces:
+                for a, b, tick, score in shared_peaks(ordered[left:right], observed, start, end):
+                    signals = {
+                        **matches,
+                        "face": dict(matches["face"], at=tick, end_ms=b, weight=0.0),
+                        "frame": {"at": tick, "score": score},
+                    }
+                    yield f"{uid}/frame/{tick}", a, b, cue.text if cue else None, signals
+                continue
             at, value = max(
                 (row for row in ordered[left:right] if observed is None or row[0] in observed),
                 key=lambda row: row[1],
@@ -333,7 +359,9 @@ def diverse(fused, groups, rankings, limit):
         "transcript",
     ):
         for key in rankings.get(channel, ()):
-            if key in scores:
+            # A hard filter has no ranking vote. Promoting its first
+            # chronological hit can silently evict a stronger scene.
+            if key in scores and vote_weight(groups[key]["matches"], channel) > 0:
                 order[key] = None
                 break
     # A high-scoring frame inside a caption competes in two lists. Reserve
