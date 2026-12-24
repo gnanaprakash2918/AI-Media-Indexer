@@ -64,6 +64,17 @@ def test_two_visual_subjects_keep_the_action_separate():
         assert plan.required == {"face"}
         assert plan.visual == "performing rituals"
     assert parse("Alex Rivera and Sam Lee together").pair == ("Alex Rivera", "Sam Lee")
+    for action in (
+        "kissing each other",
+        "kiss",
+        "are kissing",
+        "embracing",
+        "juggling orange balls",
+    ):
+        subjects = parse(f"river and sam {action}")
+        assert subjects.pair == ("river", "sam")
+        assert subjects.visual == action.removeprefix("are ")
+    assert parse("Alex Rivera and Sam Fleming").pair == ("Alex Rivera", "Sam Fleming")
     assert parse("alex and rivera and sam lee").pair == ("alex rivera", "sam lee")
     assert parse("alex and rivera and sam lee performing rituals").visual == "performing rituals"
     for query in ("alex rivera and sam lee", "alex & sam lee", "Alex Rivera and Sam"):
@@ -446,6 +457,24 @@ async def test_two_faces_are_a_filter_before_visual_ranking(
     assert short["retrieval"]["person"]["pair"] == ["Alex Rivera", "Sam"]
     assert short["retrieval"]["items"] == result["items"]
     assert encoded.pop() == "performing rituals"
+    for mode in ("fast", "accurate"):
+        body_with_action = search.Search(query="alex and sam kissing each other", mode=mode)
+        checked = await search.search(
+            body_with_action,
+            user,
+            db,
+            request=SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+        )
+        assert encoded.pop() == "kissing each other"
+        if mode == "fast":
+            assert checked["retrieval"]["person"]["pair"] == ["Alex Rivera", "Sam"]
+            assert checked["retrieval"]["person"]["visual"] == "kissing each other"
+        else:
+            assert checked["agent"]["strategy"] == "track"
+            assert (
+                checked["agent"]["answer"] is None and "verifier" in checked["agent"]["limitations"]
+            )
+            assert [row["frame_ms"] for row in checked["agent"]["items"]] == [2600, 700]
     assert encoded == ["performing rituals"]
     await db.execute(t.tracks.update().where(t.tracks.c.id == second).values(label="Changed"))
     with pytest.raises(HTTPException) as exc:

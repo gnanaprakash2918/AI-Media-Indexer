@@ -8,6 +8,8 @@ SPEECH = frozenset({"transcript", "keyword", "voice"})
 SOUND = frozenset({"sound"})
 SCREEN = frozenset({"ocr"})
 
+INTERACTION = r"(?:kiss(?:es|ed|ing)?|embrac(?:e|es|ed|ing)|hug(?:s|ged|ging)?)"
+
 _SCREEN = re.compile(
     r"\b(?:(?:sign|screen|label|poster|banner|board|slide|title)\s+(?:reads?|says?|shows?)"
     r"|(?:on[- ]screen text|text on (?:the )?screen|written on (?:the )?sign|ocr)"
@@ -24,7 +26,7 @@ _VISUAL = re.compile(
     r"\b(?:see|seen|visible|appears?|wear(?:s|ing)|hold(?:s|ing)|carrying|lift(?:s|ing)"
     r"|enter(?:s|ing)|jump(?:s|ing)|walk(?:s|ing)|running|opening|cutting|driving|standing"
     r"|sitting|looking|smiling|dancing|perform(?:s|ing|ed)?|pictured|foreground|background"
-    r"|showing|gestur(?:es|ing)|bowing|exchang(?:es|ing)|hugging|waving|kneeling)\b",
+    rf"|showing|gestur(?:es|ing)|bowing|exchang(?:es|ing)|{INTERACTION}|waving|kneeling)\b",
     re.IGNORECASE,
 )
 _SOUND = re.compile(

@@ -5,7 +5,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from indexer.search.compound import tokens
-from indexer.search.intent import media_intent
+from indexer.search.intent import INTERACTION, media_intent
 from indexer.search.parse import QUOTE
 
 ROLES = frozenset({"face", "voice"})
@@ -25,11 +25,16 @@ _ACTION = (
     r"walk(?:s|ing)|run(?:s|ning)|play(?:s|ing)|stand(?:s|ing)|sit(?:s|ting)|"
     r"danc(?:es|ing)|smil(?:es|ing)|bowl(?:s|ing)|hit(?:s|ting)|throw(?:s|ing)|"
     r"jump(?:s|ing)|driv(?:es|ing)|rid(?:es|ing)|perform(?:s|ing|ed)?|"
-    r"exchang(?:es|ing)|hugging|waving|kneeling|bowing|in a|in an)"
+    rf"exchang(?:es|ing)|{INTERACTION}|waving|kneeling|bowing|in a|in an)"
 )
 _PREDICATE = re.compile(
     rf" (?:is |was |are |were )?(?:both )?(?P<phrase>(?:{_VOICE}|{_VISIBLE}|{_ACTION})\b.*)$",
     re.IGNORECASE,
+)
+# For less common activities require a complement. A trailing surname
+# such as Fleming alone is not evidence of an action.
+_PAIR_ACTIVITY = re.compile(
+    r" (?:are |were )?(?:both )?(?P<phrase>[a-z]{3,}ing .+)$", re.IGNORECASE
 )
 
 
@@ -122,6 +127,12 @@ def parse(query: str) -> Person | None:
             return pair
     if (together := re.fullmatch(r"(.+?)(?: are| were)? together", body, re.IGNORECASE)) and (
         pair := visual_pair(together[1], "")
+    ):
+        return pair
+    if (
+        not predicate
+        and (activity := _PAIR_ACTIVITY.search(body))
+        and (pair := visual_pair(body[: activity.start()], activity["phrase"]))
     ):
         return pair
     if (
