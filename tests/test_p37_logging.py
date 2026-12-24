@@ -155,7 +155,7 @@ def test_api_error_route_readiness_and_unknown_path(monkeypatch, capsys):
 async def test_worker_retry_correlates_attempt_and_omits_exception_payload(monkeypatch, capsys):
     from indexer.worker import __main__ as worker
 
-    async def dispatch(job):
+    async def dispatch(job, *, database):
         raise RuntimeError("secret filepath and prompt")
 
     async def failure(job, transient):

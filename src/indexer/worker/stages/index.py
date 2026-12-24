@@ -258,7 +258,9 @@ async def save_preview(job, reservation, path):
             raise
 
 
-async def index(job):
+async def index(job, *, database=None):
+    if database is None:
+        database = engine
     reservation = None
     if job.stage not in ("reindex", "frames", "embeddings"):
         stage, target = new_key(), new_key("derived")
@@ -266,26 +268,31 @@ async def index(job):
             task = await discard.queue(db, job, [stage, target], attempt_id=job.attempt_id)
         reservation = task, stage, target
     try:
-        await run_index(job, reservation)
+        await run_index(job, reservation, database)
     except BaseException:
         if reservation:
             await discard.drain(reservation[0], failed_attempt=job.attempt_id)
         raise
 
 
-async def run_index(job, reservation):
+async def run_index(job, reservation, database):
     with (
         SpooledTemporaryFile(max_size=16 << 20) as frames,
         SpooledTemporaryFile(max_size=4 << 20) as timeline,
         SpooledTemporaryFile(max_size=4 << 20) as clip_file,
     ):
         await build_index(
-            job, FrameStage(frames), OutlineStage(timeline), FrameStage(clip_file), reservation
+            job,
+            FrameStage(frames),
+            OutlineStage(timeline),
+            FrameStage(clip_file),
+            reservation,
+            database,
         )
 
 
-async def build_index(job, vectors, outline, clip_vectors, reservation):
-    async with engine.begin() as db:
+async def build_index(job, vectors, outline, clip_vectors, reservation, database):
+    async with database.begin() as db:
         if not await decide(db, job, job.revision_id, "process", None, job.epoch):
             raise ValueError("Missing review")
         rev = (
@@ -321,7 +328,9 @@ async def build_index(job, vectors, outline, clip_vectors, reservation):
         ).one_or_none()
 
     async def progress(topic=None):
-        async with engine.begin() as db:
+        # Reuse the lane's pool, but release locks and recheck lease and
+        # processing authority in a new transaction for every batch.
+        async with database.begin() as db:
             if topic:
                 # Acquire the publication lock before a shared review lock.
                 await lock_library(db, job)
@@ -355,7 +364,7 @@ async def build_index(job, vectors, outline, clip_vectors, reservation):
         if job.stage == "embeddings":
             if not enabled("text_index") and not enabled():
                 raise RuntimeError("Missing encoders")
-            async with engine.begin() as db:
+            async with database.begin() as db:
                 if not await decide(db, job, rev.id, "process", None, job.epoch):
                     raise Conflict
                 projected = list(await db.execute(active_cues(job, rev.id)))
@@ -395,7 +404,7 @@ async def build_index(job, vectors, outline, clip_vectors, reservation):
     if vectors or not rebuilding or job.stage == "reindex":
         times = [(cue[0], cue[1]) for cue in cues]
         if job.stage in ("frames", "embeddings"):
-            async with engine.begin() as db:
+            async with database.begin() as db:
                 if not await decide(db, job, rev.id, "process", None, job.epoch):
                     raise Conflict
                 o = t.observations.c

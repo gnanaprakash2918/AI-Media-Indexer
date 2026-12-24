@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from indexer.api.deps import current, latest_revision, library, require, transaction, within
 from indexer.db import tables as t
@@ -17,7 +17,7 @@ from indexer.media.decode import frames
 from indexer.policy.decide import decide
 from indexer.providers.local import enabled, image_space, rank, text_space, unpack
 from indexer.search import explain, people, rerank
-from indexer.search.cues import projected_revision, projected_text
+from indexer.search.cues import latest_edits
 from indexer.search.intent import MediaIntent, media_intent
 from indexer.search.moments import combine
 from indexer.search.sources import reviewed_pages, snapshot
@@ -155,6 +155,7 @@ def text_scores(cues, vectors, query):
 async def score_cues(db, user, ids, generation, language, question, check, missing):
     """Only current, published cue versions may contribute text scores."""
     o, pub, vec = t.observations.c, t.publications.c, t.cue_vectors.c
+    edits = latest_edits(user)
     query = (
         select(
             o.id,
@@ -162,19 +163,11 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
             o.start_ms,
             o.end_ms,
             o.language,
-            projected_text().label("text"),
-            projected_revision().label("version"),
-            vec.version.label("encoded"),
-            vec.embedding,
+            func.coalesce(edits.c.text, o.text).label("text"),
+            func.coalesce(edits.c.new_revision, 0).label("version"),
         )
-        .select_from(
-            t.observations.join(t.publications, pub.partition_id == o.partition_id).outerjoin(
-                t.cue_vectors,
-                (vec.observation_id == o.id)
-                & within(t.cue_vectors, user)
-                & (vec.space == text_space()),
-            )
-        )
+        .join(t.publications, pub.partition_id == o.partition_id)
+        .outerjoin(edits, edits.c.target_ref == o.id)
         .where(
             within(t.observations, user),
             within(t.publications, user),
@@ -184,6 +177,13 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
         )
         .order_by(o.revision_id, o.start_ms, o.id)
     )
+    if question is not None:
+        query = query.add_columns(vec.version.label("encoded"), vec.embedding).outerjoin(
+            t.cue_vectors,
+            (vec.observation_id == o.id)
+            & within(t.cue_vectors, user)
+            & (vec.space == text_space()),
+        )
     if language:
         query = query.where(o.language == language)
     cues: dict = defaultdict(list)

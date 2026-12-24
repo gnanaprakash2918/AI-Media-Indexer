@@ -1039,18 +1039,20 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p35_budget.py"
+            "tests/test_p35_budget.py",
+            "tests/test_p35_pipeline.py"
           ],
           "exit": 0,
-          "seconds": 6.937
+          "seconds": 12.547
         }
       ],
       "blocked_by": [
         "Long full-rate workloads, memory outside these buffers, storage capacity, real model throughput, fairness and paired quality remain open.",
         "Production database concurrency, cold imports, end-to-end video loads and long-session browser memory remain unqualified.",
-        "Contention during long processing and streams, production connection limits, cold starts and real-media quality at target load remain unmeasured."
+        "Contention during long processing and streams, production connection limits, cold starts and real-media quality at target load remain unmeasured.",
+        "Representative correction histories, sustained 6-hour and 120-hour indexing, labeled multilingual quality, precision comparisons and tenant scheduling still need qualification."
       ],
-      "revision_or_diff_id": "0686a31367eb29ee5243af03121be9b6d177262234b7bd7678679875f26a05ec",
+      "revision_or_diff_id": "590f41c8c66d2e63dd305349c208e347ceafe54232d4e3015850f851cf0dac01",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

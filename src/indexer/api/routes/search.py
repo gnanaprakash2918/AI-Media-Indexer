@@ -27,7 +27,7 @@ from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
 from indexer.search import explain, people, rerank
 from indexer.search.aggregate import parse_measure
-from indexer.search.cues import projected_revision, projected_text
+from indexer.search.cues import latest_edits, projected_revision, projected_text
 from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
@@ -509,19 +509,27 @@ async def transcript_matches(body, user, db, lookup):
     query = lookup.text
     quoted = lookup.kind in ("exact", "question")
     config = literal_column("'simple'", type_=Text())
+    edits = latest_edits(user)
+    excerpt = func.coalesce(edits.c.text, o.text)
     test = (
-        projected_text().contains(query, autoescape=True)
+        excerpt.contains(query, autoescape=True)
         if quoted
-        else func.to_tsvector(config, projected_text()).bool_op("@@")(
-            func.plainto_tsquery(config, query)
-        )
-        | func.lower(projected_text()).contains(query.lower(), autoescape=True)
+        else func.lower(excerpt).contains(query.lower(), autoescape=True)
+        | func.to_tsvector(config, excerpt).bool_op("@@")(func.plainto_tsquery(config, query))
     )
     sql = (
         select(
-            t.observations,
-            projected_text().label("excerpt"),
-            projected_revision().label("edit_version"),
+            o.id,
+            o.revision_id,
+            o.start_ms,
+            o.end_ms,
+            o.language,
+            o.channel,
+            o.uncertainty,
+            o.provider_key,
+            o.provenance,
+            excerpt.label("excerpt"),
+            func.coalesce(edits.c.new_revision, 0).label("edit_version"),
             v.id.label("video_id"),
             v.title,
             t.links.c.segment_id,
@@ -530,9 +538,12 @@ async def transcript_matches(body, user, db, lookup):
         .join(t.revisions, r.id == o.revision_id)
         .join(t.sources, v.id == r.video_id)
         .join(t.links, t.links.c.observation_id == o.id)
+        .outerjoin(edits, edits.c.target_ref == o.id)
         .where(
             latest_revision(user),
             within(t.observations, user),
+            within(t.publications, user),
+            within(t.links, user),
             pub.generation_id == generation,
             o.channel == "subtitle",
             test,

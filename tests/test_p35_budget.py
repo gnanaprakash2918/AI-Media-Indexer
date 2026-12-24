@@ -205,11 +205,23 @@ def test_scan_decoder_caps_in_flight_frames():
 
 
 def test_indexing_loads_only_the_image_tower(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import numpy as np
+    from PIL import Image
+
     from indexer.providers import onnx
 
     models = []
-    monkeypatch.setattr(onnx, "session", lambda path: models.append(path.name))
-    onnx.Siglip(tmp_path)
+
+    def load(path):
+        models.append(path.name)
+        return SimpleNamespace(run=lambda *_: [np.ones((1, 768))])
+
+    monkeypatch.setattr(onnx, "session", load)
+    encoder = onnx.Siglip(tmp_path)
+    for _ in range(2):
+        encoder.frames([Image.new("RGB", (320, 180))])
     assert models == ["vision_model_fp16.onnx"]
 
 

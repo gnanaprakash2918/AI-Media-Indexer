@@ -147,7 +147,7 @@ async def test_deleted_analysis_never_reports_a_late_failure(retired, monkeypatc
 
     from indexer.worker import __main__ as worker
 
-    async def removed(job):
+    async def removed(job, *, database):
         raise FileNotFoundError
 
     async def claim_failure(job, transient):

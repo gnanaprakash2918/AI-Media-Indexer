@@ -22,7 +22,7 @@ async def renew(job):
         emit("lease.renewed", logging.DEBUG)
 
 
-async def dispatch(job):
+async def dispatch(job, *, database=None):
     if job.stage == "mask":
         from .stages.mask import analyze as mask
 
@@ -36,7 +36,7 @@ async def dispatch(job):
     if job.stage in ("subtitle", "transcribe", "playback", "reindex", "frames", "embeddings"):
         from .stages.index import index
 
-        await index(job)
+        await index(job, database=database)
         return
     if job.stage == "fixture":
         await commit(job, [job.input_version])
@@ -44,7 +44,7 @@ async def dispatch(job):
     raise ValueError("Unsupported stage")
 
 
-async def execute(job):
+async def execute(job, *, database=None):
     start = time.perf_counter()
     with scope(
         job_id=job.id,
@@ -56,7 +56,7 @@ async def execute(job):
         pulse = asyncio.create_task(renew(job))
         try:
             async with monitor(job):
-                await dispatch(job)
+                await dispatch(job, database=database)
             emit("job.committed", elapsed_ms=elapsed(start), **counters.summary())
         except Conflict:
             emit("lease.invalidated", logging.WARNING, elapsed_ms=elapsed(start))
@@ -93,7 +93,7 @@ async def run_lane(cpu, database):
             await sweep()
             last_cleanup = now
         if job := await claim(owner, cpu=cpu, database=database):
-            await execute(job)
+            await execute(job, database=database)
         else:
             await asyncio.sleep(0.6)
 
@@ -105,8 +105,8 @@ async def serve():
     emit(
         "service.ready", workers=workers, profile=settings.profile, backend=settings.object_backend
     )
-    # One poll per lane at most. Lease renewals and fenced writes use their
-    # independent connections even when every lane is polling.
+    # Each lane polls or checks an active batch, never both at once.
+    # Renewals and final publication still use independent connections.
     database = service_engine(pool_size=workers + 1)
     try:
         async with asyncio.TaskGroup() as pool:

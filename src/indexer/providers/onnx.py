@@ -85,7 +85,11 @@ class BGE:
 class Siglip:
     def __init__(self, root):
         self.root = root
-        self.vision = session(root / "onnx/vision_model_fp16.onnx")
+
+    @cached_property
+    def vision(self):
+        # Searching indexed frames needs only the query tower.
+        return session(self.root / "onnx/vision_model_fp16.onnx")
 
     @cached_property
     def question_encoder(self):

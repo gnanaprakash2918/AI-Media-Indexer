@@ -221,3 +221,29 @@ Four fresh Chromium contexts per build at 1340 × 850 used intercepted responses
 The worker test checks connection reuse and disposal on cancellation. The API test takes a conflicting library lock from another transaction at the first response body for both the catalog and Jobs list. Both endpoints had returned their connections by then. These checks cover resource lifetime. Production throughput, fairness, revocation under load and tail latency remain open.
 
 Run `uv run python -m tools.verify` separately for P21, P22, P24, P25 and P35 on a migrated fixture. The checks enforce result semantics, query and DOM bounds, index eligibility and connection lifetimes. The elapsed times above are observations on one development machine.
+
+## Indexing and search with unchanged evidence
+
+On 24 December 2026, the P35 comparison used `9b46316` and the candidate on Windows, PostgreSQL 17 in Docker at migration 021, and an RTX 4060 Laptop GPU. It used generated data, the same installed model revisions, and one request at a time. No migration, reindex, model change or additional persistent storage is required.
+
+| Operation | Before | After | Peak traced Python bytes before → after |
+| --- | ---: | ---: | ---: |
+| Index a generated 14-second recording, mean of two runs | 12.795 s | 11.214 s | 4,974,714 → 5,063,248 |
+| Twelve batch checks, warm median of five runs | 618.67 ms | 161.47 ms | 179,508 → 109,254 |
+| Quoted match on edited captions | 190.81 ms | 28.14 ms | 385,529 → 282,262 |
+| Term match on edited captions | 176.60 ms | 84.19 ms | 394,108 → 287,111 |
+| Term query without a hit | 190.06 ms | 60.55 ms | 127,545 → 122,925 |
+| Frequent two-term match | 13,809.87 ms | 178.25 ms | 392,048 → 291,918 |
+| Read 12,000 current cues without scoring | 551.59 ms | 378.71 ms | 6,126,149 → 6,068,873 |
+
+**Worker.** The generated lantern clip had 120 supplied cues, one every 100 ms for the first 12 seconds. Each run started a cold encoder process. The run order was baseline, candidate, candidate, baseline. Dispatch through publication took 12.204, 10.657, 11.771 and 13.385 seconds. Physical connections from claim through publication fell from 27 to 4. The separate batch probe ran the actual lease and review checks inside the indexing stage without inference. It opened 12 new connections before and zero after pool warmup. A fresh transaction still checks every batch. The worker releases its connection during inference.
+
+All four runs produced identical caption and frame vectors (534,528 bytes), 14 sample times, 125 segment spans and the same ordering, scores and evidence for four literal, combined and visual searches. Each first hit was at 4,000 ms. The comparison used the core search service before optional multimodal refinement. It excluded upload and queue time.
+
+**Transcript.** Use the rolled-back catalog fixture and `add_cues` in [the regression checks](../tests/test_p35_pipeline.py) with 12,000 rows, two successive edits on every hundredth cue and current PostgreSQL statistics. The table reports seven warm calls to `transcript_matches` with a limit of 20 and five warm calls to `score_cues` without a query vector. Measure Python allocations in a separate call. The no-hit execution plan went from 24,000 correction index probes to one scan of 240 edits. The frequent-match baseline was particularly sensitive to the SQL plan. Timings exclude HTTP, inference and reranking.
+
+A separate comparison on the same 513 rows matched all 64 responses after excluding the random run ID. It covered 16 queries across four combinations of language and recording scope, including exact punctuation, edits, non-Latin text, a question and a visual constraint. All 513 dense scores and projected cue rows also matched exactly.
+
+**GPU.** Three cold text-to-frame runs per build each followed the first request with eight warm queries. The median increase in device memory after the first request fell from 995 to 725 MiB. All query vectors matched byte for byte. Cold median latency was 7.94 s before and 6.42 s after, with substantial startup variation. The image tower still loads on the first actual image batch.
+
+Python tracing excludes PostgreSQL, native and child process allocations. The GPU readings include other desktop activity. A single generated recording cannot provide a source-level confidence interval or establish accuracy on real media. Large edit histories, concurrent traffic, sustained 6-hour and 120-hour indexing, and independently labeled relevance and timing remain open.

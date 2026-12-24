@@ -1,6 +1,7 @@
 """Cue identities shared by transcript readers, editors and rebuilds."""
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from indexer.db import tables as t
 from indexer.db.scope import latest_revision, within
@@ -30,6 +31,18 @@ def active_edit(actor, revision):
         select(c.id)
         .where(within(t.corrections, actor), c.target_ref.in_(active_ids(actor, revision)))
         .limit(1)
+    )
+
+
+def latest_edits(user):
+    """One scoped edit per target for bulk scans of the published transcript."""
+    c = t.corrections.c
+    return (
+        select(c.target_ref, c.patch["text"].astext.label("text"), c.new_revision)
+        .where(within(t.corrections, user))
+        .ext(distinct_on(c.target_ref))
+        .order_by(c.target_ref, c.new_revision.desc())
+        .subquery("latest_edits")
     )
 
 
