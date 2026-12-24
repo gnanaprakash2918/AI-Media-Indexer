@@ -461,6 +461,7 @@
             "default": "fast",
             "enum": [
               "fast",
+              "accurate",
               "exhaustive"
             ],
             "title": "Mode",
@@ -1292,6 +1293,7 @@
             "default": "fast",
             "enum": [
               "fast",
+              "accurate",
               "exhaustive"
             ],
             "title": "Mode",

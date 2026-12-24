@@ -1312,7 +1312,7 @@ export interface components {
              * @default fast
              * @enum {string}
              */
-            mode: "fast" | "exhaustive";
+            mode: "fast" | "accurate" | "exhaustive";
             /** Query */
             query: string;
             /**
@@ -1650,7 +1650,7 @@ export interface components {
              * @default fast
              * @enum {string}
              */
-            mode: "fast" | "exhaustive";
+            mode: "fast" | "accurate" | "exhaustive";
             /**
              * Offset
              * @default 0

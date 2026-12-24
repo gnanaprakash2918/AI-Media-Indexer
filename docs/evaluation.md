@@ -54,6 +54,10 @@ These cases helped develop the change. They do not estimate accuracy on unseen d
 
 ## Auditing result scores
 
+In All media, the Accurate preset can run the local agent directly in the search request. It uses the same plan, weighted retrieval, evidence checks and one corrective attempt as Ask AI. For scene descriptions or questions, a verified answer returns only its cited clip. A completed check with insufficient support cannot populate the list with unchecked alternatives. If source verification cannot run, the response distinguishes candidates from checked results. The API forwards fixed progress events and strips internal evidence handles before returning the result. Recording selection and subtitle language apply to the original and corrective searches.
+
+Exact quotations, measurements, track lookups, known single labels and simple co-appearance retain their structured paths. Voice plus face compound queries with a subtitle language keep their deterministic scoped lookup. The preset applies to All media with either the library or one recording selected. Tests cover successful correction, rejected follow-up evidence, unavailable data, and safe serialization. Measure latency separately for cold and warm generation. The preset name does not establish an accuracy rate.
+
 Each Search or Ask AI result carries an `explanation` built from the authorized retrieval record. The API includes the metric, score, evidence level, reason code, raw signals and ranked list positions. It omits model prompts and internal deliberation. A score never overrides access, a hard filter or an unsuccessful verification.
 
 | Metric | How to reproduce it |

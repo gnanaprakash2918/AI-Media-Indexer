@@ -284,10 +284,11 @@ async def test_pair_inputs_only_decode_shared_ticks_and_require_motion(monkeypat
 
 
 @pytest.mark.parametrize("supported", [True, False])
+@pytest.mark.parametrize("main_search", [False, True])
 async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
-    monkeypatch, harness, supported
+    monkeypatch, harness, supported, main_search
 ):
-    from indexer.api.routes import similar
+    from indexer.api.routes import search, similar
 
     source = uuid4()
     body = agent.Question(question="River and Sam performing rituals", video_id=source)
@@ -295,8 +296,9 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
     monkeypatch.setattr(similar, "face_names", names)
     calls = []
 
-    async def related(request, user, db, *, subject, video_ids, limit):
+    async def related(request, user, db, *, subject, video_ids, limit, **options):
         assert subject.pair == ("River", "Sam") and video_ids == (source,)
+        assert request.language == ("en" if main_search else None)
         calls.append(subject.visual)
         tick = 1000 * len(calls)
         return {
@@ -338,7 +340,35 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
         '{"match":true,"description":"Both marked people exchange flowers."}',
         '{"supported":true}' if supported else '{"supported":false}',
     )
-    result = await agent.run_agent(body, None, {}, harness, model)
+    if main_search:
+        monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
+        progress = []
+        request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+        response = await search.collected(
+            search.Search(
+                query=body.question,
+                mode="accurate",
+                filters=search.Filters(video_ids=(source,), language="en"),
+            ),
+            {"epoch": 1},
+            harness,
+            SimpleNamespace(report=progress.append),
+            request,
+        )
+        assert not response["items"] and "retrieval" not in response
+        result = response["agent"]
+        assert progress.count("agent_verify") == 2 and progress.count("agent_correct") == 1
+        assert (
+            progress.index("agent_plan")
+            < progress.index("agent_verify")
+            < progress.index("agent_correct")
+        )
+        assert all(
+            "_supports" not in hit and "_verified_pair" not in hit for hit in result["items"]
+        )
+        assert model.close.called
+    else:
+        result = await agent.run_agent(body, None, {}, harness, model)
     assert calls == ["performing rituals", "ceremonial gestures"]
     assert names.await_count == 1
     if supported:

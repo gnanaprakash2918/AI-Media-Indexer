@@ -4,13 +4,14 @@ import asyncio
 import base64
 import io
 import logging
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
 from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 from sqlalchemy import select
 
 from indexer.api.deps import current, library, require, transaction, within
@@ -37,8 +38,9 @@ from indexer.search.agent import (
 from indexer.search.cues import projected_revision, projected_text
 from indexer.search.intent import media_intent
 from indexer.search.parse import Lookup
+from indexer.search.people import Person
 from indexer.search.sources import snapshot
-from indexer.search.track_queries import published
+from indexer.search.track_queries import matches, published
 from indexer.telemetry import emit, tracked
 
 from . import track_labels as labels
@@ -61,6 +63,19 @@ class Question(Contract):
     scope: Scope = "all"
     video_id: UUID | None = None
     anchor: Anchor | None = None
+
+
+class SearchQuestion(Question):
+    """Internal options fixed by the main search request, never by a rewrite."""
+
+    language: str | None
+    subject: Person | None
+    progress: Callable[[str], None]
+
+
+def report(body, stage):
+    if isinstance(body, SearchQuestion):
+        body.progress(stage)
 
 
 class Segment(TypedDict):
@@ -112,6 +127,69 @@ class AgentResult(TypedDict):
     items: list[AgentHit]
     state: Literal["grounded", "matches", "insufficient"]
     answer: AgentAnswer | None
+
+
+_public_result = TypeAdapter(AgentResult)
+
+
+async def has_named_track(db, user, subject, ids):
+    if subject.quoted:
+        return True
+    for kind in ("face", "voice"):
+        found = await matches(
+            db, user, kind, video_ids=ids, event_terms=[subject.label.lower()], limit=1
+        )
+        if found["items"]:
+            return True
+    return False
+
+
+async def accurate_search(body, request, user, db, progress, subject):
+    """Share the bounded agent loop without exposing its internal evidence handles."""
+    from uuid import uuid4
+
+    filters = body.filters
+    question = SearchQuestion(
+        question=body.query,
+        video_id=filters.video_ids[0] if filters.video_ids else None,
+        language=filters.language,
+        subject=subject,
+        progress=progress,
+    )
+    reviewed_result = await ask(question, request, user, db)
+    # /search has no FastAPI response model. Apply the same allowlist as
+    # /agent/query before anything reaches the event stream or result cache.
+    result = _public_result.validate_python(reviewed_result)
+    answer = result["answer"]
+    if answer:
+        cited = next(hit for hit in result["items"] if hit["reference"] == answer["citation"])
+        cited["reference"] = 1
+        result["items"] = [cited]
+        answer["citation"] = 1
+    else:
+        verified = any(s["tool"] == "verify" for s in result["steps"])
+        result["items"] = [
+            hit
+            for hit in result["items"]
+            if hit["explanation"]["confidence"] > 0
+            and (
+                not verified
+                or hit["explanation"]["reason"] in ("compound_motion", "compound_visual")
+            )
+        ][: body.limit]
+        if not result["items"]:
+            result["state"] = "insufficient"
+    progress("agent_done")
+    return {
+        "items": [],
+        "citations": [],
+        "answer": None,
+        "agent": result,
+        "state": "partial" if result["limitations"] else "complete",
+        "epoch": str(user["epoch"]),
+        "run_id": uuid4(),
+        "mode": body.mode,
+    }
 
 
 def row(hit, channel, **kwargs):
@@ -213,6 +291,9 @@ async def neighbor(db, user, generation, anchor):
 @tracked
 async def retrieve(db, user, body, action, query, generation):
     ids = (body.video_id,) if body.video_id else ()
+    language = body.language if isinstance(body, SearchQuestion) else None
+    progress = body.progress if isinstance(body, SearchQuestion) else None
+    report(body, "agent_retrieve")
     missing: set[str] = set()
     if body.anchor:
         return await neighbor(db, user, generation, body.anchor), missing
@@ -225,7 +306,13 @@ async def retrieve(db, user, body, action, query, generation):
             if query != action.query:
                 subject = replace(subject, visual=query)
             result = await multimodal(
-                Related(query=query), user, db, video_ids=ids, subject=subject, limit=9
+                Related(query=query, language=language),
+                user,
+                db,
+                video_ids=ids,
+                subject=subject,
+                limit=9,
+                progress=progress,
             )
             missing.update(result["missing"])
             if result.get("limited_channels") or result["has_more"]:
@@ -301,7 +388,11 @@ async def retrieve(db, user, body, action, query, generation):
     literal = []
     if intent != "visual":
         batch = await transcript_matches(
-            Search(query=action.phrase or query, filters=Filters(video_ids=ids), limit=32),
+            Search(
+                query=action.phrase or query,
+                filters=Filters(video_ids=ids, language=language),
+                limit=32,
+            ),
             user,
             db,
             Lookup("exact" if exact else "terms", action.phrase or query),
@@ -319,7 +410,7 @@ async def retrieve(db, user, body, action, query, generation):
         intent, ()
     )
     result = await multimodal(
-        Related(query=query),
+        Related(query=query, language=language),
         user,
         db,
         video_ids=ids,
@@ -327,6 +418,7 @@ async def retrieve(db, user, body, action, query, generation):
         literal=literal,
         limit=24,
         require_overlap=intent == "paired",
+        progress=progress,
     )
     missing.update(result["missing"])
     if result.get("limited_channels") or result.get("more_screen_text") or result.get("has_more"):
@@ -654,7 +746,9 @@ async def run_agent(body, request, user, db, model):
         # and a model cannot establish the identities in a similar scene.
         ids = (body.video_id,) if body.video_id else ()
         subject = (
-            await reviewed_subject(db, user, question, ids)
+            body.subject
+            if isinstance(body, SearchQuestion)
+            else await reviewed_subject(db, user, question, ids)
             if body.scope == "all" and len(question) <= 160
             else None
         )
@@ -675,6 +769,7 @@ async def run_agent(body, request, user, db, model):
     if len(hits) > 9:
         missing.add("limited")
     hits = hits[:9]
+    report(body, "agent_sources")
     sources = await hydrate(db, user, generation, hits, body)
     steps.append({"tool": "retrieve", "count": len(hits)})
     if body.anchor or action.tool == "literal":
@@ -734,6 +829,7 @@ async def run_agent(body, request, user, db, model):
         if can_generate and len(entries) < len(hits) and not attempt:
             missing.add("limited")
         if can_generate and entries:
+            report(body, "agent_verify")
             try:
                 declined: set[int] = set()
                 if motion:
@@ -781,6 +877,7 @@ async def run_agent(body, request, user, db, model):
             break
         followup = action
         rewrite = None
+        report(body, "agent_correct")
         if can_generate:
             try:
                 proposal = await revise(model, pair_scene or question, pair_scene or action.query)

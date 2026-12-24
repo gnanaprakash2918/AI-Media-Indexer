@@ -22,7 +22,7 @@ q = saved_queries.c
 class Definition(Contract):
     query: str = Field(min_length=1, max_length=4096)
     language: str = Field(default="", max_length=40)
-    mode: Literal["fast", "exhaustive"] = "fast"
+    mode: Literal["fast", "accurate", "exhaustive"] = "fast"
     video_id: UUID | None = None
     transcript_only: bool = False
 

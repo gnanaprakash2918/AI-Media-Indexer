@@ -337,8 +337,9 @@ async def marked_frame(db, user, hit, motion=False):
 
 
 async def ask(db, user, request, body, plan, model):
-    from .agent import renew, row
+    from .agent import renew, report, row
 
+    report(body, "agent_retrieve")
     generation = await snapshot(db, user)
     ids = (body.video_id,) if body.video_id else ()
     result, vectors = await retrieve(db, user, plan, video_ids=ids, limit=9)
@@ -368,6 +369,7 @@ async def ask(db, user, request, body, plan, model):
     accepted = None
     declined: set[int] = set()
     if entries:
+        report(body, "agent_verify")
         await db.commit()
         # The verifier sees pixels and visual requirements only. It never sees
         # either alias and cannot use captions to infer a brand or activity.

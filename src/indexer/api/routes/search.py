@@ -47,7 +47,7 @@ class Filters(Contract):
 class Search(Contract):
     query: str = Field(min_length=1, max_length=4096)
     language: str = "und"
-    mode: Literal["fast", "exhaustive"] = "fast"
+    mode: Literal["fast", "accurate", "exhaustive"] = "fast"
     filters: Filters = Filters()
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=20, ge=1, le=100)
@@ -246,7 +246,7 @@ async def search_events(body, user, db, request=None):
 
 
 async def collected(body, user, db, stream=None, request=None):
-    result = await _search(body, user, db, stream)
+    result = await _search(body, user, db, stream, request)
     retrieval = result.get("retrieval") or {}
     if (
         request is not None
@@ -278,6 +278,7 @@ async def collected(body, user, db, stream=None, request=None):
         mode=body.mode,
         cues=len(result.get("items", [])),
         results=len(retrieval.get("items", []))
+        + len((result.get("agent") or {}).get("items", []))
         + len((result.get("tracks") or {}).get("items", [])),
         outcome=result.get("state"),
         generation_id=result.get("snapshot"),
@@ -285,8 +286,8 @@ async def collected(body, user, db, stream=None, request=None):
     return result
 
 
-async def _search(body, user, db, stream=None):
-    from . import compound
+async def _search(body, user, db, stream=None, request=None):
+    from . import agent, compound
     from .measure import measure
     from .tracks import overlap_clips, query_matches, track_query
 
@@ -295,6 +296,13 @@ async def _search(body, user, db, stream=None):
             stream.report(stage)
 
     filters = body.filters
+    accurate = body.mode == "accurate"
+    if accurate:
+        if filters.channels or len(filters.video_ids) > 1:
+            raise HTTPException(
+                422, "Accurate search needs All media and one recording or the library"
+            )
+        report("agent_plan")
     if body.mode == "exhaustive" and filters.channels != ("subtitle",):
         raise HTTPException(422, "Exhaustive matching is available for transcripts only")
     if plan := parse_measure(body.query):
@@ -306,6 +314,8 @@ async def _search(body, user, db, stream=None):
         and (joint := compound.parse(body.query))
     ):
         report("joint")
+        if accurate and not filters.language:
+            return await agent.accurate_search(body, request, user, db, report, None)
         return await compound.search(db, user, joint, body)
     parsed = track_query(body.query)
     if parsed and parsed[0] == "track" and filters.channels:
@@ -368,6 +378,17 @@ async def _search(body, user, db, stream=None):
     if subject and subject.pair:
         # A caption mentioning the names cannot prove simultaneous appearance.
         lookup = Lookup("unsupported", "")
+    if accurate and lookup.kind not in ("exact", "question") and not lookup.visual:
+        # Keep deterministic track constraints intact. A semantic rewording
+        # cannot satisfy a request for a specific person or a literal phrase.
+        if subject and subject.pair:
+            use_agent = bool(subject.visual)
+        else:
+            use_agent = not subject or not await agent.has_named_track(
+                db, user, subject, filters.video_ids
+            )
+        if use_agent:
+            return await agent.accurate_search(body, request, user, db, report, subject)
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels

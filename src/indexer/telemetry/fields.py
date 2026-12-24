@@ -88,7 +88,7 @@ VALUES = {
     "method": "GET POST PUT PATCH DELETE HEAD OPTIONS",
     "dependency": "database storage vectors providers",
     "provider": "encoders image text_index reranker verifier speech mask ocr face voice sound object scene",
-    "mode": "question questions frames text_vectors image subtitle compare fast exhaustive",
+    "mode": "question questions frames text_vectors image subtitle compare fast accurate exhaustive",
     "lane": "cpu primary",
     "strategy": "hybrid caption visual literal paired track sequence clarify compound",
     "tool": "plan retrieve context correct verify cite expand select check",
