@@ -298,26 +298,18 @@ def test_first_index_reconciles_distinct_views_only_with_three_model_support(mon
     assert run() == groups
 
 
-def test_arcface_light_or_profile_retry_is_one_vote_and_rejects_conflicting_reflection(monkeypatch):
+def test_adjusted_lighting_cannot_overrule_a_conflicting_arcface_measurement():
     import numpy as np
 
     from tools import query_faces as q
+    from tools.edgeface import LightingPair
 
-    original = np.eye(3)
-    mirror = np.array([[0.8, 0.6, 0], [0, 0, 1]])
-    inputs = []
-
-    def encode(crops):
-        inputs.append(np.asarray(crops))
-        return list(original if len(inputs) == 1 else mirror)
-
-    monkeypatch.setattr(q, "embed", encode)
-    crops = np.full((3, 112, 112, 3), 140, dtype=np.uint8)
-    crops[0] = 38
-    result = q.appearance_vectors(crops, [False, True, False])
-    assert len(inputs) == 2 and len(inputs[1]) == 2 and inputs[1][0].mean() > 38
-    assert len(result) == 3 and 0 < result[0][1] < 0.6
-    np.testing.assert_allclose(result[1:], original[1:])
+    x, y = np.eye(2)
+    rows = [{"spans": [(i * 100, i * 100 + 50)]} for i in range(6)]
+    groups = [[0, 1, 2], [3, 4, 5]]
+    vectors = [x] * 3 + [y] * 3
+    samples = [(v, x, LightingPair(v, x)) for v in vectors]
+    assert q.regroup_profiles(rows, groups, [], range(6), samples, vectors) == groups
 
 
 def test_face_evidence_covers_each_part_of_an_appearance():

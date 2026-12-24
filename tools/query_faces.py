@@ -140,32 +140,6 @@ def embed(crops):
     return [normalized(v) for v in raw]
 
 
-def side_view(landmarks):
-    # Project nose offset onto the eye line so head roll alone does not
-    # trigger another inference. This is a sampling hint, never a vote.
-    a, b, nose = landmarks[:3]
-    axis = b - a
-    return abs((nose - (a + b) / 2) @ axis) > 0.18 * (axis @ axis)
-
-
-def appearance_vectors(crops, profiles):
-    """Retry uneven lighting or off-center poses without creating extra witnesses."""
-    from tools.edgeface import balance_lighting
-    from tools.track_compare import normalized
-
-    originals = embed(crops)
-    images = np.asarray(crops)
-    balanced = balance_lighting(images)
-    retry = np.flatnonzero(np.asarray(profiles) | np.any(balanced != images, axis=(1, 2, 3)))
-    if len(retry):
-        mirrors = embed(balanced[retry, :, ::-1])
-        for i, mirror in zip(retry, mirrors, strict=True):
-            vector = originals[i]
-            if vector is not None and mirror is not None and vector @ mirror >= 0.40:
-                originals[i] = normalized(vector + mirror)
-    return originals
-
-
 def extract(path, rows):
     import av
     import cv2
@@ -188,13 +162,9 @@ def extract(path, rows):
 
     def flush():
         if pending:
-            indices, crops, profiles = zip(*pending, strict=True)
+            indices, crops = zip(*pending, strict=True)
             for i, v, e, crop in zip(
-                indices,
-                appearance_vectors(crops, profiles),
-                edge.embed_views(crops),
-                crops,
-                strict=True,
+                indices, embed(crops), edge.embed_views(crops), crops, strict=True
             ):
                 result[i] = (v, encode(encoder, crop), e)
             pending.clear()
@@ -234,18 +204,16 @@ def extract(path, rows):
                 matches.append((i, match))
             if missed:
                 for i, crop in measured_crops(frame, detector, encoder, rows, missed):
-                    pending.append((i, crop, False))
+                    pending.append((i, crop))
                     if len(pending) == BATCH:
                         flush()
             for i, match in matches:
                 if id(match) in conflict:
                     continue
-                landmarks = match[4:14].reshape(5, 2)
-                matrix = transform(landmarks)
+                matrix = transform(match[4:14].reshape(5, 2))
                 if matrix is None:
                     continue
-                profile = side_view(landmarks)
-                pending.append((i, cv2.warpAffine(image, matrix, (112, 112)), profile))
+                pending.append((i, cv2.warpAffine(image, matrix, (112, 112))))
                 if len(pending) == BATCH:
                     flush()
     flush()

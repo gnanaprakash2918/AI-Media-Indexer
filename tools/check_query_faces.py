@@ -61,19 +61,16 @@ def run(directory):
     labels = []
     views = []
     shadow = []
-    profiles = []
     for i, f in enumerate(files):
         img = cv2.imread(str(f))
         found = q.detect(img)
         if len(found) != 1:
             continue
-        points = found[0][4:14].reshape(5, 2)
-        t = q.transform(points)
+        t = q.transform(found[0][4:14].reshape(5, 2))
         if t is None:
             continue
         crop = cv2.warpAffine(img, t, (112, 112))
         views.append(crop)
-        profiles.append(q.side_view(points))
         shadow.append(vary(crop, i))
         labels.append(f.stem.rsplit("_", 1)[0])
     print("ArcFace aligned", len(views), len(set(labels)), flush=True)
@@ -91,7 +88,7 @@ def run(directory):
             batch = images[start : start + q.BATCH]
             observations.extend(
                 zip(
-                    q.appearance_vectors(batch, profiles[start : start + len(batch)]),
+                    q.embed(batch),
                     [main_faces.encode(encoder, c) for c in batch],
                     model.embed_views(batch),
                     strict=True,
@@ -121,12 +118,14 @@ def run(directory):
             return correct, wrong
 
         previous, _ = score("previous", base)
+        # Both fresh runs must preserve the prior reviewed regression floor.
+        minimum = max(previous, expected if name == "plain" else 4699)
         prior = {}
         for ingest in (True, False):
             score("branch", q.group_vectors(rows, arc, ingest=ingest))
             combined = q.fuse(rows, owners, observations, ingest=ingest)
             correct, wrong = score("combined", combined)
-            failed |= bool(wrong or correct < previous)
+            failed |= bool(wrong or correct < minimum)
             if ingest:
                 prior = {i: group[0] for group in combined["groups"] for i in group}
         # Reproduce the API's anonymous prior memberships without giving the
