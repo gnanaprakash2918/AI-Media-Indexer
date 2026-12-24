@@ -1,9 +1,7 @@
 """Seekable chapters, events and sampled frames in the reviewed presentation clock."""
 
-from bisect import bisect_left
-from itertools import pairwise
 from typing import Literal
-from uuid import UUID, uuid5
+from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException
 from pydantic import Field
@@ -12,7 +10,7 @@ from sqlalchemy import select
 from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.domain.types import Contract
-from indexer.media.boundaries import VERSION
+from indexer.media.boundaries import VERSION, regroup
 from indexer.policy.decide import decide_many
 from indexer.search.coverage import active_cues
 from indexer.search.sources import snapshot
@@ -29,24 +27,6 @@ def edit_edges(chapter, edges, action, at):
         if action == "merge" and at in edges:
             return [edge for edge in edges if edge != at]
     raise HTTPException(422, "Choose an interior point to split or an existing boundary to merge")
-
-
-def regroup(chapter, source, edges, times):
-    # Keep stable IDs for untouched intervals and reassign every keyframe on
-    # the half-open clock. Human cuts do not manufacture frame observations.
-    ids = {(item["start_ms"], item["end_ms"]): item["id"] for item in source}
-    result = []
-    for a, b in pairwise([chapter.start_ms, *edges, chapter.end_ms]):
-        result.append(
-            {
-                "id": ids.get((a, b)) or uuid5(chapter.id, f"{a}/{b}"),
-                "start_ms": a,
-                "end_ms": b,
-                "keyframes": times[bisect_left(times, a) : bisect_left(times, b)],
-                "excerpt": None,
-            }
-        )
-    return result
 
 
 @library.get("/videos/{video_id}/hierarchy")

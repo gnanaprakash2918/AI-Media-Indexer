@@ -432,13 +432,13 @@
             "tests/test_p14_segments.py"
           ],
           "exit": 0,
-          "seconds": 4.5
+          "seconds": 3.766
         }
       ],
       "blocked_by": [
         "Real world cut calibration, source PTS hierarchy, semantic chapter summaries, late audio and OCR boundaries and long worker restarts remain open."
       ],
-      "revision_or_diff_id": "f2457fc5c8f9000dfe5a8e728678ba75bf99a2ecb6c5d187b46cd3007b04e0a8",
+      "revision_or_diff_id": "f7bb8c545954c709e0e47f4e09ef376157bfb81efdfe39750ccfb5350a55bf01",
       "receipt": "docs/receipts/P14.md"
     },
     "P15": {

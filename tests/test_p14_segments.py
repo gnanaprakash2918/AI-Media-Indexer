@@ -1,7 +1,42 @@
 import itertools
+from types import SimpleNamespace
+from uuid import uuid4
 
 from indexer.domain.clock import overlaps
 from indexer.media.intervals import joins, segments
+
+
+def test_review_index_projects_cuts_and_tracks_without_changing_the_clock():
+    from indexer.search.timeline import project
+
+    chapter = uuid4()
+    events = [uuid4(), uuid4()]
+
+    def part(level, start, end, key, parent=None):
+        return SimpleNamespace(level=level, start_ms=start, end_ms=end, id=key, parent_id=parent)
+
+    rows = [
+        part("chapter", 0, 900, chapter),
+        part("event", 0, 400, events[0], chapter),
+        part("event", 400, 900, events[1], chapter),
+        part("keyframe", 399, 400, uuid4(), events[0]),
+        part("keyframe", 400, 401, uuid4(), events[1]),
+    ]
+    original = project(rows, {chapter: None})
+    assert original.at(-1) is original.at(900) is None
+    assert original.at(399).id == events[0]
+    assert original.at(400).id == events[1]
+    assert original.at(400).keys == (400,)
+    edited = project(rows[::-1], {chapter: [399, 500]})
+    assert edited.at(398).keys == ()
+    assert edited.at(399).keys == (399, 400)
+    assert edited.at(499).chapter == chapter
+    assert edited.at(500).start == 500
+    assert edited.at(500).id != original.at(500).id
+    assert project(rows, {chapter: []}).at(0).end == 900
+    assert project([], {}).at(0) is None
+    # Missing event rows must not manufacture searchable coverage.
+    assert project(rows[:2], {}).at(700) is None
 
 
 def test_scene_spans_are_measured_from_video(tmp_path):

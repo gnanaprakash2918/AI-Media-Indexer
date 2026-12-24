@@ -1,7 +1,9 @@
 """Bounded, deterministic event selection on the indexed presentation clock."""
 
+from bisect import bisect_left
 from collections import deque
 from dataclasses import dataclass
+from itertools import pairwise
 from statistics import median
 from uuid import uuid5
 
@@ -136,3 +138,21 @@ def hierarchy(revision, duration, batches, cues, space, cuts=frozenset()):
         pending.append(item)
     if pending:
         yield from chapter(pending)
+
+
+def regroup(chapter, source, edges, times):
+    # Keep stable IDs for untouched intervals and reassign every keyframe on
+    # the half-open clock. Human cuts do not manufacture frame observations.
+    ids = {(item["start_ms"], item["end_ms"]): item["id"] for item in source}
+    result = []
+    for a, b in pairwise([chapter.start_ms, *edges, chapter.end_ms]):
+        result.append(
+            {
+                "id": ids.get((a, b)) or uuid5(chapter.id, f"{a}/{b}"),
+                "start_ms": a,
+                "end_ms": b,
+                "keyframes": times[bisect_left(times, a) : bisect_left(times, b)],
+                "excerpt": None,
+            }
+        )
+    return result
