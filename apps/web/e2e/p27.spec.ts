@@ -1095,6 +1095,58 @@ test("Play and replay a bounded cue without losing the search", async ({
   await expect(box).toHaveValue('"Blue Lantern"');
 });
 
+test("Local model selection checks URLs and requires approval before downloading", async ({
+  page,
+}) => {
+  await enter(page);
+  const urls = [
+    "https://huggingface.co/google/embeddinggemma-2",
+    "https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B",
+  ];
+  const actions: string[] = [];
+  await page.route("**/models", async (route) => {
+    if (route.request().method() === "POST") {
+      const request = route.request().postDataJSON();
+      expect(request.key).toBe("clip/qwen");
+      expect(request.source).toBe(urls[1]);
+      if (request.action === "download") expect(request.accepted).toBe(true);
+      actions.push(request.action);
+      return route.fulfill({ status: 202, json: { state: "running" } });
+    }
+    return route.fulfill({
+      json: {
+        items: ["gemma", "qwen"].map((key, i) => ({
+          key: "clip/" + key,
+          task: "Video clips",
+          name: key,
+          url: urls[i],
+          sources: [urls[i]],
+          present: !i || !!actions.length,
+          active: !i,
+          saved: actions.length === 2 ? !!i : !i,
+          selectable: !i || !!actions.length,
+          downloadable: !!i && !actions.length,
+        })),
+        operation: actions.length
+          ? { key: "clip/qwen", action: actions.at(-1), state: "complete" }
+          : null,
+      },
+    });
+  });
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const url = page.getByLabel("Model URL");
+  await url.fill("https://example.org/unknown");
+  await expect(page.getByText(/Unrecognized model URL/)).toBeVisible();
+  await url.fill(urls[1]);
+  const download = page.getByRole("button", { name: "Download weights" });
+  await expect(download).toBeDisabled();
+  await page.getByLabel(/accept the model terms/).check();
+  await download.click();
+  await page.getByRole("button", { name: "Use this model" }).click();
+  await expect(page.getByText(/Restart the API and worker/)).toBeVisible();
+  expect(actions).toEqual(["download", "select"]);
+});
+
 test("Clip settings persist independent context, clamp to the recording and reset", async ({
   page,
 }) => {

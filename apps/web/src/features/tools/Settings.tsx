@@ -1,4 +1,5 @@
 import { useLoad } from "../../api/useLoad";
+import { ModelManager } from "./ModelManager";
 import { useRecordingLabel } from "../library/useRecordingLabel";
 import { setCaptions, useCaptions } from "../review/Captions";
 import { getLevel, levels, setLevel } from "../../telemetry";
@@ -93,6 +94,7 @@ export function Settings({ api, root }: ToolProps) {
     channels: string[];
     local_retrieval: boolean;
     local_import: boolean;
+    manage_models?: boolean;
   }>(api, "/capabilities");
   return (
     <section className="tool">
@@ -146,7 +148,11 @@ export function Settings({ api, root }: ToolProps) {
           <h2 className="row">
             <Microchip size={19} /> Local models
           </h2>
-          <p>Files are checked again when a model loads.</p>
+          {value?.manage_models ? (
+            <ModelManager api={api} />
+          ) : (
+            <p>Files are checked again when a model loads.</p>
+          )}
           {error ? (
             <p role="alert">Unable to read model status.</p>
           ) : !value ? (

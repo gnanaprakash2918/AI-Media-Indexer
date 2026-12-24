@@ -23,6 +23,7 @@ from indexer.db.session import settings
 from indexer.providers.capabilities import local_channels
 
 from .links import link_import_enabled
+from .models import management_enabled
 
 # Commit session creation and rotation before sending the cookie or redirect.
 # The next request may arrive on another connection immediately.
@@ -170,6 +171,7 @@ async def capabilities(user=Depends(require("read"))):
         "local_retrieval": "frame" in channels,
         "speech": "speech" in channels,
         "local_import": settings.auth_mode == "local" and settings.profile == "fixture",
+        "manage_models": management_enabled() and "review" in actions[user["role"]],
         "link_import": link_import_enabled() and "import" in actions[user["role"]],
         "languages": [],
     }

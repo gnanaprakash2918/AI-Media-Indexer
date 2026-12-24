@@ -9,6 +9,99 @@ from tools import setup_models as setup
 from tools import weights
 
 
+async def test_model_operation_checks_owner_approval_and_busy_state(workspace, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from indexer.api.routes import models
+    from tools import model_settings
+
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()), client=None)
+    with pytest.raises(HTTPException) as denied:
+        models.owner(req)
+    assert denied.value.status_code == 404
+    action = models.ModelAction(action="download", key="image")
+    with pytest.raises(HTTPException) as denied:
+        await models.change_model(req, action)
+    assert denied.value.status_code == 422
+    action.accepted = True
+    req.app.state.model_task = SimpleNamespace(done=lambda: False)
+    with pytest.raises(HTTPException) as busy:
+        await models.change_model(req, action)
+    assert busy.value.status_code == 429
+    req.app.state.model_task = None
+
+    def fail(*args):
+        raise ValueError("private filesystem path")
+
+    monkeypatch.setattr(model_settings, "apply", fail)
+    await models.change_model(req, action)
+    with pytest.raises(ValueError):
+        await req.app.state.model_task
+    info = await models.catalog(req)
+    assert info["operation"] == {"key": "image", "action": "download", "state": "failed"}
+    assert "private filesystem path" not in str(info)
+
+
+def test_settings_only_downloads_named_pinned_releases(workspace, monkeypatch):
+    from tools import model_settings as manager
+    from tools import query_faces
+
+    monkeypatch.setattr(query_faces, "ROOT", Path("manual"))
+
+    files = workspace["reranker"]
+    choice = manager.options()["reranker"]
+    assert not choice["present"] and choice["downloadable"]
+    source = "https://huggingface.co/" + files["repo"]
+    calls = []
+
+    def provide(url, part, size):
+        calls.append(url)
+        name = url.split(files["revision"] + "/")[1]
+        part.write_bytes(("reranker/" + name).encode())
+
+    monkeypatch.setattr(weights, "fetch", provide)
+    for url in [source + ".invalid", "http://localhost", source + "?revision=other"]:
+        with pytest.raises(ValueError):
+            manager.resolve("reranker", url)
+    assert not calls
+    manager.apply(manager.resolve("reranker", source), "download")
+    assert calls and all(url.startswith(source + "/resolve/" + files["revision"]) for url in calls)
+    assert manager.options()["reranker"]["present"]
+    assert not Path(".env").exists()
+    with pytest.raises(ValueError):
+        manager.apply(choice, "select")
+    assert manager.options()["face/query-decompose"]["manual"]
+
+
+def test_settings_switch_checks_weights_runtime_and_compatible_family(workspace, monkeypatch):
+    from indexer.db.session import Settings
+    from tools import model_settings as manager
+
+    Path(".env").write_text("VOICE_GROUPING=auto\n")
+    bundle = setup.Bundle(Path(".local/models/people"), {"model": spec(b"abc")})
+    choice = manager.options()["voice/hybrid"]
+    with pytest.raises(ValueError):
+        manager.resolve("face/main", manager.options()["voice/wespeaker"]["url"])
+    monkeypatch.setattr(setup, "selected", lambda *a, **kw: {"voice": bundle})
+    monkeypatch.setattr(manager, "compatible", lambda *a: True)
+    with pytest.raises(ValueError):
+        manager.apply(choice, "select")
+    bundle.root.mkdir(parents=True)
+    (bundle.root / "model").write_bytes(b"xyz")
+    with pytest.raises(ValueError):
+        manager.apply(choice, "select")
+    assert Settings().voice_grouping == "auto"
+    (bundle.root / "model").write_bytes(b"abc")
+    monkeypatch.setattr(manager, "compatible", lambda *a: False)
+    with pytest.raises(ValueError):
+        manager.apply(choice, "select")
+    monkeypatch.setattr(manager, "compatible", lambda *a: True)
+    manager.apply(choice, "select")
+    assert Settings().voice_grouping == "hybrid"
+
+
 def spec(data):
     return {"size": len(data), "oid": hashlib.sha256(data).hexdigest()}
 

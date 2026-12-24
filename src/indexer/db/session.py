@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     clip_model: Literal["off", "gemma", "qwen"] = "off"
     multimodal_rerank: bool = True
     face_grouping: Literal["main", "hybrid", "query-decompose"] = "hybrid"
-    voice_grouping: Literal["auto", "main", "wespeaker", "eres2net"] = "auto"
+    voice_grouping: Literal["auto", "main", "wespeaker", "eres2net", "hybrid"] = "auto"
     indexer_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     indexer_log_format: Literal["auto", "console", "json"] = "auto"
     indexer_log_color: Literal["auto", "always", "never"] = "auto"

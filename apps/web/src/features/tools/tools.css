@@ -37,6 +37,51 @@
 .tool .ready {
   color: var(--accent);
 }
+.model-manager,
+.model-manager label,
+.model-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+}
+.model-manager {
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.model-manager :is(input, select) {
+  min-width: 0;
+  width: 100%;
+}
+.model-manager .model-terms {
+  display: flex;
+  align-items: center;
+}
+.model-manager input[type="checkbox"] {
+  width: auto;
+}
+.model-choice {
+  border-radius: var(--r-card);
+  padding: 1rem;
+  background: var(--soft);
+}
+.model-choice a {
+  display: block;
+  margin: 0.5rem 0;
+  text-decoration: underline;
+}
+.model-choice button {
+  justify-self: start;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .model-manager [role="status"] svg {
+    animation: model-loading 1s linear infinite;
+  }
+}
+@keyframes model-loading {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .clip-settings > div {
   align-items: end;
   flex-wrap: wrap;

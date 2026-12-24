@@ -25,6 +25,12 @@ To test inference on generated inputs, run both checks below. The speech check u
 
 Expect `exact_normalized` to be true, the text result to have `nearest` equal to `0`, and the image result to have `nearest_ms` equal to `4000`. Then [start the studio](../RUN.md#start-the-studio) and open **Settings**. Use `PROFILE=fixture`, `AUTH_MODE=local` and `LOCAL_RETRIEVAL=true` for local search.
 
+## Local model controls
+
+In the local checkout, open **Settings** and find **Local models**. Pick a task and model or paste its listed release URL. URLs identify approved entries in the catalog. The server downloads only the revisions recorded in the checkout. Review the linked projects and their terms before using **Download weights**. One installation or switch can run at a time. Keep the API running during a download. The installer checks file digests and preserves conflicting files. Python runtimes, private weights and separately licensed ArcFace files still need the setup steps below.
+
+**Use this model** verifies the dependencies for clip, face or speaker processing and saves the choice in the local `.env` for every library. Exported environment variables take priority. Restart the API and worker together to apply. Refresh clip embeddings after changing the clip encoder. Use automatic grouping to revisit eligible anonymous tracks. Existing reviewed names and recorded evidence remain unchanged by the switch. To undo a switch, choose the previous configuration and restart both processes.
+
 ## Choose models
 
 Select a group or list individual names after `plan`, `install` or `check`. Omitting the names selects `core`. `plan all` lists the destinations without changing anything. `install all` downloads the standard weights. Optional features need the separate runtimes linked below.
