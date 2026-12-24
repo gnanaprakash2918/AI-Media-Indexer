@@ -197,11 +197,13 @@ test("full player Back restores the exact results and scroll without replaying a
     await expect(hits.nth(i)).toBeInViewport({ ratio: 1 });
     const y = await page.evaluate(() => window.scrollY);
     expect(y).toBeGreaterThan(100);
-    await hits.nth(i).click();
-    await page
-      .getByRole("dialog", { name: "Clip preview" })
-      .getByRole("link", { name: "Open recording" })
-      .click();
+    // Playwright can realign the link on a click retry during animation.
+    // Keep the measured position fixed all the way into the preview.
+    await hits.nth(i).click({ scroll: "none" });
+    const preview = page.getByRole("dialog", { name: "Clip preview" });
+    await expect(preview).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    await preview.getByRole("link", { name: "Open recording" }).click();
     await expect(
       page.getByRole("heading", { name: "Review moment" }),
     ).toBeVisible();
