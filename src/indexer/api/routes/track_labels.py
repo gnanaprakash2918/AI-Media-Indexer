@@ -40,7 +40,9 @@ class Edit(Contract):
         return self
 
 
-async def apply(db, user, authorized, kind: Editable, body: Edit, key: UUID):
+async def apply(
+    db, user, authorized, kind: Editable, body: Edit, key: UUID, *, request_digest=None
+):
     ids = {m.id: m.revision for m in body.members}
     label = unicodedata.normalize("NFC", body.label.strip()) if body.label is not None else None
     if kind == "mask":
@@ -58,7 +60,7 @@ async def apply(db, user, authorized, kind: Editable, body: Edit, key: UUID):
     ).all()
     if len(rows) != len(ids) or any(row.state == "uncertain" for row in rows):
         raise HTTPException(404)
-    signature = digest([kind, body.model_dump(mode="json")])
+    signature = request_digest or digest([kind, body.model_dump(mode="json")])
     request_key = f"track/{user['library_id']}/{key}"
     old = (
         await db.execute(

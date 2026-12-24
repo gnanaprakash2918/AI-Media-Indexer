@@ -654,6 +654,36 @@ def representatives(kind, path, rows, *, views=None, wespeaker=False):
     return output, threshold
 
 
+def other_recordings(kind, rows, *, arc=False, wespeaker=False):
+    """Decode each source separately. Independent recordings have no shared clock."""
+    by_path: dict[str, list[int]] = {}
+    for i, row in enumerate(rows):
+        by_path.setdefault(row["path"], []).append(i)
+    vectors = [None] * len(rows)
+    views = [None] * len(rows)
+    for path, indices in by_path.items():
+        batch = [rows[i] for i in indices]
+        gallery: list = []
+        if arc:
+            from tools import query_faces
+
+            owners, samples = query_faces.observations(path, batch)
+            encoded = query_faces.representatives(
+                len(batch), owners, (v for v, _, _ in samples), 0.35
+            )
+            threshold = 0.50
+        else:
+            encoded, threshold = representatives(
+                kind, path, batch, views=gallery if kind == "face" else None, wespeaker=wespeaker
+            )
+        for index, vector in zip(indices, encoded, strict=True):
+            vectors[index] = vector
+        for index, view in zip(indices, gallery, strict=False):
+            views[index] = view
+    # Keep the stronger grouping threshold when comparing independent sources.
+    return compare(vectors, threshold, views=views)
+
+
 def simultaneous(left, right):
     first = iter(left)
     span = next(first, None)
@@ -1324,6 +1354,20 @@ if __name__ == "__main__":
     kind, path = sys.argv[1:3]
     mode = sys.argv[3] if len(sys.argv) > 3 else "anchor"
     rows = json.load(sys.stdin)
+    if mode == "other-recordings":
+        if not 2 <= len(rows) <= 65 or kind not in ("face", "voice"):
+            raise ValueError("Invalid comparison")
+        print(
+            json.dumps(
+                other_recordings(
+                    kind,
+                    rows,
+                    arc=kind == "face" and "--query-decompose" in sys.argv[4:],
+                    wespeaker=kind == "voice" and "--wespeaker" in sys.argv[4:],
+                )
+            )
+        )
+        sys.exit(0)
     limit = 50000 if mode == "automatic" else 512
     if not 0 < len(rows) <= limit or mode not in ("automatic", "clusters", "anchor"):
         raise ValueError("Invalid window")

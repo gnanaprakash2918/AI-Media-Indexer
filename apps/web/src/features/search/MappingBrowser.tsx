@@ -24,6 +24,7 @@ import { formatElapsed } from "../review/clock";
 import { Clip } from "./Clip";
 import { labelTracks, type Track } from "./TrackGroups";
 import { nameKey, TrackName, useTrackNames } from "./TrackName";
+import { useNameMatches } from "./NameMatches";
 import type { TrackPage, Hit } from "./Tracks";
 import "./mapping.css";
 
@@ -542,6 +543,21 @@ export function MappingDialog({
   const matchingGroup = mergeTargets.find(
     ([t]) => nameKey(t.label) === nameKey(value),
   );
+  const wholeGroup =
+    action === "name" &&
+    !matchingGroup &&
+    (!single ||
+      (groups.get(first.group_id)?.length === 1 &&
+        (!hit || first.count === 1)));
+  const otherVideos = useNameMatches(
+    api,
+    video,
+    kind,
+    rows,
+    value,
+    wholeGroup,
+    saving,
+  );
   const options = move
     ? suggestions
     : [
@@ -557,7 +573,7 @@ export function MappingDialog({
     return () => node.close();
   }, []);
   async function save() {
-    if (saving) return;
+    if (saving || otherVideos.running) return;
     wait(true);
     fail("");
     try {
@@ -585,13 +601,9 @@ export function MappingDialog({
         const dest = move
           ? targets.find((m) => m[0].group_id === target)
           : matchingGroup;
-        if (
-          action === "name" &&
-          !dest &&
-          (!single ||
-            (groups.get(first.group_id)?.length === 1 &&
-              (!hit || first.count === 1)))
-        ) {
+        if (wholeGroup && otherVideos.count) {
+          await otherVideos.confirm();
+        } else if (wholeGroup) {
           await labelTracks(api, video, kind, rows, label);
         } else {
           const selection = rows.map((row) => ({
@@ -631,7 +643,7 @@ export function MappingDialog({
   return (
     <dialog
       ref={ref}
-      className="map-dialog"
+      className={"map-dialog" + (otherVideos.panel ? " with-matches" : "")}
       aria-labelledby="mapping-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -740,6 +752,7 @@ export function MappingDialog({
                         selection into {value.trim()}.
                       </p>
                     )}
+                    {otherVideos.panel}
                   </>
                 )}
               </>
@@ -753,6 +766,7 @@ export function MappingDialog({
                 className={action === "delete" ? "map-danger" : "primary"}
                 disabled={
                   saving ||
+                  otherVideos.running ||
                   (action === "name" && !value.trim()) ||
                   (move && !target)
                 }
@@ -765,7 +779,9 @@ export function MappingDialog({
                       ? "Merge"
                       : move
                         ? "Move"
-                        : "Save"}
+                        : otherVideos.count
+                          ? "Save in " + (1 + otherVideos.count) + " videos"
+                          : "Save"}
               </button>
             </footer>
           </>

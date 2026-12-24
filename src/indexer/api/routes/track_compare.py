@@ -106,6 +106,55 @@ def review_inputs(kind, inputs, evidence, fragment, window_ms):
     return matched, values
 
 
+async def infer(kind, path, mode, values, check):
+    if _busy.locked():
+        raise HTTPException(429, headers={"Retry-After": "1"})
+    wespeaker = kind == "voice" and voice_method() != "eres2net"
+    async with _busy:
+        emit("grouping.started", stage=kind, candidates=len(values))
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                str(PYTHON.resolve()),
+                "-m",
+                "tools.track_compare",
+                kind,
+                str(path),
+                mode,
+                *(["--report"] if kind == "face" and mode != "other-recordings" else []),
+                *(
+                    ["--query-decompose"]
+                    if kind == "face" and grouping.face_method() == "face_query_decompose"
+                    else []
+                ),
+                *(["--wespeaker"] if wespeaker else []),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        except OSError:
+            grouping.unavailable(kind)
+            raise HTTPException(503) from None
+        task = asyncio.create_task(proc.communicate(json.dumps(values).encode()))
+        try:
+            async with asyncio.timeout(120):
+                while not task.done():
+                    if (await asyncio.wait([task], timeout=1))[0]:
+                        break
+                    await check()
+                output, _ = task.result()
+        except TimeoutError:
+            emit("grouping.unavailable", logging.WARNING, stage=kind, reason="timeout")
+            raise HTTPException(504) from None
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await task
+    if proc.returncode:
+        emit("provider.failed", logging.ERROR, provider=kind, exit_code=abs(proc.returncode))
+        raise HTTPException(503)
+    return output, wespeaker
+
+
 @tracked
 async def compare(
     db, user, source, kind, fragment, window_ms, query, *, offset=0, disconnected=None
@@ -203,54 +252,16 @@ async def compare(
             "next_offset": offset + size if fragment and limited else None,
             "compared": len(rows[:size]),
         }
-    if _busy.locked():
-        raise HTTPException(429, headers={"Retry-After": "1"})
-    wespeaker = kind == "voice" and voice_method() != "eres2net"
-    async with _busy:
-        emit("grouping.started", stage=kind, candidates=len(inputs))
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                str(PYTHON.resolve()),
-                "-m",
-                "tools.track_compare",
-                kind,
-                str(backend.path(row.object_ref)),
-                "anchor" if fragment else "clusters",
-                *(["--report"] if kind == "face" else []),
-                *(
-                    ["--query-decompose"]
-                    if kind == "face" and grouping.face_method() == "face_query_decompose"
-                    else []
-                ),
-                *(["--wespeaker"] if wespeaker else []),
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-        except OSError:
-            grouping.unavailable(kind)
-            raise HTTPException(503) from None
-        task = asyncio.create_task(proc.communicate(json.dumps(values).encode()))
-        try:
-            async with asyncio.timeout(120):
-                while not task.done():
-                    if (await asyncio.wait([task], timeout=1))[0]:
-                        break
-                    if disconnected and await disconnected():
-                        raise HTTPException(499)
-                    if not await permitted(db, user, source.id, kind):
-                        raise HTTPException(404)
-                output, _ = task.result()
-        except TimeoutError:
-            emit("grouping.unavailable", logging.WARNING, stage=kind, reason="timeout")
-            raise HTTPException(504) from None
-        finally:
-            if proc.returncode is None:
-                proc.kill()
-                await task
-    if proc.returncode:
-        emit("provider.failed", logging.ERROR, provider=kind, exit_code=abs(proc.returncode))
-        raise HTTPException(503)
+
+    async def check():
+        if disconnected and await disconnected():
+            raise HTTPException(499)
+        if not await permitted(db, user, source.id, kind):
+            raise HTTPException(404)
+
+    output, wespeaker = await infer(
+        kind, backend.path(row.object_ref), "anchor" if fragment else "clusters", values, check
+    )
     try:
         indices = json.loads(output)
         model = "WeSpeaker ResNet34-LM" if wespeaker else "3D-Speaker"

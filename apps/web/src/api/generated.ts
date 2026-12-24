@@ -448,6 +448,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/tracks/{kind}/confirm-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Name */
+        post: operations["confirm_name_api_v1_libraries__library_id__tracks__kind__confirm_name_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/tracks/{kind}/name-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Name Matches */
+        post: operations["name_matches_api_v1_libraries__library_id__tracks__kind__name_matches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/uploads": {
         parameters: {
             query?: never;
@@ -1470,6 +1504,43 @@ export interface components {
             key: string;
             /** Source */
             source?: string | null;
+        };
+        /** NameConfirmation */
+        NameConfirmation: {
+            /**
+             * Decision
+             * @constant
+             */
+            decision: "reviewed_local_nonpersonal";
+            /** Groups */
+            groups: components["schemas"]["NameGroup"][];
+            /** Label */
+            label: string;
+        };
+        /** NameGroup */
+        NameGroup: {
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Members */
+            members: components["schemas"]["Member"][];
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
+        /** NameReview */
+        NameReview: {
+            /**
+             * Decision
+             * @constant
+             */
+            decision: "reviewed_local_nonpersonal";
+            /** Groups */
+            groups: components["schemas"]["NameGroup"][];
         };
         /** PreviewChoice */
         PreviewChoice: {
@@ -2835,6 +2906,78 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_name_api_v1_libraries__library_id__tracks__kind__confirm_name_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    name_matches_api_v1_libraries__library_id__tracks__kind__name_matches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "face" | "voice";
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameReview"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

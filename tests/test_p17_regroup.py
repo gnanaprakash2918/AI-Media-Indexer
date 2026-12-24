@@ -15,6 +15,195 @@ from indexer.worker.stages import tracks as worker
 from tools.seed import identity, seed
 
 
+@pytest.mark.parametrize("kind", ["face", "voice"])
+def test_cross_recording_comparison_uses_separate_clocks_and_rejects_weak_matches(
+    kind, monkeypatch
+):
+    import numpy as np
+
+    from tools import track_compare
+
+    paths = []
+
+    def encode(channel, path, rows, **kwargs):
+        paths.append(path)
+        assert channel == kind
+        assert all(row["start_ms"] == 500 for row in rows)
+        return [np.array(v) for v in ([(1, 0)] if path == "a" else [(0, 1), (1, 0)])], 0.65
+
+    monkeypatch.setattr(track_compare, "representatives", encode)
+    rows = [
+        {"path": path, "start_ms": 500, "end_ms": 2000, "spans": [[500, 2000]]}
+        for path in ("a", "b", "b")
+    ]
+    assert track_compare.other_recordings(kind, rows) == [2]
+    assert paths == ["a", "b"]
+
+
+@pytest.mark.parametrize("kind", ["face", "voice"])
+async def test_cross_recording_review_is_scoped_and_confirmation_keeps_local_groups(
+    kind, search_catalog, tmp_path
+):
+    from datetime import UTC, datetime
+    from io import BytesIO
+
+    from fastapi import HTTPException
+
+    from indexer.api.routes import name_matches as names
+    from indexer.storage.local import Local
+
+    db, user, scope, _, videos, revisions = search_catalog
+    backend = Local(tmp_path)
+    groups = []
+    for revision, video in zip(revisions[:3], videos[:3], strict=True):
+        media = scope | {"revision_id": revision}
+        await db.execute(
+            t.streams.insert().values(
+                **media,
+                ordinal=0,
+                kind="video" if kind == "face" else "audio",
+                codec="fixture",
+                tb_num=1,
+                tb_den=1000,
+                details={},
+            )
+        )
+        await db.execute(
+            t.uploads.insert().values(
+                **media,
+                principal_id=user["principal_id"],
+                name_display="generated",
+                size=1,
+                part_size=1,
+                kind="media",
+                language="und",
+                state="complete",
+                expires_at=datetime.now(UTC),
+            )
+        )
+        await db.execute(
+            t.reviews.insert().values(
+                **media,
+                start_ms=0,
+                end_ms=4000,
+                modality="all",
+                purpose=kind,
+                decision="nonpersonal",
+                reviewer=user["principal_id"],
+            )
+        )
+        path = backend.promote(backend.put_staged(BytesIO(b"sample")))
+        size, version = backend.stat(path)
+        await db.execute(
+            t.renditions.insert().values(
+                **media, object_ref=path, version=version, size=size, mime="video/mp4"
+            )
+        )
+        job_id = await enqueue(db, scope, 0, kind, "fixture", revision)
+        job = (
+            (
+                await db.execute(
+                    t.jobs.update()
+                    .where(t.jobs.c.id == job_id)
+                    .values(state="committed")
+                    .returning(t.jobs)
+                )
+            )
+            .mappings()
+            .one()
+        )
+        await worker.publish(
+            db,
+            job,
+            [
+                {
+                    "key": str(i),
+                    "start_ms": start,
+                    "end_ms": start + 1400,
+                    "uncertain": False,
+                    "overlap": False,
+                    "detections": [
+                        {
+                            "pts": start + 100,
+                            "box": {"xyxy": [0.1, 0.2, 0.3, 0.4], "tb": [1, 1000]},
+                            "class": "face",
+                            "status": "observed",
+                            "score": 0.98,
+                        }
+                    ],
+                }
+                for i, start in enumerate([200, 2000])
+            ],
+            groups=[["0", "1"]],
+        )
+        members = (
+            await db.execute(
+                tracks.published(user, revision, kind).add_columns(track_labels.group_id(user))
+            )
+        ).all()
+        groups.append(
+            {
+                "video_id": video,
+                "group_id": members[0].group_id,
+                "members": [{"id": m.id, "revision": 1} for m in members],
+            }
+        )
+
+    def review(entries):
+        return names.NameReview(groups=entries, decision="reviewed_local_nonpersonal")
+
+    body = review(groups)
+    inputs = await names.samples(db, user, kind, body, backend)
+    assert len(inputs) == 3 and len({sample["path"] for sample in inputs}) == 3
+    assert all(len(sample["spans"]) == 2 for sample in inputs)
+    assert "River" not in str(inputs)
+    with pytest.raises(HTTPException, match="404"):
+        await names.samples(db, user | {"principal_id": uuid4()}, kind, body, backend)
+    with pytest.raises(HTTPException, match="409"):
+        await names.samples(
+            db,
+            user,
+            kind,
+            review([groups[0], groups[1] | {"members": groups[1]["members"][:1]}]),
+            backend,
+        )
+
+    async def save(selected, key):
+        confirmation = names.NameConfirmation(**review(selected).model_dump(), label="River")
+        return await names.confirm_name(kind, confirmation, key, user, db)
+
+    key = uuid4()
+    await save(groups[:2], key)
+    await save(groups[:2], key)
+    with pytest.raises(HTTPException, match="409"):
+        await save(groups, key)
+    for i, revision in enumerate(revisions[:3]):
+        current = (
+            await db.execute(
+                tracks.published(user, revision, kind).add_columns(
+                    track_labels.group_id(user), track_labels.revision(user)
+                )
+            )
+        ).all()
+        assert len(current) == 2
+        assert all(
+            row.group_id == groups[i]["group_id"]
+            and row.revision == (2 if i < 2 else 1)
+            and (row.label == "River") == (i < 2)
+            for row in current
+        )
+    with pytest.raises(HTTPException, match="409"):
+        await save([groups[2], groups[1]], uuid4())
+    assert not await tracks.track_names(videos[2], kind, user, db)
+    await db.execute(
+        t.reviews.update()
+        .where(t.reviews.c.revision_id == revisions[2], t.reviews.c.purpose == kind)
+        .values(decision="unavailable")
+    )
+    with pytest.raises(HTTPException, match="404"):
+        await names.samples(db, user, kind, body, backend)
+
+
 def test_edgeface_uses_rgb_mirrors_and_rejects_bad_pairs():
     import numpy as np
 

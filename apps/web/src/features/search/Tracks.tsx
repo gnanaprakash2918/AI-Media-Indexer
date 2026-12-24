@@ -4,6 +4,7 @@ import { ranked } from "./resultOrder";
 import { ObjectLookup } from "../search/ObjectLookup";
 import "./tracks.css";
 import { TrackIdentity } from "./TrackIdentity";
+import { NameSources } from "./NameMatches";
 import { Layers3, Scissors, ScanLine } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -24,7 +25,7 @@ import type { ToolProps } from "../tools/RecordingTool";
 
 type Kind = "voice" | "face";
 import { useGroups, type Track } from "./TrackGroups";
-type Source = {
+export type Source = {
   video_id: string;
   title: string;
   duration_ms: number;
@@ -212,16 +213,20 @@ function Collection({
         )}
       </section>
       {selected && selected.tracks.length > 0 && (
-        <Diary
-          key={selected.video_id + selected.job?.id + selected.job?.state}
-          api={api}
-          root={root}
-          source={selected}
-          groupingAvailable={catalog.grouping_available}
-          groupingMethod={catalog.grouping_method}
-          reload={reload}
-          kind={kind}
-        />
+        <NameSources.Provider
+          value={catalog.grouping_available ? catalog.items : []}
+        >
+          <Diary
+            key={selected.video_id + selected.job?.id + selected.job?.state}
+            api={api}
+            root={root}
+            source={selected}
+            groupingAvailable={catalog.grouping_available}
+            groupingMethod={catalog.grouping_method}
+            reload={reload}
+            kind={kind}
+          />
+        </NameSources.Provider>
       )}
       <p className="track-note">
         <ShieldCheck size={17} /> Local analysis is limited to reviewed

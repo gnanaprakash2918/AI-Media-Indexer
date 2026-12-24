@@ -81,6 +81,10 @@ When you name a face, the field suggests saved voice names from the same recordi
 
 **Face name** and **Voice name** copy text only. **Merge faces** and **Merge voices** indicate a name already used by another group of the same type. Confirm **Merge** only if those groups belong together.
 
+To reuse a name across recordings, open a whole group in **Faces & voices** or **Search → Voices**. Enter a local alias or open an already named group. Choose **Find matches in other videos**. This option appears when another reviewed recording has an eligible unnamed group and the local comparison model is available. Faces are compared with faces and voices with voices. Each preview shows its own recording, time and number of clips.
+
+Play the examples and check the groups you want to name. Choose one group per video, then select **Save in … videos**. The app saves those groups and the current group together. Changing the draft clears the selections. Cancel leaves all names unchanged. To combine two groups in the same video, review them in that video's cluster editor. The comparison uses temporary samples. It never enrolls an identity or keeps a link that would propagate later renames.
+
 In **All media**, type a full name saved in **Faces & voices**. A name such as `Alex Rivera` searches both kinds of track in the selected recordings. Results show the shared interval when labels coincide, as well as separate appearances and voice turns. Full tracks preserve the surrounding context. The labels remain independent. Matching names and times cannot establish who spoke.
 
 | Search | Evidence required |

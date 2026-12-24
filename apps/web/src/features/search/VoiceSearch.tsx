@@ -12,6 +12,7 @@ import { useSearchResult, useViewState } from "../../app/ViewHistory";
 import { RecordingAccess } from "../library/RecordingShelf";
 import type { ToolProps } from "../tools/RecordingTool";
 import { MappingDialog, Pager } from "./MappingBrowser";
+import { NameSources } from "./NameMatches";
 import { cluster } from "./TrackGroups";
 import {
   indexingTracks,
@@ -316,21 +317,25 @@ function Directory({ api, root, video }: Props) {
         </div>
       )}
       {target && (
-        <MappingDialog
-          api={api}
-          video={target.video}
-          kind="voice"
-          base={"/videos/" + target.video + "/tracks/voice"}
-          groups={target.groups}
-          item={{ action: "name", rows: target.rows }}
-          close={() => edit(undefined)}
-          finish={() => {
-            edit(undefined);
-            search("");
-            move(0);
-            reload();
-          }}
-        />
+        <NameSources.Provider
+          value={catalog.grouping_available ? catalog.items : []}
+        >
+          <MappingDialog
+            api={api}
+            video={target.video}
+            kind="voice"
+            base={"/videos/" + target.video + "/tracks/voice"}
+            groups={target.groups}
+            item={{ action: "name", rows: target.rows }}
+            close={() => edit(undefined)}
+            finish={() => {
+              edit(undefined);
+              search("");
+              move(0);
+              reload();
+            }}
+          />
+        </NameSources.Provider>
       )}
     </>
   );

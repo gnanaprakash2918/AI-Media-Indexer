@@ -351,6 +351,51 @@
 .map-dialog footer {
   justify-content: flex-end;
 }
+.map-dialog.with-matches {
+  width: min(510px, 94vw);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.name-matches,
+.name-options,
+.name-example > div {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.name-options {
+  max-height: min(38vh, 400px);
+  overflow: auto;
+}
+.name-example {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--outline);
+}
+.name-example:has(:checked) {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.name-example > svg,
+.name-example > input,
+.name-example .map-face {
+  flex: none;
+}
+.name-example .map-face {
+  width: clamp(46px, 14vw, 72px);
+}
+.name-example input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  padding: 0;
+}
+.name-example .clip-trigger {
+  flex-wrap: wrap;
+  justify-self: start;
+  white-space: normal;
+}
 .map-dialog .map-danger {
   background: #b91c1c;
   color: white;

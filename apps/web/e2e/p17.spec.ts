@@ -110,6 +110,107 @@ test("loaded face portraits fill their circles in the gallery and cluster editor
   );
 });
 
+test("cross-video matches wait for review and only save the selected groups", async ({
+  page,
+}) => {
+  await enter(page);
+  const items = ["First", "Second", "Third"].map((title) => {
+    const id = crypto.randomUUID();
+    return {
+      video_id: crypto.randomUUID(),
+      title,
+      duration_ms: 8000,
+      job: null,
+      tracks: [
+        {
+          id,
+          group_id: id,
+          label: "Face 1",
+          original: "Face 1",
+          state: "estimated",
+          first_ms: 500,
+          count: 1,
+          revision: 0,
+        },
+      ],
+    };
+  });
+  await page.route("**/tracks/face", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        grouping_available: true,
+        items,
+      },
+    }),
+  );
+  await page.route("**/tracks/face/samples", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.route("**/tracks/voice/names", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  const preview = (index: number) => ({
+    index,
+    start_ms: 500,
+    end_ms: 1900,
+    at: 600,
+    box: [0.1, 0.2, 0.4, 0.5],
+  });
+  let scans = 0;
+  await page.route("**/tracks/face/name-matches", (route) => {
+    scans++;
+    expect(route.request().postDataJSON().groups).toHaveLength(3);
+    expect(route.request().postDataJSON()).not.toHaveProperty("label");
+    return route.fulfill({
+      json: { anchor: preview(0), items: [preview(2), preview(1)] },
+    });
+  });
+  const writes: unknown[] = [];
+  await page.route("**/tracks/face/confirm-name", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
+  const open = page.getByRole("button", { name: "Label Face 1", exact: true });
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByLabel("Name", { exact: true });
+  await input.fill("River");
+  expect(scans).toBe(0);
+  const find = dialog.getByRole("button", {
+    name: "Find matches in other videos",
+  });
+  await find.click();
+  const second = dialog.getByRole("checkbox", { name: /Second/ });
+  const third = dialog.getByRole("checkbox", { name: /Third/ });
+  await expect(third).not.toBeChecked();
+  await second.check();
+  await input.fill("River B");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await find.click();
+  await third.check();
+  await expect(second).not.toBeChecked();
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await dialog.getByRole("button", { name: "Save in 2 videos" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([
+    {
+      decision: "reviewed_local_nonpersonal",
+      label: "River B",
+      groups: [items[0], items[2]].map(({ video_id, tracks: [track] }) => ({
+        video_id,
+        group_id: track.group_id,
+        members: [{ id: track.id, revision: 0 }],
+      })),
+    },
+  ]);
+});
+
 async function mockFaceTracks(page: Page, method = () => "face_dbscan_edge") {
   await enter(page);
   const video = crypto.randomUUID();

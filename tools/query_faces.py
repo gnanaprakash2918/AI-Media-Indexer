@@ -599,8 +599,8 @@ def fuse(rows, owners, measurements, *, ingest=False):
     }
 
 
-def compare(path, rows, mode, *, ingest=False):
-    from tools.track_compare import _extract, matches
+def observations(path, rows):
+    from tools.track_compare import _extract
 
     selected = []
     owners = []
@@ -614,6 +614,13 @@ def compare(path, rows, mode, *, ingest=False):
     if not selected:
         raise ValueError("No measured observations")
     samples, _ = _extract("face", path, selected, extractor=extract)
+    return owners, samples
+
+
+def compare(path, rows, mode, *, ingest=False):
+    from tools.track_compare import matches
+
+    owners, samples = observations(path, rows)
     if mode == "automatic":
         return fuse(rows, owners, samples, ingest=ingest)
     vectors = representatives(len(rows), owners, (v for v, _, _ in samples), 0.35)

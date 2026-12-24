@@ -1,4 +1,4 @@
-.map-dialog:has(#mapping-name) {
+.map-dialog:has(#mapping-name):not(.with-matches) {
   margin-block-start: max(12px, 50dvh - 220px);
 }
 .row > .track-names {

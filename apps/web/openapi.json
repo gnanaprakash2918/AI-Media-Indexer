@@ -846,6 +846,94 @@
         "title": "ModelAction",
         "type": "object"
       },
+      "NameConfirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "const": "reviewed_local_nonpersonal",
+            "title": "Decision",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/NameGroup"
+            },
+            "maxItems": 65,
+            "minItems": 2,
+            "title": "Groups",
+            "type": "array"
+          },
+          "label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "groups",
+          "label"
+        ],
+        "title": "NameConfirmation",
+        "type": "object"
+      },
+      "NameGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "format": "uuid",
+            "title": "Group Id",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Members",
+            "type": "array"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "group_id",
+          "members"
+        ],
+        "title": "NameGroup",
+        "type": "object"
+      },
+      "NameReview": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "const": "reviewed_local_nonpersonal",
+            "title": "Decision",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/NameGroup"
+            },
+            "maxItems": 65,
+            "minItems": 2,
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decision",
+          "groups"
+        ],
+        "title": "NameReview",
+        "type": "object"
+      },
       "PreviewChoice": {
         "additionalProperties": false,
         "properties": {
@@ -3277,6 +3365,133 @@
           }
         },
         "summary": "Catalog"
+      }
+    },
+    "/api/v1/libraries/{library_id}/tracks/{kind}/confirm-name": {
+      "post": {
+        "operationId": "confirm_name_api_v1_libraries__library_id__tracks__kind__confirm_name_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Name"
+      }
+    },
+    "/api/v1/libraries/{library_id}/tracks/{kind}/name-matches": {
+      "post": {
+        "operationId": "name_matches_api_v1_libraries__library_id__tracks__kind__name_matches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "face",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Name Matches"
       }
     },
     "/api/v1/libraries/{library_id}/uploads": {
