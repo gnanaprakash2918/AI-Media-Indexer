@@ -6,6 +6,11 @@ from typing import Literal
 
 QUOTE = r'(?:"([^"]+)"|“([^”]+)”)'
 COMBINED = re.compile(rf"show\s+{QUOTE}\s+during\s+{QUOTE}", re.IGNORECASE)
+SIMULTANEOUS = re.compile(
+    rf'([^"“”]+?)\s+(?:while|when|as)\s+(?:(?:the\s+)?(?:captions?|subtitles?)\s+'
+    rf"(?:say|says|read|reads)|someone\s+says)\s+{QUOTE}[.?!]?",
+    re.IGNORECASE,
+)
 QUESTION = re.compile(
     rf"(?:(?:when|where) (?:do the subtitles mention|does the transcript mention) {QUOTE}"
     rf"|(?:when|where) (?:is|was) {QUOTE} mentioned(?: in the subtitles)?)\??",
@@ -24,7 +29,7 @@ def parse_subtitles(raw: str) -> Lookup:
     query = raw.strip()
     if not query or len(query) > 4096:
         raise ValueError("Invalid query length")
-    if paired := COMBINED.fullmatch(query):
+    if paired := COMBINED.fullmatch(query) or SIMULTANEOUS.fullmatch(query):
         scene, phrase = (v for v in paired.groups() if v is not None)
         if not phrase.strip() or not 0 < len(scene.strip()) <= 160:
             raise ValueError("Invalid combined query")

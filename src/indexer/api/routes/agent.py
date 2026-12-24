@@ -71,6 +71,7 @@ class SearchQuestion(Question):
     language: str | None
     subject: Person | None
     progress: Callable[[str], None]
+    limit: int
 
 
 def report(body, stage):
@@ -155,6 +156,7 @@ async def accurate_search(body, request, user, db, progress, subject):
         language=filters.language,
         subject=subject,
         progress=progress,
+        limit=body.limit,
     )
     reviewed_result = await ask(question, request, user, db)
     # /search has no FastAPI response model. Apply the same allowlist as
@@ -163,8 +165,16 @@ async def accurate_search(body, request, user, db, progress, subject):
     answer = result["answer"]
     if answer:
         cited = next(hit for hit in result["items"] if hit["reference"] == answer["citation"])
-        cited["reference"] = 1
-        result["items"] = [cited]
+        # A citation supports one source. Additional pair results must have
+        # passed a separate check of their own frames and description.
+        checked = [
+            hit
+            for hit in result["items"]
+            if hit is not cited and hit["explanation"]["reason"] == "verified_pair"
+        ]
+        result["items"] = [cited, *checked][: body.limit]
+        for i, hit in enumerate(result["items"], 1):
+            hit["reference"] = i
         answer["citation"] = 1
     else:
         verified = any(s["tool"] == "verify" for s in result["steps"])
@@ -306,7 +316,7 @@ async def retrieve(db, user, body, action, query, generation):
             if query != action.query:
                 subject = replace(subject, visual=query)
             result = await multimodal(
-                Related(query=query, language=language),
+                Related(query=(subject.visual or query)[:160], language=language),
                 user,
                 db,
                 video_ids=ids,
@@ -324,6 +334,11 @@ async def retrieve(db, user, body, action, query, generation):
                     hit,
                     "face",
                     label=hit["matches"]["face"]["text"],
+                    **(
+                        {"_paired_cue": (UUID(hit["cue_id"]), hit["excerpt"])}
+                        if subject.quoted
+                        else {}
+                    ),
                     **(
                         {"frame_ms": hit["matches"]["frame"]["at"]}
                         if "frame" in hit["matches"]
@@ -410,7 +425,7 @@ async def retrieve(db, user, body, action, query, generation):
         intent, ()
     )
     result = await multimodal(
-        Related(query=query, language=language),
+        Related(query=query[:160], language=language),
         user,
         db,
         video_ids=ids,
@@ -418,6 +433,7 @@ async def retrieve(db, user, body, action, query, generation):
         literal=literal,
         limit=24,
         require_overlap=intent == "paired",
+        **({"visual_prompt": query} if len(query) > 160 and intent == "visual" else {}),
         progress=progress,
     )
     missing.update(result["missing"])
@@ -508,6 +524,24 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
         if hit.get("revision_id", rev) != rev:
             raise HTTPException(409)
         hit["revision_id"] = rev
+        if "_paired_cue" in hit:
+            # This clip is the intersection of two face tracks and a cue.
+            # The cue may be longer, but must still cover the entire clip.
+            cue_id, excerpt = hit["_paired_cue"]
+            cue = (
+                await db.execute(
+                    cue_query(user, generation, rev).where(t.observations.c.id == cue_id)
+                )
+            ).first()
+            if (
+                not cue
+                or cue.excerpt != excerpt
+                or cue.start_ms > hit["start_ms"]
+                or cue.end_ms < hit["end_ms"]
+                or (recheck and hit["_paired_version"] != cue.version)
+            ):
+                raise HTTPException(409)
+            hit["_paired_version"] = cue.version
         if hit.get("cue_id"):
             c = (
                 await db.execute(
@@ -709,7 +743,9 @@ def response(action, steps, missing, hits, *, answer=None, kind=None, citation=N
                 item,
                 reference=i,
                 explanation=explain.final(
-                    item, cited=bool(answer and citation == i), literal=action.tool == "literal"
+                    item,
+                    cited=bool(answer and (citation == i or item.get("_verified_pair"))),
+                    literal=action.tool == "literal",
                 ),
             )
             for i, item in enumerate(hits, 1)
@@ -722,6 +758,8 @@ def response(action, steps, missing, hits, *, answer=None, kind=None, citation=N
 async def run_agent(body, request, user, db, model):
     from . import compound
 
+    # Leave time in the request budget for rechecking permissions and sources.
+    review_deadline = asyncio.get_running_loop().time() + 145
     question = body.question.strip()
     pair_scene = ""
     if (
@@ -749,7 +787,7 @@ async def run_agent(body, request, user, db, model):
             body.subject
             if isinstance(body, SearchQuestion)
             else await reviewed_subject(db, user, question, ids)
-            if body.scope == "all" and len(question) <= 160
+            if body.scope == "all"
             else None
         )
         if subject and subject.pair and not track_query(question):
@@ -809,6 +847,7 @@ async def run_agent(body, request, user, db, model):
         await renew(db, request, user, generation)
         return response(action, steps, missing, hits)
     quote = None
+    verified_pairs: list[tuple[int, str]] = []
     scene = pair_scene or action.scene(question)
     motion = bool(
         pair_scene
@@ -824,26 +863,45 @@ async def run_agent(body, request, user, db, model):
     for attempt in range(2):
         if not pair_scene:
             entries = await inputs(hits, sources, inspected) if can_generate else []
-        elif hits and not entries:
+        elif hits and not entries and not attempt:
             missing.add("shared_samples")
         if can_generate and len(entries) < len(hits) and not attempt:
             missing.add("limited")
         if can_generate and entries:
             report(body, "agent_verify")
+            declined: set[int] = set()
             try:
-                declined: set[int] = set()
-                if motion:
-                    quote = await evaluate_action(
-                        model, pair_scene, entries, declined, prompts=pair_v1
-                    )
-                elif pair_scene:
-                    target = "both people outlined in magenta " + pair_scene
-                    quote = await evaluate(model, target, entries, target, declined=declined)
+                if pair_scene:
+                    limit = body.limit if isinstance(body, SearchQuestion) else 1
+                    async with asyncio.timeout_at(review_deadline):
+                        for entry in entries:
+                            if motion:
+                                match = await evaluate_action(
+                                    model, pair_scene, [entry], declined, prompts=pair_v1
+                                )
+                            else:
+                                target = "both people outlined in magenta " + pair_scene
+                                match = await evaluate(
+                                    model, target, [entry], target, declined=declined
+                                )
+                            if match:
+                                verified_pairs.append(match)
+                                if len(verified_pairs) >= limit:
+                                    break
                 else:
                     quote = await evaluate(model, question, entries, scene, declined=declined)
-                for ref in declined:
-                    hits[ref - 1]["_declined"] = True
-                checked = len(declined) + int(bool(quote)) if pair_scene else len(entries)
+            except ConnectionAbortedError:
+                raise HTTPException(499) from None
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
+                missing.add("verifier")
+                can_generate = False
+                await model.close()
+            for ref in declined:
+                hits[ref - 1]["_declined"] = True
+            if verified_pairs:
+                quote = verified_pairs[0]
+            if can_generate or quote or declined:
+                checked = len(declined) + len(verified_pairs) if pair_scene else len(entries)
                 if (
                     not pair_scene
                     and scene
@@ -860,12 +918,6 @@ async def run_agent(body, request, user, db, model):
                         "count": checked,
                     }
                 )
-            except ConnectionAbortedError:
-                raise HTTPException(499) from None
-            except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
-                missing.add("verifier")
-                can_generate = False
-                await model.close()
         if (
             (not hits and action.tool == "visual" and "visual" in missing)
             or quote
@@ -917,10 +969,10 @@ async def run_agent(body, request, user, db, model):
             ref, answer = quote
             selected = hits[ref - 1]
             if pair_scene:
-                selected["_verified_pair"] = True
-                # A positive check applies to this scene alone. Do not present
-                # unchecked or rejected alternatives alongside a verified action.
-                hits = [selected]
+                hits = [
+                    dict(hits[index - 1], _verified_pair=True, excerpt=description)
+                    for index, description in verified_pairs
+                ]
                 ref = 1
             if "frame_ms" not in selected:
                 # Bind the delivered answer to the original projection even if

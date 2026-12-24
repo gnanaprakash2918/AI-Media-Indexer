@@ -633,7 +633,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 19.469
+          "seconds": 21.547
         },
         {
           "command": [
@@ -643,7 +643,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 3.406
+          "seconds": 0.953
         }
       ],
       "blocked_by": [
@@ -654,7 +654,7 @@
         "Qwen tie-breaking needs independent real-media, motion, multilingual and concurrency evaluation. It uses indexed sound labels and transcripts, without raw audio input.",
         "Reviewed-name search needs real-library evaluation of ambiguous names, languages, long queries and the 100-fragment channel cap. A shared face and voice label is not proof of speaker identity."
       ],
-      "revision_or_diff_id": "be0fc13e8be7da670433d44014f9db2a45587765678cdf164dafd9a49942f57a",
+      "revision_or_diff_id": "ed708d29982758ab21311570cb6bc1aeb31cd6955ac04096d02bc4eebde8e6e4",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

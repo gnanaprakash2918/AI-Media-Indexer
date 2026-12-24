@@ -22,6 +22,23 @@ def scripted(*answers):
 LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
 
 
+async def test_long_visual_queries_batch_the_tail_and_keep_the_original_constraints(monkeypatch):
+    import numpy as np
+
+    from indexer.api.routes import similar
+
+    details = "repairing a bicycle next to a yellow storefront " * 3 + "while wearing blue gloves"
+    encode = AsyncMock(return_value=np.eye(2))
+    monkeypatch.setattr(similar, "rank", encode)
+    vector = await similar.question_vector(details)
+    queries = encode.await_args.args[0]["queries"]
+    assert len(queries) == 2 and " ".join(queries) == details
+    assert np.allclose(vector, [0.5, 0.5])
+    query = "a woman holding a basket while walking past a bakery"
+    assert plan(query, "all").scene(query) == query.removeprefix("a ")
+    assert plan("holding a basket after walking past a bakery", "all").tool == "clarify"
+
+
 async def test_compound_requires_both_current_analysis_permissions(monkeypatch):
     from indexer.api.routes import compound
 
@@ -281,6 +298,66 @@ async def test_pair_inputs_only_decode_shared_ticks_and_require_motion(monkeypat
     assert await agent.pair_inputs(*args, set(), True) == []
     hits[0]["frame_ms"] = 400
     assert await agent.pair_inputs(*args, set(), False) == []
+
+
+@pytest.mark.parametrize(
+    "limit,expected,timeout",
+    [(1, [1], False), (20, [1, 3], False), (20, [1], True)],
+)
+async def test_accurate_keeps_each_independently_verified_pair(
+    monkeypatch, harness, limit, expected, timeout
+):
+    from indexer.api.routes import search, similar
+
+    source = uuid4()
+    hits = [
+        {
+            "video_id": source,
+            "title": "Fixture",
+            "channel": "face",
+            "start_ms": n * 1000,
+            "frame_ms": n * 1000,
+            "end_ms": n * 1000 + 800,
+            "explanation": explain.direct("face_scene"),
+        }
+        for n in range(1, 5)
+    ]
+    entries = [{"id": i, "images": [str(i)] * 3} for i in range(1, 4)]
+    monkeypatch.setattr(similar, "face_names", AsyncMock(return_value={}))
+    monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=(hits, set())))
+    monkeypatch.setattr(agent, "pair_inputs", AsyncMock(return_value=entries))
+    model = scripted(
+        '{"match":true,"description":"First scene."}',
+        '{"supported":true}',
+        TimeoutError() if timeout else '{"match":true,"description":"False positive."}',
+        '{"supported":false}',
+        '{"match":true,"description":"Third scene."}',
+        '{"supported":true}',
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
+    response = await search.collected(
+        search.Search(query="River and Sam kissing each other", mode="accurate", limit=limit),
+        {"epoch": 1},
+        harness,
+        None,
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+    result = response["agent"]
+    assert result["answer"] == {"text": "First scene.", "kind": "visual", "citation": 1}
+    assert [h["frame_ms"] for h in result["items"]] == [n * 1000 for n in expected]
+    assert [h["reference"] for h in result["items"]] == list(range(1, len(expected) + 1))
+    assert [h["excerpt"] for h in result["items"]] == ["First scene.", "Third scene."][
+        : len(expected)
+    ]
+    assert all(h["explanation"]["reason"] == "verified_pair" for h in result["items"])
+    assert all("_verified_pair" not in h for h in result["items"])
+    assert result["steps"][-1] == {"tool": "verify", "result": "supported", "count": expected[-1]}
+    assert model.predict.await_count == expected[-1] * 2 + int(timeout)
+    assert ("verifier" in result["limitations"]) == timeout
+    for call in model.predict.await_args_list:
+        assert "kissing each other" in call.args[1] and "River" not in call.args[1]
+        assert len({frame["image"] for frame in call.args[2]}) == 1
+    assert agent.hydrate.await_args.kwargs == {"recheck": True}
 
 
 @pytest.mark.parametrize("supported", [True, False])

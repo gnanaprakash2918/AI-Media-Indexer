@@ -75,6 +75,23 @@ def test_two_visual_subjects_keep_the_action_separate():
         assert subjects.pair == ("river", "sam")
         assert subjects.visual == action.removeprefix("are ")
     assert parse("Alex Rivera and Sam Fleming").pair == ("Alex Rivera", "Sam Fleming")
+    for query, scene in (
+        (
+            "Can you show me the scenes where River and Sam are repairing a bicycle while wearing gloves?",
+            "repairing a bicycle while wearing gloves",
+        ),
+        (
+            "Find a clip of River and Sam both unfurling a flag next to a red car",
+            "unfurling a flag next to a red car",
+        ),
+        ("Where do River and Sam assemble a tent under a tree?", "assemble a tent under a tree"),
+        (
+            "River and Sam were carving wood and exchanging tools",
+            "carving wood and exchanging tools",
+        ),
+    ):
+        request = parse(query)
+        assert request.pair == ("River", "Sam") and request.visual == scene
     assert parse("alex and rivera and sam lee").pair == ("alex rivera", "sam lee")
     assert parse("alex and rivera and sam lee performing rituals").visual == "performing rituals"
     for query in ("alex rivera and sam lee", "alex & sam lee", "Alex Rivera and Sam"):
@@ -457,6 +474,11 @@ async def test_two_faces_are_a_filter_before_visual_ranking(
     assert short["retrieval"]["person"]["pair"] == ["Alex Rivera", "Sam"]
     assert short["retrieval"]["items"] == result["items"]
     assert encoded.pop() == "performing rituals"
+    details = "repairing a bicycle next to a yellow storefront " * 3 + "while wearing blue gloves"
+    long = await search.search(search.Search(query="Alex and Sam are " + details), user, db)
+    assert encoded.pop() == details
+    assert long["retrieval"]["person"]["pair"] == ["Alex Rivera", "Sam"]
+    assert long["retrieval"]["query_shortened"] is False
     for mode in ("fast", "accurate"):
         body_with_action = search.Search(query="alex and sam kissing each other", mode=mode)
         checked = await search.search(
@@ -547,13 +569,9 @@ async def test_name_suggestions_are_reviewed_current_and_recording_scoped(
     assert await track_names(videos[1], "voice", user, db) == []
 
 
-async def test_fast_search_binds_only_authorized_reviewed_names(
-    search_catalog, named_tracks, monkeypatch
-):
-    from indexer.api.routes import search, similar
-
-    monkeypatch.setattr(similar, "enabled", lambda *args: False)
-    db, user, scope, generation, videos, revisions = search_catalog
+@pytest.fixture
+async def subtitle_window(search_catalog, named_tracks):
+    db, _user, scope, generation, _videos, revisions = search_catalog
     stream, part, cue = uuid4(), uuid4(), uuid4()
     media = scope | {"revision_id": revisions[1]}
     timing = {
@@ -600,6 +618,124 @@ async def test_fast_search_binds_only_authorized_reviewed_names(
             **scope, generation_id=generation, partition_id=part, checks={}
         )
     )
+    return cue
+
+
+async def test_pair_action_and_exact_caption_require_shared_time(
+    search_catalog, named_tracks, subtitle_window, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy import select
+
+    from indexer.api.routes import agent, search, similar
+
+    db, user, scope, _, videos, revisions = search_catalog
+    await named_tracks(1, "face", "Sam", 700, 1500)
+    fragments = await db.scalars(
+        select(t.fragments.c.id)
+        .join(t.tracks)
+        .where(t.tracks.c.revision_id == revisions[1], t.tracks.c.kind == "face")
+    )
+    await db.execute(
+        t.detections.insert(),
+        [
+            dict(
+                **scope,
+                id=uuid4(),
+                fragment_id=f,
+                pts=ms,
+                box={"tb": [1, 1000]},
+                score=0.9,
+                status="observed",
+                **{"class": "face"},
+            )
+            for f in fragments
+            for ms in (700, 1050, 1200)
+        ],
+    )
+    encoder = AsyncMock(return_value="visual")
+    monkeypatch.setattr(similar, "enabled", lambda *args: True)
+    monkeypatch.setattr(similar, "question_vector", encoder)
+    monkeypatch.setattr(
+        similar,
+        "visual_batch",
+        AsyncMock(return_value={revisions[1]: [(700, 0.98), (1050, 0.42), (1200, 0.99)]}),
+    )
+    monkeypatch.setattr(agent.grounding, "available", lambda: False)
+    monkeypatch.setattr(agent, "hydrate", AsyncMock())
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    for mode in ("fast", "accurate"):
+        for query in (
+            'show "Alex and Sam waving" during "Three trains"',
+            'Alex and Sam waving while the subtitles say "Three trains"',
+        ):
+            for words in ("Three trains", "Other words"):
+                body = search.Search(
+                    query=query.replace("Three trains", words),
+                    mode=mode,
+                    filters=search.Filters(video_ids=(videos[1],)),
+                )
+                response = await search.search(
+                    body,
+                    user,
+                    db,
+                    request=SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+                )
+                rows = response["agent" if mode == "accurate" else "retrieval"]["items"]
+                assert len(rows) == int(words == "Three trains")
+                if rows:
+                    hit = rows[0]
+                    assert (hit["start_ms"], hit["end_ms"]) == (1000, 1200)
+                    if mode == "accurate":
+                        assert hit["frame_ms"] == 1050 and "_paired_cue" not in hit
+                    else:
+                        assert hit["matches"]["frame"]["at"] == 1050
+                        assert hit["cue_id"] == str(subtitle_window)
+    assert {c.args[0] for c in encoder.await_args_list} == {"waving"}
+
+
+async def test_caption_constrained_pair_rechecks_the_exact_evidence(
+    search_catalog, subtitle_window, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from fastapi import HTTPException
+
+    from indexer.api.routes import agent
+
+    db, user, _, generation, videos, revisions = search_catalog
+    source = SimpleNamespace(revision_id=revisions[1])
+    monkeypatch.setattr(agent, "reviewed", AsyncMock(return_value=source))
+    monkeypatch.setattr(agent, "permitted", AsyncMock(return_value=True))
+    hit = {
+        "channel": "face",
+        "video_id": videos[1],
+        "start_ms": 1000,
+        "end_ms": 1200,
+        "_paired_cue": (subtitle_window, "Three trains"),
+    }
+    args = (db, user, generation, [hit], agent.Question(question="Fixture"))
+    await agent.hydrate(*args)
+    await agent.hydrate(*args, recheck=True)
+    for edits in (
+        {"_paired_version": 99},
+        {"start_ms": 999},
+        {"end_ms": 1351},
+        {"_paired_cue": (subtitle_window, "Wrong words")},
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await agent.hydrate(db, user, generation, [hit | edits], args[-1], recheck=True)
+        assert exc.value.status_code == 409
+
+
+async def test_fast_search_binds_only_authorized_reviewed_names(
+    search_catalog, named_tracks, subtitle_window, monkeypatch
+):
+    from indexer.api.routes import search, similar
+
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    db, user, _scope, _generation, videos, _revisions = search_catalog
 
     async def run(query, ids=()):
         body = search.Search(query=query, filters=search.Filters(video_ids=ids))

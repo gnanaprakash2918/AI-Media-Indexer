@@ -8,6 +8,7 @@ from indexer.domain.types import Contract
 from indexer.providers.prompts import action_v1
 from indexer.providers.prompts import rag_v1 as tasks
 from indexer.search import explain
+from indexer.search.intent import VISUAL, media_intent
 from indexer.search.parse import parse_subtitles
 from indexer.search.people import Person
 
@@ -288,13 +289,23 @@ def plan(question: str, scope: Scope, is_track=False):
     if lookup.kind in ("question", "exact") and scope != "visual":
         return Plan(tool="literal", query=lookup.text)
     if re.search(r'["“”]', text) or re.search(
-        r"\b(who|whose|identify|identity|never|nobody|without|absent|not|except|first|last|always|every|how many|how often|before|after|then|during|while|no|none|neither)\b",
+        r"\b(who|whose|identify|identity|never|nobody|without|absent|not|except|first|last|always|every|how many|how often|before|after|then|during|no|none|neither)\b",
         text,
         re.IGNORECASE,
     ):
         return clarify
     if len(text) > 512:
         return clarify
+    # Keep simultaneous visual conditions together through verification.
+    # A still image cannot prove a sound, a speaker or temporal ordering.
+    simultaneous = bool(re.search(r"\bwhile\b", text, re.IGNORECASE))
+    if simultaneous or len(text) > 160:
+        if len(text) <= 420 and (
+            scope == "visual" or (scope == "all" and media_intent(text).focus == VISUAL)
+        ):
+            return Plan(tool="visual", query=text)
+        if simultaneous:
+            return clarify
     subject = " ".join(tokens(text)) if text.isascii() else text
     focused = subject if 0 < len(subject) <= 160 else text
     if len(focused) > 160:

@@ -4,6 +4,7 @@ from collections import defaultdict
 from contextlib import closing
 from dataclasses import replace
 from itertools import batched, zip_longest
+from textwrap import wrap
 from typing import Literal, NamedTuple
 from uuid import UUID
 
@@ -105,6 +106,15 @@ async def visual_matches(db, user, revision, question):
 @tracked
 async def question_vector(query):
     try:
+        if len(query) > 160:
+            # Encode each span in one request. A dot product with the mean
+            # yields the mean similarity without rescanning the frame index.
+            chunks = wrap(query, width=160, break_on_hyphens=False)
+            vectors = await rank(
+                {"channel": "image", "operation": "questions", "queries": chunks, "retain": True},
+                range(len(chunks)),
+            )
+            return vectors.mean(axis=0)
         return (
             await rank(
                 {"channel": "image", "operation": "question", "query": query, "retain": True}, [0]
@@ -272,6 +282,10 @@ async def reviewed_subject(db, user, query, video_ids):
     subject = people.parse(query)
     if not subject:
         return subject
+    if len(query.strip()) > 160 and not subject.pair:
+        return None
+    if subject.pair and len(subject.visual) > 420:
+        raise HTTPException(422, "Narrow the requested scene")
     candidate: people.Person | None = subject
     if not subject.pair:
         if subject.required or len(people.name_list(subject.label)) != 2:
@@ -330,6 +344,7 @@ async def multimodal(
     require_overlap=False,
     progress=None,
     subject=None,
+    visual_prompt=None,
 ):
     def report(stage):
         if progress is not None:
@@ -344,7 +359,7 @@ async def multimodal(
     events: list[dict] = []
     truncated = []
     person = None
-    plan = MediaIntent(body.query, body.query, body.query)
+    plan = MediaIntent(visual_prompt or body.query, body.query, body.query)
     if not channels and not require_overlap and subject and subject.pair:
         report("face")
         person = subject
@@ -427,7 +442,8 @@ async def multimodal(
             }
         video_ids = tuple({e["video_id"] for e in named})
         visual_requested = bool(person.visual)
-        text_requested = bool(person.topic)
+        # Exact caption constraints are checked on projected cue text.
+        text_requested = bool(person.topic) and not person.quoted
         plan = MediaIntent(person.visual, person.topic, "")
     missing = set()
     if visual_requested and not enabled():

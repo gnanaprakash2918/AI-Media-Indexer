@@ -364,7 +364,7 @@ async def _search(body, user, db, stream=None, request=None):
 
     subject = (
         await reviewed_subject(db, user, body.query, filters.video_ids)
-        if not filters.channels and len(body.query.strip()) <= 160
+        if not filters.channels
         else None
     )
     try:
@@ -373,15 +373,17 @@ async def _search(body, user, db, stream=None, request=None):
         if not subject or not subject.quoted:
             raise HTTPException(422) from None
         lookup = Lookup("terms", body.query)
-    if lookup.kind in ("exact", "question"):
+    if lookup.kind in ("exact", "question") and not (subject and subject.pair):
         subject = None
     if subject and subject.pair:
         # A caption mentioning the names cannot prove simultaneous appearance.
         lookup = Lookup("unsupported", "")
-    if accurate and lookup.kind not in ("exact", "question") and not lookup.visual:
+    if accurate and (lookup.visual or lookup.kind not in ("exact", "question")):
         # Keep deterministic track constraints intact. A semantic rewording
         # cannot satisfy a request for a specific person or a literal phrase.
-        if subject and subject.pair:
+        if lookup.visual:
+            use_agent = True
+        elif subject and subject.pair:
             use_agent = bool(subject.visual)
         else:
             use_agent = not subject or not await agent.has_named_track(
@@ -472,7 +474,7 @@ async def _search(body, user, db, stream=None, request=None):
         if ranked.get("has_more"):
             result["coverage"]["complete_for_indexed_scope"] = False
             result["state"] = "partial"
-    ranked["query_shortened"] = len(description) > 160
+    ranked["query_shortened"] = len(description) > 160 and not (subject and subject.pair)
     preferred = ranked.get("preferred_channels")
     if lookup.kind == "terms" and preferred and "keyword" not in preferred:
         # Keep literal cue cards consistent with their fused equivalents.

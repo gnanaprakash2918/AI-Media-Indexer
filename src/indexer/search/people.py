@@ -2,17 +2,17 @@
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from indexer.search.compound import tokens
 from indexer.search.intent import INTERACTION, media_intent
-from indexer.search.parse import QUOTE
+from indexer.search.parse import QUOTE, parse_subtitles
 
 ROLES = frozenset({"face", "voice"})
 _PREFIX = re.compile(
-    r"^(?:(?:show|find|play|get|locate|give)(?: me)? )?"
-    r"(?:(?:all |the )?(?:clips?|videos?|moments?|scenes?|segments?) (?:of |with |where )?)?"
-    r"(?:(?:when|where|what) )?(?:(?:can i see|does|did|is|was|are|were) )?",
+    r"^(?:(?:can you |could you |please )?(?:show|find|play|get|locate|give)(?: me)? )?"
+    r"(?:(?:all |the |a )?(?:clips?|videos?|moments?|scenes?|segments?) (?:of |with |where )?)?"
+    r"(?:(?:when|where|what) )?(?:(?:can i see|do|does|did|is|was|are|were) )?",
     re.IGNORECASE,
 )
 _VOICE = (
@@ -34,7 +34,9 @@ _PREDICATE = re.compile(
 # For less common activities require a complement. A trailing surname
 # such as Fleming alone is not evidence of an action.
 _PAIR_ACTIVITY = re.compile(
-    r" (?:are |were )?(?:both )?(?P<phrase>[a-z]{3,}ing .+)$", re.IGNORECASE
+    r" (?:(?:are |were )(?:both )?|both |(?=[a-z]{3,}ing .+)|"
+    r"(?=[a-z]+ (?:a|an|the|their|each|some) ))(?P<phrase>.+)$",
+    re.IGNORECASE,
 )
 
 
@@ -105,6 +107,15 @@ def parse(query: str) -> Person | None:
         return None
     body = _PREFIX.sub("", text, count=1)
     if re.search('["“”]', body):
+        try:
+            lookup = parse_subtitles(text)
+        except ValueError:
+            lookup = None
+        if lookup and lookup.visual:
+            subject = parse(lookup.visual)
+            if subject and subject.pair and subject.visual:
+                return replace(subject, topic=lookup.text, quoted=True)
+            return None
         quote = re.fullmatch(
             rf'([^"“”]{{1,64}}?) (?:is |was )?{_VOICE} {QUOTE}', body, re.IGNORECASE
         )
@@ -118,6 +129,16 @@ def parse(query: str) -> Person | None:
     ):
         return Person(role[1], frozenset(k.lower() for k in role.groups()[1:] if k))
     predicate = _PREDICATE.search(body)
+    # Prefer an explicit shared clause over a later, familiar verb. Retain
+    # the entire activity, including its objects, attributes and setting.
+    activity = _PAIR_ACTIVITY.search(body)
+    if (
+        activity
+        and (not predicate or activity.start() < predicate.start())
+        and not re.fullmatch("together", activity["phrase"], re.IGNORECASE)
+        and (pair := visual_pair(body[: activity.start()], activity["phrase"]))
+    ):
+        return pair
     name = body[: predicate.start()] if predicate else body
     if predicate and not re.match(rf"{_VOICE}\b", predicate["phrase"], re.IGNORECASE):
         scene = predicate["phrase"]
@@ -127,12 +148,6 @@ def parse(query: str) -> Person | None:
             return pair
     if (together := re.fullmatch(r"(.+?)(?: are| were)? together", body, re.IGNORECASE)) and (
         pair := visual_pair(together[1], "")
-    ):
-        return pair
-    if (
-        not predicate
-        and (activity := _PAIR_ACTIVITY.search(body))
-        and (pair := visual_pair(body[: activity.start()], activity["phrase"]))
     ):
         return pair
     if (
