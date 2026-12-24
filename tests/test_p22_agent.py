@@ -271,6 +271,37 @@ def test_extracted_intent_weights_apply_to_every_shortlist_vote():
     assert media_intent("sign reads EXIT").retrieval_weights()["terms"] < 1
 
 
+async def test_accurate_can_check_later_matches_in_one_scoped_read(monkeypatch):
+    hits = []
+    rows = []
+    for i in range(10):
+        ms = 1000 + i * 3000
+        clips = (f"a{i}", f"b{i}")
+        hits.append(
+            {
+                "video_id": 1,
+                "start_ms": ms - 500,
+                "end_ms": ms + 500,
+                "frame_ms": ms,
+                "_supports": [("face", {"fragment_id": key}) for key in clips],
+            }
+        )
+        for n in (ms - 200, ms, ms + 200):
+            for key in clips:
+                rows.append((key, n, {"tb": [1, 1000], "xyxy": key}))
+    db = SimpleNamespace(execute=AsyncMock(return_value=rows))
+    monkeypatch.setattr(agent, "frame_image", lambda source, ms, boxes: (ms, boxes))
+    inspected = set()
+    args = db, {"tenant_id": uuid4(), "library_id": uuid4()}, hits, {1: "clip"}, inspected, True
+    result = await agent.pair_inputs(*args, max_clips=9)
+    assert [entry["id"] for entry in result] == list(range(1, 10))
+    assert result[8]["images"][1] == (25000, ["a8", "b8"])
+    db.execute.assert_awaited_once()
+    assert [entry["id"] for entry in await agent.pair_inputs(*args)] == [10]
+    assert await agent.pair_inputs(*args) == []
+    assert db.execute.await_count == 2
+
+
 async def test_pair_inputs_only_decode_shared_ticks_and_require_motion(monkeypatch):
     hits = [
         {
@@ -399,8 +430,9 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
             ],
         }
 
-    async def evidence(db, user, hits, sources, inspected, motion):
+    async def evidence(db, user, hits, sources, inspected, motion, *, max_clips=3):
         assert motion
+        assert max_clips == (9 if main_search else 3)
         entries = []
         for i, hit in enumerate(hits, 1):
             key = (source, hit["frame_ms"])

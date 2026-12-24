@@ -639,42 +639,49 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
 
 
 @tracked
-async def pair_inputs(db, user, hits, sources, inspected, motion):
+async def pair_inputs(db, user, hits, sources, inspected, motion, *, max_clips=3):
     """Only use observations of both reviewed fragments in one authorized clip."""
     from .compound import observation_times
 
     entries: list[dict] = []
     d = t.detections.c
+    candidates: dict[tuple, tuple[int, dict]] = {}
     for index, hit in enumerate(hits, 1):
         ms = hit.get("frame_ms")
         fragments = tuple(
             signal["fragment_id"] for kind, signal in hit["_supports"] if kind == "face"
         )
         key = (hit["video_id"], ms, fragments)
-        if ms is None or len(fragments) != 2 or key in inspected:
+        if ms is None or len(set(fragments)) != 2 or key in inspected:
             continue
-        if len(entries) >= 3:
+        candidates.setdefault(key, (index, hit))
+    if not candidates:
+        return []
+    # A long shared appearance can yield several peaks. Fetch its observations
+    # once per pass, keeping the exact source time base for each fragment.
+    samples: dict = {frag: {} for _, _, pair in candidates for frag in pair}
+    rows = await db.execute(
+        select(d.fragment_id, d.pts, d.box).where(
+            within(t.detections, user),
+            d.fragment_id.in_(list(samples)),
+            d.status == "observed",
+            d["class"] == "face",
+        )
+    )
+    for fragment, pts, box in rows:
+        if fragment in samples:
+            samples[fragment][(pts, *box["tb"])] = box["xyxy"]
+    for key, (index, hit) in candidates.items():
+        if len(entries) >= max_clips:
             break
         inspected.add(key)
-        samples: dict = {}
-        rows = await db.execute(
-            select(d.fragment_id, d.pts, d.box).where(
-                within(t.detections, user),
-                d.fragment_id.in_(fragments),
-                d.status == "observed",
-                d["class"] == "face",
-            )
-        )
-        for fragment, pts, box in rows:
-            num, den = box["tb"]
+        _, ms, fragments = key
+        first, second = (samples[fragment] for fragment in fragments)
+        boxes = {}
+        for pts, num, den in first.keys() & second.keys():
             tick = pts * num * 1000 // den
             if hit["start_ms"] <= tick < hit["end_ms"] and abs(ms - tick) <= 1200:
-                samples.setdefault((pts, num, den), {})[fragment] = box["xyxy"]
-        boxes = {
-            pts * num * 1000 // den: [pair[f] for f in fragments]
-            for (pts, num, den), pair in samples.items()
-            if len(pair) == 2
-        }
+                boxes[tick] = [first[pts, num, den], second[pts, num, den]]
         pictures = []
         for tick in observation_times(boxes, ms, motion):
             try:
@@ -867,7 +874,14 @@ async def run_agent(body, request, user, db, model):
     # The initial scoped transaction protects projection reads only. Never hold
     # it while waiting on a local generation process or a queued request.
     inspected: set[tuple] = set()
-    entries = await pair_inputs(db, user, hits, sources, inspected, motion) if pair_scene else []
+    # Accurate can return several independently checked moments. Ask AI only
+    # needs one answer. Both retain the same overall verification deadline.
+    max_clips = 9 if isinstance(body, SearchQuestion) else 3
+    entries = (
+        await pair_inputs(db, user, hits, sources, inspected, motion, max_clips=max_clips)
+        if pair_scene
+        else []
+    )
     await db.commit()
     for attempt in range(2):
         if not pair_scene:
@@ -969,7 +983,9 @@ async def run_agent(body, request, user, db, model):
             hits = shortlist([more, hits], origins=("retry", "original"), weights={"retry": 0.65})
             sources = await hydrate(fresh, user, generation, hits, body)
             if pair_scene:
-                entries = await pair_inputs(fresh, user, hits, sources, inspected, motion)
+                entries = await pair_inputs(
+                    fresh, user, hits, sources, inspected, motion, max_clips=max_clips
+                )
             steps.append({"tool": "retrieve", "count": len(more)})
     async with engine.begin() as fresh:
         await renew(fresh, request, user, generation)
