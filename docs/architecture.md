@@ -413,6 +413,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Root | Process status | `GET /health/live` · `GET /health/ready` |
 | Root | Session and memberships | `GET /api/v1/auth/config` · `POST /api/v1/local/session` · `GET /api/v1/session` · `POST /api/v1/session/logout` · `GET /api/v1/libraries` |
 | Library | Dashboard and catalog | `GET /capabilities` · `GET /stats` · `GET /videos` · `GET /intake` |
+| Library | Local owner model catalog, installation and selection | `GET /models` · `POST /models` |
 | Library | Transfer lifecycle | `POST /uploads` · `GET /uploads/{uid}` · `PUT /uploads/{uid}/parts/{ordinal}` · `POST /uploads/{uid}/complete` · `DELETE /uploads/{uid}` · `POST /uploads/link` |
 | Video | Caption choice and lifecycle | `GET /source-captions` · `POST /review` · `POST /reindex` |
 | Library | Work and notifications | `GET /jobs` · `GET /jobs/{job_id}` · `POST /jobs/{job_id}/actions` · `GET /events` |
