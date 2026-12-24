@@ -96,12 +96,18 @@ export function AgentEvidence({
   follow?: (id: string) => void;
   reviewFast?: () => void;
 }) {
-  const answer = result?.answer;
-  const citation = result?.items.find((h) => h.reference === answer?.citation);
-  const unverifiedVisual = result.strategy === "visual" && !answer;
-  const hits = unverifiedVisual
-    ? groupFrames(result.items, (h) => h.channel === "frame")
+  const answer = result.answer;
+  const visual = result.strategy === "visual";
+  const unverifiedVisual = visual && !answer;
+  // The server has already compared these frames. A declined candidate and
+  // an unchecked one must keep their relative order in the original search.
+  const hits = visual
+    ? groupFrames(
+        result.items,
+        (h) => h.channel === "frame" && h.reference !== answer?.citation,
+      )
     : ranked(result.items);
+  const citation = answer && hits.find((h) => h.reference === answer.citation);
   const ordered = citation
     ? [citation, ...hits.filter((h) => h !== citation)]
     : hits;
@@ -181,7 +187,7 @@ export function AgentEvidence({
             : (limits[key] ?? "Coverage is incomplete.")}
         </small>
       ))}
-      {(unverifiedVisual || unverifiedAction || morePairs) && reviewFast && (
+      {(visual || unverifiedAction || morePairs) && reviewFast && (
         <div className="row">
           <button type="button" onClick={reviewFast}>
             {unverifiedAction || (unverifiedVisual && hits.length)
@@ -203,7 +209,9 @@ export function AgentEvidence({
       )}
       {ordered.map((h, i) => (
         <section key={h.reference} className="agent-hit">
-          {i === 1 && citation && !checkedPair && <h3>Other candidates</h3>}
+          {i === 1 && citation && !checkedPair && (
+            <h3>{visual ? "Unverified clips" : "Other candidates"}</h3>
+          )}
           <ClipLink
             hit={h}
             api={api}

@@ -641,6 +641,7 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
     .selectOption("accurate");
   const words = "women walking under an umbrella";
   const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  let verified = false;
   await page.route("**/search", (route) =>
     route.fulfill({
       json: {
@@ -649,29 +650,48 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
         citations: [],
         agent: {
           strategy: "visual",
-          state: "insufficient",
+          state: verified ? "grounded" : "insufficient",
           limitations: ["limited"],
-          answer: null,
-          steps: [{ tool: "verify", result: "insufficient", count: 1 }],
-          items: [6000, 10000, 0].map((at, i) => ({
-            video_id,
-            reference: i + 1,
-            title: "lantern.mp4",
-            start_ms: at,
-            frame_ms: at,
-            match_end_ms: at,
-            clip_start_ms: Math.max(at - 2000, 0),
-            end_ms: at + 4000,
-            channel: "frame",
-            explanation: {
-              confidence: i === 0 ? 0 : 1,
-              score: 1 - i / 10,
-              metric: "frame",
-              reason: i === 0 ? "declined" : "frame",
-              votes: [],
-              signals: [],
+          answer: verified
+            ? {
+                citation: 1,
+                kind: "visual",
+                text: "Two people are walking under one umbrella.",
+              }
+            : null,
+          steps: [
+            {
+              tool: "verify",
+              result: verified ? "supported" : "insufficient",
+              count: verified ? 2 : 1,
             },
-          })),
+          ],
+          items: (verified ? [12000, 6000, 10000, 0] : [6000, 10000, 0]).map(
+            (at, i) => ({
+              video_id,
+              reference: i + 1,
+              title: "lantern.mp4",
+              start_ms: at,
+              frame_ms: at,
+              match_end_ms: at,
+              clip_start_ms: Math.max(at - 2000, 0),
+              end_ms: Math.min(14000, at + 4000),
+              channel: "frame",
+              explanation: {
+                confidence: at === 12000 ? 3 : at === 6000 ? 0 : 1,
+                score: 1 - i / 10,
+                metric: "similarity",
+                reason:
+                  at === 12000
+                    ? "verified_motion"
+                    : at === 6000
+                      ? "declined"
+                      : "similar",
+                votes: [],
+                signals: [],
+              },
+            }),
+          ),
         },
       },
     }),
@@ -689,6 +709,27 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
   ).toContainText("00:00:01.000 – 00:00:14.000");
   await expect(
     panel.getByRole("button", { name: "Review unverified clips in Fast" }),
+  ).toBeVisible();
+  verified = true;
+  await query.press("Enter");
+  await expect(
+    panel.getByRole("heading", { name: "Cited clip" }),
+  ).toBeVisible();
+  await expect(panel.locator(".agent-hit time")).toHaveText([
+    "00:00:12.000",
+    "00:00:06.000",
+    "00:00:00.000",
+  ]);
+  await expect(panel.locator(".agent-hit .evidence-level")).toHaveText([
+    "Source checked",
+    "Unsupported",
+    "Suggested",
+  ]);
+  await expect(
+    panel.getByRole("heading", { name: "Unverified clips" }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Review all candidates in Fast" }),
   ).toBeVisible();
 });
 
