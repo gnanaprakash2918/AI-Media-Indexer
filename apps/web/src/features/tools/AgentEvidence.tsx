@@ -1,7 +1,13 @@
-import { BookOpen, ChevronRight } from "lucide-react";
+import {
+  AudioLines,
+  BookOpen,
+  ChevronRight,
+  ScanFace,
+  Speech,
+} from "lucide-react";
 import type { components } from "../../api/generated";
 import { Preview } from "../library/Preview";
-import { Clip, ClipLink } from "../search/Clip";
+import { Clip, ClipLink, timeSpan } from "../search/Clip";
 import { groupFrames, matchAt } from "../search/clipBounds";
 import { formatElapsed } from "../review/clock";
 import { moment, type ToolProps } from "./RecordingTool";
@@ -40,6 +46,8 @@ const channels: Record<string, string> = {
   sequence: "Sequence",
 };
 const limits: Record<string, string> = {
+  sound:
+    "No matching indexed sound was found. Play the recording to check the audio.",
   shared_samples:
     "An action check needs three frames with both face labels. Too few shared samples were available.",
   motion:
@@ -57,6 +65,61 @@ const limits: Record<string, string> = {
   clarify:
     "Try one scene, an exact quote or two quoted phrases joined by “then”. Identity, absence and exact counts cannot be established here.",
 };
+const trackKinds = {
+  face: ["Face", ScanFace],
+  voice: ["Voice", Speech],
+  sound: ["Sound", AudioLines],
+} as const;
+
+function MomentTracks({
+  hit,
+  api,
+  root,
+}: Pick<ToolProps, "api" | "root"> & { hit: Hit }) {
+  if (!hit.tracks?.length) return null;
+  return (
+    <details className="moment-tracks" aria-label="Tracks at this moment">
+      <summary>
+        At this moment
+        {hit.tracks.map((track, i) => {
+          const [name, Icon] = trackKinds[track.kind];
+          return (
+            <span key={i}>
+              <Icon aria-hidden="true" size={15} />
+              {name} <bdi>{track.label}</bdi>
+            </span>
+          );
+        })}
+      </summary>
+      <small>
+        These tracks overlap the match. Timing alone doesn’t identify the
+        speaker.
+      </small>
+      {hit.tracks.map((track, i) => (
+        <ClipLink
+          key={i}
+          api={api}
+          channel="tracks"
+          hit={{
+            video_id: hit.video_id,
+            title: hit.title,
+            start_ms: track.start_ms,
+            end_ms: track.end_ms,
+          }}
+          to={moment(root, hit.video_id, track.start_ms)}
+        >
+          <span>
+            {trackKinds[track.kind][0]} · <bdi>{track.label}</bdi>
+          </span>
+          <span>{timeSpan(track.start_ms, track.end_ms)}</span>
+        </ClipLink>
+      ))}
+      {hit.more_tracks && (
+        <small>Showing up to three tracks of each type.</small>
+      )}
+    </details>
+  );
+}
 function describe(step: Step, strategy: string) {
   if (step.tool === "retrieve")
     return step.count === 1
@@ -166,13 +229,15 @@ export function AgentEvidence({
         </p>
       ) : (
         <p role="status">
-          {result.strategy === "track" && hits.length
-            ? "Indexed appearances and turns in the selected scope. Overlap cannot establish identity."
-            : result.strategy === "sequence" && hits.length
-              ? "Ordered captions with a gap of up to 15 seconds."
-              : hits.length
-                ? "No verified answer. Review these suggestions before drawing a conclusion."
-                : "No supported answer in the evidence checked."}
+          {hits.length && hits.every((h) => h.channel === "sound")
+            ? "These sound labels are estimates. Play the clips to check the audio."
+            : result.strategy === "track" && hits.length
+              ? "Indexed appearances and turns in the selected scope. Overlap cannot establish identity."
+              : result.strategy === "sequence" && hits.length
+                ? "Ordered captions with a gap of up to 15 seconds."
+                : hits.length
+                  ? "No verified answer. Review these suggestions before drawing a conclusion."
+                  : "No supported answer in the evidence checked."}
         </p>
       )}
       <div className="row agent-steps" aria-label="Evidence checks">
@@ -241,6 +306,12 @@ export function AgentEvidence({
             group={h.group_id}
             video={h.video_id}
             original={h.original}
+          />
+          <MomentTracks
+            key={h.video_id + "/" + matchAt(h)}
+            api={api}
+            root={root}
+            hit={h}
           />
           <EvidenceScore
             info={h.explanation}

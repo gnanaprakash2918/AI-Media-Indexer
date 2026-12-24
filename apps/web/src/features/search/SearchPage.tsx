@@ -915,7 +915,7 @@ export function SearchPage({
             {(tab === "All media" || combined) && (
               <p className="preset-help" id="preset-help">
                 {mode === "accurate"
-                  ? "Check sources with local AI and retry once if evidence is weak. Takes longer. Exact filters stay fixed."
+                  ? "Check scenes, transcripts, face and voice labels, and indexed sounds. Accurate can retry once when evidence is weak. Exact filters stay fixed."
                   : "Rank indexed evidence quickly. Choose Accurate for an extra source check."}
               </p>
             )}

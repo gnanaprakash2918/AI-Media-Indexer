@@ -677,6 +677,29 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
               clip_start_ms: Math.max(at - 2000, 0),
               end_ms: Math.min(14000, at + 4000),
               channel: "frame",
+              tracks:
+                at === 6000
+                  ? [
+                      {
+                        kind: "face",
+                        label: "River",
+                        start_ms: 5510,
+                        end_ms: 8100,
+                      },
+                      {
+                        kind: "voice",
+                        label: "Sage",
+                        start_ms: 5000,
+                        end_ms: 7900,
+                      },
+                      {
+                        kind: "sound",
+                        label: "Footsteps",
+                        start_ms: 5860,
+                        end_ms: 6200,
+                      },
+                    ]
+                  : undefined,
               explanation: {
                 confidence: at === 12000 ? 3 : at === 6000 ? 0 : 1,
                 score: 1 - i / 10,
@@ -700,6 +723,22 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
   await query.press("Enter");
   const panel = page.getByRole("article", { name: "Answer and sources" });
   await expect(panel).toContainText("Unverified clips");
+  const context = panel.getByLabel("Tracks at this moment");
+  await expect(context).toHaveCount(1);
+  await expect(context).toContainText("Face River");
+  await expect(context).toContainText("Voice Sage");
+  await expect(context).toContainText("Sound Footsteps");
+  await context.locator("summary").click();
+  await expect(context).toContainText("00:00:05.860 – 00:00:06.200");
+  await expect(context).toContainText("doesn’t identify the speaker");
+  const sound = context.getByRole("link", { name: /Footsteps/ });
+  await expect(sound).toHaveAttribute("href", /review\?at=5860$/);
+  await sound.click();
+  const player = page.getByRole("dialog");
+  await expect(
+    player.getByRole("link", { name: "Open recording" }),
+  ).toHaveAttribute("href", /review\?at=5860$/);
+  await player.getByRole("button", { name: "Close clip" }).click();
   await expect(panel.locator(".agent-hit time")).toHaveText([
     "00:00:06.000",
     "00:00:00.000",
@@ -725,6 +764,12 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
     "Unsupported",
     "Suggested",
   ]);
+  await expect(
+    panel.locator(".agent-hit").first().getByLabel("Tracks at this moment"),
+  ).toHaveCount(0);
+  await expect(
+    panel.locator(".agent-hit").nth(1).getByLabel("Tracks at this moment"),
+  ).toContainText("Sound Footsteps");
   await expect(
     panel.getByRole("heading", { name: "Unverified clips" }),
   ).toBeVisible();
