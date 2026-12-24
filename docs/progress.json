@@ -790,7 +790,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.437
+          "seconds": 4.453
         },
         {
           "command": [
@@ -803,7 +803,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 70.844
+          "seconds": 69.625
         }
       ],
       "blocked_by": [
@@ -812,7 +812,7 @@
         "Real-library responsiveness, accessibility during a live GPU rerank and user evaluation of changing result order remain open.",
         "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open."
       ],
-      "revision_or_diff_id": "ed708d29982758ab21311570cb6bc1aeb31cd6955ac04096d02bc4eebde8e6e4",
+      "revision_or_diff_id": "c99d64747d5c5b764213200b2712dda9b3fd0048dc98d299b8fc36a16584d672",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

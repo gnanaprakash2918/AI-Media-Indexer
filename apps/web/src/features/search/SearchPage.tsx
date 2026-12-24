@@ -59,6 +59,7 @@ interface Scope {
   query: string;
   language: string;
   mode: string;
+  rerank?: boolean;
   video_id?: string | null;
   transcript_only?: boolean;
 }
@@ -78,12 +79,21 @@ function parsePair(query: string) {
 const trackPageSize = 20;
 export interface SearchState extends Scope {
   offset?: number;
+  limit?: number;
 }
 interface Saved extends Scope {
   id: string;
 }
 interface Result {
   run_id?: string;
+  nearby?: {
+    video_id: string;
+    title: string;
+    start_ms: number;
+    end_ms: number;
+    frame_ms: number;
+    shared_ms: number;
+  }[];
   agent?: components["schemas"]["AgentResult"];
   coverage?: { matching_cues?: number };
   measure?: Measurement;
@@ -155,6 +165,10 @@ export function SearchPage({
     "SearchPage.mode",
     submittedSearch?.mode ?? "fast",
   );
+  const [rerank, setRerank] = useViewState(
+    "SearchPage.rerank",
+    submittedSearch?.rerank ?? true,
+  );
   // The full scan only supports captions. Remember where it was chosen so
   // Fast restores All media without widening an explicit Transcript search.
   const fromAllMedia = selectedTab === "All media" && mode === "exhaustive";
@@ -190,6 +204,7 @@ export function SearchPage({
     transcript_only: onlyText,
     language,
     mode: combined || (onlyText && mode === "accurate") ? "fast" : mode,
+    rerank,
   };
 
   const [finished, setResponse] = useSearchResult<Result>(
@@ -254,7 +269,11 @@ export function SearchPage({
       submittedSearch &&
       (tab === "All media" || onlyText || combined)
     )
-      void submit(submittedSearch, submittedSearch.offset ?? 0);
+      void submit(
+        submittedSearch,
+        submittedSearch.offset ?? 0,
+        submittedSearch.limit,
+      );
     return () => {
       controller.abort();
       request.current.abort();
@@ -295,6 +314,7 @@ export function SearchPage({
     setQuery(savedPair?.[2] ?? saved.query);
     setLanguage(saved.language);
     setMode(saved.mode);
+    setRerank(saved.rerank ?? true);
     void submit(saved);
   }
   function reset() {
@@ -320,7 +340,11 @@ export function SearchPage({
     );
   const link = (hit: Hit) =>
     root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms;
-  async function submit(definition = currentScope, offset = 0) {
+  async function submit(
+    definition = currentScope,
+    offset = 0,
+    limit = trackPageSize,
+  ) {
     if (definition === currentScope && incomplete) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
     if (!submitted.trim()) return;
@@ -352,8 +376,9 @@ export function SearchPage({
         ...post({
           query: submitted,
           mode: searchMode,
+          rerank: definition.rerank ?? true,
           offset,
-          limit: trackPageSize,
+          limit,
           filters: {
             language: lang || null,
             channels: definition.transcript_only ? ["subtitle"] : [],
@@ -397,6 +422,7 @@ export function SearchPage({
         memory.current = {
           ...definition,
           offset,
+          limit,
           query: submitted,
           language: lang,
           mode: searchMode,
@@ -826,6 +852,20 @@ export function SearchPage({
                 <option value="ta">தமிழ்</option>
                 <option value="ar">العربية</option>
               </select>
+              {!combined && (
+                <label
+                  className="rerank-option"
+                  title="Reorder close matches using additional evidence. Turning this off keeps the initial ranking and any Accurate source checks."
+                >
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={rerank}
+                    onChange={(event) => setRerank(event.target.checked)}
+                  />
+                  Reranker
+                </label>
+              )}
               <small>
                 {response?.agent
                   ? "Evidence review"
@@ -935,6 +975,7 @@ export function SearchPage({
                   </button>
                   <small>
                     {item.mode} · {item.language || "All languages"}
+                    {item.rerank === false && " · Reranker off"}
                     {item.video_id &&
                       " · " +
                         (index?.items.find((v) => v.id === item.video_id)
@@ -953,6 +994,41 @@ export function SearchPage({
             </div>
           )}
           {response && <LayerControls />}
+          {!!response?.nearby?.length && (
+            <section
+              className="nearby-scenes"
+              aria-label="Nearby scenes to review"
+            >
+              <h2>Nearby scenes to review</h2>
+              <p>
+                Both face labels appeared together within 3 seconds of these
+                frames. Check who is visible and what happens in each clip.
+              </p>
+              <div className="nearby-grid">
+                {response.nearby.map((hit) => (
+                  <ClipLink
+                    key={hit.video_id + "/" + hit.frame_ms}
+                    className="nearby-scene"
+                    hit={hit}
+                    api={api}
+                    channel="visual"
+                    to={
+                      root +
+                      "/video/" +
+                      hit.video_id +
+                      "/review?at=" +
+                      hit.frame_ms
+                    }
+                  >
+                    <Preview api={api} video={hit.video_id} at={hit.frame_ms} />
+                    <b dir="auto">{hit.title}</b>
+                    <time>{formatElapsed(hit.frame_ms)}</time>
+                    <small>Both labels at {formatElapsed(hit.shared_ms)}</small>
+                  </ClipLink>
+                ))}
+              </div>
+            </section>
+          )}
           {response?.agent && lookup && (
             <AgentEvidence
               api={api}
@@ -1130,6 +1206,17 @@ export function SearchPage({
             </section>
           )}
           {orderedSections(sections, response?.run_id ?? lookup?.query)}
+          {lookup?.mode === "fast" &&
+            response?.retrieval?.person?.pair &&
+            response.retrieval.has_more &&
+            response.retrieval.items.length < 100 && (
+              <button
+                disabled={pending}
+                onClick={() => void submit(lookup, 0, 100)}
+              >
+                Show more shared moments
+              </button>
+            )}
         </>
       )}
     </div>

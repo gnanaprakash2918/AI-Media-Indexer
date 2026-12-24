@@ -323,7 +323,9 @@ test("two face labels are required and scene similarity stays a suggestion", asy
     .locator("option")
     .nth(1)
     .getAttribute("value");
+  const submitted: { limit: number; rerank: boolean }[] = [];
   await page.route("**/search", (route) => {
+    submitted.push(route.request().postDataJSON());
     const found = route.request().postDataJSON().query.includes("Sam");
     const pair = ["River", found ? "Sam" : "Lee"];
     const label = pair.join(" and ");
@@ -332,8 +334,22 @@ test("two face labels are required and scene similarity stays a suggestion", asy
         state: "complete",
         items: [],
         citations: [],
+        nearby: found
+          ? [
+              {
+                video_id,
+                title: "Ceremony",
+                start_ms: 4000,
+                end_ms: 7300,
+                frame_ms: 6800,
+                shared_ms: 4000,
+                score: 0.2,
+              },
+            ]
+          : [],
         retrieval: {
           missing: [],
+          has_more: found && route.request().postDataJSON().limit === 20,
           person: {
             label,
             pair,
@@ -373,6 +389,9 @@ test("two face labels are required and scene similarity stays a suggestion", asy
     });
   });
   const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const rank = page.getByRole("switch", { name: "Reranker" });
+  await expect(rank).toBeChecked();
+  await rank.uncheck();
   await box.fill("River and Sam performing rituals");
   await box.press("Enter");
   const summary = page.getByRole("region", { name: "Reviewed labels" });
@@ -389,11 +408,29 @@ test("two face labels are required and scene similarity stays a suggestion", asy
   await expect(card).toContainText("Rank score 0.01639");
   const verify = page.getByRole("link", { name: "Verify scene with Ask AI" });
   await expect(verify).toBeVisible();
+  const nearby = page.getByRole("region", { name: "Nearby scenes to review" });
+  await expect(nearby).toContainText("00:00:06.800");
+  await expect(nearby).toContainText("00:00:04.000");
+  await expect(nearby.locator(".evidence-level")).toHaveCount(0);
+  await nearby.getByRole("link").click();
+  await expect(
+    page.getByRole("dialog", { name: "Clip preview" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close clip" }).click();
+  const more = page.getByRole("button", { name: "Show more shared moments" });
+  await more.click();
+  await expect.poll(() => submitted.length).toBe(2);
+  expect(submitted).toMatchObject([
+    { limit: 20, rerank: false },
+    { limit: 100, rerank: false },
+  ]);
+  await expect(more).toHaveCount(0);
   await box.fill("River and Lee performing rituals");
   await box.press("Enter");
   await expect(summary).toContainText(
     "No indexed frame has both reviewed face labels",
   );
+  await expect(nearby).toHaveCount(0);
   await expect(
     summary.getByRole("link", { name: "Review face labels" }),
   ).toHaveAttribute("href", /\/people$/);
@@ -478,6 +515,7 @@ test("Accurate separates an unverified action from missing people and offers sco
   const [id] = await recording.selectOption({ index: 1 });
   await page.getByLabel("Subtitle language").selectOption("en");
   await mode.selectOption("accurate");
+  await page.getByRole("switch", { name: "Reranker" }).uncheck();
   const query = page.getByRole("searchbox", { name: "Search subtitles" });
   const words = "River and Sam kissing each other";
   const requests: unknown[] = [];
@@ -524,6 +562,7 @@ test("Accurate separates an unverified action from missing people and offers sco
   expect(requests).toMatchObject(
     ["accurate", "fast"].map((mode) => ({
       mode,
+      rerank: false,
       query: words,
       filters: { video_ids: [id], language: "en" },
     })),

@@ -130,6 +130,87 @@
 .filters option {
   background: var(--panel);
 }
+.rerank-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 560;
+}
+.rerank-option input {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  margin: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rerank-option input::before {
+  content: "";
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.rerank-option input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--panel);
+}
+.rerank-option input:checked::before {
+  transform: translateX(14px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rerank-option input::before {
+    transition: transform 160ms var(--ease-out);
+  }
+}
+.nearby-scenes {
+  min-width: 0;
+  margin-block: 16px 26px;
+}
+.nearby-scenes h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+.nearby-scenes p {
+  margin: 6px 0 14px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.nearby-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
+}
+.nearby-scene {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 300px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.nearby-scene b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nearby-scene time {
+  color: var(--accent);
+}
+.nearby-scene small {
+  color: var(--muted);
+}
 .composer .preset-help {
   font-size: 13px;
   line-height: 1.5;
