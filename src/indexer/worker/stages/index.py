@@ -141,8 +141,9 @@ def prepare(rev, side, language, report, save):
             raise ValueError("Review duration mismatch")
         target = Path(scratch) / "preview.mp4"
         video, audio = preview(path, target, info)
-        report("job.analyzing")
         cues = []
+        if side or audio:
+            report("job.analyzing")
         if side:
             data = backend.read_range(
                 side.object_ref, 0, side.size, backend.stat(side.object_ref)[1]
@@ -155,6 +156,7 @@ def prepare(rev, side, language, report, save):
                 raise ValueError("Invalid source time")
         elif audio:
             language, cues = recognize(target, language, rev.duration_ms)
+        report("job.saving")
         key, size, version = save(target)
         return (
             info,
@@ -402,6 +404,7 @@ async def build_index(job, vectors, outline, clip_vectors, reservation, database
     if job.stage == "frames" and not vectors:
         raise ValueError("No visual encoder")
     if vectors or not rebuilding or job.stage == "reindex":
+        await progress("job.timeline")
         times = [(cue[0], cue[1]) for cue in cues]
         if job.stage in ("frames", "embeddings"):
             async with database.begin() as db:

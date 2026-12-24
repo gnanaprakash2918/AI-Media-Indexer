@@ -254,6 +254,113 @@ test("Show jobs and live ingest as separate timelines", async ({ page }) => {
   await page.getByRole("link", { name: "Jobs" }).click();
   await page.getByRole("button", { name: "Finished" }).click();
   await expect(page.getByText("committed").first()).toBeVisible();
+  const recording = page
+    .locator(".recording-work")
+    .filter({ hasText: "lantern.mp4" })
+    .first();
+  await recording.getByRole("button", { name: /lantern.mp4/ }).click();
+  await recording
+    .getByRole("link", { name: /Subtitle indexing/ })
+    .first()
+    .click();
+  const summary = page.getByRole("region", { name: "Job summary" });
+  await expect(summary).toContainText("Total elapsed");
+  await expect(summary).toContainText("Prepare playback");
+  await expect(summary).toContainText("Read subtitles");
+  await expect(summary).toContainText("Save playback");
+  await expect(summary).toContainText("Build timeline");
+  await expect(summary).toContainText("Publish to library");
+  await expect(summary).not.toContainText("Whisper");
+});
+
+test("completed summary counts parallel analyses once and isolates retries and rebuilds", async ({
+  page,
+}) => {
+  await enter(page);
+  const root = new URL(page.url()).pathname;
+  const time = (ms: number) =>
+    new Date(Date.UTC(2026, 11, 19, 12, 0, 0, ms)).toISOString();
+  const child = (stage: string, start: number, end: number) => ({
+    id: stage,
+    stage,
+    state: "committed",
+    attempts: 1,
+    cue_count: 7,
+    created_at: time(12000),
+    started_at: time(start),
+    finished_at: time(end),
+  });
+  const job = {
+    id: "main",
+    stage: "transcribe",
+    title: "Workshop.mp4",
+    state: "committed",
+    attempts: 2,
+    created_at: time(0),
+    started_at: time(3000),
+    finished_at: time(12000),
+    frame_count: 25,
+    cue_count: 8,
+    clip_count: 4,
+    duration_ms: 60000,
+    timing: {
+      queue_ms: 500,
+      previous_ms: 2500,
+      steps: [
+        { step: "setup", duration_ms: 20 },
+        { step: "job.preparing", duration_ms: 980 },
+        { step: "job.analyzing", duration_ms: 4000 },
+        { step: "job.embedding", duration_ms: 1000 },
+        { step: "job.frames", duration_ms: 2100 },
+        { step: "job.clips", duration_ms: 800 },
+        { step: "job.publishing", duration_ms: 100 },
+      ],
+    },
+    analyses: [child("face", 12500, 18000), child("voice", 13000, 21000)],
+    other_stages: [child("embeddings", 50000, 90000)],
+  };
+  let done = false;
+  await page.route("**/api/v1/libraries/*/jobs/main", (route) =>
+    route.fulfill({
+      json: done
+        ? job
+        : {
+            ...job,
+            analyses: [
+              job.analyses[0],
+              { ...job.analyses[1], state: "running", finished_at: undefined },
+            ],
+          },
+    }),
+  );
+  await page.goto(root + "/jobs/main");
+  const summary = page.getByRole("region", { name: "Job summary" });
+  await expect(summary).toContainText("Core elapsed");
+  await expect(summary).not.toContainText("Total elapsed");
+  done = true;
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(summary).toContainText(/Total elapsed\s*21s/);
+  await expect(summary).toContainText(/Queue wait\s*500ms/);
+  await expect(summary).toContainText(/Earlier attempts and waits\s*2.5s/);
+  await expect(summary).toContainText(/Whisper transcription\s*4s/);
+  await expect(summary).toContainText(/Frame indexing\s*2.1s/);
+  await expect(summary).toContainText(/Clip indexing\s*800ms/);
+  await expect(summary).toContainText(/5.5s/);
+  await expect(
+    summary.getByRole("link", { name: /Speaker diarization/ }),
+  ).toContainText("8s");
+  await expect(summary).toContainText("7 turns");
+  await expect(summary).not.toContainText("Rebuild search index");
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 940 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({
+    path: "../../.local/screens/job-summary.png",
+    fullPage: true,
+  });
 });
 test("detail refresh recovers and never pairs a stale running badge with a failure", async ({
   page,

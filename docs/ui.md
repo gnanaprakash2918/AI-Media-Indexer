@@ -45,6 +45,10 @@ Open **Jobs** and expand a recording. Each video has a single row, including whe
 
 Job progress updates in place. You can keep browsing search results or watching a clip while another recording finishes indexing. If the app misses job updates, it checks access and refreshes the live lists in the background.
 
+After processing, the **Job summary** shows how long each recorded step took. **Total elapsed** runs from queuing after approval to the last selected analysis finishing. Upload and manual review happen before this clock starts. Parallel analyses share the same time scale and count once in the total. While analysis is pending or blocked, **Core elapsed** covers just the primary job. Open any analysis to see its individual steps and return with **View full job summary**.
+
+On a retry the summary separates the initial queue wait and the time spent on earlier attempts and waits from the final attempt. Older jobs may combine steps, omit timings or undercount publication time. Frame and clip totals describe the current index. Later rebuilds have separate timings.
+
 The overview counts completed stages. Stages can take different amounts of time, so this count cannot predict time remaining. The core job shows playback preparation, transcription, caption embedding and frame indexing as applicable. A measured bar shows the most recent sample time or encoded cue count. A moving bar means the provider is working but has no current position to report. Counts for long detector jobs refer to the current five-minute batch.
 
 After the core index commits, selected analyses run in parallel. Each card shows the operation, elapsed time and output count once it commits. Select the card to pause, retry or cancel that individual job. A committed core job can still have pending or failed analyses. Two CPU slots are enabled by default. Set `INDEXER_CPU_WORKERS` to 1, 2 or 3 before starting the worker to adjust for memory and CPU capacity. GPU-heavy worker jobs share a separate serial queue per worker process.

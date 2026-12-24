@@ -12,6 +12,83 @@ from indexer.worker.scheduler import enqueue
 from tools.seed import identity, seed
 
 
+async def test_job_breakdown_is_scoped_to_the_run_and_final_attempt(search_catalog):
+    from datetime import UTC, datetime, timedelta
+
+    db, owner, scope, _, _, revisions = search_catalog
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def at(ms):
+        return start + timedelta(milliseconds=ms)
+
+    async def completed(kind, version, queued, attempts, finished):
+        key = await enqueue(db, scope, 0, kind, version, revisions[0])
+        await db.execute(
+            t.jobs.update()
+            .where(t.jobs.c.id == key)
+            .values(
+                state="committed", token=len(attempts), created_at=at(queued), ready_at=at(finished)
+            )
+        )
+        for token, ms in enumerate(attempts, 1):
+            await db.execute(
+                t.attempts.insert().values(
+                    **scope,
+                    job_id=key,
+                    token=token,
+                    started_at=at(ms),
+                    outcome="committed" if token == len(attempts) else "expired",
+                )
+            )
+        return key
+
+    core = await completed("transcribe", "test", 0, [200, 1500], 5600)
+    face = await completed("face", f"analysis/{core}", 5600, [5700], 8100)
+    await completed("embeddings", "separate rebuild", 9000, [9100], 15000)
+    for seq, (job, ms, topic, epoch) in enumerate(
+        [
+            (core, 250, "job.frames", 0),  # lost lease
+            (core, 1550, "job.preparing", 0),
+            (core, 1850, "job.analyzing", 0),
+            (core, 1900, "job.measured", 0),
+            (core, 2700, "job.embedding", 1),
+            (core, 3850, "job.frames", 0),
+            (core, 5100, "job.publishing", 0),
+            (core, 6100, "job.clips", 0),  # beyond this attempt
+            (face, 5710, "job.analyzing", 0),
+            (face, 7800, "job.clustering", 0),
+            (face, 8000, "job.publishing", 0),
+        ]
+    ):
+        await db.execute(
+            t.outbox.insert().values(
+                **scope,
+                seq=seq,
+                created_at=at(ms),
+                topic=topic,
+                payload={"resource": str(job), "epoch": str(epoch), "private": "hidden"},
+            )
+        )
+    detail = await job_info(core, owner, db)
+    assert detail["timing"] == {
+        "queue_ms": 200,
+        "previous_ms": 1300,
+        "steps": [
+            {"step": "setup", "duration_ms": 50},
+            {"step": "job.preparing", "duration_ms": 300},
+            {"step": "job.analyzing", "duration_ms": 2000},
+            {"step": "job.frames", "duration_ms": 1250},
+            {"step": "job.publishing", "duration_ms": 500},
+        ],
+    }
+    (child,) = detail["analyses"]
+    assert child["timing"]["steps"][2] == {"step": "job.clustering", "duration_ms": 200}
+    assert "timing" not in detail["other_stages"][0]
+    assert (await job_info(face, owner, db))["parent_job_id"] == core
+    assert "timing" not in await job_info(core, dict(owner, role="operator"), db)
+    assert all("timing" not in row for row in (await jobs(owner, db))["items"])
+
+
 async def test_latest_job_events_use_scoped_resource_index_with_generic_plans(monkeypatch):
     from sqlalchemy import text
 
@@ -237,6 +314,15 @@ async def test_reindex_silent_video_tracks_only_the_selected_clip_model(monkeypa
         await index.index(job)
         result = await job_info(job.id, owner, db)
         assert result["state"] == "committed" and result["clip_count"] == 2
+        assert [item["step"] for item in result["timing"]["steps"]] == [
+            "setup",
+            "job.preparing",
+            "job.frames",
+            "job.clips",
+            "job.timeline",
+            "job.publishing",
+        ]
+        assert result["finished_at"] > result["started_at"]
         after = await dashboard(owner)
         assert after["clip_count"] == 2 and after["frame_count"] == 1
         assert (await coverage(db, owner, revision))["clip_count"] == 2

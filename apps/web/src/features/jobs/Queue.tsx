@@ -23,9 +23,16 @@ import { post, type Client, RequestError } from "../../api/client";
 import { formatElapsed } from "../review/clock";
 import { Preview } from "../library/Preview";
 import { labels } from "./Recovery";
+import { duration, JobSummary, outputUnits } from "./JobSummary";
 import "./jobs.css";
 
-interface Job {
+export interface Job {
+  parent_job_id?: string;
+  timing?: {
+    queue_ms: number | null;
+    previous_ms: number | null;
+    steps: { step: string; duration_ms: number }[];
+  };
   analyses?: Job[];
   other_stages?: Job[];
   planned?: string[];
@@ -108,7 +115,7 @@ function elapsed(j: Job) {
     (j.finished_at ? Date.parse(j.finished_at) : Date.now()) -
       Date.parse(j.started_at),
   );
-  return formatElapsed(ms).slice(0, -4);
+  return j.finished_at ? duration(ms) : formatElapsed(ms).slice(0, -4);
 }
 function when(value: string) {
   return new Date(value).toLocaleString(undefined, {
@@ -156,6 +163,8 @@ function activity(row: Job) {
   if (row.state === "retry_wait") return "Waiting to retry";
   if (row.state === "failed") return "Stopped · Resume to retry this stage";
   if (row.state !== "running") return row.state;
+  if (row.step === "job.saving") return "Saving the playable copy";
+  if (row.step === "job.timeline") return "Building the timeline";
   if (row.step === "job.clips") return "Encoding overlapping four-second clips";
   if (row.stage === "embeddings" && row.step === "job.preparing")
     return "Checking the saved recording";
@@ -220,20 +229,7 @@ function LiveProgress({ job }: { job: Job }) {
   );
 }
 function AnalysisCard({ job, root }: { job: Job; root: string }) {
-  const unit =
-    job.stage === "voice"
-      ? "turns"
-      : job.stage === "scene"
-        ? "scenes"
-        : job.stage === "face"
-          ? "appearances"
-          : job.stage === "ocr"
-            ? "text intervals"
-            : job.stage === "sound"
-              ? "sound events"
-              : job.stage === "object"
-                ? "object tracks"
-                : null;
+  const unit = outputUnits[job.stage];
   return (
     <Link className={"work-stage " + job.state} to={root + "/jobs/" + job.id}>
       <div className="row">
@@ -353,13 +349,18 @@ function Details({
   ];
   const stage = complete
     ? steps.length
-    : j.step === "job.publishing"
+    : j.step === "job.publishing" || j.step === "job.timeline"
       ? steps.length - 1
       : j.step === "job.clips"
         ? 4
         : j.step === "job.frames"
           ? 3
-          : j.step === "job.analyzing" || j.step === "job.embedding"
+          : [
+                "job.analyzing",
+                "job.embedding",
+                "job.saving",
+                "job.clustering",
+              ].includes(j.step ?? "")
             ? 2
             : 1;
   const open = ["mask", "scene", "ocr", "sound", "object"].includes(j.stage)
@@ -408,10 +409,18 @@ function Details({
         </div>
       </article>
       <div className="job-body">
-        <section className="panel card">
-          <h2 className="row">
-            <Activity size={19} className="accent" /> Indexing progress
+        <section className="panel card" aria-labelledby="job-progress">
+          <h2 className="row" id="job-progress">
+            <Activity size={19} className="accent" />{" "}
+            {complete || j.state === "failed"
+              ? "Job summary"
+              : "Indexing progress"}
           </h2>
+          {j.parent_job_id && (
+            <Link className="run-link" to={root + "/jobs/" + j.parent_job_id}>
+              View full job summary <ArrowUpRight size={15} />
+            </Link>
+          )}
           {j.state === "running" && <LiveProgress job={j} />}
           {!!j.planned?.length && (
             <div className="job-plan">
@@ -423,41 +432,45 @@ function Details({
               </div>
             </div>
           )}
-          <ol className="steps">
-            {steps.map(([title, note], i) => {
-              const done = i < stage,
-                current = i === stage;
-              const Icon = done
-                ? Check
-                : current && j.state === "running"
-                  ? LoaderCircle
-                  : current && j.state === "failed"
-                    ? CircleAlert
-                    : current && j.state === "paused"
-                      ? Pause
-                      : Clock3;
-              return (
-                <li
-                  key={title}
-                  className={done ? "done" : current ? "current" : ""}
-                >
-                  <span>
-                    <Icon size={16} />
-                  </span>
-                  <div>
-                    <b>{title}</b>
-                    <small>
-                      {current && j.state === "failed"
-                        ? "Processing stopped. Check the recording and retry."
-                        : note}
-                    </small>
-                  </div>
-                  {done && <small>Done</small>}
-                </li>
-              );
-            })}
-          </ol>
-          {!!j.analyses?.length && (
+          {complete || j.state === "failed" ? (
+            <JobSummary job={j} root={root} />
+          ) : (
+            <ol className="steps">
+              {steps.map(([title, note], i) => {
+                const done = i < stage,
+                  current = i === stage;
+                const Icon = done
+                  ? Check
+                  : current && j.state === "running"
+                    ? LoaderCircle
+                    : current && j.state === "failed"
+                      ? CircleAlert
+                      : current && j.state === "paused"
+                        ? Pause
+                        : Clock3;
+                return (
+                  <li
+                    key={title}
+                    className={done ? "done" : current ? "current" : ""}
+                  >
+                    <span>
+                      <Icon size={16} />
+                    </span>
+                    <div>
+                      <b>{title}</b>
+                      <small>
+                        {current && j.state === "failed"
+                          ? "Processing stopped. Check the recording and retry."
+                          : note}
+                      </small>
+                    </div>
+                    {done && <small>Done</small>}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {finished < tasks.length && (
             <div className="analysis-jobs">
               <h3>Multimodal indexing</h3>
               <p role="status">
@@ -488,7 +501,7 @@ function Details({
                 </span>
                 <span>{finished} complete</span>
               </div>
-              {j.analyses.map((child) => (
+              {tasks.map((child) => (
                 <AnalysisCard key={child.id} job={child} root={root} />
               ))}
             </div>
@@ -496,25 +509,34 @@ function Details({
         </section>
         <aside className="panel card">
           <h2 className="row">
-            <Clock3 size={18} className="accent" /> Run details
+            <Clock3 size={18} className="accent" />{" "}
+            {tasks.length ? "Core job details" : "Run details"}
           </h2>
           <dl>
             {[
               ["Queued", when(j.created_at)],
-              ["Started", j.started_at ? when(j.started_at) : "Waiting"],
+              [
+                j.attempts > 1 ? "Latest start" : "Started",
+                j.started_at ? when(j.started_at) : "Waiting",
+              ],
               [
                 complete ? "Completed" : "Stopped",
                 j.finished_at ? when(j.finished_at) : "—",
               ],
-              ["Processing time", elapsed(j)],
+              [
+                j.attempts > 1 ? "Latest attempt" : "Processing time",
+                elapsed(j),
+              ],
               ["Attempts", String(j.attempts)],
               [
-                tracking ? "Track intervals" : "Transcript cues",
+                tracking ? "Analysis results" : "Transcript cues",
                 String(j.cue_count ?? "—"),
               ],
-              ["Indexed frames", String(j.frame_count ?? "—")],
-              ...(j.clip_count != null
-                ? [["Indexed clips", j.clip_count.toLocaleString()]]
+              ...(!tracking
+                ? [["Current indexed frames", String(j.frame_count ?? "—")]]
+                : []),
+              ...(!tracking && j.clip_count != null
+                ? [["Current indexed clips", j.clip_count.toLocaleString()]]
                 : []),
               ["Job ID", j.id.slice(0, 8)],
             ].map(([label, value]) => (
@@ -630,6 +652,10 @@ function RecordingRow({
             <LiveProgress job={row} />
           ) : (
             <small>
+              {row.finished_at && row.started_at
+                ? elapsed(row) +
+                  (row.attempts > 1 ? " last attempt · " : " processing · ")
+                : null}
               {row.state === "committed" &&
               row.frame_count &&
               ![

@@ -66,6 +66,7 @@ async def event(db, user, topic, resource, *, measurement=None):
             **scope(user),
             seq=seq,
             topic=topic,
+            created_at=func.clock_timestamp(),
             payload={
                 "resource": str(resource),
                 "epoch": str(user["epoch"]),
@@ -244,7 +245,8 @@ async def finish(db, job, state, delay=0):
             owner=None,
             expiry=None,
             revision=j.revision + 1,
-            ready_at=func.now() + timedelta(seconds=delay),
+            # now() is fixed at transaction start, before the publication writes.
+            ready_at=func.clock_timestamp() + timedelta(seconds=delay),
         )
         .returning(j.id)
     )

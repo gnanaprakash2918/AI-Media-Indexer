@@ -1,5 +1,7 @@
 import asyncio
 import json
+from datetime import timedelta
+from itertools import pairwise
 from typing import Literal
 from uuid import UUID
 
@@ -26,6 +28,20 @@ from indexer.search.coverage import clip_count
 from indexer.storage.purge import TOPIC
 from indexer.telemetry import emit
 from indexer.worker.scheduler import close_attempts, event, j
+
+STEPS = (
+    "job.preparing",
+    "job.analyzing",
+    "job.saving",
+    "job.clustering",
+    "job.embedding",
+    "job.frames",
+    "job.clips",
+    "job.timeline",
+    "job.publishing",
+)
+# Keep this JSON key literal so prepared queries match outbox_resource_seq.
+resource = t.outbox.c.payload[literal_column("'resource'")].astext
 
 
 class Action(BaseModel):
@@ -92,9 +108,6 @@ def listing(user):
         within(t.jobs, user), j.epoch == user["epoch"]
     )
     if recording_access(user):
-        # Keep the JSON property constant so a generic prepared plan can match
-        # the expression in outbox_resource_seq. Resource values stay scoped.
-        resource = t.outbox.c.payload[literal_column("'resource'")].astext
         attempt = (
             within(t.outbox, user),
             resource == func.cast(j.id, Text),
@@ -102,20 +115,7 @@ def listing(user):
         )
         latest = (
             select(t.outbox.c.topic)
-            .where(
-                *attempt,
-                t.outbox.c.topic.in_(
-                    [
-                        "job.preparing",
-                        "job.analyzing",
-                        "job.clustering",
-                        "job.embedding",
-                        "job.frames",
-                        "job.clips",
-                        "job.publishing",
-                    ]
-                ),
-            )
+            .where(*attempt, t.outbox.c.topic.in_(STEPS))
             .order_by(t.outbox.c.seq.desc())
             .limit(1)
             .correlate(t.jobs, t.attempts)
@@ -179,6 +179,63 @@ def summary(row):
         "step": getattr(row, "step", None),
         "measurement": getattr(row, "measurement", None) if row.state == "running" else None,
     }
+
+
+async def add_timings(db, user, rows):
+    """Read the selected run's stage boundaries in one pass, outside queue polling."""
+    finished = {
+        str(row["id"]): row
+        for row in rows
+        if row["started_at"] and row["finished_at"] and row["finished_at"] >= row["started_at"]
+    }
+    if not finished:
+        return
+    retried = [row["id"] for row in finished.values() if row["attempts"] > 1]
+    first = {}
+    if retried:
+        a = t.attempts.c
+        starts = await db.execute(
+            select(a.job_id, a.started_at).where(
+                within(t.attempts, user), a.job_id.in_(retried), a.token == 1
+            )
+        )
+        first = dict(starts.all())
+    o = t.outbox.c
+    events = await db.execute(
+        select(resource, o.topic, o.created_at)
+        .where(
+            within(t.outbox, user),
+            resource.in_(list(finished)),
+            o.payload["epoch"].astext == str(user["epoch"]),
+            o.topic.in_(STEPS),
+        )
+        .order_by(o.seq)
+    )
+    markers: dict[str, list] = {key: [] for key in finished}
+    for key, topic, at in events:
+        row = finished[key]
+        if row["started_at"] <= at <= row["finished_at"]:
+            markers[key].append((topic, at))
+    for key, row in finished.items():
+        start = row["started_at"]
+        claimed = first.get(row["id"]) if row["attempts"] > 1 else start
+        timing: dict = {"queue_ms": None, "previous_ms": None, "steps": []}
+        row["timing"] = timing
+        if claimed and row["created_at"] <= claimed <= start:
+            timing["queue_ms"] = (claimed - row["created_at"]) // timedelta(milliseconds=1)
+            timing["previous_ms"] = (start - claimed) // timedelta(milliseconds=1)
+        if not markers[key]:
+            continue
+        # Round offsets once so all rows add up to the measured attempt time.
+        boundaries = [("setup", start), *markers[key], ("end", row["finished_at"])]
+        previous = 0
+        for (step, _), (_, end) in pairwise(boundaries):
+            elapsed = (end - start) // timedelta(milliseconds=1)
+            if elapsed < previous:
+                timing["steps"] = []
+                break
+            timing["steps"].append({"step": step, "duration_ms": elapsed - previous})
+            previous = elapsed
 
 
 job_reader = Depends(read_access("import"))
@@ -272,12 +329,17 @@ async def job_info(job_id: UUID, user=job_reader, db=read_db):
         if row.state == "committed" and row.stage in ("subtitle", "transcribe", "playback"):
             result["analyses"] = []
         for stage in related:
+            if stage.revision_id == row.revision_id and row.input_version == "analysis/" + str(
+                stage.id
+            ):
+                result["parent_job_id"] = stage.id
             child = (
                 "analyses" in result
                 and stage.revision_id == row.revision_id
                 and stage.input_version == "analysis/" + str(row.id)
             )
             result["analyses" if child else "other_stages"].append(summary(stage))
+        await add_timings(db, user, [result, *result.get("analyses", [])])
     return result
 
 
