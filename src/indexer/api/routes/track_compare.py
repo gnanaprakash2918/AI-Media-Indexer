@@ -6,7 +6,7 @@ import logging
 from itertools import batched
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from indexer.api.deps import within
 from indexer.db import tables as t
@@ -27,7 +27,8 @@ async def observations(db, user, kind, tracks):
             within(t.fragments, user), f.track_id.in_(ids)
         )
         if kind == "face":
-            thirds = (
+            periods = case((f.end_ms - f.start_ms >= grouping.LONG_FACE_MS, 5), else_=3)
+            slices = (
                 query.outerjoin(
                     t.detections,
                     (d.fragment_id == f.id)
@@ -39,16 +40,18 @@ async def observations(db, user, kind, tracks):
                     d.pts,
                     d.box,
                     d.score,
-                    func.ntile(3).over(partition_by=f.id, order_by=(d.pts, d.id)).label("period"),
+                    func.ntile(periods)
+                    .over(partition_by=f.id, order_by=(d.pts, d.id))
+                    .label("period"),
                 )
                 .subquery()
             )
             ranked = select(
-                thirds,
+                slices,
                 func.row_number()
                 .over(
-                    partition_by=(thirds.c.fragment, thirds.c.period),
-                    order_by=(thirds.c.score.desc(), thirds.c.pts),
+                    partition_by=(slices.c.fragment, slices.c.period),
+                    order_by=(slices.c.score.desc(), slices.c.pts),
                 )
                 .label("rank"),
             ).subquery()

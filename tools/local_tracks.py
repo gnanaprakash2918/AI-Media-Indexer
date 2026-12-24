@@ -353,7 +353,10 @@ def faces(path, start, end, objects=False, *, query_face=False):
 
         detector = Detector(end - start)
     elif query_face:
+        from tools.main_faces import detector as create_detector
         from tools.query_faces import detect as scrfd
+
+        detector = None
     else:
         from tools.main_faces import detector as create_detector
 
@@ -393,10 +396,28 @@ def faces(path, start, end, objects=False, *, query_face=False):
                 found = None
                 boxes = []
                 scale = max(frame.width, frame.height) / max(w, h)
-                for candidate in scrfd(image):
+                primary = scrfd(image)
+                for candidate in primary:
                     x, y, right, bottom = map(float, candidate[:4])
                     if min(right - x, bottom - y) * scale >= 32:
                         boxes.append([[x / w, y / h, right / w, bottom / h], float(candidate[-1])])
+                # A tilted or shadowed face can escape SCRFD. Only retry a
+                # completely empty frame, never overlap a primary detection.
+                if primary:
+                    retry_at = ms
+                elif cut or ms >= retry_at:
+                    retry_at = ms + 1000
+                    if np.ptp(image[::8, ::8], axis=(0, 1)).max() >= 16:
+                        if detector is None:
+                            detector = create_detector()
+                        alternate = detect_faces(detector, image)
+                        if (
+                            alternate is not None
+                            and len(alternate) == 1
+                            and min(alternate[0, 2:4]) * scale >= 32
+                        ):
+                            found = alternate
+                            retry_at = ms
             else:
                 # Retry immediately on a lost face, then at most once a
                 # second while the shot remains empty.

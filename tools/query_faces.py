@@ -140,6 +140,32 @@ def embed(crops):
     return [normalized(v) for v in raw]
 
 
+def side_view(landmarks):
+    # Project nose offset onto the eye line so head roll alone does not
+    # trigger another inference. This is a sampling hint, never a vote.
+    a, b, nose = landmarks[:3]
+    axis = b - a
+    return abs((nose - (a + b) / 2) @ axis) > 0.18 * (axis @ axis)
+
+
+def appearance_vectors(crops, profiles):
+    """Retry uneven lighting or off-center poses without creating extra witnesses."""
+    from tools.edgeface import balance_lighting
+    from tools.track_compare import normalized
+
+    originals = embed(crops)
+    images = np.asarray(crops)
+    balanced = balance_lighting(images)
+    retry = np.flatnonzero(np.asarray(profiles) | np.any(balanced != images, axis=(1, 2, 3)))
+    if len(retry):
+        mirrors = embed(balanced[retry, :, ::-1])
+        for i, mirror in zip(retry, mirrors, strict=True):
+            vector = originals[i]
+            if vector is not None and mirror is not None and vector @ mirror >= 0.40:
+                originals[i] = normalized(vector + mirror)
+    return originals
+
+
 def extract(path, rows):
     import av
     import cv2
@@ -162,9 +188,13 @@ def extract(path, rows):
 
     def flush():
         if pending:
-            indices, crops = zip(*pending, strict=True)
+            indices, crops, profiles = zip(*pending, strict=True)
             for i, v, e, crop in zip(
-                indices, embed(crops), edge.embed_views(crops), crops, strict=True
+                indices,
+                appearance_vectors(crops, profiles),
+                edge.embed_views(crops),
+                crops,
+                strict=True,
             ):
                 result[i] = (v, encode(encoder, crop), e)
             pending.clear()
@@ -204,16 +234,18 @@ def extract(path, rows):
                 matches.append((i, match))
             if missed:
                 for i, crop in measured_crops(frame, detector, encoder, rows, missed):
-                    pending.append((i, crop))
+                    pending.append((i, crop, False))
                     if len(pending) == BATCH:
                         flush()
             for i, match in matches:
                 if id(match) in conflict:
                     continue
-                matrix = transform(match[4:14].reshape(5, 2))
+                landmarks = match[4:14].reshape(5, 2)
+                matrix = transform(landmarks)
                 if matrix is None:
                     continue
-                pending.append((i, cv2.warpAffine(image, matrix, (112, 112))))
+                profile = side_view(landmarks)
+                pending.append((i, cv2.warpAffine(image, matrix, (112, 112)), profile))
                 if len(pending) == BATCH:
                     flush()
     flush()
@@ -516,7 +548,7 @@ def join_profiles(rows, active, banks):
 
 def regroup_profiles(rows, groups, previous, owners, measurements, vectors):
     """Recheck prior groups before fresh links can reserve a conflicting time span."""
-    if len(rows) > 4096 or not any(len(g) >= 3 for g in previous):
+    if len(rows) > 4096 or not any(len(g) >= 3 for g in previous + groups):
         return groups
     sface = representatives(len(rows), owners, (s for _, s, _ in measurements), 0.35)
     balanced = (getattr(e, "balanced", e) for _, _, e in measurements)
@@ -529,6 +561,17 @@ def regroup_profiles(rows, groups, previous, owners, measurements, vectors):
         members = [i for i in group if all(bank[i] is not None for bank in banks)]
         if consistent(members, banks) and main_faces.disjoint(rows, members):
             anchors.append(members)
+    # First-time indexing has no previous memberships. Give complete fresh
+    # groups the same cross-pose checks, without recycling anyone's vote.
+    reserved = {i for g in anchors for i in g}
+    for group in groups:
+        if (
+            reserved.isdisjoint(group)
+            and consistent(group, banks)
+            and main_faces.disjoint(rows, group)
+        ):
+            anchors.append(group)
+            reserved.update(group)
     if not anchors:
         return groups
     joined = join_profiles(rows, anchors, banks)
@@ -578,7 +621,7 @@ def fuse(rows, owners, measurements, *, ingest=False):
     # independent member support, time and outlier checks as a fresh match.
     if previous:
         groups = combine(rows, groups, previous, vectors)
-        groups = regroup_profiles(rows, groups, previous, owners, measurements, vectors)
+    groups = regroup_profiles(rows, groups, previous, owners, measurements, vectors)
     return {
         "model": reference["model"],
         "primary": reference["primary"],

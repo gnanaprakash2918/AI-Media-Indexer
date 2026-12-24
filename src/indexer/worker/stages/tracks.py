@@ -77,7 +77,7 @@ def face_spans(data, start, end, kind="face", *, query_face=False):
             )
     if query_face and kind == "face":
         for row in rows.values():
-            row["method"] = "scrfd-10g/buffalo_l"
+            row["method"] = "scrfd-10g/buffalo_l+yunet"
     return list(rows.values())
 
 

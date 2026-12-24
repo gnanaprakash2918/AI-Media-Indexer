@@ -258,6 +258,68 @@ async def test_reconsider_five_automatic_groups_with_revision_history(kind, monk
         await db.rollback()
 
 
+def test_long_appearance_keeps_distinct_views_for_changes_in_pose():
+    detections = [
+        {
+            "pts": i * 250,
+            "score": 0.99 - i * 0.01,
+            "box": {"tb": [1, 1000], "xyxy": [0.2, 0.2, 0.5, 0.6]},
+        }
+        for i in range(20)
+    ]
+    examples = grouping.face_examples([{"start_ms": 0, "end_ms": 5000, "detections": detections}])
+    assert [e["start_ms"] for e in examples] == [0, 1000, 2000, 3000, 4000]
+
+
+def test_first_index_reconciles_distinct_views_only_with_three_model_support(monkeypatch):
+    import numpy as np
+
+    from tools import query_faces as q
+    from tools import track_compare as tc
+
+    rows = [{"spans": [(i * 200, i * 200 + 80)]} for i in range(9)]
+    groups = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    basis = np.eye(11)
+    bank = [0.6 * basis[0] + 0.8 * basis[i + 1] for i in range(8)] + [basis[-1]]
+    samples = [(v, v, v) for v in bank]
+    monkeypatch.setattr(
+        tc, "group_observations", lambda *a, **kw: {"groups": groups, "usable": list(range(9))}
+    )
+
+    def run():
+        return q.fuse(rows, list(range(9)), samples, ingest=True)["groups"]
+
+    assert run() == [list(range(8))]
+    rows[4]["spans"] = rows[0]["spans"]
+    assert run() == groups
+    rows[4]["spans"] = [(800, 880)]
+    for i in groups[1]:
+        samples[i] = (bank[i], bank[i], 0.6 * basis[9] + 0.8 * basis[i + 1])
+    assert run() == groups
+
+
+def test_arcface_light_or_profile_retry_is_one_vote_and_rejects_conflicting_reflection(monkeypatch):
+    import numpy as np
+
+    from tools import query_faces as q
+
+    original = np.eye(3)
+    mirror = np.array([[0.8, 0.6, 0], [0, 0, 1]])
+    inputs = []
+
+    def encode(crops):
+        inputs.append(np.asarray(crops))
+        return list(original if len(inputs) == 1 else mirror)
+
+    monkeypatch.setattr(q, "embed", encode)
+    crops = np.full((3, 112, 112, 3), 140, dtype=np.uint8)
+    crops[0] = 38
+    result = q.appearance_vectors(crops, [False, True, False])
+    assert len(inputs) == 2 and len(inputs[1]) == 2 and inputs[1][0].mean() > 38
+    assert len(result) == 3 and 0 < result[0][1] < 0.6
+    np.testing.assert_allclose(result[1:], original[1:])
+
+
 def test_face_evidence_covers_each_part_of_an_appearance():
     # The three best detector scores are side by side at the beginning.
     detections = [
@@ -1322,7 +1384,7 @@ def test_scrfd_score_floor_is_specific_to_opted_in_face_worker():
     with pytest.raises(ValueError, match="Invalid detection"):
         unpack("face", [frame], 0, 200)
     rows = unpack("face", [frame], 0, 200, query_face=True)
-    assert rows[0]["method"] == "scrfd-10g/buffalo_l"
+    assert rows[0]["method"] == "scrfd-10g/buffalo_l+yunet"
     assert rows[0]["detections"][0]["score"] == 0.6
     frame[-1][0][-1] = 0.49
     with pytest.raises(ValueError, match="Invalid detection"):

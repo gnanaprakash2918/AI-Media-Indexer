@@ -61,16 +61,19 @@ def run(directory):
     labels = []
     views = []
     shadow = []
+    profiles = []
     for i, f in enumerate(files):
         img = cv2.imread(str(f))
         found = q.detect(img)
         if len(found) != 1:
             continue
-        t = q.transform(found[0][4:14].reshape(5, 2))
+        points = found[0][4:14].reshape(5, 2)
+        t = q.transform(points)
         if t is None:
             continue
         crop = cv2.warpAffine(img, t, (112, 112))
         views.append(crop)
+        profiles.append(q.side_view(points))
         shadow.append(vary(crop, i))
         labels.append(f.stem.rsplit("_", 1)[0])
     print("ArcFace aligned", len(views), len(set(labels)), flush=True)
@@ -88,7 +91,7 @@ def run(directory):
             batch = images[start : start + q.BATCH]
             observations.extend(
                 zip(
-                    q.embed(batch),
+                    q.appearance_vectors(batch, profiles[start : start + len(batch)]),
                     [main_faces.encode(encoder, c) for c in batch],
                     model.embed_views(batch),
                     strict=True,
@@ -135,6 +138,38 @@ def run(directory):
         raise ValueError("Check cross-person matches and lost pairs")
 
 
+def check_accessories():
+    """Run both grouping paths on the generated avatar under changes in appearance."""
+    import tempfile
+
+    from tools.check_face_groups import accessory_views, views
+    from tools.local_tracks import faces
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = str(Path(folder) / "views.avi")
+        writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"FFV1"), 5, (480, 360))
+        images = [*views(), *accessory_views()]
+        try:
+            for image in images:
+                writer.write(image)
+        finally:
+            writer.release()
+        data = faces(path, 0, 200 * len(images), query_face=True)
+        rows = [
+            {"start_ms": at, "end_ms": stop, "box": {"xyxy": boxes[0][0]}}
+            for at, stop, *_, boxes in data
+            if len(boxes) == 1
+        ]
+        print("Accessory views with one detection", len(rows), "of", len(images), flush=True)
+        if len(rows) != len(images):
+            raise ValueError("Missing or duplicate detections")
+        for ingest in (True, False):
+            report = q.compare(path, rows, "automatic", ingest=ingest)
+            print(report["model"], "group sizes", list(map(len, report["groups"])), flush=True)
+            if report["groups"] != [list(range(len(images)))]:
+                raise ValueError("Split accessory group")
+
+
 def verify_installation():
     """Exercise both pinned weights and clustering runtimes without opening any media."""
     import numpy as np
@@ -162,7 +197,11 @@ def verify_installation():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path, nargs="?")
-    directory = parser.parse_args().directory
+    parser.add_argument("--accessories", action="store_true")
+    args = parser.parse_args()
+    directory = args.directory
     verify_installation()
+    if args.accessories:
+        check_accessories()
     if directory is not None:
         run(directory)

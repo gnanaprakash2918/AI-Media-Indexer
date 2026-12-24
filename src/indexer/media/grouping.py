@@ -12,6 +12,8 @@ from indexer.db.session import settings
 from indexer.policy.tracks import PYTHON, installed, voice_method
 from indexer.telemetry import emit, tracked
 
+LONG_FACE_MS = 3000
+
 
 def available(kind):
     return installed("face_comparison" if kind == "face" else "voice")
@@ -20,11 +22,15 @@ def available(kind):
 def face_examples(items):
     """Prefer clear observations from distinct moments in the current group."""
     candidates = []
+    limit = 3
     for item in items:
         detections = sorted(item["detections"], key=lambda d: d["pts"])
-        # Avoid picking three adjacent frontal frames when the same track
-        # also contains clear side views. The API already bounds this to three.
-        cuts = [0, (len(detections) + 2) // 3, (len(detections) * 2 + 2) // 3, len(detections)]
+        # Keep the same temporal coverage during ingestion and later regrouping.
+        # Distribute extra samples like PostgreSQL ntile, earliest buckets first.
+        parts = 5 if item["end_ms"] - item["start_ms"] >= LONG_FACE_MS else 3
+        limit = max(limit, parts)
+        size, extra = divmod(len(detections), parts)
+        cuts = [i * size + min(i, extra) for i in range(parts + 1)]
         best = [max(detections[a:b], key=lambda d: d["score"]) for a, b in pairwise(cuts) if b > a]
         for rank, detection in enumerate(sorted(best, key=lambda d: -d["score"])):
             box = detection["box"]
@@ -35,7 +41,8 @@ def face_examples(items):
     # When revisiting a large group, sample across its entire history.
     # Neighboring high-confidence views may all have the same lighting or pose.
     top = sorted((c for c in candidates if c[0] == 0), key=lambda r: r[2])
-    limit = 5 if len(top) >= 5 else 3
+    if len(top) >= 5:
+        limit = 5
     preferred = []
     if len(top) > limit:
         for part in range(limit):
