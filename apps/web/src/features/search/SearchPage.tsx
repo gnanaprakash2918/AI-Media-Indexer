@@ -192,18 +192,22 @@ export function SearchPage({
     /^(?:(?:show\s+)?(?:faces?|voices?|speakers?)(?:\s|[_#:=\-]|$)|[a-f\d]{8}-[a-f\d-]{27}$)/i.test(
       query.trim(),
     );
+  const combinedQuery = `show "${scene.trim()}" during "${query.trim()}"`;
+  const tooLong = combined && combinedQuery.length > 4096;
   const incomplete =
-    !query.trim() || (combined && (!scene.trim() || /"/.test(scene + query)));
+    !query.trim() ||
+    tooLong ||
+    (combined && (!scene.trim() || /"/.test(scene + query)));
   const [language, setLanguage] = useViewState(
     "SearchPage.language",
     submittedSearch?.language ?? "",
   );
   const currentScope: Scope = {
-    query: combined ? `show "${scene.trim()}" during "${query.trim()}"` : query,
+    query: combined ? combinedQuery : query,
     video_id: video || null,
     transcript_only: onlyText,
     language,
-    mode: combined || (onlyText && mode === "accurate") ? "fast" : mode,
+    mode: onlyText && mode === "accurate" ? "fast" : mode,
     rerank,
   };
 
@@ -676,7 +680,9 @@ export function SearchPage({
             onClick={() => {
               if (t === tab) return;
               reset();
-              if (t === "All media" || mode === "accurate") setMode("fast");
+              if (t === "All media" || t === "Scene + speech") {
+                if (mode === "exhaustive") setMode("fast");
+              } else if (mode === "accurate") setMode("fast");
               selectTab(t);
             }}
           >
@@ -765,7 +771,7 @@ export function SearchPage({
                   <input
                     dir="auto"
                     aria-label="Scene description"
-                    maxLength={160}
+                    maxLength={420}
                     placeholder="What was on screen? e.g. a blue train"
                     value={scene}
                     onChange={(e) => setScene(e.target.value)}
@@ -797,7 +803,7 @@ export function SearchPage({
                       ? "Find words in transcripts"
                       : "Describe a scene, search spoken words or paste a track ID"
                 }
-                maxLength={combined ? 3900 : 4096}
+                maxLength={4096}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -820,27 +826,31 @@ export function SearchPage({
                 <ArrowRight size={21} />
               </button>
             </div>
+            {tooLong && (
+              <p role="alert">
+                Shorten the scene or spoken words by{" "}
+                {combinedQuery.length - 4096} characters.
+              </p>
+            )}
             <div className="row filters">
-              {!combined && (
-                <select
-                  aria-label="Mode"
-                  aria-describedby={
-                    selectedTab === "All media" && !fromAllMedia
-                      ? "preset-help"
-                      : undefined
-                  }
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value)}
-                >
-                  <option value="fast">Fast</option>
-                  {selectedTab === "All media" && (
-                    <option value="accurate">Accurate</option>
-                  )}
+              <select
+                aria-label="Mode"
+                aria-describedby={
+                  tab === "All media" || combined ? "preset-help" : undefined
+                }
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+              >
+                <option value="fast">Fast</option>
+                {(selectedTab === "All media" || combined) && (
+                  <option value="accurate">Accurate</option>
+                )}
+                {!combined && (
                   <option value="exhaustive">
                     All matching transcript cues
                   </option>
-                </select>
-              )}
+                )}
+              </select>
               <select
                 aria-label="Subtitle language"
                 value={language}
@@ -852,20 +862,18 @@ export function SearchPage({
                 <option value="ta">தமிழ்</option>
                 <option value="ar">العربية</option>
               </select>
-              {!combined && (
-                <label
-                  className="rerank-option"
-                  title="Reorder close matches using additional evidence. Turning this off keeps the initial ranking and any Accurate source checks."
-                >
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={rerank}
-                    onChange={(event) => setRerank(event.target.checked)}
-                  />
-                  Reranker
-                </label>
-              )}
+              <label
+                className="rerank-option"
+                title="Reorder close matches using additional evidence. Turning this off keeps the initial ranking and any Accurate source checks."
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={rerank}
+                  onChange={(event) => setRerank(event.target.checked)}
+                />
+                Reranker
+              </label>
               <small>
                 {response?.agent
                   ? "Evidence review"
@@ -893,7 +901,7 @@ export function SearchPage({
                 Save search
               </button>
             </div>
-            {tab === "All media" && (
+            {(tab === "All media" || combined) && (
               <p className="preset-help" id="preset-help">
                 {mode === "accurate"
                   ? "Check sources with local AI and retry once if evidence is weak. Takes longer. Exact filters stay fixed."

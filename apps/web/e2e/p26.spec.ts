@@ -53,7 +53,28 @@ test("switch search presets from All media without losing the draft or filters",
   await tab("All media").click();
   await expect(mode).toHaveValue("fast");
   await tab("Scene + speech").click();
-  await expect(mode).toHaveCount(0);
+  await expect(mode).toHaveValue("fast");
+  await expect(mode.locator("option")).toHaveCount(2);
+  await mode.selectOption("accurate");
+  await page.getByRole("switch", { name: "Reranker" }).uncheck();
+  const scene =
+    "Two people carrying a long canoe toward a quiet lake while wearing blue jackets and walking on a wooden pier beside a line of small trees with orange leaves near the old lighthouse";
+  await page.getByLabel("Scene description").fill(scene);
+  const spoken = page.getByLabel("Spoken words");
+  await spoken.fill("Blue Lantern");
+  const response = page.waitForResponse("**/search");
+  await spoken.press("Enter");
+  const reply = await response;
+  expect(reply.ok()).toBeTruthy();
+  expect(reply.request().postDataJSON()).toMatchObject({
+    mode: "accurate",
+    rerank: false,
+    query: `show "${scene}" during "Blue Lantern"`,
+    filters: { channels: [], video_ids: [video] },
+  });
+  await mode.selectOption("fast");
+  await expect(page.getByLabel("Scene description")).toHaveValue(scene);
+  await expect(spoken).toHaveValue("Blue Lantern");
 });
 
 test("Build a multilingual search composer", async ({ page }) => {

@@ -51,7 +51,7 @@ After the core index commits, selected analyses run in parallel. Each card shows
 
 ## Search more than the transcript
 
-In **All media**, choose a preset in **Mode**. Switching presets stops a running search and keeps the draft, recording and language. Press Enter to search again.
+In **All media** and **Scene + speech**, choose Fast or Accurate in **Mode**. Switching presets stops a running search and keeps the draft, recording and language. Press Enter to search again.
 
 - **Fast** is the default. It ranks the indexed evidence and can compare close frames locally.
 - **Accurate** checks scene descriptions and questions with the local AI. It can try one revised search if the first evidence is weak. The original question, reviewed names and selected recording stay fixed. The animated display follows the server as it retrieves, checks and revisits evidence. Open **Search activity** for the event times. A supported answer links to its source. If verification is unavailable, review any suggested clips manually. Exact phrases, counts and label filters retain their direct lookups.
@@ -121,7 +121,7 @@ For new and rebuilt indexes, the worker checks each decoded picture at low resol
 
 Choose a recording in **Search** to keep results in one video. **All recordings** clears this filter. The chooser lists up to 100 recent recordings. Saved text and combined searches retain the selected source. A restricted or removed recording cannot silently expand a saved search to other sources.
 
-- **Scene + speech** takes a visual description and the exact words from a caption. For example, enter `a green screen` and `train`. Only indexed frames inside those caption intervals compete. A cue ending at 4 seconds excludes the frame at 4 seconds. **Why this ranked** shows channel positions and links to the evidence.
+- **Scene + speech** takes a visual description of up to 420 characters and the exact words from a caption. Fast and Accurate both keep the words fixed when ranking the scene. You can switch the reranker off for either preset. For example, enter `a green screen` and `train`. Only indexed frames inside those caption intervals compete. A cue ending at 4 seconds excludes the frame at 4 seconds. **Why this ranked** shows channel positions and links to the evidence.
 - **Sequence** accepts two events in order. Choose video frames, transcript phrases, on-screen words, object labels, saved face and voice names or local track numbers. Try a red screen followed by a blue screen within five seconds. Both observations must come from one recording. For two visual descriptions each frame must favor its assigned description. A similarity score is a suggestion. Indistinguishable frames provide no directional evidence.
 - Use **Play clip** for a bounded preview or select an individual observation to open the original player. Sequence returns up to five nonoverlapping suggestions per recording and 24 overall. Individual track scans report incomplete coverage beyond 1,000 intervals. Gaps in the index can hide real events.
 
