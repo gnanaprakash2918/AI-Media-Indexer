@@ -2,7 +2,7 @@
 
 from contextlib import aclosing
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import BigInteger, Integer, Uuid, and_, column, func, or_, select, values
 
 from indexer.db import tables as t
 from indexer.db.scope import latest_revision, within
@@ -88,6 +88,76 @@ async def approved_pages(db, user, statement, kind):
             allowed = [row for row in page if kind in approved.get(row.id, ())]
             if allowed:
                 yield allowed
+
+
+async def attach_tracks(db, user, hits):
+    """Annotate final evidence with playback context. Never rank by incidental overlap."""
+    spans = []
+    for i, hit in enumerate(hits):
+        if hit["channel"] not in ("frame", "paired", "subtitle", "face", "voice", "sound"):
+            continue
+        at = hit.get("frame_ms")
+        start, end = (at, at + 1) if at is not None else (hit["start_ms"], hit["end_ms"])
+        spans.append((i, hit["revision_id"], start, end))
+    if not spans:
+        return
+    approved = await approved_purposes(db, user, list({s[1] for s in spans}))
+    for kind in ("face", "voice", "sound"):
+        eligible = [
+            s for s in spans if kind in approved.get(s[1], ()) and hits[s[0]]["channel"] != kind
+        ]
+        if not eligible:
+            continue
+        bounds = (
+            values(
+                column("position", Integer),
+                column("revision", Uuid),
+                column("lo", BigInteger),
+                column("hi", BigInteger),
+            )
+            .data(eligible)
+            .cte()
+        )
+        pos = bounds.c.position
+        # Bound each channel separately for every displayed moment. A crowd in an
+        # early result must not displace all the examples in later recordings.
+        candidates = (
+            fragments(user, kind, [k.state != "uncertain"])
+            .join(
+                bounds,
+                and_(
+                    k.revision_id == bounds.c.revision,
+                    f.start_ms < bounds.c.hi,
+                    f.end_ms > bounds.c.lo,
+                ),
+            )
+            .where(k.revision_id.in_(recordings(user, kind).with_only_columns(r.id).order_by(None)))
+            .add_columns(
+                pos,
+                f.start_ms,
+                f.end_ms,
+                func.row_number().over(partition_by=pos, order_by=(f.start_ms, f.id)).label("n"),
+            )
+            .subquery()
+        )
+        query = (
+            select(candidates)
+            .where(candidates.c.n <= 4)
+            .order_by(candidates.c.position, candidates.c.n)
+        )
+        for row in await db.execute(query):
+            hit = hits[row.position]
+            if row.n > 3:
+                hit["more_tracks"] = True
+            else:
+                hit.setdefault("tracks", []).append(
+                    {
+                        "kind": kind,
+                        "label": row.label,
+                        "start_ms": row.start_ms,
+                        "end_ms": row.end_ms,
+                    }
+                )
 
 
 def fragments(user, kind, criteria):

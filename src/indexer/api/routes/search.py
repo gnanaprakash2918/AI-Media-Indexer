@@ -277,10 +277,10 @@ async def collected(body, user, db, stream=None, request=None):
     nearby = Nearby()
     result = await _search(body, user, db, stream, request, nearby.capture)
     retrieval = result.get("retrieval") or {}
-    if body.mode == "fast":
+    if body.mode == "fast" or (body.mode == "accurate" and retrieval.get("person")):
 
         def preview():
-            if stream:
+            if stream and body.mode == "fast":
                 stream.events.put_nowait(packet("ranking", result))
 
         await compare_leaders(body, result, request, user, db, preview)

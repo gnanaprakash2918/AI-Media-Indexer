@@ -678,6 +678,104 @@ async def test_two_faces_are_a_filter_before_visual_ranking(
     assert (await search.search(brief, user, db))["retrieval"]["items"] == items
 
 
+@pytest.mark.parametrize(
+    ("query", "role"),
+    [
+        ("face of Alex Rivera", "face"),
+        ("voice of Alex Rivera", "voice"),
+        ("Alex Rivera audio", "voice"),
+    ],
+)
+async def test_accurate_explicit_role_uses_the_saved_label(
+    search_catalog, named_tracks, query, role, monkeypatch
+):
+    from indexer.api.routes import search, similar
+
+    db, user, _, _, videos, _ = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    result = await search.search(
+        search.Search(query=query, mode="accurate", filters=search.Filters(video_ids=(videos[1],))),
+        user,
+        db,
+    )
+    ranked = result["retrieval"]
+    assert ranked["person"]["required"] == [role]
+    assert ranked["items"] and all(role in row["matches"] for row in ranked["items"])
+
+
+async def test_accurate_audio_returns_sound_and_rechecks_face_and_voice_context(
+    search_catalog, named_tracks, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import agent, search, similar
+
+    db, user, _, _, videos, revisions = search_catalog
+    await named_tracks(1, "sound", "Applause", 800, 1200, False)
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    monkeypatch.setattr(
+        agent, "reviewed", AsyncMock(return_value=SimpleNamespace(revision_id=revisions[1]))
+    )
+    result = await search.search(
+        search.Search(
+            query="hear applause", mode="accurate", filters=search.Filters(video_ids=(videos[1],))
+        ),
+        user,
+        db,
+        request=SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+    (row,) = result["agent"]["items"]
+    assert (
+        row["channel"] == "sound" and row["label"] == "Applause" and not result["agent"]["answer"]
+    )
+    assert [t["kind"] for t in row["tracks"]] == ["face", "voice"]
+    assert row["tracks"][0] == {
+        "kind": "face",
+        "label": "Alex Rivera",
+        "start_ms": 200,
+        "end_ms": 1200,
+    }
+    assert "_supports" not in row and "revision_id" not in row
+
+
+async def test_accurate_context_joins_only_the_played_moment_and_authorized_recording(
+    search_catalog, named_tracks
+):
+    from indexer.search.track_queries import attach_tracks
+
+    db, user, _, _, videos, revisions = search_catalog
+    await named_tracks(1, "sound", "Applause", 800, 1200, False)
+    await named_tracks(1, "voice", "Outside", 1200, 2000)
+    await named_tracks(2, "face", "Other recording", 800, 1200)
+    await named_tracks(1, "face", "Earlier", 500, 800)
+
+    async def run(actor):
+        base = {
+            "video_id": videos[1],
+            "revision_id": revisions[1],
+            "start_ms": 500,
+            "end_ms": 3000,
+            "clip_start_ms": 0,
+            "channel": "frame",
+            "frame_ms": 800,
+        }
+        hits = [base, dict(base, frame_ms=1200), dict(base, frame_ms=2500)]
+        await attach_tracks(db, actor, hits)
+        return [{(t["kind"], t["label"]) for t in hit.get("tracks", [])} for hit in hits]
+
+    first, second, empty = await run(user)
+    assert first == {("voice", "ALEX RIVERA"), ("face", "Alex Rivera"), ("sound", "Applause")}
+    assert second == {("voice", "ALEX RIVERA"), ("voice", "Outside")} and not empty
+    assert not any(await run(user | {"principal_id": uuid4()}))
+    await db.execute(
+        t.reviews.update()
+        .where(t.reviews.c.revision_id == revisions[1], t.reviews.c.purpose == "voice")
+        .values(decision="unavailable")
+    )
+    assert not any(await run(user))
+
+
 async def test_name_suggestions_are_reviewed_current_and_recording_scoped(
     search_catalog, named_tracks
 ):

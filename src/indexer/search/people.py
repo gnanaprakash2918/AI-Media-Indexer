@@ -181,10 +181,15 @@ def parse(query: str) -> Person | None:
             if phrase.strip():
                 return Person(quote[1], frozenset({"voice"}), topic=phrase, quoted=True)
         return None
+    if prefix := re.fullmatch(r"(face|voice|audio) of (.{1,64})", body, re.IGNORECASE):
+        return Person(prefix[2], frozenset({"face" if prefix[1].lower() == "face" else "voice"}))
     if role := re.fullmatch(
-        r"(.{1,64}?)(?:['’]s)? (face|voice)(?: and (face|voice))?", body, re.IGNORECASE
+        r"(.{1,64}?)(?:['’]s)? (face|voice|audio)(?: and (face|voice|audio))?", body, re.IGNORECASE
     ):
-        return Person(role[1], frozenset(k.lower() for k in role.groups()[1:] if k))
+        return Person(
+            role[1],
+            frozenset("face" if k.lower() == "face" else "voice" for k in role.groups()[1:] if k),
+        )
     predicate = _PREDICATE.search(body)
     # Prefer an explicit shared clause over a later, familiar verb. Retain
     # the entire activity, including its objects, attributes and setting.

@@ -36,11 +36,11 @@ from indexer.search.agent import (
     shortlist,
 )
 from indexer.search.cues import projected_revision, projected_text
-from indexer.search.intent import MOTION, media_intent
+from indexer.search.intent import MOTION, SOUND, media_intent
 from indexer.search.parse import Lookup
 from indexer.search.people import Person
 from indexer.search.sources import snapshot
-from indexer.search.track_queries import matches, published
+from indexer.search.track_queries import attach_tracks, matches, published
 from indexer.telemetry import emit, tracked
 
 from . import track_labels as labels
@@ -75,6 +75,9 @@ class SearchQuestion(Question):
     capture: Callable | None
     rerank: bool
 
+    def asks_for_sound(self, intent: str) -> bool:
+        return intent == "hybrid" and bool(media_intent(self.question).focus & SOUND)
+
 
 def report(body, stage):
     if isinstance(body, SearchQuestion):
@@ -84,6 +87,13 @@ def report(body, stage):
 class Segment(TypedDict):
     at: int
     label: str
+
+
+class TrackContext(TypedDict):
+    kind: Literal["face", "voice", "sound"]
+    label: str
+    start_ms: int
+    end_ms: int
 
 
 class AgentHit(TypedDict):
@@ -109,6 +119,8 @@ class AgentHit(TypedDict):
     language: NotRequired[str | None]
     first: NotRequired[Segment]
     then: NotRequired[Segment]
+    tracks: NotRequired[list[TrackContext]]
+    more_tracks: NotRequired[bool]
 
 
 class AgentStep(TypedDict):
@@ -518,6 +530,9 @@ async def retrieve(db, user, body, action, query, generation):
             for hit in result["items"]
         ], missing
     intent = action.tool
+    audio_search = isinstance(body, SearchQuestion) and body.asks_for_sound(intent)
+    if audio_search and len(body.question.strip()) <= 160:
+        query = body.question.strip()
     exact = intent in ("literal", "paired")
     literal = []
     if intent != "visual":
@@ -568,6 +583,19 @@ async def retrieve(db, user, body, action, query, generation):
     exact_text = {str(hit["id"]): hit["excerpt"] for hit in literal}
     for item in result["items"]:
         evidence = item["matches"]
+        if audio_search and (signal := evidence.get("sound")) and signal.get("fragment_id"):
+            # The enclosing cue may start earlier and end much later than the sound.
+            ranked.append(
+                row(
+                    item,
+                    "sound",
+                    fragment_id=signal["fragment_id"],
+                    label=signal["text"],
+                    start_ms=signal["at"],
+                    end_ms=signal["end_ms"],
+                )
+            )
+            continue
         if item.get("cue_id"):
             if intent == "paired" and "frame" in evidence:
                 ranked.append(
@@ -610,6 +638,11 @@ async def retrieve(db, user, body, action, query, generation):
                     break
     if intent == "paired":
         return ranked, missing
+    if audio_search:
+        sounds = [hit for hit in ranked if hit["channel"] == "sound"]
+        if sounds:
+            return shortlist([sounds], limit=len(sounds)), missing
+        missing.add("sound")
     pictures = [frame_candidate(hit) for hit in visual.get("items", [])[:12]]
     return shortlist(
         [ranked, lines, pictures],
@@ -620,7 +653,7 @@ async def retrieve(db, user, body, action, query, generation):
 
 
 @tracked
-async def hydrate(db, user, generation, hits, body, *, recheck=False):
+async def hydrate(db, user, generation, hits, body, *, recheck=False, retry=False):
     sources = {}
     for hit in hits:
         video = hit["video_id"]
@@ -737,6 +770,9 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
                 )
             if not await permitted(db, user, rev, kind) or not await db.scalar(statement):
                 raise HTTPException(409)
+    if recheck and not retry and isinstance(body, SearchQuestion):
+        report(body, "overlap")
+        await attach_tracks(db, user, hits)
     return sources
 
 
@@ -925,17 +961,23 @@ async def run_agent(body, request, user, db, model):
         return response(action, steps, {"empty"}, [])
     scene = pair_scene or action.scene(question)
     visual_search = isinstance(body, SearchQuestion) and action.tool == "visual"
-    use_fast_ranking = visual_search and body.rerank and bool(scene)
-    if use_fast_ranking:
-        hits, missing = await ranked_visual(db, request, user, body, action.query)
+    compare_frames = visual_search and body.rerank and bool(scene)
+    if visual_search:
+        # Always include all indexed channels on the initial pass. Only the
+        # optional image comparison depends on the reranker switch.
+        hits, missing = await ranked_visual(
+            db, request if compare_frames else None, user, body, action.query
+        )
     else:
         hits, missing = await retrieve(db, user, body, action, action.query, generation)
-    if len(hits) > 9:
+    audio_search = isinstance(body, SearchQuestion) and body.asks_for_sound(action.tool)
+    page_size = body.limit if audio_search else max(9, body.limit) if visual_search else 9
+    if len(hits) > (page_size if audio_search else 9):
         missing.add("limited")
     # Keep the requested page available even when the model checks a smaller set.
-    hits = hits[: max(9, body.limit) if visual_search else 9]
+    hits = hits[:page_size]
     report(body, "agent_sources")
-    if use_fast_ranking:
+    if compare_frames:
         # The GPU comparison may already have committed the initial transaction.
         # Bind every returned tick to the current revision before decoding it.
         await db.commit()
@@ -945,6 +987,12 @@ async def run_agent(body, request, user, db, model):
     else:
         sources = await hydrate(db, user, generation, hits, body)
     steps.append({"tool": "retrieve", "count": len(hits)})
+    if audio_search:
+        # A caption or an image cannot verify audible evidence. Keep detector
+        # intervals and make them playable without sending labels to the model.
+        await renew(db, request, user, generation)
+        await hydrate(db, user, generation, hits, body, recheck=True)
+        return response(action, steps, missing, hits)
     if body.anchor or action.tool == "literal":
         if action.direction and not body.anchor:
             if len(hits) > 4:
@@ -1003,7 +1051,7 @@ async def run_agent(body, request, user, db, model):
         if pair_scene
         else []
     )
-    if not use_fast_ranking:
+    if not compare_frames:
         await db.commit()
     for attempt in range(2):
         if not pair_scene:
@@ -1123,7 +1171,7 @@ async def run_agent(body, request, user, db, model):
             steps.append({"tool": "plan", "result": followup.tool})
         async with engine.begin() as fresh:
             await renew(fresh, request, user, generation)
-            await hydrate(fresh, user, generation, hits, body, recheck=True)
+            await hydrate(fresh, user, generation, hits, body, recheck=True, retry=True)
             more, unavailable = await retrieve(fresh, user, body, followup, corrected, generation)
             missing.update(unavailable)
             hits = shortlist([more, hits], origins=("retry", "original"), weights={"retry": 0.65})

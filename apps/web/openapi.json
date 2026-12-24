@@ -109,6 +109,10 @@
             "title": "Match End Ms",
             "type": "integer"
           },
+          "more_tracks": {
+            "title": "More Tracks",
+            "type": "boolean"
+          },
           "original": {
             "title": "Original",
             "type": "string"
@@ -140,6 +144,13 @@
             "format": "uuid",
             "title": "Track Id",
             "type": "string"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackContext"
+            },
+            "title": "Tracks",
+            "type": "array"
           },
           "version": {
             "title": "Version",
@@ -1722,6 +1733,39 @@
           "query"
         ],
         "title": "Step",
+        "type": "object"
+      },
+      "TrackContext": {
+        "properties": {
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "face",
+              "voice",
+              "sound"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "TrackContext",
         "type": "object"
       },
       "Upload": {

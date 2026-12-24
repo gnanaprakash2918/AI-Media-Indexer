@@ -22,6 +22,46 @@ def scripted(*answers):
 LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
 
 
+async def test_accurate_sound_keeps_indexed_audio_when_fused_with_a_caption(monkeypatch, harness):
+    from indexer.api.routes.search import Search
+
+    video = uuid4()
+    sound = {"at": 800, "end_ms": 1200, "fragment_id": uuid4(), "text": "Applause", "score": 0.94}
+    item = {
+        "video_id": video,
+        "title": "Street",
+        "start_ms": 500,
+        "end_ms": 3000,
+        "cue_id": str(uuid4()),
+        "excerpt": "Some other speech",
+        "matches": {"sound": sound, "transcript": {"at": 500, "score": 0.4}},
+        "rank_score": 0.03,
+    }
+    item["explanation"] = explain.combined(item)
+    monkeypatch.setattr(
+        agent, "transcript_matches", AsyncMock(return_value={"items": [], "state": "complete"})
+    )
+    ranking = AsyncMock(return_value={"items": [item], "visual": None, "missing": []})
+    monkeypatch.setattr(agent, "multimodal", ranking)
+    model = scripted()
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
+    result = (
+        await agent.accurate_search(
+            Search(query="hear applause", mode="accurate"),
+            SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+            {"epoch": 1},
+            harness,
+            lambda _: None,
+            None,
+        )
+    )["agent"]
+    assert ranking.await_args.kwargs["channels"] == ()
+    assert result["answer"] is None and not model.predict.called
+    assert [(h["channel"], h["start_ms"], h["end_ms"], h["label"]) for h in result["items"]] == [
+        ("sound", 800, 1200, "Applause")
+    ]
+
+
 @pytest.mark.parametrize("supported", [True, False])
 async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
     monkeypatch, harness, supported
@@ -158,6 +198,12 @@ async def test_accurate_walking_checks_motion_and_retains_original_candidates(
             }
         ], set()
 
+    async def original(search, user, db, lookup, subject, progress, *, for_review):
+        assert not search.rerank and for_review and not search.filters.channels
+        hits, _ = await retrieve(db, user, search, plan(search.query, "all"), search.query, None)
+        return {"retrieval": {"visual": {"items": hits}, "items": [], "missing": []}}
+
+    monkeypatch.setattr(agent, "media_matches", original)
     monkeypatch.setattr(agent, "retrieve", retrieve)
     agent.hydrate.return_value = {video: object()}
     monkeypatch.setattr(agent, "motion_images", lambda source, ms: ["early", "anchor", "late"])

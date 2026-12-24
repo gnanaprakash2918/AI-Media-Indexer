@@ -1217,6 +1217,8 @@ export interface components {
             language?: string | null;
             /** Match End Ms */
             match_end_ms?: number;
+            /** More Tracks */
+            more_tracks?: boolean;
             /** Original */
             original?: string;
             /** Reference */
@@ -1235,6 +1237,8 @@ export interface components {
              * Format: uuid
              */
             track_id?: string;
+            /** Tracks */
+            tracks?: components["schemas"]["TrackContext"][];
             /** Version */
             version?: number;
             /**
@@ -1878,6 +1882,20 @@ export interface components {
             channel: "frame" | "subtitle" | "ocr" | "mask" | "object" | "sound" | "face" | "voice";
             /** Query */
             query: string;
+        };
+        /** TrackContext */
+        TrackContext: {
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "face" | "voice" | "sound";
+            /** Label */
+            label: string;
+            /** Start Ms */
+            start_ms: number;
         };
         /** Upload */
         Upload: {
