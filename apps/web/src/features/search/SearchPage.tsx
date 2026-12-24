@@ -11,6 +11,7 @@ import { SequenceSearch } from "./SequenceSearch";
 import "./search.css";
 import { TrackResults, type TrackPage } from "./Tracks";
 import { Clip, ClipLink, ClipCatalog } from "./Clip";
+import { LayerControls, PreviewLayers } from "./PreviewTracks";
 import { readContext } from "./clipBounds";
 import { AnswerBasis, EvidenceScore, type Explanation } from "./EvidenceScore";
 import { relatedSections, type Results } from "./Related";
@@ -80,6 +81,7 @@ interface Saved extends Scope {
   id: string;
 }
 interface Result {
+  run_id?: string;
   coverage?: { matching_cues?: number };
   measure?: Measurement;
   tracks?: TrackPage;
@@ -426,6 +428,12 @@ export function SearchPage({
           .join(" · ")
       : undefined;
 
+  const verifyPair = Boolean(
+    response?.retrieval?.person?.pair &&
+    response.retrieval.person.visual &&
+    response.retrieval.person.channels.includes("face") &&
+    !response.retrieval.missing.includes("visual"),
+  );
   const sections = [];
   if (response && !response.measure && !response.tracks) {
     // At equal confidence, lead with the query-aware ranking. Exact
@@ -661,6 +669,7 @@ export function SearchPage({
           </select>
         </div>
       )}
+      {(visual || tab === "Sequence" || tab === "Voices") && <LayerControls />}
       {index &&
         !video &&
         !onlyText &&
@@ -902,6 +911,7 @@ export function SearchPage({
               ))}
             </div>
           )}
+          {response && <LayerControls />}
           {response?.measure && lookup && (
             <MeasuredResults
               api={api}
@@ -920,7 +930,7 @@ export function SearchPage({
               <Link
                 className="row accent"
                 to={root + "/agent" + scoped}
-                state={{ fresh: true }}
+                state={{ fresh: true, verifyPair }}
                 onClick={() => {
                   prepareAsk(
                     lookup.query,
@@ -929,7 +939,10 @@ export function SearchPage({
                   );
                 }}
               >
-                <Search size={15} /> Review this search with Ask AI
+                <Search size={15} />{" "}
+                {verifyPair
+                  ? "Verify scene with Ask AI"
+                  : "Review this search with Ask AI"}
               </Link>
             )}
           {lookup &&
@@ -1062,14 +1075,14 @@ export function SearchPage({
               <TrackResults api={api} root={root} page={response.tracks} />
             </section>
           )}
-          {orderedSections(sections)}
+          {orderedSections(sections, response?.run_id ?? lookup?.query)}
         </>
       )}
     </div>
   );
   return (
     <ClipCatalog.Provider value={{ recordings: index?.items, context }}>
-      {results}
+      <PreviewLayers>{results}</PreviewLayers>
     </ClipCatalog.Provider>
   );
 }

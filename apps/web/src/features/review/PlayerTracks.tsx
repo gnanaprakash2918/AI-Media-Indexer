@@ -6,10 +6,11 @@ import type { Client } from "../../api/client";
 import { formatElapsed } from "./clock";
 import { TrackBox } from "./TrackBox";
 
-// Match the maximum time between samples of one continuous indexed track.
-export const maxTrackGapMs = 250;
+import { activeTracks } from "./trackSamples";
+export { maxTrackGapMs } from "./trackSamples";
 
 type Span = {
+  state?: string;
   id: string;
   fragment_id: string;
   start_ms: number;
@@ -109,17 +110,7 @@ export function useTimeline(
     enabled && video === page?.video && start === page?.start_ms
       ? page
       : undefined;
-  const active =
-    visible?.items.filter((row) => row.start_ms <= ms && row.end_ms > ms) ?? [];
-  const sample = new Map(
-    visible?.samples
-      .filter((s) => s.at <= ms && s.at + maxTrackGapMs > ms)
-      .map((s) => [s.fragment_id, s]),
-  );
-  const faces = active.flatMap((item) => {
-    const point = sample.get(item.fragment_id);
-    return item.kind === "face" && point ? [{ item, point }] : [];
-  });
+  const { active, faces } = activeTracks(visible, ms);
   const [width, height] = size;
   const [boxes, showBoxes] = useViewState("player.boxes" + video, true);
   const [selection, chooseMask] = useViewState("player.mask" + video, "");

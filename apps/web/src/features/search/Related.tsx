@@ -9,6 +9,7 @@ import type { VisualResult } from "./FrameSearch";
 import { ScanSearch } from "lucide-react";
 type NamedPerson = {
   label: string;
+  pair?: [string, string];
   channels: ("face" | "voice")[];
   required: ("face" | "voice")[];
   visual: string;
@@ -66,6 +67,15 @@ interface Scene extends Timing {
 }
 
 function describePersonResults(person: NamedPerson, empty: boolean) {
+  if (person.pair) {
+    if (!person.channels.length)
+      return "No indexed frame has both reviewed face labels in this selection. Check the exact names saved for this recording.";
+    if (empty)
+      return "Both faces were observed together, but no indexed image at that time supported the requested scene.";
+    return person.visual
+      ? "Both face labels were observed in the same frame. Play each clip to check the action."
+      : "Both face labels were observed in the same frame.";
+  }
   const both = person.required.length === 2;
   if (empty) {
     return both
@@ -84,21 +94,27 @@ function describePersonResults(person: NamedPerson, empty: boolean) {
 function PersonSummary({
   person,
   empty,
+  root,
 }: {
   person: NamedPerson;
   empty: boolean;
+  root: string;
 }) {
   return (
     <section className="paired-summary" aria-label="Reviewed labels">
       <h2>
-        Moments with <bdi>{person.label}</bdi>
+        {empty ? "Looking for" : "Moments with"} <bdi>{person.label}</bdi>
       </h2>
       <div className="row signal-labels">
-        {person.channels.map((kind) => (
-          <span className="alignment" key={kind}>
-            {kind === "voice" ? "Voice label" : "Face label"}
-          </span>
-        ))}
+        {person.pair ? (
+          <span className="alignment">Both faces required</span>
+        ) : (
+          person.channels.map((kind) => (
+            <span className="alignment" key={kind}>
+              {kind === "voice" ? "Voice label" : "Face label"}
+            </span>
+          ))
+        )}
         {person.topic && (
           <span className="alignment">
             Caption · <bdi>{person.topic}</bdi>
@@ -111,6 +127,11 @@ function PersonSummary({
         )}
       </div>
       <p role="status">{describePersonResults(person, empty)}</p>
+      {person.pair && empty && (
+        <Link className="accent" to={root + "/people"}>
+          Review face labels
+        </Link>
+      )}
       {person.channels.length === 2 && (
         <small>
           Matching labels and timing alone cannot confirm who spoke.
@@ -260,7 +281,11 @@ export function relatedSections({
             <p>Unavailable channels · {result.missing.join(", ")}</p>
           )}
           {result.person && (
-            <PersonSummary person={result.person} empty={scenes.length === 0} />
+            <PersonSummary
+              person={result.person}
+              empty={scenes.length === 0}
+              root={root}
+            />
           )}
           {result.joint && (
             <section className="paired-summary" aria-label="Shared moment">
@@ -323,7 +348,7 @@ export function relatedSections({
                 new Intl.ListFormat("en").format(priority) +
                 ". "}
             {reranked
-              ? "Open a score to see how each signal affected the ranking."
+              ? "Open “Why this ranked” to see the evidence and scores."
               : hasEvents
                 ? "Open the ranking details to check which signals matched at this time."
                 : "Play the clip to check what appears on screen."}
@@ -339,7 +364,9 @@ export function relatedSections({
                   !(shared && (kind === "face" || kind === "voice")),
               );
               const at = result.person
-                ? (frame?.at ?? item.start_ms)
+                ? (frame?.at ??
+                  (result.person.pair ? item.matches.face?.at : null) ??
+                  item.start_ms)
                 : (ocr?.at ?? frame?.at ?? transcript?.at ?? item.start_ms);
               // Older combined results used the preview start for frame slots.
               const hit =
@@ -373,12 +400,15 @@ export function relatedSections({
                       )}
                       {events.map((kind) => (
                         <span className="alignment" key={kind}>
-                          {eventNames[kind]} · {item.matches[kind]?.text}
+                          {kind === "face" && result.person?.pair
+                            ? "Face labels"
+                            : eventNames[kind]}{" "}
+                          · <bdi>{item.matches[kind]?.text}</bdi>
                         </span>
                       ))}
                     </div>
                   )}
-                  {item.alignment === "overlap" && (
+                  {item.alignment === "overlap" && !result.person?.pair && (
                     <span className="alignment">
                       {ocr
                         ? "Frame + on-screen text"

@@ -1,7 +1,21 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { Film, Play } from "lucide-react";
 import { useParams } from "react-router-dom";
 import type { Client } from "../../api/client";
+
+export const PosterOverlay = createContext<ComponentType<{
+  api: Client;
+  video: string;
+  at: number;
+  aspect: number;
+}> | null>(null);
 
 // Only visible posters request playback. Keep a single sampled frame in the
 // current library's DOM and release the decoder as soon as the seek completes.
@@ -23,10 +37,12 @@ export function Preview({
 }) {
   const { id } = useParams();
   const ref = useRef<HTMLCanvasElement>(null);
-  const [ready, setReady] = useState(false);
+  const Overlay = useContext(PosterOverlay);
+  const [aspect, setAspect] = useState(0);
+  const ready = aspect > 0;
   useLayoutEffect(() => {
     const canvas = ref.current;
-    setReady(false);
+    setAspect(0);
     if (!canvas || !id || asset === null) return;
     const controller = new AbortController();
     let decoder: HTMLVideoElement | undefined;
@@ -117,7 +133,7 @@ export function Preview({
                     );
                   }
                 }
-                setReady(true);
+                setAspect(source.videoWidth / source.videoHeight);
               }
             }
             release();
@@ -142,6 +158,9 @@ export function Preview({
         height={crop ? 128 : 203}
         data-ready={ready}
       />
+      {ready && Overlay && !crop && (
+        <Overlay api={api} video={video} at={at} aspect={aspect} />
+      )}
       {ready ? (
         !crop && <Play size={16} fill="currentColor" />
       ) : (

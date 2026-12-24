@@ -1,6 +1,10 @@
 import { useLoad } from "../../api/useLoad";
 import { RecordingShelf, recordingSummaries } from "../library/RecordingShelf";
-import { useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigationType,
+  useSearchParams,
+} from "react-router-dom";
 import { useForgetPage, useViewState } from "../../app/ViewHistory";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -20,6 +24,7 @@ import { Clip, ClipLink } from "../search/Clip";
 import { formatElapsed } from "../review/clock";
 import { moment, type ToolProps, type Video } from "./RecordingTool";
 import { EvidenceScore, AnswerBasis } from "../search/EvidenceScore";
+import { LayerControls, PreviewLayers } from "../search/PreviewTracks";
 import { ranked } from "../search/resultOrder";
 import { TrackIdentity } from "../search/TrackIdentity";
 import "./ask.css";
@@ -55,6 +60,8 @@ const channels: Record<string, string> = {
   sequence: "Sequence",
 };
 const limits: Record<string, string> = {
+  shared_samples:
+    "An action check needs three frames with both face labels. Too few shared samples were available.",
   motion:
     "An action check needs three measured views of the same face inside the shared clip. Some candidates lack those frames.",
   labels:
@@ -98,6 +105,8 @@ export function Ask({
   memory,
 }: ToolProps & { memory: { current: Turn[] } }) {
   const [params, changeSource] = useSearchParams();
+  const location = useLocation();
+  const navigation = useNavigationType();
   const requested = params.get("source");
   const [history, setHistory] = useState(() =>
     requested === null
@@ -135,6 +144,13 @@ export function Ask({
   const { value } = useLoad<{ items: Video[] }>(api, recordingSummaries);
   useEffect(() => {
     if (submitted) void run(submitted, true);
+    else if (
+      navigation === "PUSH" &&
+      location.state?.verifyPair &&
+      history[0]?.scope === "all" &&
+      history[0].question === question
+    )
+      void run(history[0], true);
     return () => controller.current?.abort();
   }, []);
   const answer = result?.answer;
@@ -229,7 +245,7 @@ export function Ask({
   const ordered = citation
     ? [citation, ...hits.filter((h) => h !== citation)]
     : hits;
-  return (
+  const content = (
     <section className="tool ask">
       <header className="row tool-heading">
         <h1>Ask AI</h1>
@@ -344,6 +360,7 @@ export function Ask({
           aria-label="Answer and sources"
         >
           <h2 dir="auto">{last}</h2>
+          {hits.length > 0 && <LayerControls />}
           {answer && citation ? (
             <div className="agent-answer">
               <small>
@@ -499,6 +516,7 @@ export function Ask({
       )}
     </section>
   );
+  return <PreviewLayers>{content}</PreviewLayers>;
 }
 
 function clipChannel(h: Hit) {

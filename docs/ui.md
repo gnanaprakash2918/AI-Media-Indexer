@@ -73,8 +73,19 @@ In **All media**, type a full name saved in **Faces & voices**. A name such as `
 | `Alex Rivera speaking about trains` | A matching caption during the voice turn |
 | `Alex Rivera said "Three trains"` | The quoted text in a caption during the voice turn |
 | `Alex Rivera wearing green while talking about trains` | A matching frame and caption where both labels overlap |
+| `Alex Rivera and Sam together` | An observed face detection for each reviewed label in the same frame |
+| `Alex Rivera and Sam Lee` | The same shared-frame check for two complete labels |
+| `Alex Rivera and Sam performing a dance` | Both detections on an indexed frame ranked by similarity to “performing a dance” |
 
 Use the full label, including all words. Letter case is ignored for names. A phrase in quotes by itself still searches caption text. Natural-language role cues use English. Search considers up to 100 matching fragments per track type and uses the active recording and language filters.
+
+For a two-person search, join the two saved labels with **and** or **&**. A first name can expand to one unique reviewed face label in the selected recordings. Use both full labels for ambiguous names. Add **together** to make the intent explicit for short names. Add an action to rank only shared samples with visual evidence. The detector and the visual index can sample different frames, so some real appearances may be missed. If no shared samples are available, use **Review face labels** to check the saved names. **Video frames** can search by scene alone without enforcing either label.
+
+When direct matches exist, **Show weaker suggestions** opens additional results based on similarity or overlapping times. A search with only suggestions shows them immediately. The app can return fewer results than the page limit.
+
+Choose **Verify scene with Ask AI** for a second look at the original action in the selected recording. The local model checks both marked subjects. An action requires three ordered frames. If the first search is inconclusive, the app can try one alternate scene description. Both face labels and the original verification question stay fixed. A source appears with the answer only after verification succeeds.
+
+**Face boxes** and **Speaker labels** start off. Reviewers can switch them on independently on search previews and in the clip player. A face box follows a measured track for at most 250 ms after each observation, within that fragment. Speaker labels follow timed voice turns, including overlapping speech and off-camera voices. A simultaneous face and voice do not establish that the visible person spoke. Missing or unavailable tracks leave the preview clear.
 
 ### Look up an unfamiliar object
 
@@ -367,9 +378,16 @@ Open **Why this clip**, **Why this matched** or **Why this ranked** on a result.
 
 **Rerank score** compares the strongest candidates for this request. Expand the details to see the original position, the initial score and which second pass ran. **Local MiniLM** checks relevant text against the query. **Indexed signals only** uses the existing matches. Joint searches check how well the weakest requested visual detail ranked. Individual score scales differ. See [second-pass ranking](evaluation.md#local-second-pass-ranking).
 
-Search shows the highest confidence first, from **3/3** down to **0/3**, across transcript, scene, frame and track results. Within a result type, ties use the rerank score when available or the original comparable score. Equal scores keep their original order. Clips without a confidence rating come last.
+Search sorts results by the evidence behind each match. Within a result type, ties use the rerank score when available or the original comparable score. Equal scores keep their original order. Clips without a rating come last.
 
-**Confidence** uses a four-level evidence scale. A score of 0/3 means the check failed or similarity was nonpositive. A score of 1/3 marks a suggestion, 2/3 marks a matching condition, and 3/3 marks a checked source. For an exact quote, 3/3 means the text appears in the current caption. Playback is still needed to check whether the caption accurately reflects speech. The evidence level cannot establish who spoke or turned up in a scene. See [score calculations](evaluation.md#auditing-result-scores).
+| Badge | What the app checked |
+| --- | --- |
+| **Source checked** | The source supports the stated check. For example, an exact quote appears in a current caption. The caption can still contain errors. |
+| **Condition matched** | An indexed filter, such as two reviewed faces appearing together, passed. |
+| **Suggested** or **Scene suggested** | The model found a similar sample. For a two-person action search, both face labels matched, but playback is needed to confirm the action. |
+| **Unsupported** | A source check declined the match or the similarity was nonpositive. |
+
+The scores inside the explanation rank results for one query. They cannot establish identity or estimate the probability that the entire request is correct. See [score calculations](evaluation.md#auditing-result-scores).
 
 ## Find clips by face or voice ID
 

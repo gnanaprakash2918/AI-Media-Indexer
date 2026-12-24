@@ -32,6 +32,8 @@ import {
 } from "lucide-react";
 import { post, type Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
+import { PosterOverlay } from "../library/Preview";
+import { LayerControls, PlayingTracks, TrackLayer } from "./PreviewTracks";
 
 import {
   clipBounds,
@@ -102,6 +104,7 @@ export function ClipLink({
   channel,
   onClick,
   to,
+  children,
   ...link
 }: Props & LinkProps) {
   const { open, player } = usePreview({ api, hit, channel }, to);
@@ -127,7 +130,11 @@ export function ClipLink({
           e.preventDefault();
           open();
         }}
-      />
+      >
+        <PosterOverlay.Provider value={TrackLayer}>
+          {children}
+        </PosterOverlay.Provider>
+      </Link>
       {player}
     </>
   );
@@ -335,6 +342,7 @@ function Player({
         </button>
       </header>
       {!error && captionTracks.picker}
+      {bounds && !error && <LayerControls audio={audio} />}
       <div
         className={"clip-stage" + (audio ? " audio-only" : "")}
         hidden={error}
@@ -348,6 +356,15 @@ function Player({
           onPause={() => setPlaying(false)}
         />
         {audio && <AudioLines size={58} />}
+        {bounds && !error && (
+          <PlayingTracks
+            api={api}
+            media={media}
+            video={hit.video_id}
+            at={at}
+            audio={audio}
+          />
+        )}
         {captions && bounds && !error && (
           <TimedCaptions
             tracks={captionTracks}

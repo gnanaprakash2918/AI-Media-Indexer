@@ -67,7 +67,7 @@ test("clip search keeps verified moments on Back and separates no match from mis
   await expect(page.getByText(/No checked clip matched/)).toHaveCount(0);
 });
 
-test("All media shows higher confidence first across result types and breaks ties by relevance", async ({
+test("All media orders by evidence level across result types and breaks ties by relevance", async ({
   page,
 }) => {
   await enter(page);
@@ -129,9 +129,18 @@ test("All media shows higher confidence first across result types and breaks tie
   await box.fill("sort these moments");
   await box.press("Enter");
   const badges = page.locator(".search-page .evidence-level");
-  await expect(badges).toHaveText(
-    [3, 2, 2, 1, 1, 0].map((level) => "Confidence " + level + "/3"),
+  await expect(page.locator(".search-page .evidence-level:visible")).toHaveText(
+    ["Source checked", "Condition matched", "Condition matched"],
   );
+  await page.getByText("Show 3 weaker suggestions").click();
+  await expect(badges).toHaveText([
+    "Source checked",
+    "Condition matched",
+    "Condition matched",
+    "Suggested",
+    "Suggested",
+    "Unsupported",
+  ]);
   await expect(page.locator(".cards .card h2")).toHaveText([
     "First",
     "Second",
@@ -304,6 +313,156 @@ test("Fast search leads with fused results and explains query weights", async ({
   await expect(page.getByText("Frame and caption")).toHaveCount(0);
 });
 
+test("two face labels are required and scene similarity stays a suggestion", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  await page.route("**/search", (route) => {
+    const found = route.request().postDataJSON().query.includes("Sam");
+    const pair = ["River", found ? "Sam" : "Lee"];
+    const label = pair.join(" and ");
+    return route.fulfill({
+      json: {
+        state: "complete",
+        items: [],
+        citations: [],
+        retrieval: {
+          missing: [],
+          person: {
+            label,
+            pair,
+            channels: found ? ["face"] : [],
+            required: ["face"],
+            topic: "",
+            visual: "performing rituals",
+          },
+          items: found
+            ? [
+                {
+                  video_id,
+                  title: "Ceremony",
+                  start_ms: 1000,
+                  end_ms: 1800,
+                  rank_score: 1 / 61,
+                  matches: {
+                    face: { at: 1200, score: 1, text: label },
+                    frame: { at: 1200, score: 0.24, rank: 1 },
+                  },
+                  explanation: {
+                    confidence: 1,
+                    reason: "face_scene",
+                    metric: "fusion",
+                    score: 1 / 61,
+                    votes: [{ source: "frame", rank: 1 }],
+                    signals: [
+                      { channel: "face", value: 1, at: 1200 },
+                      { channel: "frame", value: 0.24, at: 1200, rank: 1 },
+                    ],
+                  },
+                },
+              ]
+            : [],
+        },
+      },
+    });
+  });
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill("River and Sam performing rituals");
+  await box.press("Enter");
+  const summary = page.getByRole("region", { name: "Reviewed labels" });
+  await expect(summary).toContainText(
+    "Both face labels were observed in the same frame",
+  );
+  const card = page.locator(".cards .card");
+  await expect(card).toContainText("Face labels · River and Sam");
+  await expect(card.locator(".evidence-level")).toHaveText("Scene suggested");
+  await expect(card.locator("summary").first()).not.toContainText("Rank score");
+  await card.getByText("Why this ranked").click();
+  await expect(card).toContainText("Scene similarity ranks these clips");
+  await expect(card).not.toContainText("Face track · 1.0000");
+  await expect(card).toContainText("Rank score 0.01639");
+  const verify = page.getByRole("link", { name: "Verify scene with Ask AI" });
+  await expect(verify).toBeVisible();
+  await box.fill("River and Lee performing rituals");
+  await box.press("Enter");
+  await expect(summary).toContainText(
+    "No indexed frame has both reviewed face labels",
+  );
+  await expect(
+    summary.getByRole("link", { name: "Review face labels" }),
+  ).toHaveAttribute("href", /\/people$/);
+  await expect(card).toHaveCount(0);
+  await expect(verify).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: /Transcript matches|Visual matches/ }),
+  ).toHaveCount(0);
+});
+
+test("pair verification submits the original scope and explains correction", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const select = page.getByRole("combobox", { name: "Recording", exact: true });
+  const video = await select.locator("option").nth(1).getAttribute("value");
+  await select.selectOption(video!);
+  const question = "River and Sam performing a dance";
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "complete",
+        items: [],
+        citations: [],
+        retrieval: {
+          missing: [],
+          items: [],
+          person: {
+            label: "River and Sam",
+            pair: ["River", "Sam"],
+            channels: ["face"],
+            required: ["face"],
+            topic: "",
+            visual: "performing a dance",
+          },
+        },
+      },
+    }),
+  );
+  await page.route("**/agent/query", (route) =>
+    route.fulfill({
+      json: {
+        strategy: "track",
+        items: [],
+        answer: null,
+        state: "insufficient",
+        limitations: ["shared_samples"],
+        steps: [{ tool: "correct", result: "rewrite" }],
+      },
+    }),
+  );
+  await page
+    .getByRole("searchbox", { name: "Search subtitles" })
+    .fill(question);
+  await page.getByRole("button", { name: "Find moments" }).click();
+  const sent = page.waitForRequest("**/agent/query");
+  await page.getByRole("link", { name: "Verify scene with Ask AI" }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    question,
+    scope: "all",
+    video_id: video,
+  });
+  await expect(page.getByText("Retried with alternate wording")).toBeVisible();
+  await expect(
+    page.getByText(/three frames with both face labels/),
+  ).toBeVisible();
+});
+
 test("All media distinguishes shared labels from a required face and voice overlap", async ({
   page,
 }) => {
@@ -385,7 +544,7 @@ test("Present results, explanations and grounded answers", async ({ page }) => {
     page.getByRole("article").first().locator("canvas"),
   ).toHaveAttribute("data-ready", "true");
   await expect(page.locator(".match-card").first()).toContainText(
-    "Confidence 3/3",
+    "Source checked",
   );
   await page.getByText("Why this matched").first().click();
   await expect(page.getByText(/SRT sidecar/).first()).toBeVisible();
@@ -445,6 +604,108 @@ test("saved definitions reload and rerun under the current account", async ({
     .first()
     .click();
   await expect(page.getByText("Search removed")).toBeVisible();
+});
+
+test("preview face boxes and speaker turns toggle independently and clear across gaps", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.route("**/timeline?start_ms=*", (route) =>
+    route.fulfill({
+      json: {
+        start_ms: 0,
+        end_ms: 15000,
+        more: false,
+        items: [
+          {
+            kind: "voice",
+            fragment_id: "v",
+            label: "Lee",
+            start_ms: 3900,
+            end_ms: 4600,
+          },
+          {
+            kind: "voice",
+            fragment_id: "w",
+            label: "Dana",
+            start_ms: 4200,
+            end_ms: 4700,
+          },
+          {
+            kind: "face",
+            fragment_id: "f",
+            label: "River",
+            start_ms: 4000,
+            end_ms: 5200,
+          },
+        ],
+        samples: [
+          { fragment_id: "f", at: 4000, box: [0.12, 0.23, 0.32, 0.58] },
+          { fragment_id: "f", at: 4200, box: [0.51, 0.25, 0.73, 0.6] },
+        ],
+      },
+    }),
+  );
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page
+    .getByRole("searchbox", { name: "Search subtitles" })
+    .fill('"Blue Lantern"');
+  await page.getByRole("button", { name: "Find moments" }).click();
+  const poster = page.locator(".match-card .preview").first();
+  const faces = page.getByRole("switch", { name: "Face boxes" });
+  const speakers = page.getByRole("switch", { name: "Speaker labels" });
+  await expect(poster).toBeVisible();
+  await expect(faces).toHaveAttribute("aria-checked", "false");
+  await expect(speakers).toHaveAttribute("aria-checked", "false");
+  await expect(poster.getByTestId("track-box")).toHaveCount(0);
+  await expect(poster.locator(".preview-speaker")).toHaveCount(0);
+  await faces.click();
+  await expect(poster.getByTestId("track-name")).toHaveText("River");
+  await expect(poster.locator(".preview-speaker")).toHaveCount(0);
+  await speakers.click();
+  await expect(poster.locator(".preview-speaker")).toContainText("Lee");
+  await faces.click();
+  await expect(poster.getByTestId("track-box")).toHaveCount(0);
+  await expect(poster.locator(".preview-speaker")).toBeVisible();
+  await page
+    .getByRole("link", { name: /Play moment in/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Clip preview" });
+  await dialog.getByRole("button", { name: "Pause clip" }).click();
+  const slider = dialog.getByRole("slider", { name: "Clip position" });
+  await slider.fill("4200");
+  await expect(dialog.locator(".preview-speaker")).toContainText("Lee");
+  await expect(dialog.locator(".preview-speaker")).toContainText("Dana");
+  await expect(dialog.getByTestId("track-box")).toHaveCount(0);
+  await dialog.getByRole("switch", { name: "Face boxes" }).click();
+  await expect(dialog.getByTestId("track-name")).toHaveText("River");
+  await expect(dialog.getByTestId("track-box")).toHaveAttribute(
+    "style",
+    /left: 51%/,
+  );
+  await dialog.screenshot({
+    path: "../../.local/screens/search-preview-tracks.png",
+  });
+  await slider.fill("4460");
+  await expect(dialog.getByTestId("track-box")).toHaveCount(0);
+  await slider.fill("4700");
+  await expect(dialog.locator(".preview-speaker")).toHaveCount(0);
+  await dialog.getByRole("switch", { name: "Speaker labels" }).click();
+  await slider.fill("4000");
+  await expect(dialog.getByTestId("track-box")).toHaveAttribute(
+    "style",
+    /left: 12%/,
+  );
+  await expect(dialog.locator(".preview-speaker")).toHaveCount(0);
+  await expect(dialog.locator("video")).toHaveJSProperty("paused", true);
+  await page.setViewportSize({ width: 320, height: 780 });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBeTruthy();
+  await dialog.getByRole("button", { name: "Close clip" }).click();
+  await expect(poster.locator(".preview-speaker")).toHaveCount(0);
+  await expect(faces).toHaveAttribute("aria-checked", "true");
 });
 
 test("Play and replay a bounded cue without losing the search", async ({
@@ -673,7 +934,7 @@ test("Ask checks current sources, scopes follow-ups and shows clip-only recovery
   ).toContainText("00:00:04.000");
   await page.setViewportSize({ width: 390, height: 844 });
   const basis = answer.locator(".agent-hit .evidence-score").first();
-  await expect(basis).toContainText("Confidence 3/3");
+  await expect(basis).toContainText("Source checked");
   await basis.getByText("Why this answer").click();
   await expect(basis.getByText(/contains the exact phrase/)).toBeVisible();
   await expect(

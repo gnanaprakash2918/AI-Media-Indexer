@@ -2,6 +2,20 @@
   max-width: 1180px;
   margin: clamp(54px, 12vh, 170px) auto 24px;
 }
+.weaker-results {
+  margin-top: 24px;
+  border-top: 1px solid var(--outline);
+}
+.weaker-results > summary {
+  padding: 16px 2px;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.weaker-results > p {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
 .search-page .search-heading {
   text-align: center;
   font-size: clamp(32px, 3.55vw, 52px);

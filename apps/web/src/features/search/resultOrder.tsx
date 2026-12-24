@@ -40,22 +40,48 @@ export function section<T extends Match>(
 
 type Section = ReturnType<typeof section>;
 
-export function orderedSections(sections: Section[]) {
+export function orderedSections(sections: Section[], searchId?: string) {
   const rows = sections.flatMap((group) =>
     group.levels.map((level, index) => ({ level, index, group })),
   );
   rows.sort((a, b) => b.level - a.level);
   const blocks: ReactNode[] = [];
+  const suggestions: ReactNode[] = [];
+  const matched = rows.some(({ level }) => level >= 2);
+  // Keep coverage notices and empty states in view. A section may contain
+  // both a direct match and suggestions, even when no other group intervenes.
+  const weaker = (level: number) => matched && level >= 0 && level < 2;
+  const count = rows.filter(({ level }) => weaker(level)).length;
   let i = 0;
   while (i < rows.length) {
-    const { group, index } = rows[i];
-    while (rows[i + 1]?.group === group) i++;
-    blocks.push(
+    const { group, index, level } = rows[i];
+    const secondary = weaker(level);
+    while (
+      rows[i + 1]?.group === group &&
+      weaker(rows[i + 1].level) === secondary
+    )
+      i++;
+    const target = secondary ? suggestions : blocks;
+    target.push(
       <Fragment key={group.name + "/" + index}>
         {group.render(index, rows[i].index + 1)}
       </Fragment>,
     );
     i++;
+  }
+  if (count) {
+    blocks.push(
+      <details className="weaker-results" key={"suggestions/" + searchId}>
+        <summary>
+          Show {count} weaker {count === 1 ? "suggestion" : "suggestions"}
+        </summary>
+        <p>
+          These clips have less evidence for your search. Check the source
+          before relying on them.
+        </p>
+        {suggestions}
+      </details>,
+    );
   }
   return blocks;
 }

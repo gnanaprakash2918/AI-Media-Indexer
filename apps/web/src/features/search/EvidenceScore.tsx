@@ -28,6 +28,10 @@ const reasons: Record<string, string> = {
     "The query matches a recorded label. Check the detected event or reviewed name in this clip.",
   event_alignment:
     "Matching labels and other signals share a time in this recording. Check the detected events in playback.",
+  face_pair:
+    "Both reviewed face labels have a detection on the same frame. Labels are local to the recording and can be corrected during review.",
+  face_scene:
+    "Scene similarity ranks these clips after the required face labels match. A similar image alone cannot confirm an action or who performed it.",
   screen:
     "Recognized screen text matched the query. Check the lettering in the image.",
   overlap:
@@ -50,6 +54,8 @@ const reasons: Record<string, string> = {
     "The events occur in order within the allowed gap. The visual step uses similarity and needs review.",
   verified_image:
     "The local model checked the proposed answer against the actual sampled frame and the original request.",
+  verified_pair:
+    "The local model checked the original scene and its proposed description against the two marked subjects. The names come from reviewed labels.",
   verified_text:
     "The answer quotes this source verbatim. A second model check found that it answers the question.",
   declined:
@@ -92,7 +98,15 @@ function score(info: Explanation) {
   }
 }
 
-function Confidence({ value }: { value: number }) {
+const levels = [
+  "Unsupported",
+  "Suggested",
+  "Condition matched",
+  "Source checked",
+];
+
+function EvidenceLevel({ info }: { info: Explanation }) {
+  const value = info.confidence;
   return (
     <span className="evidence-level" data-level={value}>
       <span aria-hidden="true">
@@ -100,7 +114,7 @@ function Confidence({ value }: { value: number }) {
           <i key={n} data-active={n <= value} />
         ))}
       </span>
-      Confidence {value}/3
+      {info.reason === "face_scene" ? "Scene suggested" : levels[value]}
     </span>
   );
 }
@@ -109,7 +123,7 @@ export function AnswerBasis({ info }: { info?: Explanation }) {
   if (!info) return null;
   return (
     <div className="answer-basis">
-      <Confidence value={info.confidence} />
+      <EvidenceLevel info={info} />
       <span>{reasons[info.reason]}</span>
     </div>
   );
@@ -136,12 +150,7 @@ export function EvidenceScore({
   return (
     <details className="evidence-score">
       <summary>
-        <Confidence value={info.confidence} />
-        <span>
-          {info.rerank
-            ? "Rerank score " + info.rerank.score.toFixed(3)
-            : score(info)}
-        </span>
+        <EvidenceLevel info={info} />
         <span className="evidence-toggle">
           {label}
           <ChevronDown size={14} aria-hidden="true" />
@@ -156,6 +165,15 @@ export function EvidenceScore({
             ) &&
             " Overlap cannot establish who spoke."}
         </span>
+        <strong>
+          {info.rerank
+            ? "Rerank score " + info.rerank.score.toFixed(3)
+            : score(info)}
+        </strong>
+        <small>
+          Scores order results for this search. They do not estimate the
+          probability that the whole request is correct.
+        </small>
         {info.rerank && (
           <>
             <strong>Second pass · candidate #{info.rerank.prior}</strong>
@@ -198,21 +216,23 @@ export function EvidenceScore({
                     <span>+{value.toFixed(5)}</span>
                   </span>
                 ))}
-            <small>
-              {score(info)} before reranking. Scores compare candidates for this
-              search only. Confidence reflects the evidence checks.
-            </small>
+            <small>{score(info)} before reranking.</small>
           </>
         )}
         {children}
         {info.signals.map((s, index) => {
+          const reviewedLabel =
+            info.metric === "fusion" &&
+            (s.channel === "face" || s.channel === "voice") &&
+            s.value === 1;
           const line = (
             <>
               <time>{formatElapsed(s.at)}</time>
               <span>
                 {s.retry && "Retry · "}
-                {names[s.channel] ?? s.channel} · {s.value.toFixed(4)}
-                {s.rank && " · #" + s.rank}
+                {names[s.channel] ?? s.channel} ·{" "}
+                {reviewedLabel ? "Label matched" : s.value.toFixed(4)}
+                {!reviewedLabel && s.rank && " · #" + s.rank}
               </span>
             </>
           );
@@ -262,11 +282,6 @@ export function EvidenceScore({
             embedding match.
           </small>
         )}
-        <small>
-          Confidence is an evidence scale. It does not estimate probability. 0
-          means unsupported, 1 suggested, 2 a matching condition and 3 checked
-          against the source.
-        </small>
       </div>
     </details>
   );

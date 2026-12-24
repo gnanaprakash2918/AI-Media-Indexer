@@ -693,7 +693,7 @@ export function TrackResults({
               api={api}
               video={hit.video_id}
               at={hit.start_ms}
-              box={hit.box?.xyxy}
+              box={hit.kind === "face" ? undefined : hit.box?.xyxy}
             />
             <div className="row">
               {hit.kind === "ocr" ? (
