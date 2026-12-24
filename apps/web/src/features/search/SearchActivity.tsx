@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useSearchResult } from "../../app/ViewHistory";
 import {
   Activity,
   AudioLines,
   Captions,
   ChevronDown,
+  CircleCheck,
   Clock3,
   Combine,
   Eye,
@@ -167,6 +168,58 @@ export function useSearchActivity(slot: string, completed: boolean) {
 function seconds(ms: number) {
   return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " s";
 }
+
+// An indeterminate graphic. The actual stage and elapsed time stay in the status.
+// Keep the waveform stationary and move one light across the whole strip.
+const waveform = Array.from({ length: 144 }, (_, i) => {
+  const envelope = Math.abs(Math.sin(i * 0.153) * Math.cos(i * 0.062));
+  const amplitude = 1 + Math.round(envelope * (9 + 6 * Math.cos(i * 1.52)));
+  return `M${i * 5 + 2.5} ${20 - amplitude}v${2 * amplitude}`;
+}).join("");
+
+function SearchSignal() {
+  const id = useId();
+  return (
+    <div className="activity-wave" aria-hidden="true">
+      <svg viewBox="0 0 720 40" preserveAspectRatio="none">
+        <defs>
+          <mask
+            id={id + "-bars"}
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width="720"
+            height="40"
+          >
+            <path
+              d={waveform}
+              stroke="white"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+          </mask>
+          <linearGradient id={id + "-light"}>
+            <stop offset="14%" stopColor="var(--violet)" stopOpacity="0" />
+            <stop offset="34%" stopColor="var(--violet)" />
+            <stop offset="44%" stopColor="var(--blue)" />
+            <stop offset="50%" stopColor="var(--mint)" />
+            <stop offset="57%" stopColor="var(--mint)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <g mask={`url(#${id}-bars)`}>
+          <rect width="720" height="40" fill="currentColor" opacity=".46" />
+          <rect
+            className="signal-light"
+            width="720"
+            height="40"
+            fill={`url(#${id}-light)`}
+          />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 function Timer({ started }: { started: number }) {
   const [now, tick] = useState(performance.now());
   useEffect(() => {
@@ -200,7 +253,15 @@ export function SearchActivity({
   const label = failed ? "Search interrupted" : "Search activity";
   const heading = (
     <>
-      <Activity size={16} aria-hidden="true" />
+      {live || failed ? (
+        <Activity size={16} aria-hidden="true" />
+      ) : (
+        <CircleCheck
+          className="activity-complete"
+          size={16}
+          aria-hidden="true"
+        />
+      )}
       <b>{label}</b>
       {showLog && (
         <span>
@@ -226,7 +287,7 @@ export function SearchActivity({
       {live && (
         <div className="activity-current">
           <div className="activity-icon" aria-hidden="true">
-            <Icon size={23} />
+            <Icon key={current?.stage ?? run.initial} size={23} />
           </div>
           <div role="status" aria-atomic="true">
             <strong>{title}</strong>
@@ -239,21 +300,7 @@ export function SearchActivity({
             </button>
           </div>
           {scope && <div className="activity-scope">{scope}</div>}
-          <div className="activity-wave" aria-hidden="true">
-            {Array.from({ length: 90 }, (_, i) => (
-              <i
-                key={i}
-                style={{
-                  height:
-                    3 +
-                    Math.round(
-                      12 * Math.abs(Math.sin(i * 0.71) * Math.cos(i * 0.17)),
-                    ) +
-                    "px",
-                }}
-              />
-            ))}
-          </div>
+          <SearchSignal />
         </div>
       )}
       {(showLog || !live) &&

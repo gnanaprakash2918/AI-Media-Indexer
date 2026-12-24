@@ -17,7 +17,13 @@ import { relatedSections, type Results } from "./Related";
 import { orderedSections, section } from "./resultOrder";
 import { FrameSearch } from "./FrameSearch";
 import { VoiceSearch } from "./VoiceSearch";
-import { useContext, useEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Search,
   Captions,
@@ -59,6 +65,9 @@ interface Recording {
   duration_ms: number;
   frame_count: number;
   cue_count: number;
+}
+function countLabel(count: number, unit: string) {
+  return count.toLocaleString() + " " + unit + (count === 1 ? "" : "s");
 }
 function parsePair(query: string) {
   return /^show "([^"]+)" during "([^"]+)"$/is.exec(query);
@@ -193,6 +202,25 @@ export function SearchPage({
   const [trackOffset, setTrackOffset] = useState(submittedSearch?.offset ?? 0);
   const activity = useSearchActivity("matches", !!response);
   const [pending, setPending] = useState(false);
+  const compact = !!response || pending || tab === "Voices";
+  const page = useRef<HTMLDivElement>(null);
+  const startTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    // Anchor the movement to the input as the introduction collapses.
+    // Measure once on either side of submission, never on streamed updates.
+    const from = startTop.current;
+    startTop.current = null;
+    const surface = page.current;
+    if (!compact || from === null || !surface || !searchBox.current) return;
+    const distance = from - searchBox.current.getBoundingClientRect().top;
+    if (distance <= 0 || window.scrollY > 0) return;
+    surface.style.setProperty("--dock-from", distance + "px");
+    surface.dataset.docking = "";
+    return () => {
+      delete surface.dataset.docking;
+      surface.style.removeProperty("--dock-from");
+    };
+  }, [compact]);
   const [error, setError] = useState("");
   const request = useRef(new AbortController());
   useEffect(() => {
@@ -291,6 +319,14 @@ export function SearchPage({
     if (definition === currentScope && incomplete) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
     if (!submitted.trim()) return;
+    if (
+      !compact &&
+      definition === currentScope &&
+      window.scrollY === 0 &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      startTop.current = searchBox.current?.getBoundingClientRect().top ?? null;
+    }
     request.current.abort();
     const controller = (request.current = new AbortController());
     setLookup({ ...definition, query: submitted, language: lang });
@@ -381,13 +417,10 @@ export function SearchPage({
   const scopeLabel =
     scopeCount && index
       ? [
-          scopeCount.toLocaleString() +
-            (scopeCount === 1 ? " recording" : " recordings"),
+          countLabel(scopeCount, "recording"),
           !onlyText &&
-            (selected?.frame_count ?? index.frames).toLocaleString() +
-              " indexed frames",
-          (selected?.cue_count ?? index.cues).toLocaleString() +
-            " transcript cues",
+            countLabel(selected?.frame_count ?? index.frames, "indexed frame"),
+          countLabel(selected?.cue_count ?? index.cues, "transcript cue"),
         ]
           .filter(Boolean)
           .join(" · ")
@@ -559,13 +592,7 @@ export function SearchPage({
       );
   }
   const results = (
-    <div
-      className={
-        response || pending || tab === "Voices"
-          ? "search-page showing"
-          : "search-page"
-      }
-    >
+    <div ref={page} className={compact ? "search-page showing" : "search-page"}>
       <h1 className="search-heading">
         Find moments <span>in your library.</span>
       </h1>
@@ -641,8 +668,8 @@ export function SearchPage({
         !pending &&
         !response && (
           <p className="index-summary">
-            {index.frames.toLocaleString()} indexed video frames ·{" "}
-            {index.cues.toLocaleString()} transcript cues
+            {countLabel(index.frames, "indexed video frame")} ·{" "}
+            {countLabel(index.cues, "transcript cue")}
             {" · "}
             <Link className="accent" to={root + "/player"}>
               Inspect index

@@ -26,6 +26,14 @@
 .search-page.showing {
   margin-top: 10px;
 }
+.search-page[data-docking] {
+  animation: composer-dock 220ms var(--ease-out);
+}
+@keyframes composer-dock {
+  from {
+    transform: translateY(var(--dock-from));
+  }
+}
 .search-page.showing h1,
 .search-page.showing h1 + p {
   position: absolute;
@@ -74,6 +82,18 @@
   min-height: 44px;
   width: 44px;
   padding: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-field .primary svg {
+    transition: transform 160ms var(--ease-out);
+  }
+  .search-field .primary:enabled:is(:hover, :focus-visible) svg {
+    transform: translateX(3px);
+  }
+}
+.search-page :is(.matches, .track-results, .early-matches, .visual-results),
+.search-page > .cards {
+  animation: var(--surface-in);
 }
 .filters {
   margin-top: 14px;

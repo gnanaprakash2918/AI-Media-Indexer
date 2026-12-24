@@ -9,6 +9,8 @@
 }
 .search-activity.is-running {
   border-color: var(--outline);
+  background:
+    linear-gradient(115deg, var(--soft), transparent 52%), var(--panel);
 }
 .activity-current {
   padding: 18px 18px 0;
@@ -25,6 +27,16 @@
   display: grid;
   place-items: center;
   border-radius: 12px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.activity-icon svg {
+  animation: stage-enter 180ms var(--ease-out);
+}
+@keyframes stage-enter {
+  from {
+    opacity: 0.35;
+    transform: scale(0.8) translateY(3px);
+  }
 }
 .activity-current strong {
   display: block;
@@ -59,42 +71,58 @@
 }
 .activity-wave {
   grid-column: 1/-1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 18px;
-  margin-block: 4px 14px;
+  height: 44px;
+  margin-block: 0 14px;
   color: var(--accent);
   position: relative;
   overflow: hidden;
+  --sweep: activity-sweep 2.8s linear infinite;
 }
-.activity-wave i {
-  width: 3px;
-  border-radius: 2px;
-  background: currentColor;
-  opacity: 0.47;
+.activity-wave svg {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+.activity-wave::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 50px) 0
+      100% / 100% 5px no-repeat,
+    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 10px) 0
+      100% / 100% 2px no-repeat;
+  opacity: 0.4;
+}
+.signal-light,
+.activity-wave::after {
+  animation: var(--sweep);
 }
 .activity-wave::after {
   content: "";
   position: absolute;
-  height: 100%;
-  left: 0;
-  width: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 10px 2px var(--accent);
-  animation: activity-sweep 2.5s ease-in-out infinite;
+  inset: 0;
+  background:
+    linear-gradient(var(--mint) 0 0) center / 2px 100% no-repeat,
+    linear-gradient(var(--mint) 0 0) top / 8px 3px no-repeat,
+    linear-gradient(var(--mint) 0 0) bottom / 8px 3px no-repeat,
+    radial-gradient(
+      ellipse 32px 32px,
+      color-mix(in srgb, var(--mint) 24%, transparent),
+      transparent
+    );
 }
 @keyframes activity-sweep {
-  0% {
-    left: 0;
+  from {
+    transform: translateX(-50%);
     opacity: 0;
   }
-  12%,
-  88% {
+  8%,
+  92% {
     opacity: 1;
   }
-  100% {
-    left: 100%;
+  to {
+    transform: translateX(50%);
     opacity: 0;
   }
 }
@@ -120,9 +148,21 @@
 .activity-heading > svg:first-child {
   color: var(--accent);
 }
+.activity-heading > svg.activity-complete {
+  color: var(--mint);
+  animation: confirm-search 230ms var(--ease-out);
+}
+@keyframes confirm-search {
+  from {
+    transform: scale(0.65);
+  }
+  65% {
+    transform: scale(1.12);
+  }
+}
 .activity-heading > svg:last-child {
   margin-left: auto;
-  transition: transform 0.2s ease;
+  transition: transform 160ms var(--ease-out);
 }
 .activity-heading .activity-time {
   margin-left: auto;
@@ -142,6 +182,7 @@
   border-top-right-radius: 0;
 }
 .activity-log {
+  animation: var(--surface-in);
   margin: 0;
   padding: 6px 17px 12px;
   list-style: none;
@@ -184,10 +225,7 @@
     justify-content: space-between;
   }
   .activity-wave {
-    margin-top: 0;
-  }
-  .activity-wave i {
-    width: 2px;
+    height: 34px;
   }
   .search-activity .activity-heading {
     flex-wrap: wrap;
@@ -211,10 +249,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .activity-wave::after {
-    animation: none;
     display: none;
-  }
-  .activity-heading > svg:last-child {
-    transition: none;
   }
 }

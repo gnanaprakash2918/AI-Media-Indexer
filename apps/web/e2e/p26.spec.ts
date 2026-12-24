@@ -215,6 +215,12 @@ test("one progressive search returns a final result on the same request", async 
   ).toHaveCount(0);
   expect(count).toBe(1);
   const activity = page.getByRole("region", { name: "Search activity" });
+  await expect(activity.locator(".activity-wave")).toHaveCount(0);
+  await expect(activity.locator(".activity-complete")).toBeVisible();
+  await expect(page.locator(".matches").first()).toHaveCSS(
+    "animation-name",
+    "surface-enter",
+  );
   await activity.getByRole("button", { name: /Search activity/ }).click();
   const log = activity.getByRole("list");
   await expect(log).toContainText("Searching transcripts");
@@ -267,26 +273,61 @@ test("activity follows streamed work, respects reduced motion and stops without 
   });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await field.fill("blue lantern");
+  await field.evaluate((input) => {
+    const page = input.closest(".search-page")!;
+    page.addEventListener("animationstart", (event) => {
+      if (event.target === page)
+        input.dataset.motion = (event as AnimationEvent).animationName;
+    });
+  });
   await field.press("Enter");
   const panel = page.getByRole("region", { name: "Search activity" });
   await expect(panel.getByRole("status")).toContainText(
     "Comparing frames and captions",
   );
   await expect(panel).not.toContainText("untrusted-label");
+  await expect(field).toHaveAttribute("data-motion", "composer-dock");
   const motion = () =>
     panel
       .locator(".activity-wave")
       .evaluate((node) => getComputedStyle(node, "::after").animationName);
   await expect.poll(motion).toBe("activity-sweep");
+  const signal = panel.locator(".activity-wave");
+  await expect(signal).toHaveAttribute("aria-hidden", "true");
+  await expect(signal.locator("svg")).toHaveCount(1);
+  await expect(signal.locator(".signal-light")).toHaveCSS(
+    "animation-name",
+    "activity-sweep",
+  );
+  const properties = await signal.evaluate((el) =>
+    el
+      .getAnimations({ subtree: true })
+      .flatMap((animation) =>
+        (animation.effect as KeyframeEffect)
+          .getKeyframes()
+          .flatMap(Object.keys),
+      ),
+  );
+  expect(properties).toContain("transform");
+  expect(properties).not.toContain("left");
+  expect(properties).not.toContain("width");
   await panel.getByRole("button", { name: /Search activity/ }).click();
   await expect(panel.getByRole("listitem")).toHaveCount(4);
   await expect(panel).toContainText("+412 ms");
-  await expect(panel).toContainText("indexed frames");
-  await expect(panel).toContainText("transcript cues");
+  const scope = panel.locator(".activity-scope");
+  await expect(scope).toContainText(/indexed frames?\b/);
+  await expect(scope).toContainText(/transcript cues?\b/);
   await expect(page.getByText("Latest 100 shown")).toHaveCount(0);
   await page.screenshot({ path: "../../.local/screens/search-activity.png" });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(motion).toBe("none");
+  await expect(signal.locator(".signal-light")).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  await expect(panel.getByRole("status")).toContainText(
+    "Comparing frames and captions",
+  );
   await page.setViewportSize({ width: 320, height: 800 });
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))

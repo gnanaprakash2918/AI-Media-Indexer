@@ -767,14 +767,14 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 39.031
+          "seconds": 35.797
         }
       ],
       "blocked_by": [
         "Single operation reporting for frame-only and sequence queries, event coverage on older servers, IME qualification, multilingual filters, clause editing, reference-image search, independent labeled relevance and release qualification remain open.",
         "Full scans are limited to matching transcript cues. Exhaustive retrieval across all media still requires P22 qualification. Live provider and physical device checks remain open."
       ],
-      "revision_or_diff_id": "174f8532ff3e9f0f517cfe297c33dbf49bfd407a6afa48f1c6f18d89a3f56405",
+      "revision_or_diff_id": "905eb53a7a1a8fd6a8050c83f2902e7d06ba860ef2a3983bf6e504ba61d59343",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {
