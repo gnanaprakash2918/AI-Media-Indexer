@@ -298,14 +298,14 @@ def plan(question: str, scope: Scope, is_track=False):
         return clarify
     # Keep simultaneous visual conditions together through verification.
     # A still image cannot prove a sound, a speaker or temporal ordering.
-    simultaneous = bool(re.search(r"\bwhile\b", text, re.IGNORECASE))
-    if simultaneous or len(text) > 160:
-        if len(text) <= 420 and (
-            scope == "visual" or (scope == "all" and media_intent(text).focus == VISUAL)
-        ):
-            return Plan(tool="visual", query=text)
-        if simultaneous:
-            return clarify
+    if len(text) <= 420 and (
+        scope == "visual" or (scope == "all" and media_intent(text).focus == VISUAL)
+    ):
+        # Use the same full scene description as Fast. Removing articles and
+        # prepositions can change both the visual embedding and the request.
+        return Plan(tool="visual", query=text)
+    if re.search(r"\bwhile\b", text, re.IGNORECASE):
+        return clarify
     subject = " ".join(tokens(text)) if text.isascii() else text
     focused = subject if 0 < len(subject) <= 160 else text
     if len(focused) > 160:

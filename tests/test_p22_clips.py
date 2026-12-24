@@ -16,12 +16,14 @@ def hit(start, score, video=1):
 def test_joint_check_culls_weak_hits_and_suppresses_overlapping_windows_per_video():
     rows = [hit(0, 0.9), hit(2000, 0.7), hit(4000, 0.6), hit(6000, 0.5), hit(2000, 0.4, video=2)]
     result = search.accepted(rows, [0.11, 0.95, 0.8, 0.6, 0.76])
-    assert [(row["video_id"], row["start_ms"]) for row in result] == [
-        (1, 2000),
-        (2, 2000),
-        (1, 6000),
+    assert [(row["video_id"], row["start_ms"], row["end_ms"]) for row in result] == [
+        (1, 2000, 10000),
+        (2, 2000, 6000),
     ]
-    assert result[-1]["end_ms"] == 10000
+    assert result[0]["match_end_ms"] == 10000
+    # A rejected middle window must not join separate clips.
+    separate = search.accepted(rows, [0.95, 0.4, 0.86, 0.1, 0.1])
+    assert [(row["start_ms"], row["end_ms"]) for row in separate] == [(0, 4000), (4000, 8000)]
     assert not search.accepted(rows, [0.2, 0.4, 0.5, 0.3, 0.1])
 
 

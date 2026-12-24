@@ -22,7 +22,7 @@ from indexer.media.decode import frames
 from indexer.policy.tracks import permitted
 from indexer.providers import grounding
 from indexer.providers.local import image_space
-from indexer.providers.prompts import pair_v1
+from indexer.providers.prompts import motion_v1, pair_v1
 from indexer.search import explain
 from indexer.search.agent import (
     Plan,
@@ -36,7 +36,7 @@ from indexer.search.agent import (
     shortlist,
 )
 from indexer.search.cues import projected_revision, projected_text
-from indexer.search.intent import media_intent
+from indexer.search.intent import MOTION, media_intent
 from indexer.search.parse import Lookup
 from indexer.search.people import Person
 from indexer.search.sources import snapshot
@@ -180,6 +180,14 @@ async def accurate_search(body, request, user, db, progress, subject, capture=No
         for i, hit in enumerate(result["items"], 1):
             hit["reference"] = i
         answer["citation"] = 1
+    elif result["strategy"] == "visual":
+        # An unsupported description is not a reason to hide the original
+        # authorized frames. Retain the actual verdict on each candidate.
+        result["items"] = [
+            hit for hit in result["items"] if hit["channel"] == "frame" and hit.get("score", 0) > 0
+        ][: body.limit]
+        if not result["items"] or any(s["tool"] == "verify" for s in result["steps"]):
+            result["state"] = "insufficient"
     else:
         verified = any(s["tool"] == "verify" for s in result["steps"])
         result["items"] = [
@@ -231,20 +239,51 @@ def frame_image(media, ms, box=None):
         sample = next(iterator, None)
         if not sample or int(sample[0]) != ms:
             return None
-        pic = sample[1].to_image()
-        if sample[1].rotation:
-            pic = pic.rotate(sample[1].rotation, expand=True)
-        pic.thumbnail((512, 512))
-        if box:
-            from PIL import ImageDraw
+        return encode_frame(sample[1], box)
 
-            w, h = pic.size
-            draw = ImageDraw.Draw(pic)
-            for x, y, r, b in box if len(box) == 2 else [box]:
-                draw.rectangle((x * w, y * h, r * w, b * h), outline="#ff00fa", width=2)
-        out = io.BytesIO()
-        pic.save(out, format="JPEG", quality=91)
-        return base64.b64encode(out.getvalue()).decode()
+
+def encode_frame(frame, box=None):
+    pic = frame.to_image()
+    if frame.rotation:
+        pic = pic.rotate(frame.rotation, expand=True)
+    pic.thumbnail((512, 512))
+    if box:
+        from PIL import ImageDraw
+
+        w, h = pic.size
+        draw = ImageDraw.Draw(pic)
+        for x, y, r, b in box if len(box) == 2 else [box]:
+            draw.rectangle((x * w, y * h, r * w, b * h), outline="#ff00fa", width=2)
+    out = io.BytesIO()
+    pic.save(out, format="JPEG", quality=91)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def motion_images(media, ms):
+    """One bounded decode, including the actual indexed tick even at the edges."""
+    duration = media.duration_ms
+    gap = min(600, duration // 4)
+    if gap < 100:
+        return []
+    first = ms if ms < gap else ms - 2 * gap if ms + gap >= duration else ms - gap
+    targets = [first, first + gap, first + 2 * gap]
+    pictures: list[str] = []
+    with (
+        playback_path(media) as path,
+        closing(
+            frames(path, first, min(duration, targets[-1] + 101), allowed=(0, duration))
+        ) as stream,
+    ):
+        for tick, frame in stream:
+            target = targets[len(pictures)]
+            if tick < target:
+                continue
+            if int(tick) - target > (0 if target == ms else 100):
+                return []
+            pictures.append(encode_frame(frame))
+            if len(pictures) == 3:
+                return pictures
+    return []
 
 
 def cue_query(user, generation, rev):
@@ -706,7 +745,7 @@ async def pair_inputs(db, user, hits, sources, inspected, motion, *, max_clips=3
 
 
 @tracked
-async def inputs(hits, sources, inspected):
+async def inputs(hits, sources, inspected, *, motion=False):
     entries = []
     pictures = 0
     for index, hit in enumerate(hits, 1):
@@ -717,20 +756,22 @@ async def inputs(hits, sources, inspected):
                 continue
             try:
                 picture = await asyncio.to_thread(
-                    frame_image, sources[hit["video_id"]], hit["frame_ms"]
+                    motion_images if motion else frame_image,
+                    sources[hit["video_id"]],
+                    hit["frame_ms"],
                 )
             except (OSError, ValueError, PermissionError):
                 continue
             if not picture:
                 continue
-            evidence["image"] = picture
+            evidence["images" if motion else "image"] = picture
             pictures += 1
             inspected.add(key)
         if hit.get("excerpt") or hit["channel"] == "ocr":
             text = hit.get("excerpt") or hit["label"]
             if len(text) <= 420:
                 evidence["text"] = clean(text)
-        if "image" in evidence or "text" in evidence:
+        if "image" in evidence or "images" in evidence or "text" in evidence:
             entries.append(evidence)
     return entries
 
@@ -871,6 +912,8 @@ async def run_agent(body, request, user, db, model):
     quote = None
     verified_pairs: list[tuple[int, str]] = []
     scene = pair_scene or action.scene(question)
+    visual_motion = bool(action.tool == "visual" and scene and MOTION.search(scene))
+    original = hits if isinstance(body, SearchQuestion) and action.tool == "visual" else []
     motion = bool(
         pair_scene
         and not pair_scene.casefold().startswith(
@@ -891,7 +934,9 @@ async def run_agent(body, request, user, db, model):
     await db.commit()
     for attempt in range(2):
         if not pair_scene:
-            entries = await inputs(hits, sources, inspected) if can_generate else []
+            entries = (
+                await inputs(hits, sources, inspected, motion=visual_motion) if can_generate else []
+            )
         elif hits and not entries and not attempt:
             missing.add("shared_samples")
         if can_generate and len(entries) < len(hits) and not attempt:
@@ -917,6 +962,11 @@ async def run_agent(body, request, user, db, model):
                                 verified_pairs.append(match)
                                 if len(verified_pairs) >= limit:
                                     break
+                elif visual_motion:
+                    async with asyncio.timeout_at(review_deadline):
+                        quote = await evaluate_action(
+                            model, scene, entries, declined, prompts=motion_v1
+                        )
                 else:
                     quote = await evaluate(model, question, entries, scene, declined=declined)
             except ConnectionAbortedError:
@@ -931,7 +981,9 @@ async def run_agent(body, request, user, db, model):
                 quote = verified_pairs[0]
             if can_generate or quote or declined:
                 checked = len(declined) + len(verified_pairs) if pair_scene else len(entries)
-                if (
+                if visual_motion:
+                    checked = len(declined) + int(bool(quote))
+                elif (
                     not pair_scene
                     and scene
                     and quote
@@ -993,12 +1045,18 @@ async def run_agent(body, request, user, db, model):
                     fresh, user, hits, sources, inspected, motion, max_clips=max_clips
                 )
             steps.append({"tool": "retrieve", "count": len(more)})
+    if original and not quote:
+        # A rewrite may have displaced the best original matches. Recheck the
+        # exact rows we are about to return under the final permission snapshot.
+        hits = original
     async with engine.begin() as fresh:
         await renew(fresh, request, user, generation)
         await hydrate(fresh, user, generation, hits, body, recheck=True)
         if quote:
             ref, answer = quote
             selected = hits[ref - 1]
+            if visual_motion:
+                selected["_verified_motion"] = True
             if pair_scene:
                 hits = [
                     dict(hits[index - 1], _verified_pair=True, excerpt=description)

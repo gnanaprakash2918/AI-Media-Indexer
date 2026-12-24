@@ -134,23 +134,27 @@ def accepted(rows, scores):
         for rank, (row, value) in enumerate(zip(rows, scores, strict=True), 1)
         if value > 0.5
     ]
-    for row, value in sorted(ranked, key=lambda pair: -pair[1]):
-        if any(
-            item["video_id"] == row.video and abs(item["start_ms"] - row.start) < clips.WINDOW
-            for item in items
-        ):
+    # Join overlapping positive windows in source order before ranking. Skipping
+    # a middle window in score order can split one continuous clip in two.
+    for row, value in sorted(ranked, key=lambda pair: (pair[0].video, pair[0].start)):
+        end = min(row.duration, row.start + clips.WINDOW)
+        if items and items[-1]["video_id"] == row.video and row.start < items[-1]["end_ms"]:
+            item = items[-1]
+            item["end_ms"] = item["match_end_ms"] = max(item["end_ms"], end)
+            item["score"] = max(item["score"], round(value, 6))
             continue
         items.append(
             {
                 "video_id": row.video,
                 "title": row.title,
                 "start_ms": row.start,
-                "end_ms": min(row.duration, row.start + clips.WINDOW),
+                "end_ms": end,
+                "match_end_ms": end,
                 "clip_start_ms": row.start,
                 "score": round(value, 6),
             }
         )
-    return items
+    return sorted(items, key=lambda item: -item["score"])
 
 
 async def recheck(db, request, user, generation, rows):

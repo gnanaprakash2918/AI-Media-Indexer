@@ -183,6 +183,8 @@ def final(hit, *, cited=False, literal=False) -> Explanation:
             "confidence": 3,
             "reason": "verified_pair"
             if hit.get("_verified_pair")
+            else "verified_motion"
+            if hit.get("_verified_motion")
             else "verified_image"
             if "frame_ms" in hit
             else "verified_text",

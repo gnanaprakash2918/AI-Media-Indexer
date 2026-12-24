@@ -22,6 +22,86 @@ def scripted(*answers):
 LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
 
 
+@pytest.mark.parametrize("supported", [True, False])
+async def test_accurate_walking_checks_motion_and_retains_original_candidates(
+    monkeypatch, harness, supported
+):
+    from indexer.api.routes.search import Search
+
+    query = "women walking under an umbrella"
+    video = uuid4()
+    calls = []
+
+    async def retrieve(db, user, body, action, terms, generation):
+        calls.append((action.tool, terms))
+        ms = 4000 if len(calls) == 1 else 14000
+        return [
+            {
+                "video_id": video,
+                "title": "Street",
+                "start_ms": ms,
+                "end_ms": ms + 4000,
+                "frame_ms": ms,
+                "clip_start_ms": ms - 2000,
+                "match_end_ms": ms,
+                "channel": "frame",
+                "score": 0.75,
+                "explanation": explain.similarity({"start_ms": ms, "score": 0.75}),
+            }
+        ], set()
+
+    monkeypatch.setattr(agent, "retrieve", retrieve)
+    agent.hydrate.return_value = {video: object()}
+    monkeypatch.setattr(agent, "motion_images", lambda source, ms: ["early", "anchor", "late"])
+    model = scripted(
+        '{"match":true,"description":"Two women walk beneath an umbrella."}',
+        '{"supported":true}' if supported else '{"supported":false}',
+        '{"rewrite":"people walking in rain","channel":"frame"}',
+        '{"match":false,"description":""}',
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    result = (
+        await agent.accurate_search(
+            Search(query=query, mode="accurate"),
+            request,
+            {"epoch": 1},
+            harness,
+            lambda _: None,
+            None,
+        )
+    )["agent"]
+    assert calls[0] == ("visual", query)
+    for call in model.predict.await_args_list:
+        if call.args[2]:
+            assert [x["image"] for x in call.args[2]] == ["early", "anchor", "late"]
+            assert query in call.args[1]
+    assert len(result["items"]) == 1
+    hit = result["items"][0]
+    assert hit["frame_ms"] == 4000 and "_declined" not in hit
+    assert agent.hydrate.await_args.kwargs == {"recheck": True}
+    if supported:
+        assert result["answer"]["citation"] == hit["reference"]
+        assert hit["explanation"]["confidence"] == 3
+        assert hit["explanation"]["reason"] == "verified_motion"
+    else:
+        assert len(calls) == 2 and result["answer"] is None
+        assert result["state"] == "insufficient" and hit["explanation"]["reason"] == "declined"
+
+
+def test_motion_images_use_real_presentation_times_and_require_the_anchor(monkeypatch):
+    from contextlib import nullcontext
+    from pathlib import Path
+
+    monkeypatch.setattr(
+        agent, "playback_path", lambda _: nullcontext(Path(".local/fixtures/lantern.mp4"))
+    )
+    media = SimpleNamespace(duration_ms=14000)
+    for tick in (0, 4000, 13960):
+        assert len(agent.motion_images(media, tick)) == 3
+    assert not agent.motion_images(media, 4001)
+
+
 async def test_long_visual_queries_batch_the_tail_and_keep_the_original_constraints(monkeypatch):
     import numpy as np
 
