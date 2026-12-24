@@ -239,10 +239,12 @@ def parse(query: str) -> Person | None:
     ):
         if spoken := re.match(rf"{_VOICE}\b(?: about| of)?\s*", part, re.IGNORECASE):
             required.add("voice")
-            topic = part[spoken.end() :].strip()
+            words = part[spoken.end() :].strip()
+            if words:
+                topic = " and ".join(filter(None, (topic, words)))
         elif part:
             required.add("face")
-            visual = part
+            visual = " and ".join(filter(None, (visual, part)))
     return Person(name, frozenset(required), topic, visual)
 
 
@@ -251,6 +253,9 @@ def spans(person, events):
     named = [e for e in events if person.accepts(e)]
     voices = [e for e in named if e["kind"] == "voice"]
     for face in (e for e in named if e["kind"] == "face"):
+        # An optional voice turn must not clip away the rest of a visual action.
+        if person.visual and "voice" not in person.required:
+            continue
         for voice in voices:
             start = max(face["start_ms"], voice["start_ms"])
             end = min(face["end_ms"], voice["end_ms"])

@@ -3,7 +3,7 @@ import base64
 from collections import defaultdict
 from contextlib import closing
 from dataclasses import replace
-from itertools import batched, zip_longest
+from itertools import batched, islice, zip_longest
 from textwrap import wrap
 from typing import Literal, NamedTuple
 from uuid import UUID
@@ -21,7 +21,7 @@ from indexer.providers.local import enabled, image_space, rank, text_space, unpa
 from indexer.search import explain, people, rerank
 from indexer.search.cues import latest_edits
 from indexer.search.intent import MediaIntent, media_intent
-from indexer.search.moments import combine
+from indexer.search.moments import combine, distinct_frames
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.track_queries import face_names, matches, paired_faces
 from indexer.telemetry import fusion_summary, tracked
@@ -133,23 +133,22 @@ class Related(FrameQuery):
     language: str | None = None
 
 
+VISUAL_LIMIT = 24
+
+
 def frame_candidates(video, title, duration, hits):
     """Keep visually distinct times independent of transcript segmentation."""
-    taken: list[int] = []
-    for ms, score in hits:
-        if all(abs(ms - prev) >= 4000 for prev in taken):
-            taken.append(ms)
-            yield {
-                "video_id": video,
-                "start_ms": ms,
-                "clip_start_ms": max(0, ms - 2000),
-                "match_end_ms": ms,
-                "end_ms": min(duration, ms + 4000),
-                "title": title,
-                "score": round(score, 4),
-            }
-            if len(taken) == 5:
-                return
+    valid = (hit for hit in hits if 0 <= hit[0] < duration)
+    for ms, score in islice(distinct_frames(valid), VISUAL_LIMIT):
+        yield {
+            "video_id": video,
+            "start_ms": ms,
+            "clip_start_ms": max(0, ms - 2000),
+            "match_end_ms": ms,
+            "end_ms": min(duration, ms + 4000),
+            "title": title,
+            "score": round(score, 4),
+        }
 
 
 def text_scores(cues, vectors, query):
@@ -378,13 +377,15 @@ async def multimodal(
     if not channels and not require_overlap and subject and subject.pair:
         report("face")
         person = subject
-        events, more = await paired_faces(db, user, subject.pair, video_ids, body.language)
+        events, more = await paired_faces(
+            db, user, subject.pair, video_ids, body.language, limit=None if subject.visual else 100
+        )
         if more:
             truncated.append("face")
     elif not channels and not require_overlap and body.query.strip():
         import unicodedata
 
-        plan = media_intent(body.query)
+        plan = media_intent(visual_prompt or body.query)
         report("ocr")
         screen = await matches(
             db,
@@ -414,7 +415,7 @@ async def multimodal(
                 video_ids=video_ids,
                 language=body.language,
                 event_terms=selectors,
-                limit=100,
+                limit=None if subject and subject.visual and kind in subject.required else 100,
             )
             events.extend(page["items"])
             if page["more"]:
@@ -658,7 +659,7 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
 
 def explained_frames(items):
     best = sorted((item for item in items if item["score"] > 0), key=lambda item: -item["score"])[
-        :24
+        :VISUAL_LIMIT
     ]
     return [dict(item, explanation=explain.similarity(item)) for item in best]
 

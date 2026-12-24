@@ -128,7 +128,7 @@ async def face_names(db, user, pair, video_ids):
 
 
 async def paired_faces(db, user, pair, video_ids, language, *, limit=100):
-    """Apply the candidate limit to shared intervals, never to one person's timeline."""
+    """Action searches need all eligible times. Plain label lists can stop early."""
     generation = await snapshot(db, user)
     if not generation:
         return [], False
@@ -217,32 +217,33 @@ async def paired_faces(db, user, pair, video_ids, language, *, limit=100):
                     .correlate(a, b)
                     .exists()
                 )
-            room = limit - len(events)
-            rows = (await db.execute(pairs.limit(room + 1))).all()
-            for revision, tb, first, one, a0, a1, second, two, b0, b1, ticks in rows[:room]:
-                if not tb or len(tb) != 2 or not all(isinstance(n, int) and n > 0 for n in tb):
-                    continue
-                left, right = max(a0, b0), min(a1, b1)
-                observed = {pts * tb[0] * 1000 // tb[1] for pts in ticks}
-                observed = {ms for ms in observed if left <= ms < right}
-                if not observed:
-                    continue
-                events.append(
-                    {
-                        "kind": "face",
-                        "video_id": videos[revision],
-                        "start_ms": left,
-                        "end_ms": right,
-                        "label": f"{one} and {two}",
-                        "observed": observed,
-                        "faces": [
-                            {"fragment_id": first, "text": one, "at": a0, "end_ms": a1},
-                            {"fragment_id": second, "text": two, "at": b0, "end_ms": b1},
-                        ],
-                    }
-                )
-            if len(rows) > room:
-                return events, True
+            # Never take the earliest intervals as a proxy for visual relevance.
+            # Stream the projection so the full SQL result isn't buffered as well.
+            async with db.stream(pairs.execution_options(yield_per=256)) as stream:
+                async for revision, tb, first, one, a0, a1, second, two, b0, b1, ticks in stream:
+                    if not tb or len(tb) != 2 or not all(isinstance(n, int) and n > 0 for n in tb):
+                        continue
+                    left, right = max(a0, b0), min(a1, b1)
+                    observed = {pts * tb[0] * 1000 // tb[1] for pts in ticks}
+                    observed = {ms for ms in observed if left <= ms < right}
+                    if not observed:
+                        continue
+                    if limit is not None and len(events) >= limit:
+                        return events, True
+                    events.append(
+                        {
+                            "kind": "face",
+                            "video_id": videos[revision],
+                            "start_ms": left,
+                            "end_ms": right,
+                            "label": f"{one} and {two}",
+                            "observed": observed,
+                            "faces": [
+                                {"fragment_id": first, "text": one, "at": a0, "end_ms": a1},
+                                {"fragment_id": second, "text": two, "at": b0, "end_ms": b1},
+                            ],
+                        }
+                    )
     return events, False
 
 
@@ -405,6 +406,22 @@ async def matches(
     async with aclosing(approved_pages(db, user, sources, kind)) as pages:
         async for page in pages:
             query = fragment_query(user, generation, kind, criteria, page, words, language, spans)
+            if limit is None:
+                # The visual ranker only needs the scoped interval and label.
+                # Avoid one box and caption lookup per fragment for long tracks.
+                intervals = query.with_only_columns(
+                    v.id.label("video_id"),
+                    k.label,
+                    k.kind,
+                    f.id.label("fragment_id"),
+                    f.start_ms,
+                    f.end_ms,
+                    maintain_column_froms=True,
+                )
+                async with db.stream(intervals.execution_options(yield_per=256)) as stream:
+                    async for interval in stream.mappings():
+                        items.append(dict(interval))
+                continue
             if offset:
                 ids = query.with_only_columns(f.id, maintain_column_froms=True).order_by(None)
                 count = await db.scalar(select(func.count()).select_from(ids.subquery()))

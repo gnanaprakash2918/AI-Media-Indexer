@@ -31,7 +31,7 @@ def parse_subtitles(raw: str) -> Lookup:
         raise ValueError("Invalid query length")
     if paired := COMBINED.fullmatch(query) or SIMULTANEOUS.fullmatch(query):
         scene, phrase = (v for v in paired.groups() if v is not None)
-        if not phrase.strip() or not 0 < len(scene.strip()) <= 160:
+        if not phrase.strip() or not 0 < len(scene.strip()) <= 420:
             raise ValueError("Invalid combined query")
         return Lookup("exact", phrase, scene.strip())
     question = QUESTION.fullmatch(query)

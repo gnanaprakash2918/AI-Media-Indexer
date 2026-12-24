@@ -187,7 +187,8 @@ def test_three_rankings_preserve_channel_times_and_keyword_scope():
         ('"a blue umbrella"', "a blue umbrella", False),
         ('When was "train" mentioned?', "train", False),
         ("what is on the table?", "what is on the table?", False),
-        ("x" * 190, "x" * 160, True),
+        ("x" * 190, "x" * 190, False),
+        ("x" * 421, "x" * 160, True),
     ],
 )
 async def test_all_media_includes_visual_candidates_without_claims(
@@ -201,7 +202,7 @@ async def test_all_media_includes_visual_candidates_without_claims(
         return {"items": [], "citations": [], "state": "complete", "answer": None}
 
     async def ranked(body, *args, **kwargs):
-        calls.append((body.query, kwargs["channels"]))
+        calls.append((kwargs["visual_prompt"] or body.query, kwargs["channels"]))
         return {"items": [], "visual": {"items": [], "frame_count": 8}, "missing": []}
 
     async def overlap(*args, include_visual):
@@ -217,6 +218,149 @@ async def test_all_media_includes_visual_candidates_without_claims(
     text = search.Search(query=query, filters=search.Filters(channels=("subtitle",)))
     assert "retrieval" not in await search.search(text, {}, None)
     assert len(calls) == 1
+
+
+def test_complex_person_request_retains_actions_and_multiple_peaks_inside_speech():
+    from indexer.search.people import parse
+
+    subject = parse("River wearing a red coat and holding a sign while talking about trains")
+    assert subject.visual == "wearing a red coat and holding a sign"
+    assert subject.topic == "trains"
+    events = [
+        {
+            "video_id": "v",
+            "kind": kind,
+            "label": "River",
+            "fragment_id": kind,
+            "start_ms": 0,
+            "end_ms": end,
+        }
+        for kind, end in (("voice", 11500), ("face", 12000))
+    ]
+    cue = SimpleNamespace(id=1, start_ms=2000, end_ms=11000, text="late trains")
+    source = (
+        "v",
+        "Example",
+        12000,
+        [cue],
+        [(900, 1.0), (2500, 0.76), (2650, 0.73), (7400, 0.95), (11000, 1.0)],
+        [],
+    )
+    hits = combine([source], person=subject, events=events)
+    assert [h["matches"]["frame"]["at"] for h in hits] == [7400, 2500]
+    assert len({h["id"] for h in hits}) == 2
+    for h in hits:
+        assert {"frame", "voice", "face", "keyword"} == h["matches"].keys()
+        assert 2000 <= h["start_ms"] <= h["matches"]["frame"]["at"] < h["end_ms"] <= 11000
+
+
+@pytest.mark.parametrize("quoted", [True, False])
+async def test_long_visual_search_preserves_late_conditions(search_catalog, monkeypatch, quoted):
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import search, similar
+    from indexer.search.agent import plan
+
+    db, user, _, _, videos, _ = search_catalog
+    scene = (
+        "a cyclist wearing a yellow jacket holding a blue bag near a bench "
+        "outside the station with a crowd of people watching the street "
+        "as rain starts falling while a red bus pulls away"
+    )
+    assert 160 < len(scene) < 420
+    query = f'show "{scene}" during "morning train"' if quoted else scene
+    if quoted:
+        assert plan(query, "all").query == scene
+        monkeypatch.setattr(
+            search,
+            "transcript_matches",
+            AsyncMock(
+                return_value={
+                    "items": [
+                        {
+                            "id": "cue",
+                            "video_id": videos[0],
+                            "start_ms": 0,
+                            "end_ms": 100,
+                            "score": 1,
+                        }
+                    ],
+                    "citations": [],
+                    "state": "complete",
+                    "coverage": {},
+                }
+            ),
+        )
+    encoder = AsyncMock(return_value="scene")
+    monkeypatch.setattr(similar, "question_vector", encoder)
+    monkeypatch.setattr(similar, "enabled", lambda *a: True)
+    monkeypatch.setattr(similar, "visual_batch", AsyncMock(return_value={}))
+    channels = ("frame", "subtitle") if quoted else ("frame",)
+    result = await search.search(
+        search.Search(
+            query=query, filters=search.Filters(channels=channels, video_ids=(videos[0],))
+        ),
+        user,
+        db,
+    )
+    encoder.assert_awaited_once_with(scene)
+    assert not result["retrieval"]["query_shortened"]
+
+
+def test_visual_peaks_use_distance_instead_of_fixed_clock_buckets():
+    from indexer.api.routes.similar import frame_candidates
+
+    frames = [(9800, 0.99), (10100, 0.98), (4100, 0.85), (2600, 0.7)]
+    hits = combine([("v", "Video", 14000, [], frames, [])])
+    assert [h["matches"]["frame"]["at"] for h in hits] == [9800, 4100]
+    longer = [(i * 5000, 0.9 - i / 100) for i in range(30)]
+    rows = list(frame_candidates("v", "Video", 150000, longer))
+    assert [r["start_ms"] for r in rows] == [at for at, _ in longer[:24]]
+
+
+async def test_accurate_visual_constraint_considers_late_caption_before_limiting(monkeypatch):
+    from uuid import uuid4
+
+    from indexer.api.routes import agent
+    from indexer.search.agent import Plan
+
+    late = uuid4()
+
+    async def transcript(body, user, db, lookup):
+        assert lookup.text == "platform 2" and lookup.visual == "a cyclist with a green bag"
+        return {
+            "items": [
+                {
+                    "id": late,
+                    "excerpt": lookup.text,
+                    "video_id": "v",
+                    "title": "Example",
+                    "start_ms": 91000,
+                    "end_ms": 92100,
+                    "explanation": {},
+                }
+            ],
+            "state": "complete",
+        }
+
+    async def ranked(body, user, db, **kwargs):
+        assert kwargs["require_overlap"]
+        return {
+            "items": [
+                dict(kwargs["literal"][0], cue_id=str(late), matches={"frame": {"at": 91500}})
+            ],
+            "missing": [],
+            "visual": None,
+        }
+
+    monkeypatch.setattr(agent, "transcript_matches", transcript)
+    monkeypatch.setattr(agent, "multimodal", ranked)
+    prompt = "a cyclist with a green bag"
+    action = Plan(tool="paired", query=prompt, phrase="platform 2")
+    hits, missing = await agent.retrieve(
+        None, {}, agent.Question(question=prompt), action, prompt, None
+    )
+    assert not missing and [(h["frame_ms"], h["cue_id"]) for h in hits] == [(91500, late)]
 
 
 def test_temporal_fusion_respects_gaps_and_exact_ends():

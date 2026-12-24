@@ -418,7 +418,13 @@ async def retrieve(db, user, body, action, query, generation):
             ),
             user,
             db,
-            Lookup("exact" if exact else "terms", action.phrase or query),
+            # Like Fast, score every exact caption overlap before applying the
+            # shortlist. An early transcript page cannot predict the best frame.
+            Lookup(
+                "exact" if exact else "terms",
+                action.phrase or query,
+                query if intent == "paired" else None,
+            ),
         )
         literal = batch["items"]
         if batch["state"] == "partial":
@@ -442,7 +448,7 @@ async def retrieve(db, user, body, action, query, generation):
         limit=24,
         require_overlap=intent == "paired",
         use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
-        **({"visual_prompt": query} if len(query) > 160 and intent == "visual" else {}),
+        **({"visual_prompt": query} if len(query) > 160 and intent in ("visual", "paired") else {}),
         progress=progress,
     )
     missing.update(result["missing"])
@@ -506,7 +512,7 @@ async def retrieve(db, user, body, action, query, generation):
             frame_ms=hit["start_ms"],
             score=hit["score"],
         )
-        for hit in visual.get("items", [])[:5]
+        for hit in visual.get("items", [])[:12]
     ]
     return shortlist(
         [ranked, lines, pictures],

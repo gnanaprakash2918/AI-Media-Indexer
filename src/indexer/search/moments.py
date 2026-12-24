@@ -8,6 +8,21 @@ from indexer.search.explain import combined_basis
 from indexer.search.fuse import rrf, vote_weight
 
 
+def distinct_frames(ranked, spacing=4000):
+    """Suppress nearby samples in score order, independent of clock boundaries."""
+    selected: dict[int, int] = {}
+    for at, score in ranked:
+        if score <= 0:
+            break
+        slot = at // spacing
+        if any(
+            abs(at - selected[i]) < spacing for i in (slot - 1, slot, slot + 1) if i in selected
+        ):
+            continue
+        selected[slot] = at
+        yield at, score
+
+
 def moments(cues, frames, texts, keywords, duration, screen):
     """Retain each cue's identity, including simultaneous translated captions."""
     by_id = {getattr(c, "id", c.start_ms): c for c in cues}
@@ -67,16 +82,10 @@ def moments(cues, frames, texts, keywords, duration, screen):
         yield f"ocr/{hit['fragment_id']}", start, hit["end_ms"], None, evidence
 
     # Preserve silent footage and gaps independently, bounding preview duration.
-    best: dict[int, tuple[int, float]] = {}
-    for i, (at, value) in enumerate(ordered):
-        if used[i] or not 0 <= at < duration:
-            continue
-        slot = at // 10000
-        if slot not in best or value > best[slot][1]:
-            best[slot] = (at, value)
-    for slot, (at, value) in best.items():
+    remaining = (row for i, row in enumerate(ordered) if not used[i] and 0 <= row[0] < duration)
+    for at, value in distinct_frames(sorted(remaining, key=lambda row: -row[1])):
         yield (
-            f"frame/{slot}",
+            f"frame/{at}",
             max(0, at - 2000),
             min(duration, at + 4000),
             None,
@@ -148,17 +157,10 @@ def add_signal(matches, event):
         }
 
 
-def shared_peaks(frames, observed, start, end):
-    """Retain distinct moments in a long shared interval without adjacent duplicates."""
-    peaks: list[tuple[int, float]] = []
-    for at, value in sorted(frames, key=lambda sample: -sample[1]):
-        if value <= 0:
-            break
-        if at in observed and all(abs(at - tick) >= 3000 for tick, _ in peaks):
-            peaks.append((at, value))
-            if len(peaks) == 6:
-                break
-    peaks.sort()
+def named_peaks(frames, observed, start, end):
+    """Restrict to measured joint samples for pairs before suppressing neighbors."""
+    eligible = (row for row in frames if observed is None or row[0] in observed)
+    peaks = sorted(distinct_frames(sorted(eligible, key=lambda row: -row[1]), spacing=3000))
     for i, (at, value) in enumerate(peaks):
         left = (peaks[i - 1][0] + at) // 2 if i else start
         right = (at + peaks[i + 1][0]) // 2 if i + 1 < len(peaks) else end
@@ -197,30 +199,24 @@ def named_moments(person, events, frames, cues, texts):
             matches["keyword"] = {"at": cue.start_ms, "score": 1.0}
             if cue.id in dense:
                 matches["transcript"] = {"at": cue.start_ms, "score": dense[cue.id]}
-        at = min(observed) if observed else start
         if person.visual:
             left, right = bisect_left(times, start), bisect_left(times, end)
-            if faces:
-                for a, b, tick, score in shared_peaks(ordered[left:right], observed, start, end):
-                    signals = {
-                        **matches,
-                        "face": dict(matches["face"], at=tick, end_ms=b, weight=0.0),
-                        "frame": {"at": tick, "score": score},
-                    }
-                    yield f"{uid}/frame/{tick}", a, b, cue.text if cue else None, signals
-                continue
-            at, value = max(
-                (row for row in ordered[left:right] if observed is None or row[0] in observed),
-                key=lambda row: row[1],
-                default=(start, 0.0),
-            )
-            if value <= 0:
-                continue
-            matches["frame"] = {"at": at, "score": value}
-            # All candidates passed the same label test. Chronological label
-            # ranks must not outweigh stronger visual support for the action.
-            for kind in people.ROLES.intersection(matches):
+            # Every peak passed these hard constraints. A tie between identical
+            # label or word matches should not become a vote for the earliest.
+            for kind in (people.ROLES | {"keyword"}).intersection(matches):
                 matches[kind]["weight"] = 0.0
+            for a, b, tick, score in named_peaks(ordered[left:right], observed, start, end):
+                signals = {key: dict(value) for key, value in matches.items()}
+                signals["frame"] = {"at": tick, "score": score}
+                if faces:
+                    signals["face"].update(at=tick, end_ms=b)
+                else:
+                    for event in other:
+                        if event["start_ms"] <= tick < event["end_ms"]:
+                            add_signal(signals, event)
+                yield f"{uid}/frame/{tick}", a, b, cue.text if cue else None, signals
+            continue
+        at = min(observed) if observed else start
         if faces:
             matches["face"]["at"] = at
         for event in other:

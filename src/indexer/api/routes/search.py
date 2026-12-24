@@ -461,6 +461,7 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
         Related(query=description[:160], language=filters.language),
         user,
         db,
+        visual_prompt=description if 160 < len(description) <= 420 else None,
         video_ids=filters.video_ids,
         channels=("frame",) if exact else filters.channels,
         literal=result["items"],
@@ -495,7 +496,7 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
         if ranked.get("has_more"):
             result["coverage"]["complete_for_indexed_scope"] = False
             result["state"] = "partial"
-    ranked["query_shortened"] = len(description) > 160 and not (subject and subject.pair)
+    ranked["query_shortened"] = len(description) > 420 and not (subject and subject.pair)
     preferred = ranked.get("preferred_channels")
     if lookup.kind == "terms" and preferred and "keyword" not in preferred:
         # Keep literal cue cards consistent with their fused equivalents.
