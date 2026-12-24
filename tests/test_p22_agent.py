@@ -23,6 +23,114 @@ LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
 
 
 @pytest.mark.parametrize("supported", [True, False])
+async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
+    monkeypatch, harness, supported
+):
+    from indexer.api.routes import multimodal, search, similar
+    from indexer.providers import clips
+
+    query = "women walking under an umbrella"
+    video = uuid4()
+    generation = agent.snapshot.return_value
+    filters = search.Filters(video_ids=(video,), language="en")
+    transcript = AsyncMock(
+        return_value={
+            "snapshot": generation,
+            "items": [],
+            "state": "complete",
+            "coverage": {},
+        }
+    )
+    monkeypatch.setattr(search, "transcript_matches", transcript)
+    raw = list(
+        similar.frame_candidates(
+            video, "Street", 120000, [(i * 8000, 0.88 - i * 0.01) for i in range(1, 13)]
+        )
+    )
+    rows = []
+    for i, frame in enumerate(raw[:2], 1):
+        item = {
+            **frame,
+            "matches": {"frame": {"at": frame["start_ms"], "score": frame["score"], "rank": i}},
+            "rank_score": 1 / (60 + i),
+        }
+        item["explanation"] = explain.combined(item)
+        item["explanation"]["rerank"] = {
+            "method": "signals",
+            "prior": i,
+            "score": 0.6 - i * 0.03,
+            "contributions": {"frame": 0.6 - i * 0.03},
+        }
+        rows.append(item)
+    ranking = AsyncMock(
+        return_value={
+            "items": rows,
+            "missing": [],
+            "visual": {"items": similar.explained_frames(raw)},
+            "preferred_channels": ["frame"],
+            "has_more": False,
+        }
+    )
+    monkeypatch.setattr(similar, "multimodal", ranking)
+    monkeypatch.setattr(agent, "multimodal", ranking)
+    monkeypatch.setattr(clips, "reranker_available", lambda: True)
+    monkeypatch.setattr(
+        multimodal, "reviewed", AsyncMock(return_value=SimpleNamespace(revision_id=1))
+    )
+    monkeypatch.setattr(multimodal, "permitted", AsyncMock(return_value=True))
+    monkeypatch.setattr(multimodal, "renew", agent.renew)
+    monkeypatch.setattr(multimodal, "request_engine", lambda _: agent.engine)
+    monkeypatch.setattr(multimodal, "frame_image", lambda _, at: str(at))
+    compare = AsyncMock(return_value=([0.1, 0.95], [0.3, 0.88]))
+    monkeypatch.setattr(clips.moments, "compare", compare)
+    agent.hydrate.return_value = {video: object()}
+    monkeypatch.setattr(
+        agent, "motion_images", lambda _, at: [str(at - 600), str(at), str(at + 600)]
+    )
+    if supported:
+        model = scripted(
+            '{"match":true,"description":"Women walk beneath an umbrella."}',
+            '{"supported":true}',
+        )
+    else:
+        rejected = ['{"match":false,"description":""}'] * 3
+        model = scripted(
+            *rejected, '{"rewrite":"people walking in rain","channel":"frame"}', *rejected
+        )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    result = (
+        await agent.accurate_search(
+            search.Search(query=query, mode="accurate", filters=filters),
+            SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+            {"epoch": 1},
+            harness,
+            lambda _: None,
+            None,
+        )
+    )["agent"]
+    assert model.predict.await_args_list[0].args[2][1]["image"] == "16000"
+    assert compare.await_count == 1
+    assert all(
+        call.kwargs["video_ids"] == (video,) and call.args[0].language == "en"
+        for call in ranking.await_args_list
+    )
+    assert transcript.await_args.args[0].filters == filters
+    assert [h["frame_ms"] for h in result["items"]] == [16000, 8000, *range(24000, 97000, 8000)]
+    assert result["items"][0]["explanation"]["rerank"]["vision"] == 0.95
+    assert all(h["explanation"]["confidence"] <= 1 for h in result["items"][1:])
+    assert (
+        len(agent.hydrate.await_args.args[3]) == 12 and agent.hydrate.await_args.kwargs["recheck"]
+    )
+    if supported:
+        assert result["answer"]["citation"] == 1
+        assert result["items"][0]["explanation"]["confidence"] == 3
+    else:
+        assert result["answer"] is None and result["state"] == "insufficient"
+        assert [h["explanation"]["reason"] for h in result["items"][:6]] == ["declined"] * 6
+        assert result["items"][6]["explanation"]["reason"] == "similar"
+
+
+@pytest.mark.parametrize("supported", [True, False])
 async def test_accurate_walking_checks_motion_and_retains_original_candidates(
     monkeypatch, harness, supported
 ):
@@ -63,7 +171,7 @@ async def test_accurate_walking_checks_motion_and_retains_original_candidates(
     request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
     result = (
         await agent.accurate_search(
-            Search(query=query, mode="accurate"),
+            Search(query=query, mode="accurate", rerank=False),
             request,
             {"epoch": 1},
             harness,

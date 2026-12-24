@@ -45,7 +45,7 @@ from indexer.telemetry import emit, tracked
 
 from . import track_labels as labels
 from .review import playback_path
-from .search import Filters, Search, transcript_matches
+from .search import Filters, Search, compare_leaders, media_matches, transcript_matches
 from .sequence import Sequence, Step, sequence
 from .similar import Related, multimodal, reviewed, reviewed_subject
 from .tracks import query_matches, track_query
@@ -169,14 +169,20 @@ async def accurate_search(body, request, user, db, progress, subject, capture=No
     answer = result["answer"]
     if answer:
         cited = next(hit for hit in result["items"] if hit["reference"] == answer["citation"])
-        # A citation supports one source. Additional pair results must have
-        # passed a separate check of their own frames and description.
-        checked = [
+        # Only the citation supports the answer. Other visual suggestions
+        # keep their individual verdicts. Pairs still need their own checks.
+        others = [
             hit
             for hit in result["items"]
-            if hit is not cited and hit["explanation"]["reason"] == "verified_pair"
+            if hit is not cited
+            and (
+                hit["explanation"]["reason"] == "verified_pair"
+                or result["strategy"] == "visual"
+                and hit["channel"] == "frame"
+                and hit.get("score", 0) > 0
+            )
         ]
-        result["items"] = [cited, *checked][: body.limit]
+        result["items"] = [cited, *others][: body.limit]
         for i, hit in enumerate(result["items"], 1):
             hit["reference"] = i
         answer["citation"] = 1
@@ -341,6 +347,72 @@ async def neighbor(db, user, generation, anchor):
     ]
 
 
+def visual_candidates(result):
+    """Start with Fast's ranked frame evidence, then fill gaps from the frame index."""
+    visual = result.get("visual") or {}
+    hits = {}
+    for item in result["items"]:
+        frame = item["matches"].get("frame")
+        if not frame or frame["score"] <= 0:
+            continue
+        key = item["video_id"], frame["at"]
+        if key in hits:
+            continue
+        hit = row(item, "frame", frame_ms=frame["at"], score=frame["score"])
+        for field in ("clip_start_ms", "match_end_ms"):
+            if field in item:
+                hit[field] = item[field]
+        if item.get("cue_id"):
+            hit["_paired_cue"] = (UUID(item["cue_id"]), item["excerpt"])
+        # Caption or label agreement by itself cannot confirm a visual action.
+        hit["explanation"] = {**hit["explanation"], "confidence": 1}
+        hits[key] = hit
+    for item in visual.get("items", []):
+        key = item["video_id"], item["start_ms"]
+        if item["score"] > 0 and key not in hits:
+            hits[key] = frame_candidate(item)
+    return list(hits.values())
+
+
+def frame_candidate(hit):
+    return row(
+        hit,
+        "frame",
+        clip_start_ms=hit["clip_start_ms"],
+        match_end_ms=hit["match_end_ms"],
+        frame_ms=hit["start_ms"],
+        score=hit["score"],
+    )
+
+
+async def ranked_visual(db, request, user, body, query):
+    report(body, "agent_retrieve")
+    search = Search(
+        query=query,
+        mode="accurate",
+        limit=body.limit,
+        rerank=body.rerank,
+        filters=Filters(
+            video_ids=(body.video_id,) if body.video_id else (), language=body.language
+        ),
+    )
+    result = await media_matches(
+        search, user, db, Lookup("terms", query), body.subject, body.progress, for_review=True
+    )
+    await compare_leaders(search, result, request, user, db, lambda: report(body, "rerank"))
+    ranked = result["retrieval"]
+    return visual_candidates(ranked), coverage_gaps(ranked)
+
+
+def coverage_gaps(result):
+    missing = set(result["missing"])
+    if result.get("limited_channels") or result.get("more_screen_text") or result.get("has_more"):
+        missing.add("limited")
+    if (result.get("visual") or {}).get("unindexed_video_count"):
+        missing.add("unindexed")
+    return missing
+
+
 @tracked
 async def retrieve(db, user, body, action, query, generation):
     ids = (body.video_id,) if body.video_id else ()
@@ -490,12 +562,8 @@ async def retrieve(db, user, body, action, query, generation):
         **({"visual_prompt": query} if len(query) > 160 and intent in ("visual", "paired") else {}),
         progress=progress,
     )
-    missing.update(result["missing"])
-    if result.get("limited_channels") or result.get("more_screen_text") or result.get("has_more"):
-        missing.add("limited")
+    missing.update(coverage_gaps(result))
     visual = result["visual"] or {}
-    if visual.get("unindexed_video_count"):
-        missing.add("unindexed")
     ranked = []
     exact_text = {str(hit["id"]): hit["excerpt"] for hit in literal}
     for item in result["items"]:
@@ -542,17 +610,7 @@ async def retrieve(db, user, body, action, query, generation):
                     break
     if intent == "paired":
         return ranked, missing
-    pictures = [
-        row(
-            hit,
-            "frame",
-            clip_start_ms=hit["clip_start_ms"],
-            match_end_ms=hit["match_end_ms"],
-            frame_ms=hit["start_ms"],
-            score=hit["score"],
-        )
-        for hit in visual.get("items", [])[:12]
-    ]
+    pictures = [frame_candidate(hit) for hit in visual.get("items", [])[:12]]
     return shortlist(
         [ranked, lines, pictures],
         limit=12,
@@ -579,8 +637,7 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False):
             raise HTTPException(409)
         hit["revision_id"] = rev
         if "_paired_cue" in hit:
-            # This clip is the intersection of two face tracks and a cue.
-            # The cue may be longer, but must still cover the entire clip.
+            # A supporting cue may be longer, but must still cover the entire clip.
             cue_id, excerpt = hit["_paired_cue"]
             cue = (
                 await db.execute(
@@ -866,12 +923,27 @@ async def run_agent(body, request, user, db, model):
     generation = await snapshot(db, user)
     if not generation:
         return response(action, steps, {"empty"}, [])
-    hits, missing = await retrieve(db, user, body, action, action.query, generation)
+    scene = pair_scene or action.scene(question)
+    visual_search = isinstance(body, SearchQuestion) and action.tool == "visual"
+    use_fast_ranking = visual_search and body.rerank and bool(scene)
+    if use_fast_ranking:
+        hits, missing = await ranked_visual(db, request, user, body, action.query)
+    else:
+        hits, missing = await retrieve(db, user, body, action, action.query, generation)
     if len(hits) > 9:
         missing.add("limited")
-    hits = hits[:9]
+    # Keep the requested page available even when the model checks a smaller set.
+    hits = hits[: max(9, body.limit) if visual_search else 9]
     report(body, "agent_sources")
-    sources = await hydrate(db, user, generation, hits, body)
+    if use_fast_ranking:
+        # The GPU comparison may already have committed the initial transaction.
+        # Bind every returned tick to the current revision before decoding it.
+        await db.commit()
+        async with engine.begin() as fresh:
+            await renew(fresh, request, user, generation)
+            sources = await hydrate(fresh, user, generation, hits, body)
+    else:
+        sources = await hydrate(db, user, generation, hits, body)
     steps.append({"tool": "retrieve", "count": len(hits)})
     if body.anchor or action.tool == "literal":
         if action.direction and not body.anchor:
@@ -911,9 +983,9 @@ async def run_agent(body, request, user, db, model):
         return response(action, steps, missing, hits)
     quote = None
     verified_pairs: list[tuple[int, str]] = []
-    scene = pair_scene or action.scene(question)
     visual_motion = bool(action.tool == "visual" and scene and MOTION.search(scene))
-    original = hits if isinstance(body, SearchQuestion) and action.tool == "visual" else []
+    original = {(h["video_id"], h["frame_ms"]): h for h in hits} if visual_search else {}
+    hits = hits[:9]
     motion = bool(
         pair_scene
         and not pair_scene.casefold().startswith(
@@ -931,7 +1003,8 @@ async def run_agent(body, request, user, db, model):
         if pair_scene
         else []
     )
-    await db.commit()
+    if not use_fast_ranking:
+        await db.commit()
     for attempt in range(2):
         if not pair_scene:
             entries = (
@@ -968,7 +1041,8 @@ async def run_agent(body, request, user, db, model):
                             model, scene, entries, declined, prompts=motion_v1
                         )
                 else:
-                    quote = await evaluate(model, question, entries, scene, declined=declined)
+                    async with asyncio.timeout_at(review_deadline if visual_search else None):
+                        quote = await evaluate(model, question, entries, scene, declined=declined)
             except ConnectionAbortedError:
                 raise HTTPException(499) from None
             except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
@@ -976,7 +1050,14 @@ async def run_agent(body, request, user, db, model):
                 can_generate = False
                 await model.close()
             for ref in declined:
-                hits[ref - 1]["_declined"] = True
+                rejected = hits[ref - 1]
+                rejected["_declined"] = True
+                # The retry has its own references and scores. Carry a rejection
+                # back only to the exact frame that was inspected.
+                if original and (
+                    prior := original.get((rejected["video_id"], rejected["frame_ms"]))
+                ):
+                    prior["_declined"] = True
             if verified_pairs:
                 quote = verified_pairs[0]
             if can_generate or quote or declined:
@@ -1005,6 +1086,7 @@ async def run_agent(body, request, user, db, model):
             or attempt
             or not (action.correctable or pair_scene)
             or (pair_scene and not can_generate)
+            or (original and not can_generate)
             or (not can_generate and any(h.get("literal") for h in hits))
         ):
             break
@@ -1013,7 +1095,10 @@ async def run_agent(body, request, user, db, model):
         report(body, "agent_correct")
         if can_generate:
             try:
-                proposal = await revise(model, pair_scene or question, pair_scene or action.query)
+                async with asyncio.timeout_at(review_deadline if visual_search else None):
+                    proposal = await revise(
+                        model, pair_scene or question, pair_scene or action.query
+                    )
                 rewrite = proposal.rewrite
                 if (
                     action.tool == "hybrid"
@@ -1027,6 +1112,9 @@ async def run_agent(body, request, user, db, model):
                 raise HTTPException(499) from None
             except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
                 missing.add("rewrite")
+        if visual_search and asyncio.get_running_loop().time() >= review_deadline:
+            missing.add("limited")
+            break
         corrected = retry_terms(pair_scene or question, pair_scene or action.query, rewrite)
         if not corrected:
             break
@@ -1045,10 +1133,16 @@ async def run_agent(body, request, user, db, model):
                     fresh, user, hits, sources, inspected, motion, max_clips=max_clips
                 )
             steps.append({"tool": "retrieve", "count": len(more)})
-    if original and not quote:
-        # A rewrite may have displaced the best original matches. Recheck the
-        # exact rows we are about to return under the final permission snapshot.
-        hits = original
+    if original:
+        # A rewrite may have displaced the best original matches. Move only
+        # the actual citation ahead of them, then recheck the complete list.
+        if quote:
+            cited = hits[quote[0] - 1]
+            original.pop((cited["video_id"], cited["frame_ms"]), None)
+            hits = [cited, *original.values()]
+            quote = 1, quote[1]
+        else:
+            hits = list(original.values())
     async with engine.begin() as fresh:
         await renew(fresh, request, user, generation)
         await hydrate(fresh, user, generation, hits, body, recheck=True)

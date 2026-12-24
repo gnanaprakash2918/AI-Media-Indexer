@@ -247,13 +247,11 @@ async def search_events(body, user, db, request=None):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def collected(body, user, db, stream=None, request=None):
-    nearby = Nearby()
-    result = await _search(body, user, db, stream, request, nearby.capture)
+async def compare_leaders(body, result, request, user, db, preview):
+    """Compare eligible sampled frames under the same rules in both search modes."""
     retrieval = result.get("retrieval") or {}
     if (
         request is not None
-        and body.mode == "fast"
         and body.rerank
         and not body.filters.channels
         and result.get("snapshot")
@@ -262,10 +260,6 @@ async def collected(body, user, db, stream=None, request=None):
         and not retrieval.get("query_shortened")
     ):
         from .multimodal import refine
-
-        def preview():
-            if stream:
-                stream.events.put_nowait(packet("ranking", result))
 
         person = retrieval.get("person")
         if not person or person["visual"]:
@@ -277,6 +271,19 @@ async def collected(body, user, db, stream=None, request=None):
                 db,
                 preview,
             )
+
+
+async def collected(body, user, db, stream=None, request=None):
+    nearby = Nearby()
+    result = await _search(body, user, db, stream, request, nearby.capture)
+    retrieval = result.get("retrieval") or {}
+    if body.mode == "fast":
+
+        def preview():
+            if stream:
+                stream.events.put_nowait(packet("ranking", result))
+
+        await compare_leaders(body, result, request, user, db, preview)
     if nearby.frames and nearby.generation:
         if db.in_transaction():
             suggestions = await nearby.review(db, user)
@@ -308,7 +315,7 @@ async def collected(body, user, db, stream=None, request=None):
 async def _search(body, user, db, stream=None, request=None, capture=None):
     from . import agent, compound
     from .measure import measure
-    from .tracks import overlap_clips, query_matches, track_query
+    from .tracks import query_matches, track_query
 
     def report(stage):
         if stream is not None:
@@ -379,7 +386,7 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
         }
     if filters.track_id or filters.group_id or body.offset:
         raise HTTPException(422)
-    from .similar import Related, multimodal, reviewed_subject
+    from .similar import reviewed_subject
 
     subject = (
         await reviewed_subject(db, user, body.query, filters.video_ids)
@@ -410,6 +417,17 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
             )
         if use_agent:
             return await agent.accurate_search(body, request, user, db, report, subject, capture)
+    return await media_matches(body, user, db, lookup, subject, report, stream, capture)
+
+
+async def media_matches(
+    body, user, db, lookup, subject, report, stream=None, capture=None, *, for_review=False
+):
+    """Retrieve and rank once. Accurate checks the visual candidates before delivery."""
+    from .similar import Related, multimodal
+    from .tracks import overlap_clips
+
+    filters = body.filters
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
@@ -505,7 +523,7 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
             hit["explanation"]["confidence"] = 1
     named = ranked.pop("named_clips", None)
     result["retrieval"] = ranked
-    if not filters.channels:
+    if not filters.channels and not for_review:
         if (
             named
             and named["items"]
