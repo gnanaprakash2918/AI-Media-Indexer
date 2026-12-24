@@ -10,6 +10,20 @@
 .desk.compact {
   grid-template-columns: 76px minmax(0, 1fr);
 }
+.skip-link {
+  position: fixed;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-card);
+  background: var(--panel);
+  color: var(--ink);
+  transform: translateY(calc(-100% - 20px));
+}
+.skip-link:focus {
+  transform: none;
+}
 .side {
   display: flex;
   flex-direction: column;

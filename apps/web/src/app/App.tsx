@@ -63,6 +63,9 @@ export function App() {
           result = await api<Session>("/local/session", { method: "POST" });
         else if (config.mode !== "oidc") throw new RequestError(401);
       }
+      // Never mount an expired response or retry it in a tight loop.
+      if (result && !(Date.parse(result.expires_at) > Date.now()))
+        throw new RequestError(401);
       if (!controller.signal.aborted) setSession(result);
     } catch {
       if (!controller.signal.aborted) {
@@ -77,6 +80,25 @@ export function App() {
     }
   }, []);
   const refresh = useCallback(() => refreshSession(false), [refreshSession]);
+  useEffect(() => {
+    if (!session) return;
+    // The event stream may be disconnected and background timers can stall.
+    const deadline = Date.parse(session.expires_at);
+    let timer: number;
+    function checkExpiry() {
+      clearTimeout(timer);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) void refresh();
+      else
+        timer = window.setTimeout(checkExpiry, Math.min(remaining, 2147483647));
+    }
+    checkExpiry();
+    document.addEventListener("visibilitychange", checkExpiry);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", checkExpiry);
+    };
+  }, [session, refresh]);
   const recheck = useCallback(() => {
     // A stream update must never cancel or uncover a pending history check.
     if (!request.current) void refreshSession(true);

@@ -209,6 +209,7 @@ export function Frame({ children, library, libraries, signOut }: Props) {
     () => matchMedia("(max-width: 900px)").matches,
   );
   const dialog = useRef<HTMLDialogElement>(null);
+  const main = useRef<HTMLElement>(null);
   const location = useLocation();
   useEffect(() => {
     const size = matchMedia("(max-width: 900px)");
@@ -226,6 +227,18 @@ export function Frame({ children, library, libraries, signOut }: Props) {
       : "Collapse navigation";
   return (
     <div className={library ? (compact ? "desk compact" : "desk") : "entry"}>
+      {library && (
+        <a
+          className="skip-link"
+          href="#workspace"
+          onClick={(event) => {
+            event.preventDefault();
+            main.current?.focus();
+          }}
+        >
+          Skip to content
+        </a>
+      )}
       {library &&
         (mobile ? (
           <dialog
@@ -296,7 +309,9 @@ export function Frame({ children, library, libraries, signOut }: Props) {
             )}
           </div>
         </header>
-        <main className="shell">{children}</main>
+        <main ref={main} id="workspace" className="shell" tabIndex={-1}>
+          {children}
+        </main>
       </div>
     </div>
   );

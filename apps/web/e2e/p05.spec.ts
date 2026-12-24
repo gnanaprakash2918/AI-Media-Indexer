@@ -1,10 +1,55 @@
 import { test, expect } from "@playwright/test";
-import { indexFixture } from "./studio";
+import { enter, indexFixture } from "./studio";
 
 // The history cases need searchable media even on the first CI run, before P07.
 test.beforeAll(() => {
   test.setTimeout(90000);
   indexFixture();
+});
+
+test("skip navigation focuses the workspace without changing history", async ({
+  page,
+}) => {
+  await enter(page);
+  const url = page.url();
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect(page).toHaveURL(url);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("main :focus")).toHaveCount(1);
+});
+
+test("expired sessions clear the workspace even when the event stream is down", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.clock.install();
+  const deadline = await page.evaluate(() =>
+    new Date(Date.now() + 60000).toISOString(),
+  );
+  await page.route("**/events", (r) => r.fulfill({ status: 204 }));
+  await page.route("**/auth/config", (r) =>
+    r.fulfill({ json: { mode: "oidc" } }),
+  );
+  let checks = 0;
+  await page.route("**/api/v1/session", async (route) => {
+    if (checks++) return route.fulfill({ status: 401 });
+    const response = await route.fetch();
+    return route.fulfill({
+      json: { ...(await response.json()), expires_at: deadline },
+    });
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(page.getByText("Sign in with your organization")).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await expect(page.getByText("Dashboard")).toHaveCount(0);
+  expect(checks).toBe(2);
 });
 
 test("dashboard checks the session immediately and loads other screens on demand", async ({
