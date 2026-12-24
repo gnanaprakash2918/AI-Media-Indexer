@@ -2957,7 +2957,9 @@ export interface operations {
     };
     videos_api_v1_libraries__library_id__videos_get: {
         parameters: {
-            query?: never;
+            query?: {
+                view?: "full" | "summary" | "names";
+            };
             header?: never;
             path: {
                 library_id: string;

@@ -1,5 +1,9 @@
-import { RecordingShelf } from "../library/RecordingShelf";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  RecordingAccess,
+  RecordingShelf,
+  recordingSummaries,
+} from "../library/RecordingShelf";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { formatElapsed } from "../review/clock";
@@ -23,13 +27,14 @@ export function RecordingTool({
   children,
 }: { title: string; children: (video: Video) => ReactNode } & ToolProps) {
   const [params, change] = useSearchParams();
+  const { jobs: canImport } = useContext(RecordingAccess);
   const [videos, set] = useState<Video[]>();
   const [error, fail] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const ac = new AbortController();
     fail(false);
-    api<{ items: Video[] }>("/videos", { signal: ac.signal })
+    api<{ items: Video[] }>(recordingSummaries, { signal: ac.signal })
       .then((r) => set(r.items))
       .catch(() => {
         if (!ac.signal.aborted) fail(true);
@@ -79,9 +84,11 @@ export function RecordingTool({
       ) : (
         <div className="panel card">
           <h2>{source ? "Recording unavailable" : "No recordings yet"}</h2>
-          <Link className="accent" to={root + "/import"}>
-            Ingest media
-          </Link>
+          {canImport && (
+            <Link className="accent" to={root + "/import"}>
+              Ingest media
+            </Link>
+          )}
         </div>
       )}
     </section>

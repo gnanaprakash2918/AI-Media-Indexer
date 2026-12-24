@@ -30,6 +30,7 @@ import type { ToolProps } from "../tools/RecordingTool";
 import { formatElapsed } from "../review/clock";
 import "./recordings.css";
 
+export const recordingSummaries = "/videos?view=summary";
 type Item = {
   id: string;
   title: string;
@@ -346,6 +347,6 @@ export function CatalogShelf(props: Omit<Props, "items">) {
   return access.read ? <LoadedShelf {...props} /> : null;
 }
 function LoadedShelf(props: Omit<Props, "items">) {
-  const { value } = useLoad<{ items: Item[] }>(props.api, "/videos");
+  const { value } = useLoad<{ items: Item[] }>(props.api, recordingSummaries);
   return <RecordingShelf {...props} items={value?.items ?? []} />;
 }

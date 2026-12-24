@@ -3,6 +3,127 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("identical recording titles stay distinct through filtering, deletion and coverage", async ({
+  page,
+}) => {
+  const items = ["13579bdf", "2468ace0"].map((prefix, i) => ({
+    id: prefix + crypto.randomUUID().slice(8),
+    title: "Meeting.mp4",
+    duration_ms: 5000,
+    frame_count: i,
+    cue_count: 1,
+    preview_asset_id: null,
+  }));
+  await page.route("**/videos", (r) => r.fulfill({ json: { items } }));
+  await page.route("**/videos?view=names", (r) =>
+    r.fulfill({ json: { items } }),
+  );
+  await enter(page);
+  const cards = page.locator(".recording-entry");
+  await expect(cards.first().getByRole("heading")).toHaveText(
+    "Meeting.mp4 · 13579bdf",
+  );
+  await expect(cards.last()).toContainText("1 frame · 1 cue");
+  await page.getByLabel("Available evidence").selectOption("frames");
+  await expect(cards).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Delete Meeting.mp4 · 2468ace0" })
+    .click();
+  await expect(page.getByRole("dialog")).toContainText("2468ace0");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const options = page.getByLabel("Index coverage source").locator("option");
+  await expect(options.nth(1)).toHaveText("Meeting.mp4 · 13579bdf");
+  await expect(options.nth(2)).toHaveText("Meeting.mp4 · 2468ace0");
+});
+
+test("recording layout follows the controls across refresh and ingest", async ({
+  page,
+}) => {
+  await enter(page);
+  const grid = page.getByRole("button", { name: "Grid view" });
+  await grid.click();
+  await page.reload();
+  await expect(grid).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Ingest media" })
+    .click();
+  await expect(grid).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "List view" }).click();
+  await page.goBack();
+  await expect(grid).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(grid).toHaveAttribute("aria-pressed", "false");
+});
+
+test("blocked browser preferences keep the library and settings usable", async ({
+  page,
+}) => {
+  const item = {
+    id: crypto.randomUUID(),
+    title: "Sample.mp4",
+    duration_ms: 5000,
+    frame_count: 0,
+    cue_count: 0,
+    preview_asset_id: null,
+  };
+  let deleted = false;
+  await page.route("**/videos", (r) =>
+    r.fulfill({ json: { items: deleted ? [] : [item] } }),
+  );
+  await page.route("**/videos/" + item.id, (r) => {
+    expect(r.request().method()).toBe("DELETE");
+    deleted = true;
+    return r.fulfill({ status: 204 });
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+  });
+  await enter(page);
+  const grid = page.getByRole("button", { name: "Grid view" });
+  await grid.click();
+  await expect(grid).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Delete Sample.mp4" }).click();
+  await page.getByRole("button", { name: "Delete recording" }).click();
+  await expect(page.getByText("No recordings yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Can resume/ })).toHaveCount(0);
+  const names = page.waitForResponse("**/videos?view=names");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByLabel("Index coverage source")).toBeVisible();
+  expect((await names).ok()).toBe(true);
+  await expect(page.getByLabel("Recording layout")).toHaveCount(0);
+});
+
+test("an empty read-only player offers no unavailable intake route", async ({
+  page,
+}) => {
+  await page.route(/\/api\/v1\/(local\/)?session$/, async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const session = await response.json();
+    for (const library of session.memberships) {
+      library.actions = ["read"];
+      library.role = "viewer";
+    }
+    return route.fulfill({ json: session });
+  });
+  await page.route("**/videos?view=summary", (r) =>
+    r.fulfill({ json: { items: [] } }),
+  );
+  await enter(page);
+  await page.goto(page.url() + "/player");
+  await expect(
+    page.getByRole("heading", { name: "No recordings yet" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ingest media" })).toHaveCount(0);
+});
+
 test("the recording shelf stays bounded across scrolling, keyboard selection and resize", async ({
   page,
 }) => {
@@ -14,7 +135,7 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
     cue_count: 0,
     preview_asset_id: null,
   }));
-  await page.route("**/libraries/*/videos", (r) =>
+  await page.route("**/libraries/*/videos?view=summary", (r) =>
     r.fulfill({ json: { items } }),
   );
   await page.route("**/events", (r) => r.fulfill({ status: 204 }));
@@ -210,6 +331,9 @@ test("ingest lists the whole library separately from imports and resumes only in
   await expect(saved.locator(".recording-entry")).toHaveCount(24);
   await expect(saved.getByRole("button", { name: /Resume/ })).toHaveCount(2);
   await expect(saved.getByText("Unpublished.mp4")).toHaveCount(0);
+  const recoverable = saved.getByRole("button", { name: "Can resume (2)" });
+  await recoverable.click();
+  await expect(saved.locator(".recording-entry")).toHaveCount(2);
   await saved.getByLabel("Filter recordings").fill("Saved 23.");
   await expect(saved.locator(".recording-entry")).toHaveCount(1);
   await page
@@ -227,6 +351,7 @@ test("ingest lists the whole library separately from imports and resumes only in
   await page.goBack();
   await expect(saved.getByLabel("Filter recordings")).toHaveValue("Saved 23.");
   await saved.getByLabel("Filter recordings").clear();
+  await expect(recoverable).toHaveAttribute("aria-pressed", "true");
   await saved
     .getByRole("button", { name: /Resume Rebuild search index/ })
     .click();
@@ -464,7 +589,9 @@ test("a selected recording follows its clips across tools and Back", async ({
     },
   ];
   const [a, b] = videos;
-  await page.route("**/videos", (r) => r.fulfill({ json: { items: videos } }));
+  await page.route("**/videos?view=summary", (r) =>
+    r.fulfill({ json: { items: videos } }),
+  );
   await page.route("**/stats?video_id=*", (r) =>
     r.fulfill({
       json: { recordings: 1, scene: r.request().url().endsWith(a.id) ? 4 : 9 },

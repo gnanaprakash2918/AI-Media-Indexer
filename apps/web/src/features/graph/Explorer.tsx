@@ -1,4 +1,4 @@
-import { RecordingShelf } from "../library/RecordingShelf";
+import { RecordingShelf, recordingSummaries } from "../library/RecordingShelf";
 import { useSearchParams } from "react-router-dom";
 import { useViewState } from "../../app/ViewHistory";
 import { useEffect, useMemo, useState } from "react";
@@ -57,7 +57,7 @@ export function Explorer({
   const [error, setError] = useState(false);
   useEffect(() => {
     const ac = new AbortController();
-    api<{ items: { id: string; title: string }[] }>("/videos", {
+    api<{ items: { id: string; title: string }[] }>(recordingSummaries, {
       signal: ac.signal,
     })
       .then((r) => {

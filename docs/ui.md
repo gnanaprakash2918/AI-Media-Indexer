@@ -4,6 +4,12 @@ Open [the studio](http://localhost:5173/). Local mode opens as a single owner. C
 
 Back and Forward restore filters, tabs, the scroll position, paused playhead and in-progress selections within this workspace. When you return from a recording, **Back to search** restores the results you were browsing after checking access. Run the search again to include newly indexed recordings. The app keeps controls for the last 32 views and completed results for the four most recent search views in memory. Reloading, switching libraries, signing out or changing access clears them. Approval checkboxes always require a new review.
 
+## Browse and resume recordings
+
+Press Tab at the start of the workspace and activate **Skip to content** to move past navigation. Select **Grid view** or **List view** above the recordings to set the default for Dashboard and Ingest media. Back restores the previous page's layout. If browser storage is blocked, the controls still work for the current view.
+
+Repeated filenames have an identifier on the dashboard, in the delete confirmation and in the Settings coverage selector. Check that identifier before acting. **Can resume** appears when published recordings have recoverable stages. Its count is the number of recordings. Combine it with the filename and evidence filters, then choose the specific stage to resume or retry. Unpublished work stays under **Unfinished imports**.
+
 ## Show captions across tabs
 
 Choose **CC Captions** in the top bar from any workspace tab. On a phone, look for **CC**. The main player, **Tracking & masks** and every **Clip preview** also have a captions button. Switching captions on or off keeps the playback position, face boxes and masks unchanged.

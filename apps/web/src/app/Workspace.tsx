@@ -80,7 +80,11 @@ export function Workspace({
 }) {
   const changeKey = "library-deleted/" + library.id;
   function removed() {
-    localStorage.setItem(changeKey, crypto.randomUUID());
+    try {
+      localStorage.setItem(changeKey, crypto.randomUUID());
+    } catch {
+      // Cross-tab notification is optional. Always clear this tab after deletion.
+    }
     invalidate();
   }
   const [snapshot, refreshSnapshot] = useState(0);

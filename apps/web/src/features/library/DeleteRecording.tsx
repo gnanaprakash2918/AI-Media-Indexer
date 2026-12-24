@@ -6,10 +6,12 @@ import "./delete.css";
 export function DeleteRecording({
   api,
   recording,
+  label = recording.title,
   done,
 }: {
   api: Client;
   recording: { id: string; title: string };
+  label?: string;
   done: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,7 +39,7 @@ export function DeleteRecording({
         type="button"
         className="icon-button delete-recording"
         title="Delete recording"
-        aria-label={"Delete " + recording.title}
+        aria-label={"Delete " + label}
         onClick={() => dialog.current?.showModal()}
       >
         <Trash2 size={17} />
@@ -52,7 +54,8 @@ export function DeleteRecording({
       >
         <h2>Delete recording?</h2>
         <p>
-          <strong>{recording.title}</strong> · {recording.id.slice(0, 8)}
+          <strong>{label}</strong>
+          {label === recording.title && " · " + recording.id.slice(0, 8)}
         </p>
         <p>
           This permanently removes the library copy, transcript, corrections and

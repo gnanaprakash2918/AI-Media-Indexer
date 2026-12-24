@@ -1,4 +1,5 @@
 import { useLoad } from "../../api/useLoad";
+import { useRecordingLabel } from "../library/useRecordingLabel";
 import { setCaptions, useCaptions } from "../review/Captions";
 import { getLevel, levels, setLevel } from "../../telemetry";
 import { useState } from "react";
@@ -106,16 +107,6 @@ export function Settings({ api, root }: ToolProps) {
             <Settings2 size={19} /> Workspace
           </h2>
           <p>Preferences are saved in this browser.</p>
-          <label className="setting">
-            Recording layout
-            <select
-              defaultValue={localStorage.getItem("layout") ?? "list"}
-              onChange={(e) => localStorage.setItem("layout", e.target.value)}
-            >
-              <option value="list">List</option>
-              <option value="grid">Grid</option>
-            </select>
-          </label>
           <label className="setting">
             Show captions by default
             <input
@@ -264,10 +255,10 @@ const metrics = {
 };
 function IndexCounts({ api, root }: ToolProps) {
   const [source, select] = useState("");
-  const { value: videos } = useLoad<{ items: { id: string; title: string }[] }>(
-    api,
-    "/videos",
-  );
+  const { value: videos, error: catalogError } = useLoad<{
+    items: { id: string; title: string }[];
+  }>(api, "/videos?view=names");
+  const label = useRecordingLabel(videos?.items);
   const { value, error } = useLoad<Record<string, number>>(
     api,
     source ? "/stats?video_id=" + source : "/stats",
@@ -278,17 +269,23 @@ function IndexCounts({ api, root }: ToolProps) {
         <h2>Index coverage</h2>
         <select
           aria-label="Index coverage source"
+          disabled={!videos}
           value={source}
           onChange={(e) => select(e.target.value)}
         >
           <option value="">All reviewed recordings</option>
           {videos?.items.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.title}
+              {label(item)}
             </option>
           ))}
         </select>
       </div>
+      {catalogError && (
+        <p role="alert">
+          Could not load the recording list. Showing library totals.
+        </p>
+      )}
       {error ? (
         <p role="alert">Unable to load index counts for this selection.</p>
       ) : !value ? (
@@ -305,8 +302,7 @@ function IndexCounts({ api, root }: ToolProps) {
           </dl>
           <p>
             Counts include published evidence in the current index. Face and
-            voice counts describe appearances and turns. The recording selector
-            lists the 100 most recent sources.
+            voice counts describe appearances and turns.
           </p>
           {source && (
             <Link

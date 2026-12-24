@@ -1,4 +1,8 @@
-import { RecordingAccess, RecordingShelf } from "../library/RecordingShelf";
+import {
+  RecordingAccess,
+  RecordingShelf,
+  recordingSummaries,
+} from "../library/RecordingShelf";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { SearchActivity, useSearchActivity } from "./SearchActivity";
 import { useSearchResult, useViewState } from "../../app/ViewHistory";
@@ -193,7 +197,7 @@ export function SearchPage({
   const request = useRef(new AbortController());
   useEffect(() => {
     const controller = new AbortController();
-    api<{ items: Recording[] }>("/videos", {
+    api<{ items: Recording[] }>(recordingSummaries, {
       signal: controller.signal,
     })
       .then(({ items }) => {

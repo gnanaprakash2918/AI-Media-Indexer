@@ -1,5 +1,5 @@
 import { useLoad } from "../../api/useLoad";
-import { RecordingShelf } from "../library/RecordingShelf";
+import { RecordingShelf, recordingSummaries } from "../library/RecordingShelf";
 import { useSearchParams } from "react-router-dom";
 import { useForgetPage, useViewState } from "../../app/ViewHistory";
 import { useEffect, useRef, useState } from "react";
@@ -132,7 +132,7 @@ export function Ask({
   const [busy, wait] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
-  const { value } = useLoad<{ items: Video[] }>(api, "/videos");
+  const { value } = useLoad<{ items: Video[] }>(api, recordingSummaries);
   useEffect(() => {
     if (submitted) void run(submitted, true);
     return () => controller.current?.abort();

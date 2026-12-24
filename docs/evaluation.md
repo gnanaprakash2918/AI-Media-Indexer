@@ -197,6 +197,18 @@ FastAPI TestClient used a local reviewer and the same PostgreSQL fixture in Dock
 
 Each build ran one initial request sequence, ten warm sequences and one separate allocation trace. Database statistics were settled before comparison. An earlier first read after bulk insertion took about 14 seconds with fresh tables. Check PostgreSQL statistics when investigating slow imports. The sample excludes parallel fetches, media bytes, native and database memory, and model inference. It provides no estimate of production concurrency, sustained indexing, accuracy or language coverage. Use the P24, P25 and P35 regression checks for ordering, permissions, replay and connection lifetimes. Timing thresholds are hardware dependent.
 
+### Catalog fields by screen
+
+On 24 December 2026 the [P24 catalog test](../tests/test_p24_library.py) compared three reads of the same rolled-back PostgreSQL fixture. The viewer could search 999 of 1,000 recordings. Four of those 999 had no permitted video poster. The test compares ordered rows, every returned field, the snapshot and the policy epoch against the full response.
+
+| GET /videos | Screens | Compact JSON bytes | SQL statements |
+| --- | --- | ---: | ---: |
+| Default | Dashboard and ingest | 225,730 | 10 |
+| `?view=summary` | Search and recording tools | 172,783 | 10 |
+| `?view=names` | Settings coverage selector | 66,026 | 4 |
+
+Run `uv run pytest -qs tests/test_p24_library.py -k catalog` on a migrated fixture. The counts start at the catalog snapshot and exclude session lookup and HTTP overhead. Sizes use compact JSON with UUIDs rendered as strings, before compression. This fixture has no evidence rows or recovery jobs. The comparison measures data volume, with no latency or concurrent load claim. All three views still return every authorized recording.
+
 ## Search, job history and connection use
 
 The next local Windows comparison starts at `63c02b2`. It uses generated data in isolated PostgreSQL databases and a production web build in Chromium. Each row isolates one operation. The Jobs comparison uses the same candidate query with and without the 021 index.

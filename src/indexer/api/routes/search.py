@@ -58,34 +58,36 @@ v = t.sources.c
 r = t.revisions.c
 pub = t.publications.c
 CATALOG_BATCH = 512
+CatalogView = Literal["full", "summary", "names"]
 
 
 catalog_reader = Depends(read_access("read"))
 
 
 @library.get("/videos")
-async def videos(user=catalog_reader, db=read_db):
+async def videos(user=catalog_reader, db=read_db, *, view: CatalogView = "full"):
     generation = await snapshot(db, user)
-    media = t.renditions.c
     statement = (
-        select(v.id, v.title, r.id.label("revision"), r.duration_ms, media.id.label("asset"))
+        select(v.id, v.title, r.id.label("revision"))
         .select_from(t.sources)
         .join(t.revisions, r.video_id == v.id)
-        .outerjoin(
-            t.renditions,
-            within(t.renditions, user) & (media.revision_id == r.id) & (media.mime == "video/mp4"),
-        )
         .where(latest_revision(user), within(t.sources, user), v.state == "published")
         .order_by(v.created_at.desc(), v.id.desc())
         .execution_options(yield_per=CATALOG_BATCH)
     )
+    if view != "names":
+        media = t.renditions.c
+        statement = statement.add_columns(r.duration_ms, media.id.label("asset")).outerjoin(
+            t.renditions,
+            within(t.renditions, user) & (media.revision_id == r.id) & (media.mime == "video/mp4"),
+        )
     # Dashboard counts, graph context, review tools and search selectors all
     # consume this snapshot. Denials must never mask older, permitted rows.
     items = []
     if generation:
         async with db.stream(statement) as stream:
             async for page in stream.partitions(CATALOG_BATCH):
-                items.extend(await video_page(db, user, page, generation))
+                items.extend(await video_page(db, user, page, generation, view))
     return {
         "items": items,
         "next_cursor": None,
@@ -94,7 +96,7 @@ async def videos(user=catalog_reader, db=read_db):
     }
 
 
-async def video_page(db, user, rows, generation):
+async def video_page(db, user, rows, generation, view: CatalogView):
     items = {}
     allowed = (
         await decide_many(
@@ -103,14 +105,18 @@ async def video_page(db, user, rows, generation):
         if generation
         else set()
     )
-    clip_space = clips.active_space()
-    recovery = await resumable_jobs(db, user, allowed)
+    if view == "names":
+        return [{"id": row.id, "title": row.title} for row in rows if row.revision in allowed]
+    # Only the management screens need job state, reindex eligibility and clips.
+    full = view == "full"
+    clip_space = clips.active_space() if full else None
+    recovery = await resumable_jobs(db, user, allowed) if full else {}
     # The catalog only needs a poster, not the player's full coverage report.
     # Search alone cannot disclose an asset. /media rechecks every byte request.
     candidates = [row.revision for row in rows if row.asset and row.revision in allowed]
     playable = await decide_many(db, user, candidates, ("playback",), generation, user["epoch"])
     rebuildable = set()
-    if user.get("role") == "reviewer" and clips.allowed() and enabled():
+    if full and user.get("role") == "reviewer" and clips.allowed() and enabled():
         rebuildable = await decide_many(
             db, user, candidates, ("process",), generation, user["epoch"]
         )
@@ -122,11 +128,14 @@ async def video_page(db, user, rows, generation):
                 "duration_ms": row.duration_ms,
                 "frame_count": 0,
                 "preview_asset_id": row.asset if row.revision in playable else None,
-                "clip_count": 0 if clip_space and row.asset else None,
-                "can_reindex": row.revision in rebuildable,
-                "resumable": recovery.get(row.revision, []),
                 "cue_count": 0,
             }
+            if full:
+                items[row.revision].update(
+                    clip_count=0 if clip_space and row.asset else None,
+                    can_reindex=row.revision in rebuildable,
+                    resumable=recovery.get(row.revision, []),
+                )
     if items:
         # Use exactly the authorized latest revisions from this page in both
         # aggregates. Do not resolve the latest revision again by video ID.

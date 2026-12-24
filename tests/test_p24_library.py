@@ -1,5 +1,6 @@
 """Recover only current, owner-visible work on the selected revisions."""
 
+import json
 from datetime import timedelta
 from uuid import uuid4
 
@@ -101,13 +102,43 @@ async def test_catalog_previews_batch_permissions_and_require_current_video_play
         )
         queries = []
         event.listen(db.sync_connection, "before_cursor_execute", lambda *args: queries.append(1))
-        items = (await search.videos(viewer, db))["items"]
+        full = await search.videos(viewer, db)
+        items = full["items"]
         assert {item["id"]: item["preview_asset_id"] for item in items} == {
             videos[i]: assets[i] if i >= 4 else None for i in range(size - 1)
         }
         assert [row["id"] for row in items] == sorted(videos[:-1], reverse=True)
         # Snapshot and source stream, then two permissions and two counts per batch.
         assert len(queries) <= 10
+        full_queries = len(queries)
+        queries.clear()
+        names = await search.videos(viewer, db, view="names")
+        assert names == {
+            **full,
+            "items": [{"id": row["id"], "title": row["title"]} for row in items],
+        }
+        # No poster permissions, evidence counts or management queries for names.
+        assert len(queries) <= 4
+        names_queries = len(queries)
+        queries.clear()
+        summary = await search.videos(viewer, db, view="summary")
+        fields = ("id", "title", "duration_ms", "preview_asset_id", "frame_count", "cue_count")
+        assert summary == {
+            **full,
+            "items": [{key: row[key] for key in fields} for row in items],
+        }
+        assert len(queries) <= full_queries
+
+        def size_bytes(result):
+            return len(json.dumps(result, separators=(",", ":"), default=str).encode())
+
+        sizes = [size_bytes(result) for result in (full, summary, names)]
+        print(
+            "Catalog bytes and SQL calls (full, summary, names)",
+            sizes,
+            [full_queries, len(queries), names_queries],
+        )
+        assert sizes[2] * 2 < sizes[0] and sizes[1] < sizes[0]
 
 
 async def test_resume_list_filters_scope_live_workers_and_replaced_failures(monkeypatch):

@@ -3513,6 +3513,21 @@
               "title": "Library Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "enum": [
+                "full",
+                "summary",
+                "names"
+              ],
+              "title": "View",
+              "type": "string"
+            }
           }
         ],
         "responses": {

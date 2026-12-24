@@ -5,6 +5,7 @@ import type { Client } from "../../api/client";
 import { DeleteRecording } from "./DeleteRecording";
 import { Recovery, type Recoverable } from "../jobs/Recovery";
 import { useReindex } from "./useReindex";
+import { useRecordingLabel } from "./useRecordingLabel";
 import { Preview } from "./Preview";
 import "./library.css";
 import { formatElapsed } from "../review/clock";
@@ -34,6 +35,10 @@ interface Video {
 }
 
 const pageSize = 36;
+
+function countLabel(value: number, unit: string) {
+  return value.toLocaleString() + " " + unit + (value === 1 ? "" : "s");
+}
 
 function formatLabel(title: string) {
   const extension = title.match(/\.(mp4|m4v|mov|mkv|webm|mp3|m4a|wav)$/i);
@@ -72,14 +77,33 @@ export function Recordings({
   ingest = false,
   onCount,
 }: LibraryProps & { ingest?: boolean; onCount?: (count: number) => void }) {
-  const [list, setList] = useViewState(
-    "Home.list",
-    () => localStorage.getItem("layout") !== "grid",
-  );
+  const [list, setList] = useViewState("Home.list", () => {
+    try {
+      return localStorage.getItem("layout") !== "grid";
+    } catch {
+      return true;
+    }
+  });
+  function chooseLayout(nextList: boolean) {
+    setList(nextList);
+    try {
+      // Only explicit choices change the default. Back restores its own layout.
+      localStorage.setItem("layout", nextList ? "list" : "grid");
+    } catch {
+      // The current view still works when browser preferences are blocked.
+    }
+  }
   const [rows, setRows] = useState<Video[]>();
+  const label = useRecordingLabel(rows);
   const { start, busy, error } = useReindex(api, root);
   const [filter, setFilter] = useViewState("Home.filter", "");
   const [evidence, setEvidence] = useViewState("Home.evidence", "");
+  const [resumeOnly, setResumeOnly] = useViewState("Home.resumeOnly", false);
+  const recoverable = useMemo(
+    () => rows?.filter((row) => row.resumable?.length) ?? [],
+    [rows],
+  );
+  const filtering = !!(filter || evidence || resumeOnly);
   const [page, setPage] = useViewState("Home.page", 0);
   const heading = useRef<HTMLHeadingElement>(null);
   const [failed, setFailed] = useState(false);
@@ -100,15 +124,16 @@ export function Recordings({
     return () => cancel.abort();
   }, [api, attempt, snapshot, onCount]);
   const filtered = useMemo(() => {
-    if (!rows || (!filter && !evidence)) return rows;
+    const candidates = resumeOnly && rows ? recoverable : rows;
+    if (!candidates || (!filter && !evidence)) return candidates;
     const query = filter.toLowerCase();
-    return rows.filter((v) => {
+    return candidates.filter((v) => {
       if (evidence === "frames" && !v.frame_count) return false;
       if (evidence === "clips" && !v.clip_count) return false;
       if (evidence === "transcript" && !v.cue_count) return false;
       return !query || v.title.toLowerCase().includes(query);
     });
-  }, [rows, filter, evidence]);
+  }, [rows, filter, evidence, resumeOnly, recoverable]);
   const totals = useMemo(() => {
     let duration = 0,
       frames = 0;
@@ -160,9 +185,7 @@ export function Recordings({
             <FileVideo />
             <div>
               <small>
-                {filter || evidence
-                  ? "Matching recordings"
-                  : "Total recordings"}
+                {filtering ? "Matching recordings" : "Total recordings"}
               </small>
               <b>{count.toLocaleString()}</b>
             </div>
@@ -188,6 +211,17 @@ export function Recordings({
           {ingest ? "Library recordings" : "Recordings"}
           {ingest && rows && !failed ? " (" + rows.length + ")" : ""}
         </h2>
+        {(resumeOnly || recoverable.length > 0) && (
+          <button
+            aria-pressed={resumeOnly}
+            onClick={() => {
+              setResumeOnly(!resumeOnly);
+              setPage(0);
+            }}
+          >
+            Can resume ({recoverable.length.toLocaleString()})
+          </button>
+        )}
         <label className="filter end">
           <Search size={16} />
           <input
@@ -218,14 +252,14 @@ export function Recordings({
           <button
             aria-label="Grid view"
             aria-pressed={!list}
-            onClick={() => setList(false)}
+            onClick={() => chooseLayout(false)}
           >
             <LayoutGrid size={17} />
           </button>
           <button
             aria-label="List view"
             aria-pressed={list}
-            onClick={() => setList(true)}
+            onClick={() => chooseLayout(true)}
           >
             <List size={17} />
           </button>
@@ -241,37 +275,29 @@ export function Recordings({
       ) : filtered.length === 0 ? (
         <div className="empty-library">
           <Film size={40} />
-          <h2>
-            {filter || evidence
-              ? "No matching recordings"
-              : "No recordings yet"}
-          </h2>
-          {filter || evidence ? (
+          <h2>{filtering ? "No matching recordings" : "No recordings yet"}</h2>
+          {filtering ? (
             <button
               onClick={() => {
                 setFilter("");
                 setEvidence("");
+                setResumeOnly(false);
                 setPage(0);
               }}
             >
               Clear filter
             </button>
           ) : canImport ? (
-            <>
-              <p>
-                Add an audio or video recording to start your library. Subtitles
-                are optional.
-              </p>
-              <small>Choose Ingest media to start.</small>
-            </>
+            <p>
+              Use Ingest media to add audio or video. Subtitles are optional.
+            </p>
           ) : (
             <p>Reviewed recordings will appear here.</p>
           )}
         </div>
       ) : (
         <>
-          {controls ||
-            ((filter || evidence) && <p role="status">{count} shown</p>)}
+          {controls || (filtering && <p role="status">{count} shown</p>)}
           {error && <p role="alert">{error}</p>}
           <div className={list ? "recordings rows" : "recordings cards"}>
             {filtered.slice(startAt, startAt + pageSize).map((v) => (
@@ -288,13 +314,13 @@ export function Recordings({
                       at={Math.floor(v.duration_ms / 2)}
                     />
                     <div className="info">
-                      <h2 dir="auto">{v.title}</h2>
+                      <h2 dir="auto">{label(v)}</h2>
                       <small>
                         {formatLabel(v.title)}
-                        {v.frame_count ?? 0} frames ·{" "}
+                        {countLabel(v.frame_count ?? 0, "frame")} ·{" "}
                         {v.clip_count != null &&
-                          v.clip_count.toLocaleString() + " clips · "}
-                        {v.cue_count ?? 0} cues
+                          countLabel(v.clip_count, "clip") + " · "}
+                        {countLabel(v.cue_count ?? 0, "cue")}
                       </small>
                     </div>
                     <small className="timecode">
@@ -314,7 +340,7 @@ export function Recordings({
                     <button
                       type="button"
                       className="reindex-video"
-                      aria-label={"Reindex video " + v.title}
+                      aria-label={"Reindex video " + label(v)}
                       title="Reindex video and keep transcript corrections"
                       disabled={!!busy}
                       onClick={() => start(v.id, "all")}
@@ -324,14 +350,19 @@ export function Recordings({
                     </button>
                   )}
                   {onDelete && (
-                    <DeleteRecording api={api} recording={v} done={onDelete} />
+                    <DeleteRecording
+                      api={api}
+                      recording={v}
+                      label={label(v)}
+                      done={onDelete}
+                    />
                   )}
                 </div>
                 <Recovery
                   api={api}
                   root={root}
                   jobs={v.resumable}
-                  title={v.title}
+                  title={label(v)}
                 />
               </div>
             ))}
