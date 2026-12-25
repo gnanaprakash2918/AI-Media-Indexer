@@ -141,6 +141,7 @@ class AgentResult(TypedDict):
     steps: list[AgentStep]
     limitations: list[str]
     items: list[AgentHit]
+    alternatives: NotRequired[list[AgentHit]]
     state: Literal["grounded", "matches", "insufficient"]
     answer: AgentAnswer | None
 
@@ -158,6 +159,38 @@ async def has_named_track(db, user, subject, ids):
         if found["items"]:
             return True
     return False
+
+
+def visual_results(result: AgentResult, limit: int):
+    """Keep inspected matches separate from suggestions and explicit rejections."""
+    answer = result["answer"]
+    verified, unchecked, declined = [], [], []
+    for hit in result["items"]:
+        if hit["channel"] != "frame" or hit.get("score", 0) <= 0:
+            continue
+        reason = hit["explanation"]["reason"]
+        if answer and reason in ("verified_image", "verified_motion"):
+            verified.append(hit)
+        elif reason == "declined":
+            declined.append(hit)
+        else:
+            unchecked.append(hit)
+    if answer:
+        verified.sort(key=lambda hit: hit["reference"] != answer["citation"])
+        if not verified or verified[0]["reference"] != answer["citation"]:
+            raise HTTPException(409)
+        answer["citation"] = 1
+    elif declined or not unchecked or any(s["tool"] == "verify" for s in result["steps"]):
+        result["state"] = "insufficient"
+    # If no clip passed, leave uninspected suggestions directly playable.
+    # An explicitly rejected frame can only appear in the review list.
+    page = (verified + unchecked + declined)[:limit]
+    for i, hit in enumerate(page, 1):
+        hit["reference"] = i
+    count = len(verified or unchecked)
+    result["items"] = page[:count]
+    if page[count:]:
+        result["alternatives"] = page[count:]
 
 
 async def accurate_search(body, request, user, db, progress, subject, capture=None):
@@ -180,33 +213,19 @@ async def accurate_search(body, request, user, db, progress, subject, capture=No
     # /agent/query before anything reaches the event stream or result cache.
     result = _public_result.validate_python(reviewed_result)
     answer = result["answer"]
-    if answer:
+    if result["strategy"] == "visual":
+        visual_results(result, body.limit)
+    elif answer:
         cited = next(hit for hit in result["items"] if hit["reference"] == answer["citation"])
-        # Only the citation supports the answer. Other visual suggestions
-        # keep their individual verdicts. Pairs still need their own checks.
         others = [
             hit
             for hit in result["items"]
-            if hit is not cited
-            and (
-                hit["explanation"]["reason"] == "verified_pair"
-                or result["strategy"] == "visual"
-                and hit["channel"] == "frame"
-                and hit.get("score", 0) > 0
-            )
+            if hit is not cited and hit["explanation"]["reason"] == "verified_pair"
         ]
         result["items"] = [cited, *others][: body.limit]
         for i, hit in enumerate(result["items"], 1):
             hit["reference"] = i
         answer["citation"] = 1
-    elif result["strategy"] == "visual":
-        # An unsupported description is not a reason to hide the original
-        # authorized frames. Retain the actual verdict on each candidate.
-        result["items"] = [
-            hit for hit in result["items"] if hit["channel"] == "frame" and hit.get("score", 0) > 0
-        ][: body.limit]
-        if not result["items"] or any(s["tool"] == "verify" for s in result["steps"]):
-            result["state"] = "insufficient"
     else:
         verified = any(s["tool"] == "verify" for s in result["steps"])
         result["items"] = [
@@ -930,7 +949,14 @@ def response(action, steps, missing, hits, *, answer=None, kind=None, citation=N
                 reference=i,
                 explanation=explain.final(
                     item,
-                    cited=bool(answer and (citation == i or item.get("_verified_pair"))),
+                    cited=bool(
+                        answer
+                        and (
+                            citation == i
+                            or item.get("_verified_pair")
+                            or item.get("_verified_visual")
+                        )
+                    ),
                     literal=action.tool == "literal",
                 ),
             )
@@ -1060,7 +1086,8 @@ async def run_agent(body, request, user, db, model):
         await renew(db, request, user, generation)
         return response(action, steps, missing, hits)
     quote = None
-    verified_pairs: list[tuple[int, str]] = []
+    verified: list[tuple[int, str]] = []
+    check_individually = bool(pair_scene or (visual_search and scene))
     visual_motion = bool(action.tool == "visual" and scene and MOTION.search(scene))
     original = {(h["video_id"], h["frame_ms"]): h for h in hits} if visual_search else {}
     hits = hits[:9]
@@ -1096,22 +1123,36 @@ async def run_agent(body, request, user, db, model):
             report(body, "agent_verify")
             declined: set[int] = set()
             try:
-                if pair_scene:
+                if check_individually:
                     limit = body.limit if isinstance(body, SearchQuestion) else 1
+                    target = (
+                        "both people outlined in magenta " + pair_scene if pair_scene else scene
+                    )
+                    confirmed_events = set()
                     async with asyncio.timeout_at(review_deadline):
                         for entry in entries:
-                            if motion:
+                            candidate = hits[entry["id"] - 1]
+                            event = candidate["video_id"], candidate.get("_event")
+                            if event in confirmed_events:
+                                missing.add("limited")
+                                continue
+                            if motion or visual_motion:
                                 match = await evaluate_action(
-                                    model, pair_scene, [entry], declined, prompts=pair_v1
+                                    model,
+                                    scene,
+                                    [entry],
+                                    declined,
+                                    prompts=pair_v1 if pair_scene else motion_v1,
                                 )
                             else:
-                                target = "both people outlined in magenta " + pair_scene
                                 match = await evaluate(
                                     model, target, [entry], target, declined=declined
                                 )
                             if match:
-                                verified_pairs.append(match)
-                                if len(verified_pairs) >= limit:
+                                verified.append(match)
+                                if event[1] is not None:
+                                    confirmed_events.add(event)
+                                if len(verified) >= limit:
                                     break
                 elif visual_motion:
                     async with asyncio.timeout_at(review_deadline):
@@ -1136,14 +1177,14 @@ async def run_agent(body, request, user, db, model):
                     prior := original.get((rejected["video_id"], rejected["frame_ms"]))
                 ):
                     prior["_declined"] = True
-            if verified_pairs:
-                quote = verified_pairs[0]
+            if verified:
+                quote = verified[0]
             if can_generate or quote or declined:
-                checked = len(declined) + len(verified_pairs) if pair_scene else len(entries)
-                if visual_motion:
+                checked = len(declined) + len(verified) if check_individually else len(entries)
+                if visual_motion and not check_individually:
                     checked = len(declined) + int(bool(quote))
                 elif (
-                    not pair_scene
+                    not check_individually
                     and scene
                     and quote
                     and hits[quote[0] - 1].get("frame_ms") is not None
@@ -1211,15 +1252,25 @@ async def run_agent(body, request, user, db, model):
                     fresh, user, hits, sources, inspected, motion, max_clips=max_clips
                 )
             steps.append({"tool": "retrieve", "count": len(more)})
-    if original:
-        # A rewrite may have displaced the best original matches. Move only
-        # the actual citation ahead of them, then recheck the complete list.
+    if visual_search:
+        # A retry has its own references. Resolve every independent verdict
+        # before restoring the original, scoped candidates for manual review.
         if quote:
-            cited = hits[quote[0] - 1]
-            original.pop((cited["video_id"], cited["frame_ms"]), None)
-            hits = [cited, *original.values()]
+            confirmed = []
+            for index, description in verified or [quote]:
+                cited = hits[index - 1]
+                original.pop((cited["video_id"], cited["frame_ms"]), None)
+                confirmed.append(
+                    dict(
+                        cited,
+                        _verified_visual=True,
+                        _verified_motion=visual_motion,
+                        excerpt=description,
+                    )
+                )
+            hits = [*confirmed, *original.values()]
             quote = 1, quote[1]
-        else:
+        elif original:
             hits = list(original.values())
     async with engine.begin() as fresh:
         await renew(fresh, request, user, generation)
@@ -1232,7 +1283,7 @@ async def run_agent(body, request, user, db, model):
             if pair_scene:
                 hits = [
                     dict(hits[index - 1], _verified_pair=True, excerpt=description)
-                    for index, description in verified_pairs
+                    for index, description in verified
                 ]
                 ref = 1
             if "frame_ms" not in selected:

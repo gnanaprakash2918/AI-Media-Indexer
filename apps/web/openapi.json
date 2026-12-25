@@ -176,6 +176,13 @@
       },
       "AgentResult": {
         "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/AgentHit"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
           "answer": {
             "anyOf": [
               {

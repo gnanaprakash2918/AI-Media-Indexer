@@ -132,6 +132,8 @@ async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
         model = scripted(
             '{"match":true,"description":"Women walk beneath an umbrella."}',
             '{"supported":true}',
+            '{"match":false,"description":""}',
+            '{"match":false,"description":""}',
         )
     else:
         rejected = ['{"match":false,"description":""}'] * 3
@@ -156,19 +158,144 @@ async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
         for call in ranking.await_args_list
     )
     assert transcript.await_args.args[0].filters == filters
-    assert [h["frame_ms"] for h in result["items"]] == [16000, 8000, *range(24000, 97000, 8000)]
-    assert result["items"][0]["explanation"]["rerank"]["vision"] == 0.95
-    assert all(h["explanation"]["confidence"] <= 1 for h in result["items"][1:])
+    available = result["items"] + result["alternatives"]
+    assert sorted(h["frame_ms"] for h in available) == list(range(8000, 97000, 8000))
+    leader = next(h for h in available if h["frame_ms"] == 16000)
+    assert leader["explanation"]["rerank"]["vision"] == 0.95
+    assert all(h["explanation"]["confidence"] <= 1 for h in result["alternatives"])
     assert (
         len(agent.hydrate.await_args.args[3]) == 12 and agent.hydrate.await_args.kwargs["recheck"]
     )
     if supported:
         assert result["answer"]["citation"] == 1
+        assert [h["frame_ms"] for h in result["items"]] == [16000]
         assert result["items"][0]["explanation"]["confidence"] == 3
+        assert [h["frame_ms"] for h in result["alternatives"][-2:]] == [8000, 24000]
     else:
         assert result["answer"] is None and result["state"] == "insufficient"
-        assert [h["explanation"]["reason"] for h in result["items"][:6]] == ["declined"] * 6
-        assert result["items"][6]["explanation"]["reason"] == "similar"
+        assert [h["explanation"]["reason"] for h in result["alternatives"]] == ["declined"] * 6
+        assert [h["explanation"]["reason"] for h in result["items"]] == ["similar"] * 6
+
+
+@pytest.mark.parametrize("motion", [True, False])
+@pytest.mark.parametrize("timeout", [True, False])
+async def test_accurate_visual_uses_each_verdict_and_preserves_completed_checks(
+    monkeypatch, harness, motion, timeout
+):
+    from indexer.api.routes.search import Search
+
+    video = uuid4()
+    query = "people walking along the pier" if motion else "people wearing blue jackets"
+    raw = [
+        {
+            "video_id": video,
+            "title": "Pier",
+            "channel": "frame",
+            "start_ms": at,
+            "frame_ms": at,
+            "end_ms": at + 1000,
+            "score": score,
+            "_supports": [],
+            "_event": (at, at + 1000),
+            "explanation": explain.similarity({"start_ms": at, "score": score}),
+        }
+        for at, score in [(500, 0.99), (2500, 0.7), (4500, 0.5), (6500, 0.4)]
+    ]
+    monkeypatch.setattr(agent, "ranked_visual", AsyncMock(return_value=(raw, set())))
+    monkeypatch.setattr(agent, "frame_image", lambda _, at: str(at))
+    monkeypatch.setattr(agent, "motion_images", lambda _, at, bounds: [str(at)] * 3)
+    agent.hydrate.return_value = {video: object()}
+    model = scripted(
+        '{"match":false,"description":""}',
+        '{"match":true,"description":"A couple on the pier."}',
+        '{"supported":true}',
+        TimeoutError() if timeout else '{"match":true,"description":"A second group."}',
+        '{"supported":true}',
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    result = (
+        await agent.accurate_search(
+            Search(query=query, mode="accurate", rerank=False),
+            SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+            {"epoch": 1},
+            harness,
+            lambda _: None,
+            None,
+        )
+    )["agent"]
+    verified = result["items"]
+    assert [hit["frame_ms"] for hit in verified] == ([2500] if timeout else [2500, 4500])
+    assert result["answer"] == {"citation": 1, "text": "A couple on the pier.", "kind": "visual"}
+    assert all(
+        h["explanation"]["reason"] == ("verified_motion" if motion else "verified_image")
+        for h in verified
+    )
+    assert ("verifier" in result["limitations"]) == timeout
+    assert [h["frame_ms"] for h in result["alternatives"]] == (
+        [4500, 6500, 500] if timeout else [6500, 500]
+    )
+    assert result["alternatives"][-1]["explanation"]["reason"] == "declined"
+    assert result["steps"][-1]["count"] == (2 if timeout else 3)
+    if not timeout:
+        assert verified[1]["excerpt"] == "A second group."
+    all_hits = verified + result["alternatives"]
+    assert [h["reference"] for h in all_hits] == [1, 2, 3, 4]
+    assert not any("_event" in h or "_supports" in h for h in all_hits)
+    assert agent.hydrate.await_args.kwargs == {"recheck": True}
+
+
+async def test_accurate_retry_keeps_distinct_confirmed_events_and_rechecks_new_ticks(
+    monkeypatch, harness
+):
+    from indexer.api.routes.search import Search
+
+    video = uuid4()
+
+    def hit(tick, event):
+        return {
+            "video_id": video,
+            "title": "Test",
+            "channel": "frame",
+            "start_ms": tick,
+            "frame_ms": tick,
+            "end_ms": tick + 1000,
+            "score": 0.8,
+            "_event": event,
+            "explanation": explain.similarity({"start_ms": tick, "score": 0.8}),
+        }
+
+    original = hit(0, (0, 1000))
+    extra = [hit(1000, (1000, 4000)), hit(2500, (1000, 4000)), hit(4000, (4000, 5000))]
+    monkeypatch.setattr(agent, "ranked_visual", AsyncMock(return_value=([original], set())))
+    monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=(extra, set())))
+    monkeypatch.setattr(agent, "frame_image", lambda _, tick: str(tick))
+    agent.hydrate.return_value = {video: object()}
+    model = scripted(
+        '{"match":false,"description":""}',
+        '{"rewrite":"sky blue jackets","channel":"frame"}',
+        '{"match":true,"description":"First group."}',
+        '{"supported":true}',
+        '{"match":true,"description":"Second group."}',
+        '{"supported":true}',
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    result = (
+        await agent.accurate_search(
+            Search(query="people wearing blue jackets", mode="accurate", rerank=False),
+            SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+            {"epoch": 1},
+            harness,
+            lambda _: None,
+            None,
+        )
+    )["agent"]
+    assert [h["frame_ms"] for h in result["items"]] == [1000, 4000]
+    assert result["answer"]["text"] == "First group."
+    assert [h["frame_ms"] for h in result["alternatives"]] == [0]
+    assert result["alternatives"][0]["explanation"]["reason"] == "declined"
+    assert [s["count"] for s in result["steps"] if s["tool"] == "verify"] == [1, 2]
+    assert [h["frame_ms"] for h in agent.hydrate.await_args.args[3]] == [1000, 4000, 0]
+    assert agent.hydrate.await_args.kwargs == {"recheck": True}
 
 
 @pytest.mark.parametrize("supported", [True, False])
@@ -231,8 +358,8 @@ async def test_accurate_walking_checks_motion_and_retains_original_candidates(
         if call.args[2]:
             assert [x["image"] for x in call.args[2]] == ["early", "anchor", "late"]
             assert query in call.args[1]
-    assert len(result["items"]) == 1
-    hit = result["items"][0]
+    assert len(result["items"]) == int(supported)
+    (hit,) = result["items"] if supported else result["alternatives"]
     assert hit["frame_ms"] == 4000 and "_declined" not in hit
     assert agent.hydrate.await_args.kwargs == {"recheck": True}
     if supported:

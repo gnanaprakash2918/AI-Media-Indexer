@@ -1249,6 +1249,8 @@ export interface components {
         };
         /** AgentResult */
         AgentResult: {
+            /** Alternatives */
+            alternatives?: components["schemas"]["AgentHit"][];
             answer: components["schemas"]["AgentAnswer"] | null;
             /** Items */
             items: components["schemas"]["AgentHit"][];
