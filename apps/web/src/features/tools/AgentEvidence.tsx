@@ -144,6 +144,37 @@ function describe(step: Step, strategy: string) {
   return tools[step.result ?? ""] ?? "Reviewed";
 }
 
+function sceneGroups(result: Result) {
+  // Handle responses from before the separate alternatives list as well.
+  // Keep each confirmed event visible, even if another cut is close by.
+  const confirmed: Hit[] = [];
+  const pending: Hit[] = [];
+  const failed: Hit[] = [];
+  for (const h of [...result.items, ...(result.alternatives ?? [])]) {
+    const reason = h.explanation.reason;
+    if (
+      result.answer &&
+      (h.reference === result.answer.citation ||
+        reason === "verified_motion" ||
+        reason === "verified_image")
+    ) {
+      confirmed.push(h);
+    } else if (reason === "declined") failed.push(h);
+    else pending.push(h);
+  }
+  const unchecked = groupFrames(pending);
+  const declined = groupFrames(failed);
+  return {
+    primary: confirmed.length
+      ? confirmed
+      : unchecked.length
+        ? unchecked
+        : declined,
+    unchecked: confirmed.length ? unchecked : [],
+    declined: confirmed.length || unchecked.length ? declined : [],
+  };
+}
+
 export function AgentEvidence({
   api,
   root,
@@ -162,14 +193,15 @@ export function AgentEvidence({
   const answer = result.answer;
   const visual = result.strategy === "visual";
   const unverifiedVisual = visual && !answer;
-  // The server has already compared these frames. A declined candidate and
-  // an unchecked one must keep their relative order in the original search.
-  const hits = visual
-    ? groupFrames(
-        result.items,
-        (h) => h.channel === "frame" && h.reference !== answer?.citation,
-      )
-    : ranked(result.items);
+  const review = visual && reviewFast ? sceneGroups(result) : null;
+  const hits =
+    review?.primary ??
+    (visual
+      ? groupFrames(
+          result.items,
+          (h) => h.channel === "frame" && h.reference !== answer?.citation,
+        )
+      : ranked(result.items));
   const citation = answer && hits.find((h) => h.reference === answer.citation);
   const ordered = citation
     ? [citation, ...hits.filter((h) => h !== citation)]
@@ -219,8 +251,9 @@ export function AgentEvidence({
         </div>
       ) : unverifiedVisual && hits.length ? (
         <p role="status">
-          The scene is unconfirmed. Review these clips in the original visual
-          search order.
+          {review && hits.every((h) => h.explanation.reason === "declined")
+            ? "No clip passed the check. You can still play the clips below."
+            : "These clips are suggestions. The requested scene is unconfirmed."}
         </p>
       ) : unverifiedAction ? (
         <p role="status">
@@ -265,79 +298,101 @@ export function AgentEvidence({
         <h3>
           {unverifiedVisual
             ? "Unverified clips"
-            : checkedPair && citation && hits.length > 1
+            : (checkedPair || review) && citation && hits.length > 1
               ? "Verified clips"
               : citation
                 ? "Cited clip"
                 : "Candidate clips"}
         </h3>
       )}
-      {ordered.map((h, i) => (
-        <section key={h.reference} className="agent-hit">
-          {i === 1 && citation && !checkedPair && (
-            <h3>{visual ? "Unverified clips" : "Other candidates"}</h3>
-          )}
-          <ClipLink
-            hit={h}
-            api={api}
-            channel={clipChannel(h)}
-            to={moment(root, h.video_id, matchAt(h))}
-            aria-label={"Review source " + h.reference}
-          >
-            <Preview api={api} video={h.video_id} at={matchAt(h)} />
-            <div>
-              <small>
-                [{h.reference}] {channels[h.channel] ?? h.channel} ·{" "}
-                <time>{formatElapsed(matchAt(h))}</time>
-              </small>
-              <b dir="auto">{h.title}</b>
-              {h.first ? (
-                <p dir="auto">
-                  {h.first.label} → {h.then?.label}
-                </p>
-              ) : (
-                <p dir="auto">{h.excerpt ?? h.label}</p>
-              )}
-            </div>
-          </ClipLink>
-          <TrackIdentity
-            kind={h.channel}
-            id={h.track_id}
-            group={h.group_id}
-            video={h.video_id}
-            original={h.original}
-          />
-          <MomentTracks
-            key={h.video_id + "/" + matchAt(h)}
-            api={api}
-            root={root}
-            hit={h}
-          />
-          <EvidenceScore
-            info={h.explanation}
-            label={h === citation ? "Why this answer" : "Why this clip"}
-            link={(ms) => moment(root, h.video_id, ms)}
-          />
-          <div className="row">
-            <Clip api={api} hit={h} channel={clipChannel(h)} />
-            {ask && h.cue_id && (
-              <>
-                <button onClick={() => ask(h, "previous")}>
-                  Previous line
-                </button>
-                <button onClick={() => ask(h, "next")}>Next line</button>
-              </>
-            )}
-            {follow && (
-              <button onClick={() => follow(h.video_id)}>
-                Ask about this recording
-              </button>
-            )}
-          </div>
-        </section>
-      ))}
+      {ordered.map(renderClip)}
+      {!!review?.unchecked.length && (
+        <details className="weaker-results">
+          <summary>
+            {review.unchecked.length} unchecked{" "}
+            {review.unchecked.length === 1 ? "clip" : "clips"}
+          </summary>
+          <p>These clips looked similar and still need review.</p>
+          {review.unchecked.map(renderClip)}
+        </details>
+      )}
+      {!!review?.declined.length && (
+        <details className="weaker-results">
+          <summary>
+            {review.declined.length}{" "}
+            {review.declined.length === 1 ? "clip" : "clips"} failed the check
+          </summary>
+          <p>The model could not confirm the requested scene in these clips.</p>
+          {review.declined.map(renderClip)}
+        </details>
+      )}
     </article>
   );
+
+  function renderClip(h: Hit, i: number) {
+    return (
+      <section key={h.reference} className="agent-hit">
+        {i === 1 && citation && !checkedPair && !review && (
+          <h3>{visual ? "Unverified clips" : "Other candidates"}</h3>
+        )}
+        <ClipLink
+          hit={h}
+          api={api}
+          channel={clipChannel(h)}
+          to={moment(root, h.video_id, matchAt(h))}
+          aria-label={"Review source " + h.reference}
+        >
+          <Preview api={api} video={h.video_id} at={matchAt(h)} />
+          <div>
+            <small>
+              [{h.reference}] {channels[h.channel] ?? h.channel} ·{" "}
+              <time>{formatElapsed(matchAt(h))}</time>
+            </small>
+            <b dir="auto">{h.title}</b>
+            {h.first ? (
+              <p dir="auto">
+                {h.first.label} → {h.then?.label}
+              </p>
+            ) : !review || h !== citation || h.excerpt !== answer?.text ? (
+              <p dir="auto">{h.excerpt ?? h.label}</p>
+            ) : null}
+          </div>
+        </ClipLink>
+        <TrackIdentity
+          kind={h.channel}
+          id={h.track_id}
+          group={h.group_id}
+          video={h.video_id}
+          original={h.original}
+        />
+        <MomentTracks
+          key={h.video_id + "/" + matchAt(h)}
+          api={api}
+          root={root}
+          hit={h}
+        />
+        <EvidenceScore
+          info={h.explanation}
+          label={h === citation ? "Why this answer" : "Why this clip"}
+          link={(ms) => moment(root, h.video_id, ms)}
+        />
+        <div className="row">
+          <Clip api={api} hit={h} channel={clipChannel(h)} />
+          {ask && h.cue_id && (
+            <>
+              <button onClick={() => ask(h, "previous")}>Previous line</button>
+              <button onClick={() => ask(h, "next")}>Next line</button>
+            </>
+          )}
+          {follow && (
+            <button onClick={() => follow(h.video_id)}>
+              Ask about this recording
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 }
 
 function clipChannel(h: Hit) {

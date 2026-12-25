@@ -67,6 +67,9 @@
   padding-top: 1rem;
   border-top: 1px solid var(--line);
 }
+.agent-response > .weaker-results {
+  margin-top: 0;
+}
 .moment-tracks {
   margin-block: 0.5rem;
   font-size: 0.82rem;

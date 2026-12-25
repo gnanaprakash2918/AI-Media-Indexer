@@ -628,7 +628,7 @@ test("Accurate runs inside All media and never broadens a missing face pair", as
   await expect(page.getByLabel("Answer and sources")).toHaveCount(0);
 });
 
-test("Accurate retains unconfirmed visual matches in search order and offers Fast review", async ({
+test("Accurate separates verified scenes, unchecked suggestions and declined clips", async ({
   page,
 }) => {
   await enter(page);
@@ -642,6 +642,41 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
   const words = "women walking under an umbrella";
   const query = page.getByRole("searchbox", { name: "Search subtitles" });
   let verified = false;
+  let declinedOnly = false;
+  const clips = (times: number[], offset: number, reason: string) =>
+    times.map((at, i) => ({
+      video_id,
+      reference: offset + i + 1,
+      title: "lantern.mp4",
+      start_ms: at,
+      frame_ms: at,
+      match_end_ms: at,
+      clip_start_ms: Math.max(at - 2000, 0),
+      end_ms: Math.min(14000, at + 4000),
+      channel: "frame",
+      tracks:
+        at === 6000
+          ? [
+              { kind: "face", label: "River", start_ms: 5510, end_ms: 8100 },
+              { kind: "voice", label: "Sage", start_ms: 5000, end_ms: 7900 },
+              {
+                kind: "sound",
+                label: "Footsteps",
+                start_ms: 5860,
+                end_ms: 6200,
+              },
+            ]
+          : undefined,
+      explanation: {
+        confidence:
+          reason === "verified_motion" ? 3 : reason === "declined" ? 0 : 1,
+        score: 1 - i / 10,
+        metric: "similarity",
+        reason,
+        votes: [],
+        signals: [],
+      },
+    }));
   await page.route("**/search", (route) =>
     route.fulfill({
       json: {
@@ -663,58 +698,20 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
             {
               tool: "verify",
               result: verified ? "supported" : "insufficient",
-              count: verified ? 2 : 1,
+              count: verified ? 3 : 1,
             },
           ],
-          items: (verified ? [12000, 6000, 10000, 0] : [6000, 10000, 0]).map(
-            (at, i) => ({
-              video_id,
-              reference: i + 1,
-              title: "lantern.mp4",
-              start_ms: at,
-              frame_ms: at,
-              match_end_ms: at,
-              clip_start_ms: Math.max(at - 2000, 0),
-              end_ms: Math.min(14000, at + 4000),
-              channel: "frame",
-              tracks:
-                at === 6000
-                  ? [
-                      {
-                        kind: "face",
-                        label: "River",
-                        start_ms: 5510,
-                        end_ms: 8100,
-                      },
-                      {
-                        kind: "voice",
-                        label: "Sage",
-                        start_ms: 5000,
-                        end_ms: 7900,
-                      },
-                      {
-                        kind: "sound",
-                        label: "Footsteps",
-                        start_ms: 5860,
-                        end_ms: 6200,
-                      },
-                    ]
-                  : undefined,
-              explanation: {
-                confidence: at === 12000 ? 3 : at === 6000 ? 0 : 1,
-                score: 1 - i / 10,
-                metric: "similarity",
-                reason:
-                  at === 12000
-                    ? "verified_motion"
-                    : at === 6000
-                      ? "declined"
-                      : "similar",
-                votes: [],
-                signals: [],
-              },
-            }),
-          ),
+          items: declinedOnly
+            ? []
+            : verified
+              ? clips([12000, 10000], 0, "verified_motion")
+              : clips([10000, 0], 0, "similar"),
+          alternatives: declinedOnly
+            ? clips([6000], 0, "declined")
+            : [
+                ...(verified ? clips([0], 2, "similar") : []),
+                ...clips([6000], verified ? 3 : 2, "declined"),
+              ],
         },
       },
     }),
@@ -723,6 +720,11 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
   await query.press("Enter");
   const panel = page.getByRole("article", { name: "Answer and sources" });
   await expect(panel).toContainText("Unverified clips");
+  await expect(panel.locator(".agent-hit:visible time")).toHaveText([
+    "00:00:10.000",
+    "00:00:00.000",
+  ]);
+  await panel.getByText("1 clip failed the check", { exact: true }).click();
   const context = panel.getByLabel("Tracks at this moment");
   await expect(context).toHaveCount(1);
   await expect(context).toContainText("Face River");
@@ -739,43 +741,46 @@ test("Accurate retains unconfirmed visual matches in search order and offers Fas
     player.getByRole("link", { name: "Open recording" }),
   ).toHaveAttribute("href", /review\?at=5860$/);
   await player.getByRole("button", { name: "Close clip" }).click();
-  await expect(panel.locator(".agent-hit time")).toHaveText([
-    "00:00:06.000",
-    "00:00:00.000",
-  ]);
   await expect(
-    panel.getByRole("button", { name: /Play clip/ }).first(),
-  ).toContainText("00:00:01.000 – 00:00:14.000");
+    panel.getByRole("button", { name: /Play clip/ }).last(),
+  ).toContainText("00:00:01.000 – 00:00:11.000");
   await expect(
     panel.getByRole("button", { name: "Review unverified clips in Fast" }),
   ).toBeVisible();
   verified = true;
   await query.press("Enter");
   await expect(
-    panel.getByRole("heading", { name: "Cited clip" }),
+    panel.getByRole("heading", { name: "Verified clips" }),
   ).toBeVisible();
-  await expect(panel.locator(".agent-hit time")).toHaveText([
+  await expect(panel.locator(".agent-hit:visible time")).toHaveText([
     "00:00:12.000",
-    "00:00:06.000",
-    "00:00:00.000",
+    "00:00:10.000",
   ]);
-  await expect(panel.locator(".agent-hit .evidence-level")).toHaveText([
+  await expect(panel.locator(".agent-hit:visible .evidence-level")).toHaveText([
     "Source checked",
-    "Unsupported",
-    "Suggested",
+    "Source checked",
   ]);
+  await panel.getByText("1 unchecked clip", { exact: true }).click();
+  await expect(panel.getByText("Suggested", { exact: true })).toBeVisible();
+  await panel.getByText("1 clip failed the check", { exact: true }).click();
+  await expect(panel.getByText("Unsupported", { exact: true })).toBeVisible();
   await expect(
     panel.locator(".agent-hit").first().getByLabel("Tracks at this moment"),
   ).toHaveCount(0);
   await expect(
-    panel.locator(".agent-hit").nth(1).getByLabel("Tracks at this moment"),
+    panel.locator(".agent-hit").last().getByLabel("Tracks at this moment"),
   ).toContainText("Sound Footsteps");
-  await expect(
-    panel.getByRole("heading", { name: "Unverified clips" }),
-  ).toBeVisible();
   await expect(
     panel.getByRole("button", { name: "Review all candidates in Fast" }),
   ).toBeVisible();
+  verified = false;
+  declinedOnly = true;
+  await query.press("Enter");
+  await expect(
+    panel.getByText("No clip passed the check.", { exact: false }),
+  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: /Play clip/ })).toBeVisible();
+  await expect(panel.getByText("Unsupported", { exact: true })).toBeVisible();
 });
 
 test("Accurate separates an unverified action from missing people and offers scoped Fast review", async ({

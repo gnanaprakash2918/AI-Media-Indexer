@@ -401,9 +401,11 @@ export function SearchPage({
         const coverage = [
           data.agent
             ? data.agent.answer
-              ? "Source checked"
+              ? data.agent.strategy === "visual"
+                ? countLabel(data.agent.items.length, "verified clip")
+                : "Source checked"
               : data.agent.state === "insufficient"
-                ? data.agent.items.length
+                ? data.agent.items.length || data.agent.alternatives?.length
                   ? "Unverified clips"
                   : "Insufficient evidence"
                 : "Candidate clips"
@@ -915,7 +917,7 @@ export function SearchPage({
             {(tab === "All media" || combined) && (
               <p className="preset-help" id="preset-help">
                 {mode === "accurate"
-                  ? "Check scenes, transcripts, face and voice labels, and indexed sounds. Accurate can retry once when evidence is weak. Exact filters stay fixed."
+                  ? "Check scenes, transcripts, face and voice labels, and sounds. Accurate shows verified scenes first and can retry once. Exact filters stay fixed."
                   : "Rank indexed evidence quickly. Choose Accurate for an extra source check."}
               </p>
             )}
