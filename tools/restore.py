@@ -44,6 +44,24 @@ async def replay(restored):
         copied = {row.id: dict(row) for row in (await target.execute(select(t.denials))).mappings()}
         if current_denials != copied:
             raise ValueError("Denial replay incomplete")
+        # A backup taken before a withdrawal also predates its cleanup task.
+        # Keep existing progress and receipts on repeated recovery attempts.
+        for denial in current_denials.values():
+            if denial["purpose"] == "all":
+                await target.execute(
+                    insert(t.purge_tasks)
+                    .values(
+                        tenant_id=denial["tenant_id"],
+                        library_id=denial["library_id"],
+                        denial_id=denial["id"],
+                        sink="projections",
+                        cursor="0",
+                        status="pending",
+                    )
+                    .on_conflict_do_nothing(
+                        index_elements=["tenant_id", "library_id", "denial_id", "sink"]
+                    )
+                )
         for library in prior:
             await target.execute(
                 t.libraries.update().where(libraries.id == library).values(epoch=latest[library])

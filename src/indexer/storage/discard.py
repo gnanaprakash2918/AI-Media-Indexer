@@ -2,9 +2,12 @@
 
 import asyncio
 import logging
+from datetime import timedelta
+from uuid import uuid4
 
 from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 
 from indexer.db import tables as t
 from indexer.db.scope import scope, within
@@ -15,11 +18,33 @@ from indexer.storage.local import Local
 from indexer.telemetry import emit
 
 
-async def queue(db, actor, keys, *, attempt_id=None):
+def lease(task):
+    return int.from_bytes(task.bytes[:8], signed=True)
+
+
+async def write_reserved(db, actor, keys, write, *args):
+    """A separate commit owns the cleanup until the caller commits registration."""
+    task = uuid4()
+    await db.execute(select(func.pg_advisory_xact_lock(lease(task))))
+    async with engine.begin() as reservation:
+        await queue(reservation, actor, keys, task=task)
+    writer = asyncio.create_task(asyncio.to_thread(write, *args))
+    try:
+        result = await asyncio.shield(writer)
+    except asyncio.CancelledError:
+        # Keep the lease until blocking local/S3 writes have actually stopped.
+        await writer
+        raise
+    await db.execute(t.disposals.delete().where(t.disposals.c.id == task))
+    return result
+
+
+async def queue(db, actor, keys, *, attempt_id=None, task=None):
     return await db.scalar(
         t.disposals.insert()
         .values(
             **scope(actor),
+            id=task or uuid4(),
             backend=settings.object_backend,
             object_keys=sorted(set(keys)),
             attempt_id=attempt_id,
@@ -61,19 +86,35 @@ async def drain(task=None, *, failed_attempt=None):
         # it still holds the job lease. Publication removes this row atomically.
         eligible = (d.id == task) & (d.attempt_id == failed_attempt)
     async with engine.begin() as db:
+        retry = t.disposal_retries.c
         query = (
-            select(t.disposals)
+            select(t.disposals, retry.failures)
+            .outerjoin(t.disposal_retries)
             .where(d.backend == settings.object_backend, eligible)
-            .order_by(d.created_at)
+            .order_by(d.created_at, d.id)
             .limit(10)
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=True, of=t.disposals)
         )
+        if not task:
+            query = query.where(
+                retry.retry_at.is_(None) | (retry.retry_at <= func.clock_timestamp())
+            )
         if task:
             query = query.where(d.id == task)
         for row in await db.execute(query):
+            if not await db.scalar(select(func.pg_try_advisory_xact_lock(lease(row.id)))):
+                continue
             try:
                 await asyncio.to_thread(remove, row.object_keys)
             except (OSError, BotoCoreError, ClientError, ValueError) as exc:
+                failures = (row.failures or 0) + 1
+                delay = timedelta(seconds=min(3600, 30 * 2 ** min(failures - 1, 7)))
+                values = {"failures": failures, "retry_at": func.clock_timestamp() + delay}
+                await db.execute(
+                    insert(t.disposal_retries)
+                    .values(task_id=row.id, **values)
+                    .on_conflict_do_update(index_elements=[retry.task_id], set_=values)
+                )
                 emit("purge.retry", logging.WARNING, error=exc)
                 continue
             await db.execute(t.disposals.delete().where(d.id == row.id))

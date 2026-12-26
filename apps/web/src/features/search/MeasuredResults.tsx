@@ -3,14 +3,7 @@ import { formatElapsed } from "../review/clock";
 import { Clip, ClipLink, timeSpan } from "./Clip";
 import "./measured.css";
 
-type Span = {
-  number: number;
-  video_id: string;
-  title: string;
-  duration_ms: number;
-  start_ms: number;
-  end_ms: number;
-};
+import type { components } from "../../api/generated";
 const channels = {
   subtitle: "Transcript",
   ocr: "Screen text",
@@ -20,17 +13,7 @@ const channels = {
   object: "Detected object",
   sound: "Sound",
 };
-export type Measurement = {
-  operation: "count" | "duration" | "first" | "last" | "all";
-  text: string;
-  channel: keyof typeof channels;
-  count: number | null;
-  total_ms: number | null;
-  recordings: number;
-  matched_recordings: number;
-  clips: Span[];
-  more: boolean;
-};
+export type Measurement = components["schemas"]["Measurement"];
 
 export function MeasuredResults({
   api,

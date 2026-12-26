@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { DeleteRecording } from "./DeleteRecording";
-import { Recovery, type Recoverable } from "../jobs/Recovery";
+import type { components } from "../../api/generated";
+import { Recovery } from "../jobs/Recovery";
 import { useReindex } from "./useReindex";
 import { useRecordingLabel } from "./useRecordingLabel";
 import { Preview } from "./Preview";
@@ -25,17 +26,7 @@ import {
   ScanSearch,
   RefreshCw,
 } from "lucide-react";
-interface Video {
-  id: string;
-  title: string;
-  duration_ms: number;
-  preview_asset_id?: string | null;
-  frame_count: number;
-  clip_count?: number | null;
-  can_reindex?: boolean;
-  resumable?: Recoverable[];
-  cue_count: number;
-}
+type Video = components["schemas"]["CatalogVideo"];
 
 const pageSize = 36;
 const byName = new Intl.Collator(undefined, {
@@ -157,15 +148,15 @@ export function Recordings({
     return [...filtered].sort((a, b) => {
       if (sort === "name") return byName.compare(a.title, b.title);
       return sort === "longest"
-        ? b.duration_ms - a.duration_ms
-        : a.duration_ms - b.duration_ms;
+        ? (b.duration_ms ?? 0) - (a.duration_ms ?? 0)
+        : (a.duration_ms ?? 0) - (b.duration_ms ?? 0);
     });
   }, [filtered, sort]);
   const totals = useMemo(() => {
     let duration = 0,
       frames = 0;
     for (const row of filtered ?? []) {
-      duration += row.duration_ms;
+      duration += row.duration_ms ?? 0;
       frames += row.frame_count ?? 0;
     }
     return { duration, frames };
@@ -356,7 +347,7 @@ export function Recordings({
                       api={api}
                       video={v.id}
                       asset={v.preview_asset_id}
-                      at={Math.floor(v.duration_ms / 2)}
+                      at={Math.floor((v.duration_ms ?? 0) / 2)}
                     />
                     <div className="info">
                       <h3 dir="auto">{label(v)}</h3>
@@ -369,7 +360,7 @@ export function Recordings({
                       </small>
                     </div>
                     <small className="timecode">
-                      {formatElapsed(v.duration_ms).slice(0, -4)}
+                      {v.duration_ms == null ? "Unknown duration" : formatElapsed(v.duration_ms).slice(0, -4)}
                     </small>
                   </Link>
                   <div className="indexed" id={"evidence-" + v.id}>

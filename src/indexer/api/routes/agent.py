@@ -7,7 +7,7 @@ import logging
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
-from typing import Literal, NotRequired, TypedDict
+from typing import Literal
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
@@ -48,6 +48,7 @@ from . import search_pages as pages
 from . import track_labels as labels
 from .review import playback_path
 from .search import Filters, Search, compare_leaders, media_matches, transcript_matches
+from .search_contracts import AgentResult
 from .sequence import Sequence, Step, sequence
 from .similar import Related, multimodal, reviewed, reviewed_subject, sampled_frame
 from .tracks import query_matches, track_query
@@ -84,67 +85,6 @@ class SearchQuestion(Question):
 def report(body, stage):
     if isinstance(body, SearchQuestion):
         body.progress(stage)
-
-
-class Segment(TypedDict):
-    at: int
-    label: str
-
-
-class TrackContext(TypedDict):
-    kind: Literal["face", "voice", "sound"]
-    label: str
-    start_ms: int
-    end_ms: int
-
-
-class AgentHit(TypedDict):
-    reference: int
-    explanation: explain.Explanation
-    video_id: UUID
-    title: str
-    start_ms: int
-    end_ms: int
-    channel: str
-    clip_start_ms: NotRequired[int]
-    match_end_ms: NotRequired[int]
-    frame_ms: NotRequired[int]
-    score: NotRequired[float]
-    excerpt: NotRequired[str]
-    label: NotRequired[str]
-    track_id: NotRequired[UUID]
-    group_id: NotRequired[UUID]
-    original: NotRequired[str]
-    cue_id: NotRequired[UUID]
-    version: NotRequired[int]
-    source: NotRequired[str]
-    language: NotRequired[str | None]
-    first: NotRequired[Segment]
-    then: NotRequired[Segment]
-    tracks: NotRequired[list[TrackContext]]
-    more_tracks: NotRequired[bool]
-
-
-class AgentStep(TypedDict):
-    tool: Literal["plan", "retrieve", "context", "correct", "verify"]
-    result: NotRequired[str]
-    count: NotRequired[int]
-
-
-class AgentAnswer(TypedDict):
-    text: str
-    kind: Literal["extract", "visual"]
-    citation: int
-
-
-class AgentResult(TypedDict):
-    strategy: str
-    steps: list[AgentStep]
-    limitations: list[str]
-    items: list[AgentHit]
-    alternatives: NotRequired[list[AgentHit]]
-    state: Literal["grounded", "matches", "insufficient"]
-    answer: AgentAnswer | None
 
 
 _public_result = TypeAdapter(AgentResult)
@@ -210,7 +150,7 @@ async def accurate_search(body, request, user, db, progress, subject, capture=No
         rerank=body.rerank,
     )
     reviewed_result = await ask(question, request, user, db)
-    # /search has no FastAPI response model. Apply the same allowlist as
+    # Apply the same allowlist as
     # /agent/query before anything reaches the event stream or result cache.
     result = _public_result.validate_python(reviewed_result)
     candidates = result["items"]
@@ -357,7 +297,7 @@ def cue_query(user, generation, rev):
             within(t.publications, user),
             o.channel == "subtitle",
             p.generation_id == generation,
-            o.revision_id == rev,
+            o.revision_id.in_(rev) if isinstance(rev, tuple) else o.revision_id == rev,
         )
     )
 

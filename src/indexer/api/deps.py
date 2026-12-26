@@ -110,8 +110,8 @@ def require(action, *, exclusive=False):
 read_db = Depends(transaction, scope="function")
 
 
-def read_access(action):
-    authorize = require(action)
+def read_access(action, *, exclusive=False):
+    authorize = require(action, exclusive=exclusive)
 
     async def reader(request: Request, library_id: UUID, db=read_db):
         return await authorize(library_id, db, await current(request, db))

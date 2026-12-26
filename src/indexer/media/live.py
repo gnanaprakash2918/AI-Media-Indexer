@@ -7,7 +7,7 @@ import av
 
 
 class Replay:
-    def __init__(self, max_bytes=128 * 1024**2):
+    def __init__(self, max_bytes=128 * 1024**2, *, on_gap=None):
         if max_bytes <= 0:
             raise ValueError
         self.limit = max_bytes
@@ -17,6 +17,13 @@ class Replay:
         self._by_time: list[tuple[int, int, tuple]] = []
         self._arrival = count()
         self.gap = False
+        self.on_gap = on_gap
+
+    def _lost(self, key, elapsed, reason):
+        self.gap = True
+        # A caller can record identity and event time without growing this ring.
+        if self.on_gap is not None:
+            self.on_gap(key, elapsed, reason)
 
     def accept(self, continuity, sequence, elapsed, data):
         key = continuity, sequence
@@ -25,7 +32,8 @@ class Replay:
                 raise ValueError("Conflicting packet")
             return False
         if not data or len(data) > self.limit or elapsed < self.latest - 2000:
-            self.gap = True
+            reason = "empty" if not data else "oversize" if len(data) > self.limit else "late"
+            self._lost(key, elapsed, reason)
             return False
         self.latest = max(self.latest, elapsed)
         # Late packets can be older than the first arrival, including under byte pressure.
@@ -38,7 +46,7 @@ class Replay:
             _, packet = self.ring.pop(expired)
             self.bytes -= len(packet)
             if old >= self.latest - 30000:
-                self.gap = True
+                self._lost(expired, old, "capacity")
         return key in self.ring
 
     def watermark(self, reviewed_through):

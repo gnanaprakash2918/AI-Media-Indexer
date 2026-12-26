@@ -2,18 +2,8 @@ import { log } from "../telemetry";
 import type { components } from "./generated";
 export type Session = components["schemas"]["Session"];
 export type Library = components["schemas"]["Library"];
-export interface CaptionPreview {
-  id: string;
-  title: string;
-  video_id: string;
-  start_ms: number;
-  end_ms: number;
-  excerpt: string;
-}
-export interface SearchStep {
-  stage: string;
-  elapsed_ms: number;
-}
+export type CaptionPreview = components["schemas"]["CaptionPreview"];
+export type SearchStep = components["schemas"]["SearchStep"];
 type Options<T = unknown> = RequestInit & {
   onCaptions?: (items: CaptionPreview[]) => void;
   onProgress?: (step: SearchStep) => void;

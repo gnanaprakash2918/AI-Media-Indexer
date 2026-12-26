@@ -15,11 +15,17 @@ def offset(body):
     return int(body.cursor.split(".", 1)[0]) if body.cursor else 0
 
 
+def width(body, start):
+    # A manual page and a bulk page can resume each other's cursor. The
+    # original limit remains part of the query and ranking identity.
+    return 512 if start and body.bulk else body.limit
+
+
 def fingerprint(body, user, result, lists, depth):
     # A cursor is a consistency check only. It never grants access to stored
     # results. On each request the normal retrieval and policy checks run again.
     scope = (
-        body.model_dump(mode="json", exclude={"cursor"}),
+        body.model_dump(mode="json", exclude={"cursor", "bulk"}),
         *(user.get(k) for k in ("tenant_id", "library_id", "principal_id", "epoch")),
         result.get("snapshot"),
         depth,
@@ -71,8 +77,9 @@ def page(body, user, result, start):
         or visual.get("has_more")
         or named.get("more")
     )
-    end = start + body.limit
-    result["next_cursor"] = continuation(body, user, result, lists, start, body.limit, more)
+    size = width(body, start)
+    end = start + size
+    result["next_cursor"] = continuation(body, user, result, lists, start, size, more)
     if more:
         if result.get("state") == "complete":
             result["state"] = "partial"

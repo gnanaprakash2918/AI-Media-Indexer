@@ -79,12 +79,17 @@ Run `uv run python -m tools.score_bench` to compare the previous one-vector-at-a
 
 The optional [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/tree/89644892e4d85e24eaac8bacfd4f463576704203) worker runs locally in the existing Windows PyTorch environment. The checkpoint has 4,255,140,312 bytes of weights. The repository stores a revision and SHA-256 digest for each file in `profiles/rag.json`. Model files stay under the ignored `.local/models/qwen3-vl-2b` directory.
 
-Use the Python 3.12 environment from the [tracking setup](ui.md) or create it once with the commands below. Skip the first three commands if that environment is already installed. Run from the repository root. Only installation needs network access.
+Ask AI and [GPU masks](ui.md#install-the-optional-mask-processor-on-windows) share the Windows Python 3.12 CUDA 12.8 runtime. Use the same 44-package lock for both. Run the setup once from the repository root. The sync command removes extra packages in the dedicated environment. Keep any customized environment separate and stop its workers before upgrading.
 
 ```powershell
-uv venv --python 3.12 .local/masks-gpu
-uv pip install --python .local/masks-gpu/Scripts/python.exe --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0 torchvision==0.25.0
-uv pip install --python .local/masks-gpu/Scripts/python.exe transformers==5.27.1 pillow==13.0.0 numpy==2.5.5 safetensors==0.8.0
+$python = ".local/masks-gpu/Scripts/python.exe"
+if (!(Test-Path -LiteralPath $python)) { uv venv --python 3.12 .local/masks-gpu }
+uv pip sync --python $python --torch-backend cu128 --only-binary :all: --require-hashes profiles/gpu.lock
+if ($LASTEXITCODE) { throw "GPU dependency installation failed" }
+uv pip install --python $python --no-deps --editable .
+if ($LASTEXITCODE) { throw "Local package installation failed" }
+& $python -c "import av, torch, torchvision, tools.local_mask, tools.local_rag; from transformers import Sam2VideoModel, Sam2VideoProcessor, AutoProcessor, Qwen3VLForConditionalGeneration"
+if ($LASTEXITCODE) { throw "GPU import check failed" }
 uv run python -m tools.local_rag install
 uv run python -m tools.local_rag check
 ```

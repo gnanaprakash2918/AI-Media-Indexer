@@ -67,7 +67,7 @@ Opening **Search** from the sidebar restores your recent results for the same vi
 - **Accurate** checks scene descriptions and questions with the local AI. It can try one revised search if the first evidence is weak. The original question, reviewed names and selected recording stay fixed. The animated display follows the server as it retrieves, checks and revisits evidence. Open **Search activity** for the event times. A supported answer links to its source. If verification is unavailable, review any suggested clips manually. Exact phrases, counts and label filters retain their direct lookups.
 - **All matching transcript cues** switches to **Transcript** and checks every matching cue before showing the first page of 20. Select **Fast** to return to **All media**. If you started on **Transcript**, both transcript presets stay there.
 
-Choose **Load more matches** for the next page or **Load all matches** to keep fetching pages for the submitted search. Broad searches can take longer and use more memory. **Stop loading** keeps the pages already loaded. The original answer keeps its citations. If the library or earlier results change, run the search again. In Accurate, **Other candidate clips** lists additional uncited evidence when available. **Review all candidates in Fast** opens the wider ranking for the same search.
+Choose **Load more matches** for the next page or **Load all matches** to keep fetching the submitted search in batches of up to 512 matches per list. Each request rechecks permissions and the order of earlier matches. Broad searches can take longer and use more memory. **Stop loading** keeps the pages already loaded. The original answer keeps its citations. If the library or earlier results change, run the search again. In Accurate, **Other candidate clips** lists additional uncited evidence when available. **Review all candidates in Fast** opens the wider ranking for the same search.
 
 **Match** shows relevance out of 100. Open **Why this matched** for the evidence and contributing scores. A score of 80 describes match strength. It does not mean an 80% chance the answer is correct. The evidence label tells you whether the result was verified.
 
@@ -83,7 +83,7 @@ Try `River and Sam repairing a bicycle while wearing gloves` for simultaneous ac
 
 Search **All media** for a description. **Combined matches** shows clips with matching object and sound categories or reviewed names. A clip can also have visual similarity, caption matches and on-screen text. Open **Why this ranked** to inspect individual scores, source times and rank contributions. A matching detector label contributes at most once per channel. Each supporting interval must contain the same instant in the same recording. Nearby evidence remains separate. Face and voice labels never establish who is speaking.
 
-Try `clock sine wave` for the generated example. `detected objects with clock` returns detected tracks, `sounds with music` filters sound events, and `objects` continues to list saved mask tracks. The detector uses English category labels. **Sequence** supports both sound and object categories. Search considers up to 100 matching intervals per auxiliary channel. Narrow the recording or use a direct channel search to page through more hits.
+Try `clock sine wave` for the generated example. `detected objects with clock` returns detected tracks, `sounds with music` filters sound events, and `objects` continues to list saved mask tracks. The detector uses English category labels. **Sequence** supports both sound and object categories. Paged **All media** searches can rank matching intervals beyond the first 100 per auxiliary channel. Bounded review requests can still limit each auxiliary channel to 100 intervals. Use a direct channel search to inspect an individual timeline.
 
 ### Search by reviewed face and voice labels
 
@@ -143,7 +143,7 @@ For new and rebuilt indexes, the worker checks each decoded picture at low resol
 
 ## Find two things in the same recording
 
-Choose a recording in **Search** to keep results in one video. **All recordings** clears this filter. The chooser lists up to 100 recent recordings. Saved text and combined searches retain the selected source. A restricted or removed recording cannot silently expand a saved search to other sources.
+Choose a recording in **Search** to keep results in one video. **All recordings** clears this filter. The chooser lists all published recordings you can search in the current library, newest first. Older recordings remain available beyond the first 100. Saved text and combined searches retain the selected source. A restricted or removed recording cannot silently expand a saved search to other sources.
 
 - **Scene + speech** takes a visual description of up to 420 characters and the exact words from a caption. Fast and Accurate both keep the words fixed when ranking the scene. You can switch the reranker off for either preset. For example, enter `a green screen` and `train`. Only indexed frames inside those caption intervals compete. A cue ending at 4 seconds excludes the frame at 4 seconds. **Why this ranked** shows channel positions and links to the evidence.
 - **Sequence** accepts two events in order. Choose video frames, transcript phrases, on-screen words, object labels, saved face and voice names or local track numbers. Try a red screen followed by a blue screen within five seconds. Both observations must come from one recording. For two visual descriptions each frame must favor its assigned description. A similarity score is a suggestion. Indistinguishable frames provide no directional evidence.
@@ -288,14 +288,10 @@ uv pip install --python .local/masks/Scripts/python.exe --no-deps --editable .
 uv run python -m indexer.providers.mask install
 ```
 
-For an optional NVIDIA runtime, use a separate environment. Run these commands from the checkout after the model setup. Runtime selection prefers a verified GPU installation and uses CPU when the GPU has less than 2,500 MiB free.
+GPU masks share the Windows CUDA 12.8 environment with Ask AI. Complete the [shared setup](models.md#ask-ai-and-corrective-retrieval) through the import check using `profiles/gpu.lock`. The Ask AI weight download is optional. After the mask model setup, verify motion separately. Runtime selection prefers a verified GPU installation and uses CPU when the GPU has less than 2,500 MiB free.
 
 ```powershell
-uv venv --python 3.12 .local/masks-gpu
 $python = ".local/masks-gpu/Scripts/python.exe"
-uv pip install --python $python --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0 torchvision==0.25.0
-uv pip install --python $python transformers==5.27.1 pillow==13.0.0 numpy==2.5.5 av==19.1.0 safetensors==0.8.0
-uv pip install --python $python --no-deps --editable .
 & $python -m tools.check_motion
 if ($LASTEXITCODE -eq 0) { Set-Content -LiteralPath .local/masks-gpu/verified -Value "motion fixture passed" }
 ```

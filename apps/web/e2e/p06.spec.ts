@@ -95,6 +95,8 @@ test("a lost approval reply can be retried with the same operation key", async (
 test("pause a disconnected upload and reselect the original file after refresh", async ({
   page,
 }) => {
+  const language = page.getByLabel("Source language");
+  await language.selectOption("ta");
   await pick(page).setInputFiles(record);
   let first = 0;
   let second = 0;
@@ -111,9 +113,12 @@ test("pause a disconnected upload and reselect the original file after refresh",
   await expect(page.getByText(/Reconnecting \(retry/)).toBeVisible();
   await action(page, "Pause").click();
   await expect(action(page, "Resume upload")).toBeVisible();
+  await expect(language).toBeDisabled();
   const paused = second;
   await page.reload();
   await expect(action(page, "Reselect recording")).toBeVisible();
+  await expect(language).toHaveValue("ta");
+  await expect(language).toBeDisabled();
   await pick(page).setInputFiles({
     ...record,
     buffer: Buffer.alloc(record.buffer.length, 9),
@@ -153,4 +158,59 @@ test("persistent network failure is resumable and permanent rejection is not ret
   expect(attempts).toBe(6);
   await action(page, "Cancel transfer").click();
   await expect(action(page, "Start upload")).toBeVisible();
+});
+
+test("storage denial keeps import and recovery controls usable", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new DOMException("Disabled", "SecurityError");
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText(/keep this tab open.*resume/i)).toBeVisible();
+  await pick(page).setInputFiles(record);
+  await page.route("**/uploads/*/parts/1", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await action(page, "Start upload").click();
+  await expect(page.getByText(/Reconnecting \(retry/)).toBeVisible();
+  await action(page, "Pause").click();
+  await action(page, "Cancel transfer").click();
+  await expect(page.getByText("Transfer cancelled")).toBeVisible();
+});
+
+test("registration survives a quota error after the server accepts the file", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k.startsWith("pending/") && k.endsWith("media"))
+        throw new DOMException("Full", "QuotaExceededError");
+      save.call(this, k, v);
+    };
+  });
+  await pick(page).setInputFiles(record);
+  let created = 0;
+  await page.route("**/uploads", (route) => {
+    created++;
+    return route.continue();
+  });
+  await page.route("**/uploads/*/parts/1", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await action(page, "Start upload").click();
+  await expect(page.getByText(/Reconnecting \(retry/)).toBeVisible();
+  await action(page, "Pause").click();
+  await expect(page.getByText(/keep this tab open.*resume/i)).toBeVisible();
+  await page.unroute("**/uploads/*/parts/1");
+  await action(page, "Resume upload").click();
+  await expect(action(page, "Approve and index")).toBeVisible({
+    timeout: 15000,
+  });
+  expect(created).toBe(1);
 });

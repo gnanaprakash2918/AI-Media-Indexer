@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, aclosing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
@@ -14,7 +14,7 @@ from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.media.decode import frames
 from indexer.media.refine import transitions
-from indexer.policy.decide import decide
+from indexer.policy.decide import approved_hits, decide
 from indexer.search.cues import active_ids, projected_revision, projected_text
 from indexer.search.sources import snapshot
 from indexer.search.track_queries import matches
@@ -210,7 +210,7 @@ async def evidence(
     from indexer.providers.local import image_space
 
     generation = await snapshot(db, user)
-    rows = await db.execute(
+    statement = (
         select(
             o.id,
             o.revision_id,
@@ -237,12 +237,13 @@ async def evidence(
             *([t.sources.c.id == video_id] if video_id else []),
         )
         .order_by(t.sources.c.created_at.desc(), o.start_ms, o.id)
-        .limit(101)
     )
     items = []
-    for row in rows.mappings():
-        if await decide(db, user, row.revision_id, "search", generation, user["epoch"]):
-            items.append(dict(row))
+    async with aclosing(approved_hits(db, user, statement, generation)) as hits:
+        async for row in hits:
+            items.append(dict(row._mapping))
+            if len(items) == 101:
+                break
     limited = len(items) > 100
     items = items[:100]
     if not generation:

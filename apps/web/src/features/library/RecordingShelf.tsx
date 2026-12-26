@@ -34,7 +34,7 @@ export const recordingSummaries = "/videos?view=summary";
 type Item = {
   id: string;
   title: string;
-  duration_ms?: number;
+  duration_ms?: number | null;
   preview_asset_id?: string | null;
   frame_count?: number;
   cue_count?: number;

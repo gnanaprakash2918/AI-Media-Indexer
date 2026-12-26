@@ -8,6 +8,7 @@ from uuid import uuid4
 from indexer.db.session import service_engine, settings
 from indexer.domain.errors import Conflict
 from indexer.policy.tracks import METHODS
+from indexer.storage import withdrawal
 from indexer.storage.purge import sweep
 from indexer.telemetry import configured, elapsed, emit, scope
 
@@ -91,6 +92,8 @@ async def run_lane(cpu, database):
         now = asyncio.get_running_loop().time()
         if not cpu and now - last_cleanup > 30:
             await sweep()
+            async with database.begin() as db:
+                await withdrawal.drain(db)
             last_cleanup = now
         if job := await claim(owner, cpu=cpu, database=database):
             await execute(job, database=database)

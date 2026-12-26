@@ -29,6 +29,7 @@ from indexer.policy.decide import decide
 from indexer.providers.local import enabled, speech_enabled
 from indexer.search.coverage import coverage
 from indexer.storage import discard, store
+from indexer.storage.base import new_key
 from indexer.storage.local import Local
 from indexer.telemetry import emit, tracked
 from indexer.worker.scheduler import digest as fingerprint
@@ -132,6 +133,7 @@ def status(row, parts):
         "state": row.state,
         "expires_at": row.expires_at,
         "size_bytes": str(row.size),
+        "language": row.language,
     }
 
 
@@ -240,7 +242,10 @@ async def put(
         raise HTTPException(409)
     if not earlier:
         backend = store()
-        key = await asyncio.to_thread(backend.put_staged, io.BytesIO(data))
+        key = new_key()
+        await discard.write_reserved(
+            db, user, [key], lambda: backend.put_staged(io.BytesIO(data), key=key)
+        )
         size, version = await asyncio.to_thread(backend.stat, key)
         if size != length:
             raise HTTPException(503)
@@ -260,7 +265,7 @@ async def put(
 
 
 @tracked
-def assemble(parts, size):
+def assemble(parts, size, stage, target):
     backend = store()
     checksum = hashlib.sha256()
     with TemporaryFile() as output:
@@ -273,7 +278,7 @@ def assemble(parts, size):
         if output.tell() != size:
             raise ValueError("Missing data")
         output.seek(0)
-        key = backend.promote(backend.put_staged(output), "source")
+        key = backend.promote(backend.put_staged(output, key=stage), "source", target=target)
     actual, version = backend.stat(key)
     if actual != size:
         raise ValueError("Size mismatch")
@@ -355,7 +360,10 @@ async def complete(
             or side.revision_id
         ):
             raise HTTPException(409)
-    key, version, checksum = await asyncio.to_thread(assemble, parts, row.size)
+    stage, target = new_key(), new_key("source")
+    key, version, checksum = await discard.write_reserved(
+        db, user, [stage, target], assemble, parts, row.size, stage, target
+    )
     video = revision = None
     if row.kind == "media":
         video, revision = await register_media(

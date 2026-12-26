@@ -209,9 +209,13 @@ def test_withdrawal_invalidates_context_and_schedules_purge_once(partial_denial)
         tenant, library, person = uuid4(), uuid4(), uuid4()
         scope = {"tenant_id": tenant, "library_id": library}
         async with engine.connect() as db:
+            fail_commit = False
 
             async def isolated():
-                yield db
+                async with db.begin_nested():
+                    yield db
+                    if fail_commit:
+                        raise RuntimeError("synthetic commit failure")
 
             # Keep the full request chain on a private, uncommitted tenant.
             app.dependency_overrides[transaction] = isolated
@@ -282,6 +286,16 @@ def test_withdrawal_invalidates_context_and_schedules_purge_once(partial_denial)
                     await client.post(saved, headers=headers, json={"query": "test fixture"})
                 ).raise_for_status()
                 assert len((await client.get(saved)).json()["items"]) == 1
+                fail_commit = True
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+                    base_url=client.base_url,
+                    cookies=client.cookies,
+                ) as failing:
+                    result = await failing.post(root + "withdrawals", headers=headers)
+                    assert result.status_code == 500
+                fail_commit = False
+                assert not (await client.get(permissions)).json()["withdrawn"]
                 response = (
                     (await client.post(root + "withdrawals", headers=headers))
                     .raise_for_status()
@@ -355,3 +369,67 @@ async def test_latest_revision_only_never_reuses_an_older_approval():
             select(t.revisions.c.id).where(latest_revision(other), t.revisions.c.video_id == video)
         )
         await db.rollback()
+
+
+async def test_projection_cleanup_is_scoped_resumable_and_idempotent(search_catalog):
+    from indexer.storage.withdrawal import drain
+
+    db, _user, scope, _, _, revisions = search_catalog
+    person, denial, task = uuid4(), uuid4(), uuid4()
+    await db.execute(t.participants.insert().values(**scope, id=person, private_ref="fixture"))
+    await db.execute(
+        t.reviews.update()
+        .where(t.reviews.c.revision_id == revisions[0])
+        .values(participant_id=person)
+    )
+    await db.execute(
+        t.libraries.update().where(t.libraries.c.id == scope["library_id"]).values(epoch=1)
+    )
+    await db.execute(
+        t.denials.insert().values(
+            **scope, id=denial, opaque_subject_ref=str(person), purpose="all", epoch=1
+        )
+    )
+    await db.execute(
+        t.purge_tasks.insert().values(
+            **scope, id=task, denial_id=denial, sink="projections", status="pending", cursor="0"
+        )
+    )
+    await db.execute(
+        t.frame_batches.insert(),
+        [
+            dict(
+                **scope,
+                revision_id=r,
+                space="fixture",
+                ordinal=n,
+                times_ms=[1],
+                embeddings=bytes(3072),
+            )
+            for r in revisions[:2]
+            for n in range(2)
+        ],
+    )
+
+    async def count(table):
+        return await db.scalar(select(func.count()).select_from(table).where(within(table, scope)))
+
+    async with db.begin_nested() as tx:
+        await drain(db, task, batch=1)
+        assert await count(t.frame_batches) == 3
+        assert not await count(t.purge_receipts)
+        await tx.rollback()
+    assert await count(t.frame_batches) == 4
+    for _ in range(4):
+        await drain(db, task, batch=1)
+    assert await count(t.frame_batches) == 2
+    assert set(
+        await db.scalars(
+            select(t.frame_batches.c.revision_id).where(within(t.frame_batches, scope))
+        )
+    ) == {revisions[1]}
+    assert (
+        await db.scalars(
+            select(t.purge_receipts.c.confirmed_count).where(within(t.purge_receipts, scope))
+        )
+    ).all() == [2]

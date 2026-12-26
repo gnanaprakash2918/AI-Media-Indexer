@@ -32,6 +32,14 @@ def inputs_digest():
     return digest.hexdigest()
 
 
+def needs_verification(row):
+    return (
+        row.get("state") != "verified"
+        or row.get("rerun_required", False) is not False
+        or row.get("blocked_by") != []
+    )
+
+
 def record(key, state, step, note, blockers):
     log = json.loads(Path(f".local/checks/{key}-local.json").read_text())
     verified = log.get("inputs_sha256")
@@ -61,6 +69,8 @@ def record(key, state, step, note, blockers):
         }
     )
     phase = progress["phases"][key]
+    if state == "verified":
+        phase.pop("rerun_required", None)
     phase.update(
         state=state,
         last_step=step,
@@ -69,7 +79,7 @@ def record(key, state, step, note, blockers):
         blocked_by=blockers,
     )
     progress["next"] = next(
-        (k for k, v in progress["phases"].items() if v["state"] != "verified"), None
+        (k for k, v in progress["phases"].items() if needs_verification(v)), None
     )
     receipt = Path(phase["receipt"])
     receipt.parent.mkdir(parents=True, exist_ok=True)

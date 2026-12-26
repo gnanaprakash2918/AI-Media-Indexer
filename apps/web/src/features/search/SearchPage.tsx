@@ -22,7 +22,7 @@ import { TrackResults, type TrackPage } from "./Tracks";
 import { Clip, ClipLink, ClipCatalog } from "./Clip";
 import { LayerControls, PreviewLayers } from "./PreviewTracks";
 import { readContext } from "./clipBounds";
-import { AnswerBasis, EvidenceScore, type Explanation } from "./EvidenceScore";
+import { AnswerBasis, EvidenceScore } from "./EvidenceScore";
 import { relatedSections, type Results } from "./Related";
 import { orderedSections, section } from "./resultOrder";
 import { FrameSearch } from "./FrameSearch";
@@ -53,17 +53,7 @@ import {
 } from "../../api/client";
 import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
-interface Hit {
-  explanation?: Explanation;
-  edited: boolean;
-  id: string;
-  title: string;
-  excerpt: string;
-  start_ms: number;
-  end_ms: number;
-  video_id: string;
-  language: string;
-}
+type Hit = components["schemas"]["CaptionHit"];
 interface Scope {
   query: string;
   language: string;
@@ -72,13 +62,7 @@ interface Scope {
   video_id?: string | null;
   transcript_only?: boolean;
 }
-interface Recording {
-  id: string;
-  title: string;
-  duration_ms: number;
-  frame_count: number;
-  cue_count: number;
-}
+type Recording = components["schemas"]["CatalogSummary"];
 function countLabel(count: number, unit: string) {
   return count.toLocaleString() + " " + unit + (count === 1 ? "" : "s");
 }
@@ -93,26 +77,20 @@ export interface SearchState extends Scope {
 interface Saved extends Scope {
   id: string;
 }
-interface Result {
-  next_cursor?: string | null;
-  run_id?: string;
+type Result = Pick<
+  components["schemas"]["SearchResult"],
+  "state" | "run_id" | "answer" | "items" | "citations" | "coverage"
+> & {
+  next_cursor?: components["schemas"]["MediaSearchResult"]["next_cursor"];
   nearby?: ReviewScene[];
   agent?: components["schemas"]["AgentResult"];
-  coverage?: { matching_cues?: number };
   measure?: Measurement;
   tracks?: TrackPage;
   overlap_clips?: TrackPage;
   named_clips?: TrackPage;
   track_kind?: string;
   retrieval?: Results;
-  answer?: {
-    state: "supported" | "insufficient";
-    claims: { text: string; citation_ids: string[] }[];
-  };
-  citations: { id: string; method: string; uncertainty_ms: number }[];
-  items: Hit[];
-  state: string;
-}
+};
 
 // A continuation rechecks the ordered prefix on the server. Keep the first
 // answer and its citations together while accumulating each independent list.
@@ -459,6 +437,7 @@ export function SearchPage({
           ...post({
             query: submitted,
             cursor,
+            ...(loadAll && cursor ? { bulk: true } : {}),
             mode: searchMode,
             rerank: definition.rerank ?? true,
             offset,

@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from tools.checkpoint import inputs_digest
+from tools.checkpoint import inputs_digest, needs_verification
 
 NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
@@ -126,14 +126,28 @@ def run(command):
 
 def versions():
     result = {}
+    missing = []
     for name in ("git", "python", "uv", "node", "npm", "ffmpeg", "ffprobe", "docker"):
         args = ["-version"] if name.startswith("ff") else ["--version"]
         if name == "docker":
             args = ["compose", "version"]
         binary = shutil.which(name)
-        if not binary:
-            raise ValueError(f"Missing tool {name}")
-        result[name] = subprocess.check_output([binary, *args], text=True).splitlines()[0]
+        try:
+            lines = (
+                subprocess.check_output(
+                    [binary, *args], text=True, stderr=subprocess.STDOUT, timeout=15
+                ).splitlines()
+                if binary
+                else []
+            )
+        except (OSError, subprocess.SubprocessError):
+            lines = []
+        if not lines:
+            missing.append("docker compose" if name == "docker" else name)
+        else:
+            result[name] = lines[0]
+    if missing:
+        raise ValueError("Missing or unusable prerequisites: " + ", ".join(missing))
     return result
 
 
@@ -150,7 +164,7 @@ def main():
     if args.resume:
         progress = json.loads(Path("docs/progress.json").read_text())
         index = next(
-            (i for i, key in enumerate(ids) if progress["phases"][key]["state"] != "verified"),
+            (i for i, key in enumerate(ids) if needs_verification(progress["phases"][key])),
             len(ids),
         )
         selected = ids[max(0, index - 1) : index + 1]
@@ -159,12 +173,15 @@ def main():
             print("Resuming", ids[index], "after step", phase["last_step"], flush=True)
             for blocker in phase["blocked_by"]:
                 print("Open:", blocker)
-    env = versions()
+    env = None
     out = Path(".local/checks")
     out.mkdir(parents=True, exist_ok=True)
     for key in selected:
-        log = {"environment": env, "checks": [], "passed": False}
+        log = {"environment": {}, "checks": [], "passed": False}
         try:
+            if env is None:
+                env = versions()
+            log["environment"] = env
             log["inputs_sha256"] = inputs_digest()
             for command in gates(key, args.profile == "live"):
                 check = run(command)
@@ -173,7 +190,7 @@ def main():
                     return check["exit"]
             if args.profile == "live":
                 progress = json.loads(Path("docs/progress.json").read_text())
-                if progress["phases"][key]["state"] != "verified":
+                if needs_verification(progress["phases"][key]):
                     raise ValueError(f"{key} still has open acceptance criteria")
             if inputs_digest() != log["inputs_sha256"]:
                 raise ValueError(f"{key} inputs changed during verification")

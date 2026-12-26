@@ -22,7 +22,7 @@ from indexer.api.deps import (
 )
 from indexer.db import tables as t
 from indexer.domain.types import Contract
-from indexer.policy.decide import decide, decide_many
+from indexer.policy.decide import approved_hits, decide, decide_many
 from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
 from indexer.search import explain, rerank
@@ -37,6 +37,7 @@ from indexer.telemetry import emit, tracked
 
 from . import search_pages as pages
 from .jobs import resumable_jobs
+from .search_contracts import CatalogPage, SearchResult
 
 
 class Filters(Contract):
@@ -56,6 +57,9 @@ class Search(Contract):
     offset: int = Field(default=0, ge=0)
     cursor: str | None = Field(default=None, pattern=pages.CURSOR_PATTERN)
     limit: int = Field(default=20, ge=1, le=100)
+    bulk: bool = Field(
+        default=False, strict=True, description="Expand continuation pages for Load all."
+    )
 
 
 o = t.observations.c
@@ -69,7 +73,7 @@ CatalogView = Literal["full", "summary", "names"]
 catalog_reader = Depends(read_access("read"))
 
 
-@library.get("/videos")
+@library.get("/videos", response_model=CatalogPage)
 async def videos(user=catalog_reader, db=read_db, *, view: CatalogView = "full"):
     generation = await snapshot(db, user)
     statement = (
@@ -178,7 +182,25 @@ async def video_page(db, user, rows, generation, view: CatalogView):
     return list(items.values())
 
 
-@library.post("/search", name="search")
+@library.post(
+    "/search",
+    name="search",
+    response_model=SearchResult,
+    response_model_exclude_unset=True,
+    responses={
+        200: {
+            "content": {
+                "text/event-stream": {
+                    "schema": {
+                        "type": "string",
+                        "description": "Server-sent events. Each parsed event and data pair follows SearchEvent.",
+                    },
+                    "x-event-schema": {"$ref": "#/components/schemas/SearchEvent"},
+                }
+            }
+        }
+    },
+)
 async def post_search(
     body: Search,
     request: Request,
@@ -283,9 +305,10 @@ async def collected(body, user, db, stream=None, request=None):
         raise HTTPException(422)
     # Only the response is paginated. Rebuild the ordered prefix against
     # current permissions so old results cannot be replayed after withdrawal.
-    window = body.model_copy(update={"limit": start + body.limit}) if start else body
+    window = body.model_copy(update={"limit": start + pages.width(body, start)}) if start else body
     result = await _search(window, user, db, None if start else stream, request, nearby.capture)
-    if not any(key in result for key in ("agent", "tracks", "measure")):
+    result["kind"] = next((key for key in ("agent", "tracks", "measure") if key in result), "media")
+    if result["kind"] == "media":
         pages.page(body, user, result, start)
     elif start:
         raise HTTPException(409)
@@ -583,25 +606,6 @@ async def media_matches(
 
 
 @tracked
-async def _approved_hits(db, user, statement, generation):
-    if not generation:
-        return
-    # Within each grade results are grouped by source. Carry the final revision across page
-    # boundaries, and only within this transaction's shared lock.
-    previous = None
-    allowed: set[UUID] = set()
-    async with db.stream(statement) as stream:
-        async for page in stream.partitions(128):
-            revisions = {row.revision_id for row in page}
-            allowed = (allowed & {previous}) | await decide_many(
-                db, user, revisions - {previous}, ("search",), generation, user["epoch"]
-            )
-            previous = page[-1].revision_id
-            for row in page:
-                if row.revision_id in allowed:
-                    yield row
-
-
 async def transcript_matches(body, user, db, lookup, *, all_terms=False):
     generation = await snapshot(db, user)
     if lookup.kind == "unsupported":
@@ -693,7 +697,7 @@ async def transcript_matches(body, user, db, lookup, *, all_terms=False):
 
     # Rank before truncation. A better occurrence can be in a much older recording.
     ordered = sql.order_by(grade.desc(), t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
-    async with aclosing(_approved_hits(db, user, ordered, generation)) as hits:
+    async with aclosing(approved_hits(db, user, ordered, generation)) as hits:
         async for row in hits:
             count += 1
             if not lookup.visual and not all_terms and count > body.limit:

@@ -154,7 +154,7 @@ def test_source_only_and_complete():
         f"P{i:02}": {"state": "verified", "blocked_by": [], "checks": [{"exit": 0}]}
         for i in range(40)
     }
-    assert state(phases) == "ready_for_review"
+    assert state(phases) == "candidate"
     phases["P12"]["blocked_by"] = ["provider"]
     assert state(phases) == "candidate"
 
@@ -228,3 +228,100 @@ def test_checkpoint_requires_the_verified_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(verify, "run", change)
     assert verify.main() != 0
     assert not json.loads(Path(".local/checks/P39-local.json").read_text())["passed"]
+
+
+def test_release_requires_current_commands_and_matching_reviewed_receipts():
+    from tools.verify import gates
+
+    phases = {}
+    files = {}
+    for i in range(40):
+        phase = f"P{i:02}"
+        receipt = f"docs/receipts/{phase}.md"
+        digest = f"{i + 1:064x}"
+        checks = [
+            {"command": [Path(cmd[0]).stem, *cmd[1:]], "exit": 0, "seconds": 0.1}
+            for cmd in gates(phase)
+        ]
+        phases[phase] = {
+            "state": "verified",
+            "blocked_by": [],
+            "revision_or_diff_id": digest,
+            "checks": checks,
+            "receipt": receipt,
+        }
+        log = {"passed": True, "open": [], "checks": checks, "inputs_sha256": digest}
+        files[receipt] = (
+            f"## {phase} · verified\n\nReviewed.\n\n```json\n{json.dumps(log)}\n```\n".encode()
+        )
+    assert state(phases, files) == "ready_for_review"
+    assert state(phases, files | {"docs/other.md": b"unrelated"}) == "ready_for_review"
+    phase = "P12"
+    path = phases[phase]["receipt"]
+    good = files.pop(path)
+    assert state(phases, files) == "candidate"
+    for broken in (
+        b"malformed",
+        good.removeprefix(b"## "),
+        good.replace(b"P12", b"P13"),
+        good.replace(b"verified", b"working"),
+        good.replace(b'"open": []', b'"open": ["live"]'),
+        good.replace(b'"passed": true', b'"passed": false'),
+        good.replace(b'"exit": 0', b'"exit": 1'),
+        good.replace(phases[phase]["revision_or_diff_id"].encode(), b"b" * 64),
+        good.replace(b"```json", b"```json\n{"),
+    ):
+        assert state(phases, files | {path: good + b"\n" + broken}) == "candidate"
+    files[path] = good
+    for diff in (
+        {"revision_or_diff_id": None},
+        {"blocked_by": ["live"]},
+        {"receipt": "docs/receipts/P13.md"},
+        {"checks": [None]},
+        {"rerun_required": True},
+    ):
+        assert state(phases | {phase: phases[phase] | diff}, files) == "candidate"
+    # Even matching evidence for an obsolete command cannot clear a current gate.
+    files[path] = good.replace(b"pytest", b"old-check")
+    phases[phase]["checks"][0]["command"][2] = "old-check"
+    assert state(phases, files) == "candidate"
+    assert release.pending_review(phases, files) == ["P12"]
+
+
+def test_marked_phase_resumes_and_requires_a_new_checkpoint(tmp_path, monkeypatch):
+    import sys
+
+    from tools import checkpoint, verify
+
+    monkeypatch.chdir(tmp_path)
+    Path("docs").mkdir()
+    phases = {
+        f"P{i:02}": {
+            "state": "verified",
+            "last_step": 1,
+            "blocked_by": [],
+            "receipt": f"docs/receipts/P{i:02}.md",
+        }
+        for i in range(40)
+    }
+    phases["P12"]["rerun_required"] = True
+    path = Path("docs/progress.json")
+    path.write_text(json.dumps({"phases": phases}))
+    seen = []
+    monkeypatch.setattr(verify, "versions", dict)
+    monkeypatch.setattr(verify, "gates", lambda key, live: [[key]])
+
+    def record(command):
+        seen.append(command[0])
+        return {"command": command, "exit": 0}
+
+    monkeypatch.setattr(verify, "run", record)
+    monkeypatch.setattr(sys, "argv", ["verify", "--resume"])
+    assert verify.main() == 0
+    assert seen == ["P11", "P12"]
+    monkeypatch.setattr(sys, "argv", ["verify", "P12", "--profile", "live"])
+    assert verify.main() != 0
+    checkpoint.record("P12", "verified", 1, "Rechecked affected inputs", [])
+    progress = json.loads(path.read_text())
+    assert "rerun_required" not in progress["phases"]["P12"]
+    assert progress["next"] is None

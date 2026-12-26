@@ -101,7 +101,7 @@ uv run python -m tools.backup --out .local/backups/check-001
 uv run python -m tools.restore --backup .local/backups/check-001
 ```
 
-Restore creates a different database, copies current denial rows, checks epochs, discards sessions, pauses running jobs and leaves the gateway closed. Preserve the current policy ledger separately. Neither command backs up or rebuilds object storage or vectors. Keep all restored data offline pending validation of source digests, withdrawal, projection generations and playback. See [incident procedures](runbooks/incidents.md). Never point the running gateway at the restored database as an automatic recovery step.
+Restore creates a different database, copies current denial rows, checks epochs, discards sessions, pauses running jobs and leaves the gateway closed. For each full denial it schedules any missing local projection cleanup. Repeat replay preserves progress and receipts. A conflicting denial rolls back the attempt. Check the pending tasks and confirm the projection inventory before opening access. Preserve the current policy ledger separately. Neither command backs up or rebuilds object storage or vectors. Keep all restored data offline pending validation of source digests, withdrawal, projection generations and playback. See [incident procedures](runbooks/incidents.md). Never point the running gateway at the restored database as an automatic recovery step.
 
 ## User controls
 
@@ -112,3 +112,8 @@ Select Studio as reviewer. Import the generated MP4 and its SRT. Approval is res
 Tab moves focus. Enter submits a search, Shift+Enter inserts a line break, and native controls support keyboard playback. Outside text, selection and video controls, comma and period step to adjacent presented frames. Use the cue bar or transcript to seek. Type an elapsed time such as `00:00:04.000` to jump. Refinement measures a blue change only on the synthetic fixture. Similarity scores are uncalibrated. Always inspect the media.
 
 Privacy shows the withdrawal action only with an eligible binding. Seed accounts have none. For exclusion, stop processing and contact the responsible library operator with the library and affected interval. Keep it restricted until resolved. Use [Tracking & masks](ui.md#track-an-object-and-inspect-its-mask) to revise a prompt as a new preview. Diarization edits, face corrections, personal search and protective exports are unavailable. No remote model calls or media uploads to third parties occur in this fixture. Dependency and model setup contact public distribution services. Keep any sensitive material outside this candidate.
+
+
+### Withdrawal processing
+
+The fixture worker checks pending projection tasks on its cleanup pass. For a full denial it removes local SQL publication membership, postings, caption vectors, frame batches and projection records for directly reviewed participant revisions and registered revision, partition or projection dependencies. Each transaction removes at most 256 rows. The cursor counts confirmed removals. A final empty scan records one receipt. The privacy page reports this local result after refresh. Keep access closed while other destinations are reconciled. Original files, external indexes, backups, transitive links and interval-level decisions still require separate qualification.

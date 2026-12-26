@@ -902,3 +902,14 @@ approvals = scoped(
     col("result", JSONB),
     unique("revision_id", "principal_id", "key_digest"),
 )
+
+
+disposal_retries = table(
+    22,
+    "disposal_retries",
+    Column(
+        "task_id", Uuid, ForeignKey("object_disposals.id", ondelete="CASCADE"), primary_key=True
+    ),
+    counter("failures"),
+    col("retry_at", DateTime(timezone=True)),
+)

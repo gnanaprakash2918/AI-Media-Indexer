@@ -3,6 +3,7 @@ import { post, type Client } from "../../api/client";
 interface Status {
   bound: boolean;
   withdrawn: boolean;
+  projection_purge?: string | null;
 }
 export function Permissions({
   api,
@@ -65,7 +66,14 @@ export function Permissions({
         </p>
         {state?.bound &&
           (state.withdrawn ? (
-            <p>Restricted · Purge pending</p>
+            <p>
+              Restricted ·{" "}
+              {state.projection_purge === "complete"
+                ? "Local search projection cleanup complete. Other stores require separate review."
+                : state.projection_purge === "needs_review"
+                  ? "Cleanup needs operator review."
+                  : "Purge pending"}
+            </p>
           ) : (
             <button disabled={pending} onClick={withdraw}>
               Withdraw participation

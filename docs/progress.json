@@ -14,7 +14,7 @@
             "tests/test_p00_bootstrap.py"
           ],
           "exit": 0,
-          "seconds": 3.406
+          "seconds": 4.532
         },
         {
           "command": [
@@ -23,7 +23,7 @@
             "tools.wheel"
           ],
           "exit": 0,
-          "seconds": 9.281
+          "seconds": 15.687
         },
         {
           "command": [
@@ -34,7 +34,7 @@
             "typecheck"
           ],
           "exit": 0,
-          "seconds": 3.5
+          "seconds": 10.328
         },
         {
           "command": [
@@ -45,7 +45,7 @@
             "test"
           ],
           "exit": 0,
-          "seconds": 2.406
+          "seconds": 4.438
         },
         {
           "command": [
@@ -56,7 +56,7 @@
             "build"
           ],
           "exit": 0,
-          "seconds": 4.157
+          "seconds": 11.906
         },
         {
           "command": [
@@ -69,11 +69,11 @@
             "p00"
           ],
           "exit": 0,
-          "seconds": 8.984
+          "seconds": 12.25
         }
       ],
       "blocked_by": [],
-      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "revision_or_diff_id": "2408381fbd85f9e19509b1e15de9935eec328ed7b2551ded6ed5768dbe894e43",
       "receipt": "docs/receipts/P00.md"
     },
     "P01": {
@@ -144,13 +144,14 @@
             "tests/test_p03_oidc.py"
           ],
           "exit": 0,
-          "seconds": 9.828
+          "seconds": 12.453
         }
       ],
       "blocked_by": [
-        "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open."
+        "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open.",
+        "External sinks, transitive dependency closure, restore after a real denial and independent timing verification remain open."
       ],
-      "revision_or_diff_id": "f808b249d18035919cf621a3d1cf00732718fb52d91ded66a471018b7396d8c1",
+      "revision_or_diff_id": "ac1085b5215349dc403150d3e090b9d0f8b184a50fd029d74001fcb0c10d16ec",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {
@@ -224,7 +225,7 @@
             "tests/test_p06_links.py"
           ],
           "exit": 0,
-          "seconds": 41.016
+          "seconds": 59.234
         },
         {
           "command": [
@@ -237,14 +238,15 @@
             "p06"
           ],
           "exit": 0,
-          "seconds": 35.39
+          "seconds": 53.703
         }
       ],
       "blocked_by": [
         "Live third-party caption availability, language label accuracy, preview variants, multi-stream selection, long-running large media and wider review qualification remain open.",
-        "Recovery between transfer storage writes and database commit and multi-host cleanup still require qualification."
+        "Recovery between transfer storage writes and database commit and multi-host cleanup still require qualification.",
+        "Multi-host storage outage, active upload termination against remote objects and production retention remain open."
       ],
-      "revision_or_diff_id": "02240aa1724fa893fbab880fb30d94d0b40fcf518110e2938dea162cbb57a6f0",
+      "revision_or_diff_id": "d55cdc31e02d312cbcb9de8b0088c6793b086ef883c8eb2ff50e34dcf4b24f83",
       "receipt": "docs/receipts/P06.md"
     },
     "P07": {
@@ -342,14 +344,14 @@
             "tests/test_p10_setup_models.py"
           ],
           "exit": 0,
-          "seconds": 8.563
+          "seconds": 9.062
         }
       ],
       "blocked_by": [
         "Deployment licensing, separate production manifests and multi-device capacity checks remain open.",
         "Cold model loading and throughput across representative hardware, production media accuracy and deployments beyond the tested Windows NTFS host remain unqualified."
       ],
-      "revision_or_diff_id": "ea306210bdca8cf57d8ef8e1005ec27ba576638884b53f47c8c1b4b6ad7ac019",
+      "revision_or_diff_id": "ae0e068f78c6156ae123354e010d81d0d96a2f5f25ac19c5c270b9936d9776ac",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {
@@ -582,13 +584,13 @@
             "tests/test_p20_graph.py"
           ],
           "exit": 0,
-          "seconds": 1.766
+          "seconds": 4.5
         }
       ],
       "blocked_by": [
         "Typed persistence and live NER, consent-filtered API"
       ],
-      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "revision_or_diff_id": "c808bb81d7c9001dc3a02cf63281463a5d00f05155aa565c80aae7216ca5ef3f",
       "receipt": "docs/receipts/P20.md"
     },
     "P21": {
@@ -639,7 +641,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 35.985
+          "seconds": 94.485
         },
         {
           "command": [
@@ -649,7 +651,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 5.469
+          "seconds": 2.375
         }
       ],
       "blocked_by": [
@@ -664,7 +666,7 @@
         "Sparse ranking scans the approved projection. High concurrency, independent relevance and refusal labels, nuanced conflicts and large end-to-end catalog performance remain open.",
         "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open."
       ],
-      "revision_or_diff_id": "afa8a27e00b418bc8c484416382745e961fb757fee1d70b93a59959263357019",
+      "revision_or_diff_id": "7818d618bb56a2237c13a0ffc9a43f5eded21c2d44732af9cd8e5199c45e3163",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -680,13 +682,13 @@
             "tests/test_p23_live.py"
           ],
           "exit": 0,
-          "seconds": 3.922
+          "seconds": 2.547
         }
       ],
       "blocked_by": [
         "Live connector, multi-feed load, wrap, restart and capacity tests"
       ],
-      "revision_or_diff_id": "58509c31bac57ce0fbd72843026e9119405078961c789414e1ff19e393c44815",
+      "revision_or_diff_id": "e300fe318dd96bd2e5ffa4b4abfa34959910271693a55615457b31d7e46a4e86",
       "receipt": "docs/receipts/P23.md"
     },
     "P24": {
@@ -800,7 +802,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.5
+          "seconds": 5.938
         },
         {
           "command": [
@@ -813,7 +815,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 78.938
+          "seconds": 87.906
         }
       ],
       "blocked_by": [
@@ -823,7 +825,7 @@
         "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open.",
         "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open."
       ],
-      "revision_or_diff_id": "09c24417537170323d2bdff6e56372bb24df10e99406e328cd65bfc8db8f758c",
+      "revision_or_diff_id": "b6440dae1cb1b8ec3b88cb6f33e8c37234ec78b98888074112139a59672cd980",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
@@ -1098,14 +1100,14 @@
             "tests/test_p36_restore.py"
           ],
           "exit": 0,
-          "seconds": 5.094
+          "seconds": 7.563
         }
       ],
       "blocked_by": [
         "Independent denial recovery with restored personal data, prior reader, object and index recovery",
         "Enterprise identity, service isolation, failures, retention and recovery point"
       ],
-      "revision_or_diff_id": "41ee3c20433e09cc5e16a3ace3228a466ab69f2abf10b58901c7003ce84fa08b",
+      "revision_or_diff_id": "e0e677b03eaa6b9893f2c25b3bf7681339373caae060541522209ea594ce35cc",
       "receipt": "docs/receipts/P36.md"
     },
     "P37": {
@@ -1194,7 +1196,7 @@
             "tests/test_p39_start.py"
           ],
           "exit": 0,
-          "seconds": 8.157
+          "seconds": 7.281
         }
       ],
       "blocked_by": [
@@ -1202,7 +1204,7 @@
         "Deployment timings, current-revision image provenance and recovery with real access policy need independent verification.",
         "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open."
       ],
-      "revision_or_diff_id": "66f1e92c65e2655e765b26ab8d8a190e47ee890ea6e3c11b9c45865189fe516d",
+      "revision_or_diff_id": "d48053d3ef6f38b1ff6513ece38089c19b3ca2b22b5c5a599c6998588e0cf52e",
       "receipt": "docs/receipts/P39.md"
     }
   },

@@ -1,7 +1,7 @@
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy import func, select
 
-from indexer.api.deps import library, require, scope, transaction, within
+from indexer.api.deps import library, read_access, read_db, require, scope, transaction, within
 from indexer.db import tables as t
 from indexer.worker.scheduler import close_attempts, event
 
@@ -33,15 +33,32 @@ async def full_withdrawal(db, user, who):
 @library.get("/me/permissions")
 async def permissions(user=Depends(require("read")), db=Depends(transaction)):
     who = await participant(db, user)
-    withdrawn = bool(who and await full_withdrawal(db, user, who))
-    return {"bound": bool(who), "withdrawn": withdrawn, "epoch": str(user["epoch"])}
+    denial = await full_withdrawal(db, user, who) if who else None
+    status = None
+    if denial:
+        status = await db.scalar(
+            select(t.purge_tasks.c.status).where(
+                within(t.purge_tasks, user),
+                t.purge_tasks.c.denial_id == denial,
+                t.purge_tasks.c.sink == "projections",
+            )
+        )
+    return {
+        "bound": bool(who),
+        "withdrawn": bool(denial),
+        "projection_purge": status,
+        "epoch": str(user["epoch"]),
+    }
+
+
+withdrawer = Depends(read_access("read", exclusive=True))
 
 
 @library.post("/withdrawals")
 async def withdraw(
     idempotency_key: str = Header(min_length=1),
-    user=Depends(require("read", exclusive=True)),
-    db=Depends(transaction),
+    user=withdrawer,
+    db=read_db,
 ):
     lib = t.libraries.c
     epoch = await db.scalar(select(lib.epoch).where(lib.id == user["library_id"]).with_for_update())

@@ -499,7 +499,7 @@ async def test_compound_requires_both_current_analysis_permissions(monkeypatch):
         execute=AsyncMock(return_value=[SimpleNamespace(id=i) for i in range(1, 5)])
     )
     monkeypatch.setattr(compound, "approved_purposes", permissions)
-    assert [s.id async for s in compound.eligible_sources(db, {}, None)] == [3]
+    assert [s.id async for group in compound.eligible_pages(db, {}, None) for s in group] == [3]
 
 
 async def test_action_uses_three_measured_boxes_inside_shared_clip_only(monkeypatch):

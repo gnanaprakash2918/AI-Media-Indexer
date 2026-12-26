@@ -1254,3 +1254,49 @@ async def test_sequence_track_cap_is_per_recording_and_reports_truncation(search
     other = dict(user, principal_id=uuid4())
     assert not (await sequence(body, other, db))["items"]
     assert not (await matches(db, other, "object", selector="box"))["items"]
+
+
+async def test_joint_batch_joins_require_same_revision_and_positive_overlap(
+    search_catalog, subtitle_window
+):
+    from sqlalchemy import select
+
+    from indexer.api.routes import compound
+
+    db, user, scope, generation, _, revisions = search_catalog
+    f, k = t.fragments.c, t.tracks.c
+    groups = tuple(revisions[:3])
+    fragments = (
+        await db.execute(
+            select(f.id, k.revision_id, k.kind)
+            .join(t.tracks)
+            .where(k.revision_id.in_(groups), k.kind.in_(("face", "voice")))
+        )
+    ).all()
+    for row in fragments:
+        if row.kind == "voice":
+            await db.execute(t.turns.insert().values(**scope, fragment_id=row.id, language="en"))
+        if row.revision_id != revisions[1]:
+            await db.execute(
+                t.fragments.update().where(f.id == row.id).values(start_ms=1000, end_ms=1300)
+            )
+    plan = SimpleNamespace(voice="Alex Rivera", face="Alex Rivera", topic="trains")
+    found = await compound.aligned(db, user, groups, generation, plan, "en")
+    assert list(found) == [revisions[1]]
+    assert [(s.start_ms, s.end_ms, s.id) for s in found[revisions[1]]] == [
+        (1000, 1200, subtitle_window)
+    ]
+    await db.execute(
+        t.fragments.update()
+        .where(
+            f.id.in_(
+                [
+                    row.id
+                    for row in fragments
+                    if row.kind == "face" and row.revision_id == revisions[1]
+                ]
+            )
+        )
+        .values(end_ms=1000)
+    )
+    assert not await compound.aligned(db, user, groups, generation, plan, "en")
