@@ -17,6 +17,7 @@ from indexer.domain.types import Contract
 from indexer.search.parse import parse_subtitles
 
 q = saved_queries.c
+EVALUATION = "evaluation-v1:"
 
 
 class Definition(Contract):
@@ -69,7 +70,11 @@ async def saved(actor=Depends(require("read")), db=Depends(transaction)):
     box = cipher()
     rows = await db.execute(
         select(saved_queries)
-        .where(within(saved_queries, actor), q.principal_id == actor["principal_id"])
+        .where(
+            within(saved_queries, actor),
+            q.principal_id == actor["principal_id"],
+            ~q.encrypted_definition_ref.startswith(EVALUATION),
+        )
         .order_by(q.created_at.desc())
         .limit(100)
     )
@@ -90,7 +95,12 @@ async def remove(key: UUID, actor=Depends(require("read")), db=Depends(transacti
         raise HTTPException(404)
     match = await db.scalar(
         saved_queries.delete()
-        .where(within(saved_queries, actor), q.principal_id == actor["principal_id"], q.id == key)
+        .where(
+            within(saved_queries, actor),
+            q.principal_id == actor["principal_id"],
+            q.id == key,
+            ~q.encrypted_definition_ref.startswith(EVALUATION),
+        )
         .returning(q.id)
     )
     if not match:

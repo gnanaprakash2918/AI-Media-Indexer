@@ -15,6 +15,7 @@ PY = [sys.executable, "-m"]
 SUITES = {
     "P34": [
         "tests/test_p34_evaluation.py",
+        "tests/test_p34_labels.py",
         "tests/test_p34_inventory.py",
         "tests/test_p34_relevance.py",
         "tests/test_p34_rag.py",

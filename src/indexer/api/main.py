@@ -19,6 +19,7 @@ from .deps import library, request_engine, router
 from .routes import (  # noqa: F401 - register library endpoints
     agent,
     clip_search,
+    evaluations,
     exports,
     feedback,
     hierarchy,
