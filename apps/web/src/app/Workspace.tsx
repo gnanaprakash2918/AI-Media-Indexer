@@ -219,7 +219,21 @@ export function Workspace({
               />
               <Route
                 path="/l/:id/settings"
-                element={<Settings api={api} root={root} />}
+                element={
+                  <Settings
+                    api={api}
+                    root={root}
+                    library={library}
+                    saveLibrary={async (name, create) => {
+                      const edit = client("", controller.signal, session.csrf);
+                      await edit(create ? "/libraries" : prefix, {
+                        method: create ? "POST" : "PATCH",
+                        body: JSON.stringify({ name }),
+                      });
+                      recheck();
+                    }}
+                  />
+                }
               />
               {library.actions.includes("review") && (
                 <Route

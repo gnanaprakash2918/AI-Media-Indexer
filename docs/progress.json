@@ -144,14 +144,15 @@
             "tests/test_p03_oidc.py"
           ],
           "exit": 0,
-          "seconds": 12.453
+          "seconds": 14.734
         }
       ],
       "blocked_by": [
         "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open.",
-        "External sinks, transitive dependency closure, restore after a real denial and independent timing verification remain open."
+        "External sinks, transitive dependency closure, restore after a real denial and independent timing verification remain open.",
+        "Library management is local only. Multi-user provisioning and live access tests remain open."
       ],
-      "revision_or_diff_id": "ac1085b5215349dc403150d3e090b9d0f8b184a50fd029d74001fcb0c10d16ec",
+      "revision_or_diff_id": "74dd38b18c4b0a7e7bd7682852363f28f59dd191306c6e2f80ec3deba906ea22",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from indexer.api.deps import (
@@ -20,6 +20,7 @@ from indexer.api.deps import (
 )
 from indexer.db import tables as t
 from indexer.db.session import settings
+from indexer.domain.types import Contract
 from indexer.providers.capabilities import local_channels
 
 from .links import link_import_enabled
@@ -160,6 +161,63 @@ async def libraries(db=Depends(transaction), session=Depends(current)):
     return {"items": (await describe(db, session)).memberships, "next_cursor": None}
 
 
+class LibraryName(Contract):
+    name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")
+
+
+async def manage_library(request: Request, db=issue_transaction):
+    if settings.auth_mode != "local" or settings.profile != "fixture":
+        raise HTTPException(404)
+    session = await current(request, db)
+    # Serialize name checks even when two tabs create different tenants.
+    await db.execute(
+        select(t.principals.c.id).where(t.principals.c.id == session.principal_id).with_for_update()
+    )
+    return session
+
+
+def distinct_title(body, memberships, replacing=None):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422)
+    if any(m.title.casefold() == name.casefold() and m.id != replacing for m in memberships):
+        raise HTTPException(409)
+    return name
+
+
+@router.post("/libraries", status_code=201)
+async def create_library(
+    body: LibraryName, session=Depends(manage_library), db=issue_transaction
+) -> Library:
+    title = distinct_title(body, await membership_rows(db, session.principal_id))
+    tenant = await db.scalar(t.tenants.insert().returning(t.tenants.c.id))
+    key = await db.scalar(
+        t.libraries.insert().values(tenant_id=tenant, title=title).returning(t.libraries.c.id)
+    )
+    await db.execute(
+        t.memberships.insert().values(
+            tenant_id=tenant,
+            library_id=key,
+            principal_id=session.principal_id,
+            role="reviewer",
+            state="active",
+        )
+    )
+    return next(m for m in (await describe(db, session)).memberships if m.id == key)
+
+
+@library.patch("")
+async def rename_library(
+    library_id: UUID, body: LibraryName, session=Depends(manage_library), db=issue_transaction
+) -> Library:
+    rows = await membership_rows(db, session.principal_id, library_id, exclusive=True)
+    if not rows or rows[0].role != "reviewer":
+        raise HTTPException(404)
+    title = distinct_title(body, await membership_rows(db, session.principal_id), library_id)
+    await db.execute(t.libraries.update().where(t.libraries.c.id == library_id).values(title=title))
+    return next(m for m in (await describe(db, session)).memberships if m.id == library_id)
+
+
 @library.get("/capabilities")
 async def capabilities(user=Depends(require("read"))):
     channels = ["subtitle", *local_channels()]
@@ -171,6 +229,9 @@ async def capabilities(user=Depends(require("read"))):
         "local_retrieval": "frame" in channels,
         "speech": "speech" in channels,
         "local_import": settings.auth_mode == "local" and settings.profile == "fixture",
+        "manage_libraries": settings.auth_mode == "local"
+        and settings.profile == "fixture"
+        and user["role"] == "reviewer",
         "manage_models": management_enabled() and "review" in actions[user["role"]],
         "link_import": link_import_enabled() and "import" in actions[user["role"]],
         "languages": [],
