@@ -12,7 +12,7 @@ test("continuations retain earlier matches, use submitted scope and discard stal
   const video_id = href!.split("/video/")[1].split("/")[0];
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await page.getByRole("button", { name: "Transcript", exact: true }).click();
-  const requests: { query: string; cursor?: string }[] = [];
+  const requests: { query: string; cursor?: string; bulk?: boolean }[] = [];
   let release!: () => void;
   const waiting = new Promise<void>((resolve) => {
     release = resolve;
@@ -68,6 +68,7 @@ test("continuations retain earlier matches, use submitted scope and discard stal
   await expect(page.locator(".match-card")).toHaveCount(2);
   await expect(more).toHaveCount(0);
   expect(requests[1]).toEqual({ ...requests[0], cursor: "next" });
+  expect(requests[1].bulk).toBeUndefined();
   await box.fill("every");
   await expect(page.locator(".match-card")).toHaveCount(0);
   await box.press("Enter");
@@ -76,6 +77,9 @@ test("continuations retain earlier matches, use submitted scope and discard stal
     .click({ timeout: 5000 });
   await expect(page.locator(".match-card")).toHaveCount(3);
   await expect(more).toHaveCount(0);
+  expect(
+    requests.filter((r) => r.query === "every").map((r) => r.bulk),
+  ).toEqual([undefined, true, true]);
   await box.fill("pause");
   await box.press("Enter");
   await page

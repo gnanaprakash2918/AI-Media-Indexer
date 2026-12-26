@@ -437,6 +437,7 @@ export function SearchPage({
           ...post({
             query: submitted,
             cursor,
+            ...(loadAll && cursor ? { bulk: true } : {}),
             mode: searchMode,
             rerank: definition.rerank ?? true,
             offset,

@@ -802,7 +802,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 4.5
+          "seconds": 5.938
         },
         {
           "command": [
@@ -815,7 +815,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 78.938
+          "seconds": 87.906
         }
       ],
       "blocked_by": [
@@ -825,7 +825,7 @@
         "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open.",
         "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open."
       ],
-      "revision_or_diff_id": "09c24417537170323d2bdff6e56372bb24df10e99406e328cd65bfc8db8f758c",
+      "revision_or_diff_id": "b6440dae1cb1b8ec3b88cb6f33e8c37234ec78b98888074112139a59672cd980",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

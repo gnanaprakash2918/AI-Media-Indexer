@@ -1257,6 +1257,9 @@ test("preview face boxes and speaker turns toggle independently and clear across
   await expect(poster.getByTestId("track-box")).toHaveCount(0);
   await expect(poster.locator(".preview-speaker")).toHaveCount(0);
   await faces.click();
+  // Saved searches can push this lazy poster below the initial viewport.
+  await poster.scrollIntoViewIfNeeded();
+  await expect(poster.locator("canvas")).toHaveAttribute("data-ready", "true");
   await expect(poster.getByTestId("track-name")).toHaveText("River");
   await expect(poster.locator(".preview-speaker")).toHaveCount(0);
   await speakers.click();
