@@ -2,6 +2,19 @@
 
 Run [the setup script](../tools/setup_models.py) in PowerShell from the repository root. The subtitle demo works without model downloads. For local speech recognition, image search, text search and reranking, start with the `core` group.
 
+## Reduce model disk usage on Windows
+
+With the API and workers stopped, use the following commands on an NTFS drive. Choose installed model groups or individual names. Use `all` only if every group is installed.
+
+```powershell
+uv run python -m tools.setup_models compact core
+uv run python -m tools.setup_models check core
+```
+
+The first command checks the selected manifests before writing. It uses Windows XPRESS16K compression on files of at least 1 MiB that appear compressible. It skips shared hard links and files outside the model directory, checks each processed file against its pinned digest and reports disk usage. Model precision, search settings, indexed vectors and sampling remain unchanged. The size shown in Explorer can stay the same. Check **Size on disk** for the difference. Decompression can affect cold model loading.
+
+To reverse the change, make room for the original sizes and run `uv run python -m tools.setup_models expand core` with the same selection. Neither command downloads weights.
+
 ## First installation on Windows
 
 1. Follow [First run](../RUN.md#first-run) through fixture generation. Use Python 3.12 and an NVIDIA driver that supports CUDA 12. Allow about **4.72 GB** for the four core models, plus space for two Python environments.

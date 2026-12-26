@@ -342,13 +342,14 @@
             "tests/test_p10_setup_models.py"
           ],
           "exit": 0,
-          "seconds": 8.25
+          "seconds": 8.563
         }
       ],
       "blocked_by": [
-        "Deployment licensing, separate production manifests and multi-device capacity checks remain open."
+        "Deployment licensing, separate production manifests and multi-device capacity checks remain open.",
+        "Cold model loading and throughput across representative hardware, production media accuracy and deployments beyond the tested Windows NTFS host remain unqualified."
       ],
-      "revision_or_diff_id": "86ca3f1835e3c239e1201e35946d5bd8eb16cfc005b2b01def9dcbc3a4b13c5a",
+      "revision_or_diff_id": "ea306210bdca8cf57d8ef8e1005ec27ba576638884b53f47c8c1b4b6ad7ac019",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {

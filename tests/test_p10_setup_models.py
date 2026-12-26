@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -117,6 +118,72 @@ def test_settings_switch_checks_weights_runtime_and_compatible_family(workspace,
 
 def spec(data):
     return {"size": len(data), "oid": hashlib.sha256(data).hexdigest()}
+
+
+def test_compact_only_verified_unique_model_files(tmp_path, monkeypatch):
+    from tools import model_storage
+
+    root = tmp_path / "models"
+    root.mkdir()
+    data = b"weights" * 200000
+    model = root / "large.bin"
+    model.write_bytes(data)
+    small = root / "config"
+    small.write_bytes(b"config")
+    files = {model.name: spec(data), small.name: spec(b"config")}
+    bundle = setup.Bundle(root, files)
+    monkeypatch.setattr(weights, "ROOT", root)
+    monkeypatch.setattr(setup, "selected", lambda *args: {"demo": bundle, "other": bundle})
+    calls = []
+    monkeypatch.setattr(model_storage, "change", lambda p, expand: calls.append((p, expand)))
+    monkeypatch.setattr(model_storage, "allocated", lambda p: p.stat().st_size)
+    setup.main(["compact", "demo"])
+    assert calls == [(model, False)]
+    setup.main(["expand", "demo"])
+    assert calls[-1] == (model, True)
+    small.write_bytes(b"edited")
+    with pytest.raises(ValueError, match="differs"):
+        setup.main(["compact", "demo"])
+    assert len(calls) == 2
+
+
+def test_compact_skips_linked_files_and_detects_damage(tmp_path, monkeypatch):
+    from tools import model_storage
+
+    monkeypatch.setattr(weights, "ROOT", tmp_path)
+    model = tmp_path / "large.bin"
+    data = b"weights" * 200000
+    model.write_bytes(data)
+    (tmp_path / "other").hardlink_to(model)
+    standalone = tmp_path / "standalone"
+    standalone.write_bytes(data)
+    bundle = setup.Bundle(tmp_path, {p.name: spec(data) for p in (model, standalone)})
+    monkeypatch.setattr(setup, "selected", lambda *args: {"demo": bundle})
+    monkeypatch.setattr(model_storage, "allocated", lambda p: p.stat().st_size)
+    monkeypatch.setattr(model_storage, "change", lambda p, expand: p.write_bytes(b"broken"))
+    with pytest.raises(ValueError, match="verification"):
+        setup.main(["compact", "demo"])
+    assert model.read_bytes() == data
+    assert standalone.read_bytes() == b"broken"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Uses Windows compact.exe")
+def test_windows_model_storage_round_trip(tmp_path, monkeypatch):
+    from tools import model_storage
+
+    monkeypatch.setattr(weights, "ROOT", tmp_path)
+    model = tmp_path / "test weights.bin"
+    data = bytes(range(256)) * 8192
+    model.write_bytes(data)
+    files = [(model, spec(data))]
+    original = model_storage.allocated(model)
+    model_storage.resize(files, expand=False)
+    compact = model_storage.allocated(model)
+    assert compact < original and model.read_bytes() == data
+    model_storage.resize(files, expand=False)
+    assert model_storage.allocated(model) == compact
+    model_storage.resize(files, expand=True)
+    assert model_storage.allocated(model) == original and model.read_bytes() == data
 
 
 @pytest.fixture

@@ -271,6 +271,8 @@ Review model terms before installation. See docs/models.md for requirements.""",
         ("plan", "Show the model folders without writing files"),
         ("install", "Download pinned weights or import an offline copy"),
         ("check", "Verify the selected weights offline"),
+        ("compact", "Losslessly compress eligible verified weights on Windows NTFS"),
+        ("expand", "Undo Windows executable compression on the selected weights"),
     ):
         command = commands.add_parser(action, help=help_text)
         command.add_argument(
@@ -306,6 +308,17 @@ Review model terms before installation. See docs/models.md for requirements.""",
         swap(args.model, args.value, args.license_ref)
         return
     bundles = selected(args.models, getattr(args, "defaults", False))
+    if args.action in ("compact", "expand"):
+        from tools import model_storage
+
+        process("check", bundles)
+        files = (
+            (destination(bundle, name), spec)
+            for bundle in bundles.values()
+            for name, spec in bundle.files.items()
+        )
+        model_storage.resize(files, expand=args.action == "expand")
+        return
     if args.action == "install" and args.with_runtime:
         runtime(bundles)
     process(args.action, bundles, getattr(args, "from_dir", None))
