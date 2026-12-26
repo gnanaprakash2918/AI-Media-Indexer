@@ -6,22 +6,71 @@ interface Transfer {
   part_bytes: number;
   size_bytes: string;
   state: string;
+  language: string;
 }
 
 const delays = [500, 1500, 3000, 6000];
 
+// Keep a tab-local copy even when a later quota error prevents persisting the handle.
+const handles = new Map<string, string | null>();
+let unavailable = false;
+
+export function readTransfer(key: string) {
+  if (handles.has(key)) return handles.get(key) ?? null;
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    unavailable = true;
+    return null;
+  }
+}
+
+export function checkResumeStorage() {
+  try {
+    const probe = "upload-check/" + crypto.randomUUID();
+    sessionStorage.setItem(probe, "1");
+    sessionStorage.removeItem(probe);
+  } catch {
+    unavailable = true;
+  }
+  return !unavailable;
+}
+
+export function volatileTransfers() {
+  return unavailable;
+}
+
+function remember(key: string, value: string) {
+  handles.set(key, value);
+  try {
+    sessionStorage.setItem(key, value);
+    return true;
+  } catch {
+    unavailable = true;
+    return false;
+  }
+}
+
+function forget(key: string) {
+  try {
+    sessionStorage.removeItem(key);
+    handles.delete(key);
+  } catch {
+    unavailable = true;
+    handles.set(key, null);
+  }
+}
+
 export function clearTransfer(key: string) {
+  forget(key + "language");
   for (const kind of ["media", "subtitle"]) {
-    sessionStorage.removeItem(key + kind);
-    sessionStorage.removeItem(key + kind + "/start");
+    forget(key + kind);
+    forget(key + kind + "/start");
   }
 }
 
 export function hasTransfer(key: string) {
-  return !!(
-    sessionStorage.getItem(key + "media") ||
-    sessionStorage.getItem(key + "media/start")
-  );
+  return !!(readTransfer(key + "media") || readTransfer(key + "media/start"));
 }
 
 export class TransferPaused extends Error {
@@ -99,7 +148,7 @@ export async function transferRecording(
     kind: "media" | "subtitle",
     parent?: string,
   ) {
-    const saved = sessionStorage.getItem(key + kind);
+    const saved = readTransfer(key + kind);
     const start = key + kind + "/start";
     const stage =
       kind === "media" ? "Transferring media" : "Transferring subtitles";
@@ -108,8 +157,9 @@ export async function transferRecording(
     if (saved) {
       row = await request<Transfer>(stage, "/uploads/" + saved);
     } else {
-      const token = sessionStorage.getItem(start) ?? crypto.randomUUID();
-      sessionStorage.setItem(start, token);
+      const token = readTransfer(start) ?? crypto.randomUUID();
+      remember(key + "language", language);
+      remember(start, token);
       row = await request<Transfer>(
         stage,
         "/uploads",
@@ -124,9 +174,13 @@ export async function transferRecording(
           token,
         ),
       );
-      sessionStorage.setItem(key + kind, row.id);
-      sessionStorage.removeItem(start);
+      // On quota failure the durable creation token can recover the same row after reload.
+      if (remember(key + kind, row.id)) forget(start);
     }
+    if (row.language !== language)
+      throw Error(
+        "This upload has a different source language. Cancel this transfer to change it.",
+      );
     const digests: string[] = [];
     if (row.state === "cancelled" || Number(row.size_bytes) !== file.size)
       throw Error("Reselect the original files or cancel the transfer.");
@@ -176,8 +230,7 @@ export async function transferRecording(
   if (
     !subtitle &&
     hasTransfer(key) &&
-    (sessionStorage.getItem(key + "subtitle") ||
-      sessionStorage.getItem(key + "subtitle/start"))
+    (readTransfer(key + "subtitle") || readTransfer(key + "subtitle/start"))
   )
     throw Error("Reselect the original SRT file to resume this upload.");
   const movie = await transfer(media, "media");

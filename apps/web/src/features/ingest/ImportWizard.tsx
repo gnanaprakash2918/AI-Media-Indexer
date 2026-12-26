@@ -16,6 +16,9 @@ import {
   UploadCloud,
 } from "lucide-react";
 import {
+  checkResumeStorage,
+  readTransfer,
+  volatileTransfers,
   clearTransfer,
   hasTransfer,
   transferRecording,
@@ -166,6 +169,33 @@ export function ImportWizard({
   }, []);
   const navigate = useNavigate();
   const key = "pending/" + user + root;
+  const [canResume] = useState(checkResumeStorage);
+  useEffect(() => {
+    if (!hasTransfer(key)) return;
+    const prior = readTransfer(key + "language");
+    if (prior) setLanguage(prior);
+    const saved = readTransfer(key + "media");
+    if (!saved) return;
+    const controller = new AbortController();
+    api<{ language: string }>("/uploads/" + saved, {
+      signal: controller.signal,
+    })
+      .then((row) => {
+        if (
+          !controller.signal.aborted &&
+          row.language &&
+          readTransfer(key + "media") === saved
+        )
+          setLanguage(row.language);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && readTransfer(key + "media") === saved)
+          setError(
+            "Could not check the saved upload. Retry or cancel this transfer.",
+          );
+      });
+    return () => controller.abort();
+  }, [key, api]);
   function switchSource(link: boolean) {
     if (link === linkMode) return;
     setLinkMode(link);
@@ -245,7 +275,7 @@ export function ImportWizard({
     }
   }
   async function cancel() {
-    const id = sessionStorage.getItem(key + "media");
+    const id = readTransfer(key + "media");
     setActive(true);
     try {
       if (id) {
@@ -554,6 +584,12 @@ export function ImportWizard({
     <section className="ingest">
       <div className="row ingest-heading">
         <h1>Ingest media</h1>
+        {(!canResume || volatileTransfers()) && (
+          <p role="status">
+            Keep this tab open to resume. Browser storage is unavailable, so
+            reloading may lose transfer progress.
+          </p>
+        )}
         {canRead && (
           <button
             className="end"
@@ -768,8 +804,11 @@ export function ImportWizard({
           {!reopened && (
             <label>
               Source language
+              {hasTransfer(key) && (
+                <small>Cancel the transfer to change its language.</small>
+              )}
               <select
-                disabled={locked}
+                disabled={locked || hasTransfer(key)}
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
               >

@@ -392,3 +392,65 @@ def test_owner_rejects_corrupt_media_and_fixture_alias(monkeypatch):
         )
         assert review.status_code == code
         assert client.get(root + "/videos/" + video + "/playback").status_code == 404
+
+
+def test_promoted_but_unregistered_upload_is_reclaimed(transfer, tmp_path, monkeypatch):
+    import asyncio
+
+    from indexer.api.routes import uploads
+    from indexer.storage import discard
+
+    _, _, send = transfer
+    _, _, finish = send(b"recover")
+
+    async def interrupted(*args, **kwargs):
+        await discard.drain()
+        assert len(list((tmp_path / "source").glob("*"))) == 1
+        raise HTTPException(503)
+
+    import httpx2 as httpx
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(uploads, "register_media", interrupted)
+        with pytest.raises(httpx.HTTPStatusError) as exc:
+            finish()
+        assert exc.value.response.status_code == 503
+    asyncio.run(discard.drain())
+    assert not list((tmp_path / "source").glob("*"))
+    assert finish()["video_id"]
+    asyncio.run(discard.drain())
+    assert len(list((tmp_path / "source").glob("*"))) == 1
+
+
+async def test_failed_disposals_yield_to_newer_tasks(monkeypatch):
+    from sqlalchemy import select
+
+    from indexer.db import tables as t
+    from indexer.db.session import engine
+    from indexer.storage import discard
+    from tools.seed import identity, seed
+
+    await seed()
+    actor = {"tenant_id": identity("tenantStudio"), "library_id": identity("Studio")}
+    keys = [f"stage/{uuid4().hex}" for _ in range(11)]
+    async with engine.begin() as db:
+        tasks = [await discard.queue(db, actor, [k]) for k in keys]
+    # A transaction has one creation timestamp, so the last id is the last due task.
+    last = tasks.index(max(tasks))
+
+    def busy(batch):
+        if batch != [keys[last]]:
+            raise PermissionError
+
+    monkeypatch.setattr(discard, "remove", busy)
+    try:
+        for _ in range(3):
+            await discard.drain()
+        async with engine.begin() as db:
+            pending = set(
+                await db.scalars(select(t.disposals.c.id).where(t.disposals.c.id.in_(tasks)))
+            )
+            assert pending == set(tasks) - {tasks[last]}
+    finally:
+        async with engine.begin() as db:
+            await db.execute(t.disposals.delete().where(t.disposals.c.id.in_(tasks)))
