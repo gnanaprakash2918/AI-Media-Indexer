@@ -101,7 +101,7 @@ uv run python -m tools.backup --out .local/backups/check-001
 uv run python -m tools.restore --backup .local/backups/check-001
 ```
 
-Restore creates a different database, copies current denial rows, checks epochs, discards sessions, pauses running jobs and leaves the gateway closed. Preserve the current policy ledger separately. Neither command backs up or rebuilds object storage or vectors. Keep all restored data offline pending validation of source digests, withdrawal, projection generations and playback. See [incident procedures](runbooks/incidents.md). Never point the running gateway at the restored database as an automatic recovery step.
+Restore creates a different database, copies current denial rows, checks epochs, discards sessions, pauses running jobs and leaves the gateway closed. For each full denial it schedules any missing local projection cleanup. Repeat replay preserves progress and receipts. A conflicting denial rolls back the attempt. Check the pending tasks and confirm the projection inventory before opening access. Preserve the current policy ledger separately. Neither command backs up or rebuilds object storage or vectors. Keep all restored data offline pending validation of source digests, withdrawal, projection generations and playback. See [incident procedures](runbooks/incidents.md). Never point the running gateway at the restored database as an automatic recovery step.
 
 ## User controls
 

@@ -1100,14 +1100,14 @@
             "tests/test_p36_restore.py"
           ],
           "exit": 0,
-          "seconds": 5.094
+          "seconds": 7.563
         }
       ],
       "blocked_by": [
         "Independent denial recovery with restored personal data, prior reader, object and index recovery",
         "Enterprise identity, service isolation, failures, retention and recovery point"
       ],
-      "revision_or_diff_id": "41ee3c20433e09cc5e16a3ace3228a466ab69f2abf10b58901c7003ce84fa08b",
+      "revision_or_diff_id": "e0e677b03eaa6b9893f2c25b3bf7681339373caae060541522209ea594ce35cc",
       "receipt": "docs/receipts/P36.md"
     },
     "P37": {
