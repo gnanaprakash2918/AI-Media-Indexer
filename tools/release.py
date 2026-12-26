@@ -37,6 +37,8 @@ ROOT_FILES = {
     "docs/branch-heads.json",
     "docs/branch-routes.csv",
     "docs/receipts/ask-synthetic-v1.json",
+    "profiles/gpu.in",
+    "profiles/gpu.lock",
     "profiles/ocr.in",
     "profiles/ocr.lock",
     "profiles/rag.json",

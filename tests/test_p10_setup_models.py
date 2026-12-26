@@ -430,3 +430,21 @@ def test_download_recovers_corruption_and_resumes_prefix(workspace, monkeypatch,
     else:
         assert calls == ["bytes=0-"]
         assert [p.read_bytes() for p in part.parent.glob("model.bin.part.invalid-*")] == [partial]
+
+
+def test_shared_gpu_installation_is_frozen():
+    from tools.release import allowed
+
+    expected = set(Path("profiles/gpu.in").read_text().splitlines())
+    lock = Path("profiles/gpu.lock").read_text()
+    pins = {
+        line.split()[0] for line in lock.splitlines() if line and not line.startswith((" ", "#"))
+    }
+    assert expected <= pins
+    assert {"torch==2.10.0+cu128", "torchvision==0.25.0+cu128"} <= pins
+    assert all("==" in pin for pin in pins)
+    assert lock.count("    --hash=sha256:") >= len(pins)
+    assert "https://download.pytorch.org/whl/cu128" in lock
+    assert all(allowed(f"profiles/gpu.{ext}") for ext in ("in", "lock"))
+    for path in ["docs/ui.md", "docs/models.md"]:
+        assert "profiles/gpu.lock" in Path(path).read_text(encoding="utf-8")

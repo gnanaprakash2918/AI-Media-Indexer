@@ -288,14 +288,10 @@ uv pip install --python .local/masks/Scripts/python.exe --no-deps --editable .
 uv run python -m indexer.providers.mask install
 ```
 
-For an optional NVIDIA runtime, use a separate environment. Run these commands from the checkout after the model setup. Runtime selection prefers a verified GPU installation and uses CPU when the GPU has less than 2,500 MiB free.
+GPU masks share the Windows CUDA 12.8 environment with Ask AI. Complete the [shared setup](models.md#ask-ai-and-corrective-retrieval) through the import check using `profiles/gpu.lock`. The Ask AI weight download is optional. After the mask model setup, verify motion separately. Runtime selection prefers a verified GPU installation and uses CPU when the GPU has less than 2,500 MiB free.
 
 ```powershell
-uv venv --python 3.12 .local/masks-gpu
 $python = ".local/masks-gpu/Scripts/python.exe"
-uv pip install --python $python --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0 torchvision==0.25.0
-uv pip install --python $python transformers==5.27.1 pillow==13.0.0 numpy==2.5.5 av==19.1.0 safetensors==0.8.0
-uv pip install --python $python --no-deps --editable .
 & $python -m tools.check_motion
 if ($LASTEXITCODE -eq 0) { Set-Content -LiteralPath .local/masks-gpu/verified -Value "motion fixture passed" }
 ```
