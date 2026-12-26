@@ -33,8 +33,7 @@ Use Git, Docker Compose, FFmpeg with libx264 and FFprobe. From the repository ro
 
 ```sh
 uv run python -m tools.dev init
-docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
-docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
+uv run python -m tools.dev storage
 uv run alembic upgrade head
 uv run python -m tools.make_fixture --out .local/fixtures
 uv run python -m tools.dev seed
@@ -59,4 +58,4 @@ Open **Search**, enter `"Blue Lantern"` including the quotes and press Enter. Th
 
 Explicitly save a search with **Save search**. The saved definition is encrypted for your account and library. Keep `.local/query.key` private and backed up. Rerunning uses current access checks. The trash icon removes your definition.
 
-Stop the three foreground processes and run `docker compose --env-file .env -f infra/compose.yaml stop`. Keep the volumes, .local and .env together. On restart bring Compose up and upgrade migrations before starting the services. See [progress](docs/progress.json) for remaining acceptance work.
+Stop the three foreground processes and run `docker compose --env-file .env -f infra/compose.yaml stop`. Keep the volumes, .local and .env together. On restart use `uv run python -m tools.dev storage` to pick up [existing volumes](RUN.md#docker-storage) and upgrade migrations before starting the services. See [progress](docs/progress.json) for remaining acceptance work.

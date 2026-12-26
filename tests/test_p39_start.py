@@ -95,19 +95,17 @@ def test_launch_order_and_windows(launcher):
         "run",
         "run",
         "run",
-        "run",
         "window",
         "ready",
         "window",
         "window",
         "ready",
     ]
-    probe, up, bucket, migrate = launcher.run.call_args_list
+    probe, up, migrate = launcher.run.call_args_list
     assert probe.args[0][:2] == ["docker", "info"]
-    assert up.args[0][-6:] == ["up", "-d", "--wait", "postgres", "qdrant", "objects"]
-    assert bucket.args[0][-4:] == ["run", "--rm", "--no-deps", "bucket"]
+    assert up.args[0][-3:] == ["-m", "tools.dev", "storage"]
     assert migrate.args[0][-3:] == ["alembic", "upgrade", "head"]
-    for call in (up, bucket, migrate):
+    for call in (up, migrate):
         assert call.kwargs["check"] and call.kwargs["cwd"] == start.ROOT
     api, worker, web = launcher.window.call_args_list
     for window in (api, worker, web):
@@ -128,7 +126,6 @@ def test_launch_order_and_windows(launcher):
 def test_failed_migration_opens_no_windows(launcher):
     launcher.run.side_effect = [
         Mock(returncode=0),
-        None,
         None,
         subprocess.CalledProcessError(1, "alembic"),
     ]

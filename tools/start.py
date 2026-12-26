@@ -132,11 +132,7 @@ def prepare_storage():
         if not WINDOWS:
             raise RuntimeError("Cannot reach Docker. Check docker info and start the daemon.")
         subprocess.run(["docker", "desktop", "start"], check=True, cwd=ROOT)
-    compose = ["docker", "compose", "--env-file", ".env", "-f", "infra/compose.yaml"]
-    subprocess.run(
-        [*compose, "up", "-d", "--wait", "postgres", "qdrant", "objects"], check=True, cwd=ROOT
-    )
-    subprocess.run([*compose, "run", "--rm", "--no-deps", "bucket"], check=True, cwd=ROOT)
+    subprocess.run([sys.executable, "-m", "tools.dev", "storage"], check=True, cwd=ROOT)
     print("Applying pending database migrations...", flush=True)
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True, cwd=ROOT)
 

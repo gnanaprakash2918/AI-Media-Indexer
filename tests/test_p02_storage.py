@@ -1,12 +1,68 @@
 import io
+from pathlib import Path
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
+import yaml
+from botocore.exceptions import ClientError
 
 from indexer.db.session import settings
 from indexer.storage.base import check_range
 from indexer.storage.local import Local
 from indexer.storage.s3 import S3
+
+
+def test_compose_storage_is_named_and_bounded():
+    config = yaml.safe_load(Path("infra/compose.yaml").read_text())
+    assert config["name"] == "ai-media-indexer"
+    assert set(config["services"]) == {"postgres", "qdrant", "objects"}
+    for service in config["services"].values():
+        assert "container_name" not in service
+        assert service["logging"] == {
+            "driver": "local",
+            "options": {"max-size": "8m", "max-file": "3"},
+        }
+    legacy = yaml.safe_load(Path("infra/compose.legacy.yaml").read_text())
+    assert legacy["volumes"] == {
+        key: {"external": True, "name": f"media-indexer-fresh_{key}"}
+        for key in ("pg", "vectors", "objects")
+    }
+
+
+def test_storage_selects_existing_volume_set_without_mixing_projects():
+    from tools.dev import storage_override
+
+    current = {"ai-media-indexer_" + tail for tail in ("pg", "objects", "vectors")}
+    legacy = {"media-indexer-fresh_" + tail for tail in ("pg", "objects", "vectors")}
+    assert storage_override("ai-media-indexer", set()) == []
+    assert storage_override("ai-media-indexer", current) == []
+    assert storage_override("ai-media-indexer", legacy) == ["-f", "infra/compose.legacy.yaml"]
+    assert storage_override("isolated-test", legacy) == []
+    for unsafe in [current | legacy, {"media-indexer-fresh_pg"}, {"ai-media-indexer_pg"}]:
+        with pytest.raises(RuntimeError, match="volume"):
+            storage_override("ai-media-indexer", unsafe)
+
+
+def test_create_bucket_only_when_missing():
+    from tools.dev import ensure_bucket
+
+    client = Mock()
+
+    def failure(status):
+        return ClientError({"ResponseMetadata": {"HTTPStatusCode": status}}, "HeadBucket")
+
+    ensure_bucket(client, "test")
+    client.create_bucket.assert_not_called()
+    client.head_bucket.side_effect = failure(403)
+    with pytest.raises(ClientError):
+        ensure_bucket(client, "test")
+    client.create_bucket.assert_not_called()
+    client.reset_mock()
+    client.head_bucket.side_effect = [failure(404), {}]
+    ensure_bucket(client, "test")
+    client.create_bucket.assert_called_once_with(Bucket="test")
+    assert client.head_bucket.call_count == 2
 
 
 def test_storage(tmp_path):

@@ -38,8 +38,7 @@ Open **Docker Desktop** and wait for it to start. Run the following blocks in th
 
 ```powershell
 Set-Location 'D:\AI-Media-Indexer'
-docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
-docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
+uv run python -m tools.dev storage
 uv run alembic upgrade head
 uv run uvicorn indexer.api.main:app --no-proxy-headers --host 127.0.0.1 --port 18001 --no-access-log
 ```
@@ -239,6 +238,18 @@ docker compose --env-file .env -f infra/compose.yaml ps
 uv run python -m tools.setup_models check
 ```
 
+## Docker storage
+
+Start storage with `uv run python -m tools.dev storage` or the launcher. Docker Desktop groups PostgreSQL, Qdrant and SeaweedFS under **ai-media-indexer**. The launcher uses the installed Python S3 client to check the local bucket. Each service rotates three 8 MB local log files.
+
+On upgrades the launcher detects the complete original `media-indexer-fresh` volume set and mounts it through [the legacy volume mapping](infra/compose.legacy.yaml). Keep those volume names. Running a bare Compose `up` with only the base file on an upgraded installation can create empty stores. For manual Compose operations on an upgraded installation use both files in order.
+
+```powershell
+docker compose --env-file .env -f infra/compose.yaml -f infra/compose.legacy.yaml ps -a
+```
+
+If both volume sets exist, or if a set is incomplete, startup stops. Inspect `docker volume ls` and the mounts on the previous containers. Preserve both sets until you have confirmed the right data and restored any missing volumes. An explicit custom `COMPOSE_PROJECT_NAME` selects an independent stack. Stop any other stack using the same local ports first.
+
 ## Stop without deleting data
 
 Wait for active jobs to finish. Press **Ctrl+C** in each service window, then run this from the repository root.
@@ -260,8 +271,7 @@ Set-Location 'D:\AI-Media-Indexer'
 uv sync --locked
 npm.cmd --prefix apps/web ci
 uv run python -m tools.dev init
-docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
-docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
+uv run python -m tools.dev storage
 uv run alembic upgrade head
 uv run python -m tools.dev seed
 uv run python -m tools.make_fixture --out .local/fixtures

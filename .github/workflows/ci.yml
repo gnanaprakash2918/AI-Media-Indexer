@@ -24,8 +24,7 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src/indexer
       - run: uv run python -m tools.dev init
-      - run: docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres qdrant objects
-      - run: docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps bucket
+      - run: uv run python -m tools.dev storage
       - run: uv run alembic upgrade head
       - run: uv run alembic upgrade head
       - run: uv run alembic check

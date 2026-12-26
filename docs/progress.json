@@ -123,11 +123,11 @@
             "tests/test_p02_storage.py"
           ],
           "exit": 0,
-          "seconds": 6.657
+          "seconds": 7.609
         }
       ],
       "blocked_by": [],
-      "revision_or_diff_id": "78f3366875ad46ec39638d35a61391ad9d96d9efad75266981671b56f48da786",
+      "revision_or_diff_id": "a94716c508513eaea3da8ad2afe00ef858595908bee87928fcf504eae72ce256",
       "receipt": "docs/receipts/P02.md"
     },
     "P03": {
