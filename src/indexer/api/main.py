@@ -26,6 +26,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     jobs,
     links,
     masks,
+    metrics,
     models,
     name_matches,
     privacy,

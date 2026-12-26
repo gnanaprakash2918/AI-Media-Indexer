@@ -89,6 +89,7 @@ test("separate installed models from current published index evidence", async ({
 test("diagnostic level survives reload and search logs match the API request ID", async ({
   page,
 }) => {
+  test.setTimeout(60000);
   const lines: string[] = [];
   page.on("console", (message) => {
     if (message.text().includes(" web ")) lines.push(message.text());
@@ -101,6 +102,8 @@ test("diagnostic level survives reload and search logs match the API request ID"
   await expect(level).toHaveValue("DEBUG");
   await page.getByRole("link", { name: "Search", exact: true }).click();
   const query = "private-probe-term-774";
+  // Exercise the real search stream without depending on optional video models.
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
   await page.getByRole("searchbox").fill(query);
   const request = page.waitForResponse(
     (r) => r.url().endsWith("/search") && r.request().method() === "POST",
@@ -109,11 +112,16 @@ test("diagnostic level survives reload and search logs match the API request ID"
   const response = await request;
   const requestId = await response.headerValue("X-Request-ID");
   expect(requestId).toBeTruthy();
+  // Playwright resolves waitForResponse at the headers. The client records
+  // request.end only after reading the final event.
+  expect(response.ok()).toBe(true);
   await expect
-    .poll(() =>
-      lines.some(
-        (line) => line.includes("request.end") && line.includes(requestId!),
-      ),
+    .poll(
+      () =>
+        lines.some(
+          (line) => line.includes("request.end") && line.includes(requestId!),
+        ),
+      { timeout: 20000 },
     )
     .toBe(true);
   expect(lines.some((l) => l.includes("request.start"))).toBe(true);

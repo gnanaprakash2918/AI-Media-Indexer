@@ -1140,10 +1140,11 @@
             "pytest",
             "-q",
             "tests/test_p37_telemetry.py",
-            "tests/test_p37_logging.py"
+            "tests/test_p37_logging.py",
+            "tests/test_p37_metrics.py"
           ],
           "exit": 0,
-          "seconds": 4.266
+          "seconds": 9.641
         },
         {
           "command": [
@@ -1156,7 +1157,7 @@
             "telemetry"
           ],
           "exit": 0,
-          "seconds": 2.141
+          "seconds": 3.39
         },
         {
           "command": [
@@ -1169,13 +1170,14 @@
             "p37"
           ],
           "exit": 0,
-          "seconds": 21.234
+          "seconds": 28.266
         }
       ],
       "blocked_by": [
-        "Worker drain and rollback under load, production alerts, provider images, migration failure drills and production release qualification remain open."
+        "Worker drain and rollback under load, production alerts, provider images, migration failure drills and production release qualification remain open.",
+        "These gauges cover reviewed local owned recordings only. The all-media conflict in #39, cluster throughput, host counters, real alerting and production load remain unverified."
       ],
-      "revision_or_diff_id": "58ca7d184921bc8d96130bc1077d47ffe8253e7d9339620acce39b00800332c3",
+      "revision_or_diff_id": "450961bbe8105ecb59f2463f986da072a1ed81ae13b970e0cad7c651d1e79fee",
       "receipt": "docs/receipts/P37.md"
     },
     "P38": {
