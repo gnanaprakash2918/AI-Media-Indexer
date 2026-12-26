@@ -1,5 +1,7 @@
 # Evaluation
 
+The [search relevance comparison](search-relevance.md) measures first results, missed captions, false matches and conflicting speech and visual evidence. It includes local replay commands and the cost of grading terms before a page is selected.
+
 The [performance audit](performance-audit.md) compares indexing, retrieval and temporal scoring with the same generated inputs. It includes [before and after CPU flame graphs](performance.svg), output checks, timings and memory costs.
 
 The [hybrid retrieval comparison](hybrid-retrieval.md) traces the index and search paths, compares the design with HAVEN, VideoRAG and VideoTree, and measures distinct occurrences proposed for review under a fixed budget.

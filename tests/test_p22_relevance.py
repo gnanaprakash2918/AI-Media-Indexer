@@ -54,7 +54,11 @@ def test_incidental_fragment_cannot_cancel_a_stronger_semantic_caption_vote():
 
 @pytest.fixture
 async def catalog(search_catalog):
-    db, user, scope, generation, videos, revisions = search_catalog
+    return await add_cases(search_catalog, CASES)
+
+
+async def publish_captions(search_catalog, rows, language):
+    db, _, scope, generation, _, revisions = search_catalog
     source = dict(scope, revision_id=revisions[0])
     stream, partition = uuid4(), uuid4()
     await db.execute(
@@ -77,12 +81,17 @@ async def catalog(search_catalog):
             **scope, generation_id=generation, partition_id=partition, checks={}
         )
     )
+    return await index.save_cues(db, source, rows, partition, stream, "srt", language, True)
+
+
+async def add_cases(search_catalog, cases):
+    db, user, scope, _, videos, _ = search_catalog
     # Both the SQL authorization page and neural shortlist end before the best hit.
-    texts = [bad for _, bad, _ in CASES] + ["garden with a blue fountain"] * 135
-    texts.extend(good for _, _, good in CASES)
+    texts = [bad for _, bad, _ in cases] + ["garden with a blue fountain"] * 135
+    texts.extend(good for _, _, good in cases)
     texts += ["the garden fountain", "retired name"]
     rows = [(i * 20, i * 20 + 18, text) for i, text in enumerate(texts)]
-    ids = await index.save_cues(db, source, rows, partition, stream, "srt", "und", True)
+    ids = await publish_captions(search_catalog, rows, "und")
     await db.execute(
         t.corrections.insert().values(
             **scope,
@@ -109,15 +118,26 @@ async def lookup(catalog, query, **kwargs):
     return result
 
 
-async def test_first_caption_relevance(catalog, monkeypatch):
-    monkeypatch.setattr(rerank.local, "enabled", lambda *_: False)
-    preferred = catalog[-1][-len(CASES) - 2 : -2]
+async def caption_ranks(catalog, cases):
+    preferred = catalog[-1][-len(cases) - 2 : -2]
     ranks = []
-    for (query, _, _), expected in zip(CASES, preferred, strict=True):
+    neural = 0
+    for (query, _, _), expected in zip(cases, preferred, strict=True):
         result = await lookup(catalog, query, limit=5)
         ids = [r["id"] for r in result["items"]]
         ranks.append(ids.index(expected) + 1 if expected in ids else 0)
+        neural += any(
+            row["explanation"].get("rerank", {}).get("method") == "minilm"
+            for row in result["items"]
+        )
+    return ranks, neural
+
+
+async def test_first_caption_relevance(catalog, monkeypatch):
+    monkeypatch.setattr(rerank.local, "enabled", lambda *_: False)
+    ranks, neural = await caption_ranks(catalog, CASES)
     print("Caption ranks at five", ranks)
+    assert neural == 0
     assert ranks == [1] * len(CASES)
 
 
