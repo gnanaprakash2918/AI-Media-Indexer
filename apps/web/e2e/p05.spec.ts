@@ -23,6 +23,33 @@ test("skip navigation focuses the workspace without changing history", async ({
   await expect(page.locator("main :focus")).toHaveCount(1);
 });
 
+test("compact navigation keeps status readable and moves keyboard focus into the selected page", async ({
+  page,
+}) => {
+  await enter(page);
+  const main = page.getByRole("main");
+  const health = page.getByText("API online");
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(health).toHaveCSS("font-size", "12px");
+  const search = page.getByRole("link", { name: "Search", exact: true });
+  await search.press("Enter");
+  await expect(main).toBeFocused();
+  await expect(search).toHaveAttribute("aria-current", "page");
+  await page.setViewportSize({ width: 375, height: 720 });
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  await menu.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("link", { name: "Dashboard" }).press("Enter");
+  await expect(main).toBeFocused();
+  await expect(drawer).toBeHidden();
+  await page.keyboard.press("Tab");
+  await expect(main.locator(":focus")).toHaveCount(1);
+  await menu.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+});
+
 test("workspace motion follows navigation, native focus and reduced motion", async ({
   page,
 }) => {

@@ -92,9 +92,15 @@ body:has(.side[open]) {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 68px;
+  min-height: 64px;
   border-bottom: 1px solid var(--line);
-  padding: 0 clamp(16px, 2.5vw, 42px);
+  padding: 0 clamp(22px, 3vw, 48px);
+}
+.topbar {
+  background: var(--panel);
+}
+.topbar > .icon-button {
+  margin-inline-start: -10px;
 }
 .rail-head {
   padding: 0 20px;
@@ -104,14 +110,9 @@ body:has(.side[open]) {
   gap: 10px;
   color: var(--ink);
   font-size: 18px;
-  font-weight: 790;
-  letter-spacing: -0.045em;
+  font-weight: 700;
+  letter-spacing: -0.035em;
   white-space: nowrap;
-}
-.brand span {
-  background: linear-gradient(110deg, var(--accent), var(--rose));
-  background-clip: text;
-  color: transparent;
 }
 .brand-mark {
   flex-shrink: 0;
@@ -156,30 +157,36 @@ body:has(.side[open]) {
 }
 .side nav {
   display: grid;
-  padding: 12px;
+  padding: 18px 14px;
   overflow-y: auto;
-  gap: 3px;
+  gap: 4px;
   align-content: start;
   flex: 1;
 }
 .side strong {
-  font-size: 12px;
-  font-weight: 560;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 650;
   color: var(--muted);
-  margin: 4px 16px;
+  padding: 4px 14px 6px;
 }
 .side strong:not(:first-child) {
-  margin-top: 12px;
+  margin-top: 14px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
 }
 .side nav a {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 13px;
   font-size: 14px;
   line-height: 20px;
-  font-weight: 540;
-  padding: 9px 16px;
-  border-radius: 28px;
+  font-weight: 510;
+  padding: 10px 14px;
+  min-height: 44px;
+  border-radius: var(--r-control);
   transition:
     background-color 120ms,
     color 120ms;
@@ -187,16 +194,28 @@ body:has(.side[open]) {
 .side nav svg {
   width: 19px;
   height: 19px;
-  stroke-width: 2;
+  stroke-width: 1.8;
+  color: var(--muted);
+}
+.side nav a:is(:hover, [aria-current]) svg {
+  color: currentColor;
 }
 .side nav a:hover {
   background: var(--raised);
   color: var(--ink);
 }
 .side nav a[aria-current="page"] {
-  color: var(--on-accent);
-  background: var(--accent);
+  color: var(--accent);
+  background: var(--soft);
   font-weight: 650;
+}
+.side nav a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  height: 20px;
+  border-inline-start: 3px solid currentColor;
+  border-radius: 2px;
 }
 .health {
   color: var(--gold);
@@ -216,10 +235,13 @@ body:has(.side[open]) {
   flex-shrink: 0;
 }
 .tools {
-  gap: 14px;
+  gap: 8px;
 }
 .topbar .tools .health {
-  margin-right: 10px;
+  margin-inline-end: 10px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
 }
 .signout,
 .icon-button {
@@ -228,9 +250,18 @@ body:has(.side[open]) {
 .library-switch {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   color: var(--muted);
+  padding-inline-start: 20px;
+  position: relative;
+}
+.library-switch::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  height: 22px;
+  border-inline-start: 1px solid var(--line);
 }
 .library-switch select {
   background: transparent;
@@ -266,7 +297,7 @@ body:has(.side[open]) {
   font-size: 13px;
 }
 @media (min-width: 901px) {
-  .compact .side span:not(.health),
+  .compact .side span,
   .compact .side strong {
     display: none;
   }
@@ -274,15 +305,6 @@ body:has(.side[open]) {
   .compact .side nav a {
     justify-content: center;
     padding-inline: 0;
-  }
-  .compact .health {
-    border: 0;
-    padding: 0;
-    font-size: 0;
-    gap: 0;
-  }
-  .compact .side nav {
-    padding-inline: 14px;
   }
 }
 @media (max-width: 900px) {
@@ -298,23 +320,38 @@ body:has(.side[open]) {
     gap: 10px;
     padding-inline: 14px;
   }
+  .topbar > .icon-button {
+    margin-inline-start: 0;
+  }
 }
 @media (max-width: 600px) {
   .topbar {
-    padding: 0 10px;
-    gap: 6px;
+    padding: 0 8px;
+    gap: 4px;
     min-height: 60px;
   }
   .tools {
     gap: 2px;
+    flex-wrap: nowrap;
   }
   .signout span,
+  .library-switch::before,
   .library-switch svg {
     display: none;
   }
+  .library-switch {
+    padding: 0;
+    flex: 1;
+  }
   .library-switch select {
-    max-width: 33vw;
+    max-width: 100%;
+    text-overflow: ellipsis;
     padding-inline: 3px;
+  }
+  .topbar :is(.icon-button, .signout, .caption-button),
+  .rail-head .icon-button {
+    min-width: 44px;
+    min-height: 44px;
   }
   .topbar .brand {
     font-size: 15px;
@@ -325,7 +362,9 @@ body:has(.side[open]) {
     height: 23px;
   }
   .topbar .tools .health {
-    margin-right: 4px;
+    padding: 0;
+    background: transparent;
+    margin-inline-end: 4px;
     font-size: 11px;
   }
   .entry .topbar {
@@ -337,14 +376,17 @@ body:has(.side[open]) {
   .rail-head {
     padding-inline: 14px;
   }
-  .desk .health[data-online="true"] {
-    font-size: 0;
-    gap: 0;
-  }
-  .desk .health:not([data-online="true"]) {
-    font-size: 10px;
-    max-width: 62px;
+  .desk .topbar .health {
+    max-width: 76px;
     gap: 4px;
+  }
+}
+@media (max-width: 410px) {
+  .desk:has(.signout) .topbar {
+    flex-wrap: wrap;
+  }
+  .desk:has(.signout) .library-switch {
+    min-width: 100px;
   }
 }
 .job-entry {

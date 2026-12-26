@@ -104,6 +104,9 @@ select:hover,
 button:enabled:hover {
   background: var(--raised);
 }
+button[aria-pressed="true"]:enabled:hover {
+  background: var(--soft);
+}
 button:disabled {
   cursor: default;
   opacity: 0.55;
@@ -172,6 +175,10 @@ button:disabled {
   border: none;
   color: var(--ink);
   outline: none;
+}
+.filter:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 svg {
   flex-shrink: 0;
@@ -292,7 +299,7 @@ hr {
   }
   button,
   .primary,
-  input,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
   select {
     min-height: 44px;
   }

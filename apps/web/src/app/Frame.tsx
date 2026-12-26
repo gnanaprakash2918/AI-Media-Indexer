@@ -119,7 +119,7 @@ function Navigation({
           </button>
         )}
       </div>
-      <nav aria-label="Library navigation">
+      <nav id="library-navigation" aria-label="Library navigation">
         <strong>Explore</strong>
         <NavLink end to={root} title="Dashboard" aria-label="Dashboard">
           <LayoutDashboard />
@@ -241,7 +241,9 @@ export function Frame({ children, library, libraries, signOut }: Props) {
     return () => size.removeEventListener("change", update);
   }, []);
   useEffect(() => {
+    const fromNavigation = document.activeElement?.closest(".side nav");
     dialog.current?.close();
+    if (fromNavigation) main.current?.focus({ preventScroll: true });
   }, [location]);
   const label = mobile
     ? "Open navigation"
@@ -265,6 +267,7 @@ export function Frame({ children, library, libraries, signOut }: Props) {
       {library &&
         (mobile ? (
           <dialog
+            id="navigation-drawer"
             className="side"
             ref={dialog}
             aria-label="Navigation"
@@ -290,6 +293,11 @@ export function Frame({ children, library, libraries, signOut }: Props) {
               <button
                 title={label}
                 aria-label={label}
+                aria-haspopup={mobile ? "dialog" : undefined}
+                aria-controls={
+                  mobile ? "navigation-drawer" : "library-navigation"
+                }
+                aria-expanded={mobile ? undefined : !compact}
                 className="icon-button"
                 onClick={() =>
                   mobile ? dialog.current?.showModal() : setCompact(!compact)
@@ -298,7 +306,7 @@ export function Frame({ children, library, libraries, signOut }: Props) {
                 {mobile ? <Menu size={20} /> : <PanelLeft size={19} />}
               </button>
               <label className="library-switch">
-                <GalleryVerticalEnd size={17} />
+                <GalleryVerticalEnd size={18} aria-hidden />
                 <select
                   aria-label="Library"
                   value={library.id}
