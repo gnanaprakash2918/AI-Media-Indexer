@@ -19,6 +19,7 @@ from .deps import library, request_engine, router
 from .routes import (  # noqa: F401 - register library endpoints
     agent,
     clip_search,
+    councils,
     evaluations,
     exports,
     feedback,
@@ -46,6 +47,8 @@ from .routes import (  # noqa: F401 - register library endpoints
 )
 from .routes.search_contracts import register_events
 from .routes.session import configure_oidc
+
+library.include_router(councils.router)
 
 
 @asynccontextmanager

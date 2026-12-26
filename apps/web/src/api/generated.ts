@@ -175,6 +175,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/councils": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configuration */
+        get: operations["configuration_api_v1_libraries__library_id__councils_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/councils/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select Mode */
+        put: operations["select_mode_api_v1_libraries__library_id__councils_mode_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/councils/{council_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Council */
+        get: operations["council_api_v1_libraries__library_id__councils__council_name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/councils/{council_name}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Enabled Models */
+        get: operations["enabled_models_api_v1_libraries__library_id__councils__council_name__enabled_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/councils/{council_name}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Model */
+        post: operations["add_model_api_v1_libraries__library_id__councils__council_name__models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/councils/{council_name}/models/{model_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Model */
+        patch: operations["update_model_api_v1_libraries__library_id__councils__council_name__models__model_name__patch"];
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/councils/{council_name}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Vote */
+        post: operations["vote_api_v1_libraries__library_id__councils__council_name__vote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/eval-queries": {
         parameters: {
             query?: never;
@@ -1576,12 +1695,19 @@ export interface components {
             /** Label */
             label?: string | null;
             /** Selection */
-            selection: components["schemas"]["Selection"][];
+            selection: components["schemas"]["indexer__api__routes__track_clusters__Selection"][];
             /**
              * Target
              * @default []
              */
             target: components["schemas"]["Member"][];
+        };
+        /** Ballot */
+        Ballot: {
+            /** Votes */
+            votes: {
+                [key: string]: number;
+            };
         };
         /** BoundaryChange */
         BoundaryChange: {
@@ -1797,6 +1923,13 @@ export interface components {
             resumable: components["schemas"]["ResumableJob"][];
             /** Title */
             title: string;
+        };
+        /** Change */
+        Change: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Weight */
+            weight?: number | null;
         };
         /** Claim */
         Claim: {
@@ -2140,6 +2273,28 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** Model */
+        Model: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Model Id */
+            model_id: string;
+            /**
+             * Model Type
+             * @enum {string}
+             */
+            model_type: "oss" | "commercial";
+            /** Name */
+            name: string;
+            /**
+             * Weight
+             * @default 1
+             */
+            weight: number;
+        };
         /** ModelAction */
         ModelAction: {
             /**
@@ -2472,6 +2627,19 @@ export interface components {
             decision: "reviewed_entire_silent_nonpersonal_clip";
             region: components["schemas"]["Region"];
         };
+        /** Roster */
+        Roster: {
+            /** Councils */
+            councils?: {
+                [key: string]: components["schemas"]["Model"][];
+            };
+            /**
+             * Mode
+             * @default oss_only
+             * @enum {string}
+             */
+            mode: "oss_only" | "commercial_only" | "combined";
+        };
         /** Samples */
         Samples: {
             /** Ids */
@@ -2551,23 +2719,6 @@ export interface components {
             at: number;
             /** Label */
             label: string;
-        };
-        /** Selection */
-        Selection: {
-            /**
-             * Exclude
-             * @default false
-             */
-            exclude: boolean;
-            /** Fragments */
-            fragments?: string[] | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Revision */
-            revision: number;
         };
         /** Sequence */
         Sequence: {
@@ -2810,6 +2961,14 @@ export interface components {
              */
             video_id: string;
         };
+        /** Selection */
+        indexer__api__routes__councils__Selection: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "oss_only" | "commercial_only" | "combined";
+        };
         /** Edit */
         indexer__api__routes__review__Edit: {
             /**
@@ -2843,6 +3002,23 @@ export interface components {
             channel: "image" | "subtitle";
             /** Query */
             query: string;
+        };
+        /** Selection */
+        indexer__api__routes__track_clusters__Selection: {
+            /**
+             * Exclude
+             * @default false
+             */
+            exclude: boolean;
+            /** Fragments */
+            fragments?: string[] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
         };
         /** Edit */
         indexer__api__routes__track_labels__Edit: {
@@ -3197,6 +3373,245 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["indexer__api__routes__review__Edit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configuration_api_v1_libraries__library_id__councils_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roster"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_mode_api_v1_libraries__library_id__councils_mode_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["indexer__api__routes__councils__Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roster"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    council_api_v1_libraries__library_id__councils__council_name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+                council_name: "vlm" | "asr" | "rerank" | "audio_event";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enabled_models_api_v1_libraries__library_id__councils__council_name__enabled_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+                council_name: "vlm" | "asr" | "rerank" | "audio_event";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_model_api_v1_libraries__library_id__councils__council_name__models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+                council_name: "vlm" | "asr" | "rerank" | "audio_event";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Model"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roster"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_model_api_v1_libraries__library_id__councils__council_name__models__model_name__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+                council_name: "vlm" | "asr" | "rerank" | "audio_event";
+                model_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Change"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roster"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vote_api_v1_libraries__library_id__councils__council_name__vote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: string;
+                council_name: "vlm" | "asr" | "rerank" | "audio_event";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ballot"];
             };
         };
         responses: {

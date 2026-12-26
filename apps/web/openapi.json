@@ -481,7 +481,7 @@
           },
           "selection": {
             "items": {
-              "$ref": "#/components/schemas/Selection"
+              "$ref": "#/components/schemas/indexer__api__routes__track_clusters__Selection"
             },
             "maxItems": 1000,
             "minItems": 1,
@@ -503,6 +503,28 @@
           "selection"
         ],
         "title": "Arrange",
+        "type": "object"
+      },
+      "Ballot": {
+        "additionalProperties": false,
+        "properties": {
+          "votes": {
+            "maxProperties": 32,
+            "patternProperties": {
+              "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$": {
+                "exclusiveMaximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              }
+            },
+            "title": "Votes",
+            "type": "object"
+          }
+        },
+        "required": [
+          "votes"
+        ],
+        "title": "Ballot",
         "type": "object"
       },
       "BoundaryChange": {
@@ -1044,6 +1066,37 @@
           "resumable"
         ],
         "title": "CatalogVideo",
+        "type": "object"
+      },
+      "Change": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "title": "Change",
         "type": "object"
       },
       "Claim": {
@@ -2040,6 +2093,49 @@
         "title": "Message",
         "type": "object"
       },
+      "Model": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "model_id": {
+            "maxLength": 120,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_./-]*$",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_type": {
+            "enum": [
+              "oss",
+              "commercial"
+            ],
+            "title": "Model Type",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "model_id",
+          "model_type"
+        ],
+        "title": "Model",
+        "type": "object"
+      },
       "ModelAction": {
         "additionalProperties": false,
         "properties": {
@@ -2834,6 +2930,33 @@
         "title": "ReviewedRegion",
         "type": "object"
       },
+      "Roster": {
+        "additionalProperties": false,
+        "properties": {
+          "councils": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Model"
+              },
+              "type": "array"
+            },
+            "title": "Councils",
+            "type": "object"
+          },
+          "mode": {
+            "default": "oss_only",
+            "enum": [
+              "oss_only",
+              "commercial_only",
+              "combined"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "Roster",
+        "type": "object"
+      },
       "Samples": {
         "additionalProperties": false,
         "properties": {
@@ -3058,49 +3181,6 @@
           "label"
         ],
         "title": "Segment",
-        "type": "object"
-      },
-      "Selection": {
-        "additionalProperties": false,
-        "properties": {
-          "exclude": {
-            "default": false,
-            "title": "Exclude",
-            "type": "boolean"
-          },
-          "fragments": {
-            "anyOf": [
-              {
-                "items": {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "maxItems": 1000,
-                "minItems": 1,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fragments"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "revision": {
-            "minimum": 0.0,
-            "title": "Revision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "revision"
-        ],
-        "title": "Selection",
         "type": "object"
       },
       "Sequence": {
@@ -3752,6 +3832,25 @@
         "title": "Vote",
         "type": "object"
       },
+      "indexer__api__routes__councils__Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "oss_only",
+              "commercial_only",
+              "combined"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "Selection",
+        "type": "object"
+      },
       "indexer__api__routes__review__Edit": {
         "additionalProperties": false,
         "properties": {
@@ -3825,6 +3924,49 @@
           "channel"
         ],
         "title": "Comparison",
+        "type": "object"
+      },
+      "indexer__api__routes__track_clusters__Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "exclude": {
+            "default": false,
+            "title": "Exclude",
+            "type": "boolean"
+          },
+          "fragments": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragments"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "title": "Selection",
         "type": "object"
       },
       "indexer__api__routes__track_labels__Edit": {
@@ -4366,6 +4508,405 @@
           }
         },
         "summary": "Edit"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils": {
+      "get": {
+        "operationId": "configuration_api_v1_libraries__library_id__councils_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Configuration"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/mode": {
+      "put": {
+        "operationId": "select_mode_api_v1_libraries__library_id__councils_mode_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/indexer__api__routes__councils__Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Mode"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}": {
+      "get": {
+        "operationId": "council_api_v1_libraries__library_id__councils__council_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Council"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/enabled": {
+      "get": {
+        "operationId": "enabled_models_api_v1_libraries__library_id__councils__council_name__enabled_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enabled Models"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/models": {
+      "post": {
+        "operationId": "add_model_api_v1_libraries__library_id__councils__council_name__models_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Model"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Model"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/models/{model_name}": {
+      "patch": {
+        "operationId": "update_model_api_v1_libraries__library_id__councils__council_name__models__model_name__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "model_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$",
+              "title": "Model Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Model"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/vote": {
+      "post": {
+        "operationId": "vote_api_v1_libraries__library_id__councils__council_name__vote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ballot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vote"
       }
     },
     "/api/v1/libraries/{library_id}/eval-queries": {

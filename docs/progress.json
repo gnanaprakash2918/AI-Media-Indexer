@@ -342,17 +342,19 @@
             "pytest",
             "-q",
             "tests/test_p10_providers.py",
-            "tests/test_p10_setup_models.py"
+            "tests/test_p10_setup_models.py",
+            "tests/test_p10_councils.py"
           ],
           "exit": 0,
-          "seconds": 9.062
+          "seconds": 17.485
         }
       ],
       "blocked_by": [
         "Deployment licensing, separate production manifests and multi-device capacity checks remain open.",
-        "Cold model loading and throughput across representative hardware, production media accuracy and deployments beyond the tested Windows NTFS host remain unqualified."
+        "Cold model loading and throughput across representative hardware, production media accuracy and deployments beyond the tested Windows NTFS host remain unqualified.",
+        "Comparison settings are process-local. Ballots use supplied candidate indices. Arbitrary inference, remote providers and release qualification remain disabled."
       ],
-      "revision_or_diff_id": "ae0e068f78c6156ae123354e010d81d0d96a2f5f25ac19c5c270b9936d9776ac",
+      "revision_or_diff_id": "892554917fa7898fb1884cb8318828cac2e82b7f3f99f8a0efb745c01ba0a879",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {
