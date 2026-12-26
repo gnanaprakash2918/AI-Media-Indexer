@@ -864,6 +864,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Region */
+        post: operations["preview_region_api_v1_libraries__library_id__videos__video_id__regions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/regions/{export_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Region */
+        post: operations["download_region_api_v1_libraries__library_id__videos__video_id__regions__export_id__download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/reindex": {
         parameters: {
             query?: never;
@@ -2191,6 +2225,26 @@ export interface components {
              */
             event: "ranking";
         };
+        /** Region */
+        Region: {
+            /** End Ms */
+            end_ms: number;
+            /** Height */
+            height: number;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "redact" | "inpaint";
+            /** Start Ms */
+            start_ms: number;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** Reindex */
         Reindex: {
             /**
@@ -2320,6 +2374,15 @@ export interface components {
             expected_revision: number;
             /** Use Whisper */
             use_whisper?: boolean | null;
+        };
+        /** ReviewedRegion */
+        ReviewedRegion: {
+            /**
+             * Decision
+             * @constant
+             */
+            decision: "reviewed_entire_silent_nonpersonal_clip";
+            region: components["schemas"]["Region"];
         };
         /** Samples */
         Samples: {
@@ -4614,6 +4677,79 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_region_api_v1_libraries__library_id__videos__video_id__regions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Region"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_region_api_v1_libraries__library_id__videos__video_id__regions__export_id__download_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                export_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewedRegion"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

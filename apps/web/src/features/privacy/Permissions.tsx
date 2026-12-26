@@ -83,7 +83,7 @@ export function Permissions({
       </section>
       {reviewer && (
         <section className="panel card">
-          <h2>Transcript exports</h2>
+          <h2>Export activity</h2>
           <p>
             Review your 30 most recent previews and downloads for this library.
             The activity log omits transcript text.
@@ -96,7 +96,11 @@ export function Permissions({
               <ol>
                 {history.map((row) => (
                   <li key={row.id}>
-                    {row.action === "transcript.preview"
+                    {row.action.startsWith("region.")
+                      ? "Silent clip"
+                      : "Transcript"}{" "}
+                    ·{" "}
+                    {row.action.endsWith(".preview")
                       ? "Preview created"
                       : "Download approved"}{" "}
                     ·{" "}

@@ -1009,10 +1009,11 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p33_exports.py"
+            "tests/test_p33_exports.py",
+            "tests/test_p33_regions.py"
           ],
           "exit": 0,
-          "seconds": 3.36
+          "seconds": 5.594
         },
         {
           "command": [
@@ -1025,13 +1026,14 @@
             "p33"
           ],
           "exit": 0,
-          "seconds": 16.406
+          "seconds": 114.672
         }
       ],
       "blocked_by": [
-        "Verify purge, active revocation, redaction, media exports, administration and restored backups."
+        "Verify purge, active revocation, redaction, media exports, administration and restored backups.",
+        "Only local reviewed non-personal video with supported fixed frame cadence up to five seconds and 16 MiB is available. Edge fill is interpolation only. Personal media, verified moving masks, per-frame privacy qualification and live revocation remain unavailable."
       ],
-      "revision_or_diff_id": "7eaffeb75af856b515173adcb45f4df541854be798a97be41e3b832821f1d679",
+      "revision_or_diff_id": "15148b96e74d5a636cd9af03cb876baac5bbb60c95ee4a396b4f2cc6cac60ecc",
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {

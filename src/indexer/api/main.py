@@ -29,6 +29,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     name_matches,
     privacy,
     recordings,
+    regions,
     review,
     saved,
     search,

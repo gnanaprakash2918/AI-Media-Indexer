@@ -28,7 +28,7 @@ SUITES = {
     "P24": ["tests/test_p24_library.py"],
     "P30": ["tests/test_p30_follow.py"],
     "P31": ["tests/test_p31_boundaries.py"],
-    "P33": ["tests/test_p33_exports.py"],
+    "P33": ["tests/test_p33_exports.py", "tests/test_p33_regions.py"],
     "P27": ["tests/test_p27_saved.py"],
     "P28": ["tests/test_p28_sprites.py"],
     "P25": ["tests/test_p25_jobs.py"],

@@ -101,6 +101,22 @@
 .transcript svg {
   color: var(--blue);
 }
+.region-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  margin: 12px 0;
+}
+.region-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.region-fields input {
+  width: 8rem;
+}
 .seek-bar {
   position: relative;
 }

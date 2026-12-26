@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Reindex } from "./Reindex";
 import { TranscriptExport } from "./TranscriptExport";
+import { RegionExport } from "./RegionExport";
 import { OutlineBrowser } from "./OutlineBrowser";
 import { IndexedFrames } from "./IndexedFrames";
 import { TrackBoxToggle } from "./TrackBox";
@@ -538,6 +539,14 @@ export function ReviewPage({
                   ))}
             </aside>
           </div>
+          {editable && video && data.manifest.mime.startsWith("video/") && (
+            <RegionExport
+              key={"region-" + video + "-" + data.manifest.asset_id}
+              api={api}
+              video={video}
+              duration={data.manifest.duration_ms}
+            />
+          )}
           {canEditTranscript && video && data.cues.length > 0 && (
             <TranscriptExport
               key={
