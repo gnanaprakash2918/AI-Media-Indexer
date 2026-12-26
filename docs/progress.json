@@ -584,13 +584,13 @@
             "tests/test_p20_graph.py"
           ],
           "exit": 0,
-          "seconds": 1.766
+          "seconds": 4.5
         }
       ],
       "blocked_by": [
         "Typed persistence and live NER, consent-filtered API"
       ],
-      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "revision_or_diff_id": "c808bb81d7c9001dc3a02cf63281463a5d00f05155aa565c80aae7216ca5ef3f",
       "receipt": "docs/receipts/P20.md"
     },
     "P21": {

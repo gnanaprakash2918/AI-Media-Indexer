@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import exists, func, select
 
 from indexer.db import tables as t
@@ -100,3 +102,22 @@ async def owner(db, user, participant_id, purpose):
             )
         )
     )
+
+
+async def approved_hits(db, user, statement, generation):
+    if not generation:
+        return
+    # Consecutive rows often share a revision. Carry the final revision across page
+    # boundaries, and only within this transaction's shared lock.
+    previous = None
+    allowed: set[UUID] = set()
+    async with db.stream(statement) as stream:
+        async for page in stream.partitions(128):
+            revisions = {row.revision_id for row in page}
+            allowed = (allowed & {previous}) | await decide_many(
+                db, user, revisions - {previous}, ("search",), generation, user["epoch"]
+            )
+            previous = page[-1].revision_id
+            for row in page:
+                if row.revision_id in allowed:
+                    yield row

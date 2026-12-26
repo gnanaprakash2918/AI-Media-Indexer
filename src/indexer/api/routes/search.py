@@ -22,7 +22,7 @@ from indexer.api.deps import (
 )
 from indexer.db import tables as t
 from indexer.domain.types import Contract
-from indexer.policy.decide import decide, decide_many
+from indexer.policy.decide import approved_hits, decide, decide_many
 from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
 from indexer.search import explain, rerank
@@ -583,25 +583,6 @@ async def media_matches(
 
 
 @tracked
-async def _approved_hits(db, user, statement, generation):
-    if not generation:
-        return
-    # Within each grade results are grouped by source. Carry the final revision across page
-    # boundaries, and only within this transaction's shared lock.
-    previous = None
-    allowed: set[UUID] = set()
-    async with db.stream(statement) as stream:
-        async for page in stream.partitions(128):
-            revisions = {row.revision_id for row in page}
-            allowed = (allowed & {previous}) | await decide_many(
-                db, user, revisions - {previous}, ("search",), generation, user["epoch"]
-            )
-            previous = page[-1].revision_id
-            for row in page:
-                if row.revision_id in allowed:
-                    yield row
-
-
 async def transcript_matches(body, user, db, lookup, *, all_terms=False):
     generation = await snapshot(db, user)
     if lookup.kind == "unsupported":
@@ -693,7 +674,7 @@ async def transcript_matches(body, user, db, lookup, *, all_terms=False):
 
     # Rank before truncation. A better occurrence can be in a much older recording.
     ordered = sql.order_by(grade.desc(), t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
-    async with aclosing(_approved_hits(db, user, ordered, generation)) as hits:
+    async with aclosing(approved_hits(db, user, ordered, generation)) as hits:
         async for row in hits:
             count += 1
             if not lookup.visual and not all_terms and count > body.limit:
