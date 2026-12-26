@@ -199,3 +199,68 @@ def test_temporal_assignment_reassigns_early_hit_and_rejects_cross_revision():
     assert scores["onset_ms"]["p50"] is None
     with pytest.raises(ValueError):
         report([dict(truth, accepted_occurrences=[a, a])], [hits])
+
+
+def test_temporal_assignment_stops_revisiting_exhausted_labels():
+    from eval.temporal import assign, candidates
+
+    inspected = 0
+
+    class Counted(list):
+        def __iter__(self):
+            nonlocal inspected
+            for edge in super().__iter__():
+                inspected += 1
+                yield edge
+
+    cluster = [("v", "r", t, t + 5000) for t in range(0, 80, 5)]
+    later = ("v", "r", 10000, 15000)
+    hits = [*cluster * 8, later]
+    edges = [Counted(row) for row in candidates([*cluster, later], hits)]
+    ranks, choices = assign(edges, 50)
+    assert ranks == [*range(1, 17), len(hits)]
+    assert list(choices.items()) == [*enumerate(range(16)), (len(hits) - 1, 16)]
+    # A repeat may prove the cluster full once, even with a free label elsewhere.
+    assert inspected <= 2 * sum(map(len, edges))
+
+
+def test_temporal_assignment_matches_unpruned_shortest_paths():
+    from random import Random
+
+    from eval.temporal import assign
+
+    def reference(edges, threshold):
+        # Carry the complete path on a small graph, in ranked tie-break order.
+        chosen = {}
+        for root in range(len(edges)):
+            owner = {target: rank for rank, target in chosen.items()}
+            paths = [(root, [])]
+            visited = set()
+            for rank, path in paths:
+                for _, target, percent in edges[rank]:
+                    if percent < threshold or target in visited:
+                        continue
+                    visited.add(target)
+                    extended = [*path, (rank, target)]
+                    if target in owner:
+                        paths.append((owner[target], extended))
+                    else:
+                        chosen.update(extended)
+                        break
+                else:
+                    continue
+                break
+        return [rank + 1 for rank in chosen], list(chosen.items())
+
+    rng = Random(684)
+    for _ in range(100):
+        edges = [
+            sorted(
+                [(p / 100, i, p) for i in range(6) if (p := rng.randrange(35, 101, 5)) >= 50],
+                key=lambda edge: (-edge[0], edge[1]),
+            )
+            for _ in range(12)
+        ]
+        for threshold in range(50, 100, 5):
+            ranks, choices = assign(edges, threshold)
+            assert (ranks, list(choices.items())) == reference(edges, threshold)

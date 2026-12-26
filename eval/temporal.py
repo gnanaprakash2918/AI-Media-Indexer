@@ -42,14 +42,15 @@ def assign(edges, threshold):
     """Extend the maximum matching for each prefix without recursive depth limits."""
     owner = {}
     choices = {}
-    ranks = []
-    for root in range(len(edges)):
+    exhausted = set()
+
+    def augment(root):
         queue = deque([root])
         via = {}
         while queue:
             rank = queue.popleft()
             for _, target, percent in edges[rank]:
-                if percent < threshold or target in via:
+                if percent < threshold or target in exhausted or target in via:
                     continue
                 via[target] = rank
                 if target in owner:
@@ -63,9 +64,25 @@ def assign(edges, threshold):
                     if previous is None:
                         break
                     target = previous
-                ranks.append(root + 1)
-                queue.clear()
-                break
+                return True
+        # Every reached label is owned, and each owner's alternatives are
+        # confined to this set or an earlier exhausted set. Later hits add
+        # no alternatives to those owners, so no augmenting path can use them.
+        exhausted.update(via)
+        return False
+
+    ranks = []
+    for root, options in enumerate(edges):
+        if not options:
+            continue
+        # Sparse, unambiguous hits need no search queue.
+        _, target, percent = options[0]
+        if percent >= threshold and target not in owner:
+            owner[target] = root
+            choices[root] = target
+        elif not augment(root):
+            continue
+        ranks.append(root + 1)
     return ranks, choices
 
 
