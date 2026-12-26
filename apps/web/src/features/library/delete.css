@@ -1,0 +1,22 @@
+.delete-confirm {
+  width: min(420px, 92vw);
+  margin: auto;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.delete-confirm::backdrop {
+  background: #000a;
+  backdrop-filter: blur(4px);
+}
+.delete-confirm strong {
+  color: var(--ink);
+}
+.delete-confirm button.danger {
+  background: #ad273e;
+  border-color: transparent;
+  color: white;
+}
+.recording-actions .delete-recording:enabled:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}

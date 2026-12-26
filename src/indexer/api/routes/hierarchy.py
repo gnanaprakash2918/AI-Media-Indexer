@@ -1,0 +1,199 @@
+"""Seekable chapters, events and sampled frames in the reviewed presentation clock."""
+
+from typing import Literal
+from uuid import UUID
+
+from fastapi import Depends, Header, HTTPException
+from pydantic import Field
+from sqlalchemy import select
+
+from indexer.api.deps import latest_revision, library, require, scope, transaction, within
+from indexer.db import tables as t
+from indexer.domain.types import Contract
+from indexer.media.boundaries import VERSION, regroup
+from indexer.policy.decide import decide_many
+from indexer.search.coverage import active_cues
+from indexer.search.sources import snapshot
+from indexer.worker.scheduler import digest
+from indexer.worker.scheduler import event as log_event
+
+
+def edit_edges(chapter, edges, action, at):
+    if action == "reset" and at is None:
+        return None
+    if at is not None and chapter.start_ms < at < chapter.end_ms:
+        if action == "split" and at not in edges and len(edges) < 3000:
+            return sorted([*edges, at])
+        if action == "merge" and at in edges:
+            return [edge for edge in edges if edge != at]
+    raise HTTPException(422, "Choose an interior point to split or an existing boundary to merge")
+
+
+@library.get("/videos/{video_id}/hierarchy")
+async def hierarchy(
+    video_id: UUID, at_ms: int = 0, user=Depends(require("read")), db=Depends(transaction)
+):
+    generation = await snapshot(db, user)
+    r, v, s = t.revisions.c, t.sources.c, t.segments.c
+    source = (
+        await db.execute(
+            select(r.id, r.duration_ms)
+            .join(t.sources, r.video_id == v.id)
+            .where(
+                latest_revision(user),
+                within(t.sources, user),
+                v.id == video_id,
+                v.state == "published",
+            )
+        )
+    ).one_or_none()
+    if (
+        not source
+        or not generation
+        or not await decide_many(
+            db, user, [source.id], ("search", "playback"), generation, user["epoch"]
+        )
+    ):
+        raise HTTPException(404)
+    if not 0 <= at_ms < source.duration_ms:
+        raise HTTPException(422, "Select a time in the recording")
+    base = select(s.id, s.start_ms, s.end_ms).where(
+        within(t.segments, user),
+        s.revision_id == source.id,
+        s.segmentation_version.startswith(VERSION + "/"),
+    )
+    chapters = (
+        (await db.execute(base.where(s.level == "chapter").order_by(s.start_ms))).mappings().all()
+    )
+    current = next((c for c in chapters if c.start_ms <= at_ms < c.end_ms), None)
+    result = {
+        "generation": generation,
+        "revision_id": source.id,
+        "epoch": user["epoch"],
+        "version": 0,
+        "edited": False,
+        "chapters": chapters,
+        "chapter_id": current.id if current else None,
+        "events": [],
+    }
+    if not current:
+        return result
+    events = (
+        (
+            await db.execute(
+                base.where(s.level == "event", s.parent_id == current.id).order_by(s.start_ms)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    frames = (
+        select(s.start_ms)
+        .where(
+            within(t.segments, user),
+            s.revision_id == source.id,
+            s.level == "keyframe",
+            s.parent_id.in_([record.id for record in events]),
+        )
+        .order_by(s.start_ms)
+    )
+    c = t.corrections.c
+    revisions = (
+        select(c.new_revision, c.patch)
+        .where(
+            within(t.corrections, user), c.target_ref == source.id, c.action == "event_boundaries"
+        )
+        .order_by(c.new_revision.desc())
+    )
+    last = (await db.execute(revisions.limit(1))).first()
+    edges = None
+    if last:
+        result["version"] = last.new_revision
+        latest = (
+            await db.execute(revisions.where(c.patch["chapter"].astext == str(current.id)).limit(1))
+        ).first()
+        if latest:
+            edges = latest.patch["edges"]
+            result["edited"] = edges is not None
+    if edges is None:
+        edges = [item.start_ms for item in events[1:]]
+    intervals = regroup(current, events, edges, list((await db.execute(frames)).scalars()))
+    # Use the current corrected text, never a snapshot of a superseded cue.
+    o = t.observations.c
+    captions = (
+        active_cues(user, source.id)
+        .add_columns(o.start_ms, o.end_ms)
+        .where(o.end_ms > current.start_ms, o.start_ms < current.end_ms)
+    )
+    index = 0
+    async with db.stream(captions) as stream:
+        async for cue in stream:
+            while index < len(intervals) and intervals[index]["start_ms"] < cue.end_ms:
+                if intervals[index]["end_ms"] > cue.start_ms:
+                    intervals[index]["excerpt"] = cue.text[:160]
+                index += 1
+            if index >= len(intervals):
+                break
+    result["events"] = intervals
+    return result
+
+
+class BoundaryChange(Contract):
+    generation: UUID
+    chapter_id: UUID
+    chapter_start_ms: int = Field(ge=0, strict=True)
+    epoch: int = Field(ge=0, strict=True)
+    version: int = Field(ge=0, strict=True)
+    action: Literal["split", "merge", "reset"]
+    at_ms: int | None = Field(default=None, ge=0, strict=True)
+
+
+@library.post("/videos/{video_id}/hierarchy", status_code=204)
+async def correct_outline(
+    video_id: UUID,
+    body: BoundaryChange,
+    idempotency_key: UUID = Header(),
+    user=Depends(require("edit")),
+    db=Depends(transaction),
+):
+    if body.epoch != user["epoch"]:
+        raise HTTPException(409)
+    # Edit permission serializes mutations under the library lock. The same
+    # visibility and latest-revision checks apply to both reads and writes.
+    view = await hierarchy(video_id, body.chapter_start_ms, user, db)
+    if view["chapter_id"] != body.chapter_id:
+        raise HTTPException(409)
+    chapter = next(row for row in view["chapters"] if row.id == body.chapter_id)
+    if chapter.start_ms != body.chapter_start_ms:
+        raise HTTPException(409)
+    signature = digest([str(video_id), body.model_dump(mode="json")])
+    key = f"outline/{user['library_id']}/{idempotency_key}"
+    c = t.corrections.c
+    prior = await db.scalar(
+        select(c.patch).where(
+            within(t.corrections, user), c.actor == user["principal_id"], c.idempotency_key == key
+        )
+    )
+    if prior:
+        if prior.get("digest") != signature:
+            raise HTTPException(409)
+        return
+    if body.generation != view["generation"] or body.version != view["version"]:
+        raise HTTPException(409)
+    edges = edit_edges(
+        chapter, [item["start_ms"] for item in view["events"][1:]], body.action, body.at_ms
+    )
+    await db.execute(
+        t.corrections.insert().values(
+            **scope(user),
+            target_ref=view["revision_id"],
+            actor=user["principal_id"],
+            expected_revision=body.version,
+            new_revision=body.version + 1,
+            action="event_boundaries",
+            reason_code=body.action,
+            idempotency_key=key,
+            patch={"digest": signature, "chapter": str(chapter.id), "edges": edges},
+        )
+    )
+    await log_event(db, user, "timeline.corrected", video_id)

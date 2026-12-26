@@ -1,0 +1,11 @@
+# Preserve the original disk identities when upgrading an existing installation.
+volumes:
+  pg:
+    external: true
+    name: media-indexer-fresh_pg
+  vectors:
+    external: true
+    name: media-indexer-fresh_vectors
+  objects:
+    external: true
+    name: media-indexer-fresh_objects

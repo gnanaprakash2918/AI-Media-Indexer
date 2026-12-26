@@ -1,0 +1,91 @@
+"""Opt-in GPU comparison. Run explicitly on a local migrated fixture with installed weights."""
+
+import asyncio
+import base64
+
+import pytest
+from test_p22_relevance import CASES, add_cases, caption_ranks, publish_captions
+
+from eval.hybrid import write_control
+from indexer.api.routes import search
+from indexer.db import tables as t
+from indexer.db.session import engine, settings
+from indexer.providers import local
+from indexer.worker.stages import text, vision
+from tools.clip_bench import controls
+
+
+@pytest.fixture(autouse=True)
+async def local_only():
+    assert settings.profile == "fixture" and engine.url.host in ("localhost", "127.0.0.1", "::1")
+    assert local.enabled("reranker"), "Enable local retrieval and install the approved reranker"
+    try:
+        yield
+    finally:
+        local.stop()
+        await asyncio.sleep(0.3)
+
+
+async def test_installed_caption_reranker(search_catalog):
+    catalog = await add_cases(search_catalog, CASES)
+    for _ in range(2):
+        ranks, neural = await caption_ranks(catalog, CASES)
+        print("Caption ranks at five", ranks, "queries using MiniLM", neural)
+        assert neural, "No caption received a local reranker score"
+
+
+async def test_scene_and_speech_disagree(search_catalog, tmp_path):
+    """Offset the text by two shots so every mention points to the wrong color."""
+    assert local.enabled() and local.enabled("text_index")
+    db, user, scope, _, videos, revisions = search_catalog
+    prompts, images = zip(*controls(), strict=True)
+    labels = [" ".join(prompt.split()[:3]) for prompt in prompts]
+    samples = [base64.b64decode(group[0]) for group in images]
+    path = tmp_path / "control.mp4"
+    duration, _ = write_control(path, samples, [(i, 5) for i in range(4)])
+    assert duration == 4000
+
+    async def check():
+        # All media is generated within this fixture.
+        return None
+
+    frames = await vision.encode(path, duration, check)
+    lines = labels[2:] + labels[:2]
+    vectors = await text.encode(lines, check)
+    cues = [(i * 1000, (i + 1) * 1000, line) for i, line in enumerate(lines)]
+    ids = await publish_captions(search_catalog, cues, "en")
+    await text.save(db, user, ids, [0] * len(lines), vectors)
+    for i, (times, raw) in enumerate(frames):
+        await db.execute(
+            t.frame_batches.insert().values(
+                **scope,
+                revision_id=revisions[0],
+                ordinal=i,
+                space=local.image_space(),
+                times_ms=times,
+                embeddings=raw,
+            )
+        )
+    for template, offset in (
+        ("{}", 0),
+        ("show me {}", 0),
+        ("visible {}", 0),
+        ("talking about {}", 2),
+        ("Where did they mention {}?", 2),
+        ("the transcript mentions {}", 2),
+    ):
+        ranks = []
+        for i, subject in enumerate(labels):
+            request = search.Search(
+                query=template.format(subject),
+                filters=search.Filters(video_ids=(videos[0],)),
+                limit=4,
+            )
+            result = await search.search(request, user, db)
+            retrieval = result["retrieval"]
+            assert not retrieval["missing"] and retrieval["items"]
+            assert all(row["video_id"] == videos[0] for row in retrieval["items"])
+            order = [row["start_ms"] // 1000 for row in retrieval["items"]]
+            expected = (i + offset) % len(lines)
+            ranks.append(order.index(expected) + 1 if expected in order else 0)
+        print("Ranks at four", template, ranks)

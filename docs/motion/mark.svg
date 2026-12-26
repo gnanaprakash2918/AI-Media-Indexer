@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 32 32" role="img" aria-labelledby="ami-title ami-desc">
+  <title id="ami-title">AI Media Indexer</title>
+  <desc id="ami-desc">A waveform settles into a play button inside a focus frame. Reduced motion shows the finished mark.</desc>
+  <defs>
+    <clipPath id="ami-crop"><rect width="32" height="32" rx="9"/></clipPath>
+    <linearGradient id="ami-glint">
+      <stop stop-color="#c4fff3" stop-opacity="0"/>
+      <stop offset="1" stop-color="white" stop-opacity=".54"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #ami-reveal {
+        transform-origin: 16px 16px;
+        animation: ami-open .48s cubic-bezier(.2,.7,.2,1) backwards;
+      }
+      #ami-wave {
+        transform-origin: 16px 16px;
+        animation: ami-sound 1.12s ease-out backwards;
+      }
+      #ami-wave path {
+        transform-origin: 16px 16px;
+        animation: ami-meter .38s ease-in-out 3 alternate;
+      }
+      #ami-wave path:nth-child(2n) {animation-delay: -.22s}
+      #ami-wave path:nth-child(3n) {animation-delay: -.1s}
+      #ami-focus {
+        transform-origin: 16px 16px;
+        animation: ami-lock .72s .4s cubic-bezier(.2,.7,.2,1) backwards;
+      }
+      #ami-play {
+        transform-origin: 16px 16px;
+        animation: ami-playback .48s .86s cubic-bezier(.2,.7,.2,1) backwards;
+      }
+      #ami-scan {animation: ami-scan .82s .68s ease-in-out backwards}
+    }
+    @keyframes ami-open {
+      from {transform:scale(.76) rotate(-9deg);opacity:.65}
+    }
+    @keyframes ami-sound {
+      0% {transform:scale(.15);opacity:0}
+      28%,67% {transform:scale(1);opacity:1}
+      93%,100% {transform:scale(.4,.1);opacity:0}
+    }
+    @keyframes ami-meter {
+      from {transform:scaleY(.27)}
+      to {transform:scaleY(1.08)}
+    }
+    @keyframes ami-lock {
+      from {opacity:0;transform:scale(1.32)}
+      60% {opacity:1;transform:scale(.9)}
+    }
+    @keyframes ami-playback {
+      from {opacity:0;transform:scale(.38)}
+      66% {opacity:1;transform:scale(1.09)}
+    }
+    @keyframes ami-scan {
+      from {transform:translateX(-18px);opacity:0}
+      28%,66% {opacity:.88}
+      to {transform:translateX(29px);opacity:0}
+    }
+  </style>
+  <g id="ami-reveal">
+    <rect fill="#939aff" width="32" height="32" rx="9"/>
+    <g id="ami-wave" opacity="0" stroke="#0d1028" stroke-width="1.55" stroke-linecap="round">
+      <path d="M6 15v2"/><path d="M8.5 13v6"/><path d="M11 11v10"/>
+      <path d="M13.5 12v8"/><path d="M16 9v14"/><path d="M18.5 11v10"/>
+      <path d="M21 13v6"/><path d="M23.5 12v8"/><path d="M26 15v2"/>
+    </g>
+    <path id="ami-focus" d="M6 11V6h5m10 0h5v5m0 10v5h-5M11 26H6v-5" fill="none" stroke="#0d1028" stroke-width="2.25" stroke-linejoin="round"/>
+    <path id="ami-play" d="M12 9.5v13L23 16z" fill="#0d1028"/>
+    <g clip-path="url(#ami-crop)">
+      <g id="ami-scan" opacity="0">
+        <path fill="url(#ami-glint)" d="M6 0h10v32H6z"/>
+        <path stroke="white" d="M16 0v32"/>
+      </g>
+    </g>
+  </g>
+</svg>

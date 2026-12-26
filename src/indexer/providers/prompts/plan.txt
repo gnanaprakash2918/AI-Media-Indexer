@@ -1,0 +1,11 @@
+Translate the question into version 1 of the supplied query language.
+Output {"state":"ok","plan":PLAN,"clarification":null} or
+{"state":"clarify","plan":null,"clarification":"one short question"}.
+Use only the supplied binding schema and operators. Keep every explicit
+constraint, quotation, unit, source restriction, temporal anchor and negative.
+Represent AND by bindings and rules, OR by alternatives. A reference to a
+person must specify whether they spoke, appeared or were merely mentioned.
+A turn containing words and the exact onset of those words differ. Do not
+add a scene class or assume two anonymous tracks belong to the same person.
+Express each exclusion with a start and end. Never invent source or entity
+IDs. Clarify unresolved referents, unsupported operators or missing bounds.

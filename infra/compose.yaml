@@ -1,0 +1,43 @@
+name: ai-media-indexer
+x-storage-logs: &storage-logs
+  driver: local
+  options:
+    max-size: "8m"
+    max-file: "3"
+services:
+  postgres:
+    logging: *storage-logs
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_USER: indexer
+      POSTGRES_DB: indexer
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","indexer"]
+      interval: 3s
+      retries: 30
+  qdrant:
+    logging: *storage-logs
+    image: qdrant/qdrant:v1.16.3@sha256:0425e3e03e7fd9b3dc95c4214546afe19de2eb2e28ca621441a56663ac6e1f46
+    ports: ["127.0.0.1:6333:6333"]
+    volumes: [vectors:/qdrant/storage]
+    healthcheck:
+      test: ["CMD","bash","-c","echo > /dev/tcp/127.0.0.1/6333"]
+      interval: 3s
+      retries: 30
+  objects:
+    logging: *storage-logs
+    image: chrislusf/seaweedfs:4.06@sha256:a064c6923daf4451c943cec2f437a67523d7792ee589089bc4d4c27a61d78dea
+    command: server -dir=/data -s3 -s3.port=9000 -volume.max=50 -master.volumeSizeLimitMB=64 -s3.config=/etc/seaweedfs/s3.json
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: ["objects:/data","../.local/s3.json:/etc/seaweedfs/s3.json:ro"]
+    healthcheck:
+      test: ["CMD","nc","-z","127.0.0.1","9000"]
+      interval: 3s
+      retries: 30
+volumes:
+  pg:
+  vectors:
+  objects:

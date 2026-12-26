@@ -1,0 +1,84 @@
+.voice-directory,
+.voice-filter,
+.voice-heading {
+  max-width: 740px;
+  margin: 24px auto;
+}
+.voice-directory h2,
+.voice-heading h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.voice-directory > p {
+  margin: 6px 0 16px;
+}
+.voice-filter {
+  margin-block: 14px;
+}
+.voice-filter .filter {
+  min-width: 0;
+  flex: 1 1 200px;
+  display: flex;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+}
+.voice-filter input {
+  min-height: 44px;
+  min-width: 0;
+}
+.voice-filter .filter:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+.voice-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.voice-option .voice-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  background: transparent;
+  border-color: transparent;
+  text-align: start;
+  padding: 10px;
+}
+.voice-pick > svg:first-child {
+  color: var(--mint);
+}
+.voice-pick span {
+  display: grid;
+  gap: 4px;
+}
+.voice-pick strong,
+.voice-pick small {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.voice-option > button:last-child {
+  font-size: 13px;
+}
+.voice-heading > div {
+  overflow-wrap: anywhere;
+}
+.voice-directory > a {
+  display: inline-block;
+  margin-top: 18px;
+}
+@media (max-width: 520px) {
+  .voice-option .voice-pick {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 0 4px;
+  }
+  .voice-pick > svg:first-child {
+    display: none;
+  }
+  .voice-option > button:last-child {
+    padding: 8px;
+    gap: 4px;
+  }
+}

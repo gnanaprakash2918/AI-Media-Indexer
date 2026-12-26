@@ -1,198 +1,76 @@
-# AI-MEDIA-INDEXER
+<img src="docs/motion/mark.svg" width="42" height="42" align="left" alt="">
 
-*Multimodal Intelligence for Media Discovery and Understanding*
+# Media Indexer
 
-![last commit](https://img.shields.io/github/last-commit/gnanaprakash2918/AI-Media-Indexer)
-![python](https://img.shields.io/badge/python-3.12-blue)
-![qdrant](https://img.shields.io/badge/Qdrant-Vector%20DB-red)
+Search a recording by words, sounds or scenes, then jump to the matching moment and review the evidence.
 
-*Built with state-of-the-art AI technologies:*
+<a href="https://github.com/gnanaprakash2918/AI-Media-Indexer/raw/refs/heads/main/docs/motion/studio.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/motion/studio.gif">
+    <img src="docs/motion/studio.png" width="896" alt="The dashboard shows three synthetic recordings with their durations and available evidence in grid view.">
+  </picture>
+</a>
 
-![InternVideo2.5](https://img.shields.io/badge/InternVideo2.5-SOTA_VLM-blue)
-![Whisper v3](https://img.shields.io/badge/Whisper_v3-General_ASR-green)
-![IndicConformer](https://img.shields.io/badge/IndicConformer-AI4Bharat-orange)
-![SAM 2](https://img.shields.io/badge/SAM_2-Visual_Tracking-purple)
-![NV-Embed-v2](https://img.shields.io/badge/NV--Embed--v2-7B_SOTA-red)
-![BGE-M3](https://img.shields.io/badge/BGE--M3-Hybrid_Retrieval-blue)
-![Pyannote 3.1](https://img.shields.io/badge/Pyannote_3.1-Diarization-yellow)
-![InsightFace](https://img.shields.io/badge/InsightFace-ArcFace_512D-green)
-![PP-OCRv5](https://img.shields.io/badge/PP--OCRv5-Indic_OCR-red)
+[Download the 15-second demo](https://github.com/gnanaprakash2918/AI-Media-Indexer/raw/refs/heads/main/docs/motion/studio.mp4) · [System architecture](docs/architecture.md) · [UI motion diagram](docs/motion.md) · [Quick start](#setup)
 
----
+The silent 1080p demo uses synthetic recordings and illustrated thumbnails.
 
-## Architecture Overview
+**Local development candidate.** The local owner can approve reviewed non-personal recordings with optional subtitles. Start with the fixture below, then [set up local models](docs/model-setup.md) or [switch checkpoints](docs/model-setup.md#switch-models). See [operations](docs/operations.md), [limits](docs/limitations.md), [release handoff](docs/release.md) and [resume instructions](docs/progress.md).
 
-The AI-Media-Indexer implements a massively parallel ingestion pipeline coordinated by a centralized resource arbiter. It processes audio and video tracks independently before fusing them into a temporal context for hyper-granular hybrid search.
+For color-coded API, worker, web and browser diagnostics, see [logging and troubleshooting](docs/runbooks/logging.md). Set `$env:INDEXER_LOG_LEVEL = "DEBUG"` before starting a service for detailed events. Set the browser level separately under **Settings → Workspace**.
 
-### Technical Schematic
+Open **Faces & voices** to [review automatic groups](docs/ui.md#automatic-face-and-voice-groups). Face tracking and voice separation group similar tracks locally within each approved recording. For older indexes, **Group similar** compares untouched tracks and preserves manual edits.
 
-### Current State Demo
+## Architecture
 
-> **Note**: This is the current state of the system. I am still strictly working on improving accuracy. Leaving a star on the repository helps ⭐!
+Read the [end-to-end architecture](docs/architecture.md) for the request and worker flows, data model, permissions, search ranking, review, recovery and HTTP inventory. It traces the **Blue Lantern** fixture from upload to a cited moment and separates local behavior from open release work.
 
-![Demo](assets/demo.gif)
+[![How the studio, API, worker and private stores turn a reviewed recording into a searchable, playable moment](docs/architecture.svg)](docs/architecture.svg)
 
-> **Note**: This architecture diagram reflects the **actual running code**, removing theoretical voting blocks for transparency.
+The [indexing benchmark](docs/indexing-benchmark.svg) shows one synthetic 75-second video with all six analyses enabled. Its timings exclude upload and on-demand mask tracking.
 
-### Ingestion Logic Flow
+The [repository audit](docs/repository-audit.md) ranks findings across nine categories and includes synthetic checks for graph completeness, upload recovery and search paging. See the [production readiness audit](docs/production-audit.md) for the release blockers, UI findings, next engineering work and a short demo. The [architecture audit](docs/architecture.md#architecture-audit) and [performance measurements](docs/evaluation.md#search-job-history-and-connection-use) cover implementation trade-offs and test conditions.
 
-```mermaid
-flowchart TD
-    A[Video Upload] --> B{File Validation}
-    B -->|Valid| C[Media Probing]
-    
-    C --> D[Parallel Pipeline Orchestration]
-    
-    subgraph D["GPU-Aware Pipeline"]
-        D1[Frame Extraction]
-        D2[Audio Demuxing]
-    end
-    
-    subgraph AudioLogic["Audio Handler"]
-        AL[Input Audio] --> AC{Sidecar/Embedded?}
-        AC -->|Yes| AT[Parse Subtitles]
-        AC -->|No| AD{Language Detect}
-        
-        AD -->|Indic > 20%| AI["IndicConformer (AI4Bharat)"]
-        AD -->|Other| AW[Whisper v3 Large]
-        
-        AI --> AT
-        AW --> AT
-        
-        AT --> AN[Diarization & Analysis]
-        AN --> S1[Pyannote 3.1 - Speakers]
-        AN --> S2[Speech Emotion Recognition]
-        AN --> S3["CLAP Event Detection (Streaming)"]
-    end
-    
-    subgraph VideoLogic["Video Loop"]
-        VS[Scene Detection] --> VSAMP[Text-Gated Sampler]
-        VSAMP --> VLM[InternVideo2.5 / Qwen-VL]
-        VLM --> VT[SAM 2 Temporal Tracking]
-        VT --> VM[Metadata: InsightFace, OCR]
-    end
-    
-    D1 --> VS
-    D2 --> AL
-    
-    subgraph Memory["Temporal Context Manager"]
-        SW[Sensory Sliding Window]
-        WM[Working Entity Map]
-        LT[Long-term Identity Graph]
-    end
-    
-    VT --> SW
-    AT --> SW
+Download the [architecture guide (19-page PDF)](docs/architecture-guide.pdf) or the [system map (one-page PDF)](docs/system-map.pdf).
+
+## Setup
+
+Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
+Install Chromium with `npx playwright install chromium` in apps/web.
+Run `uv run python -m tools.verify P00` for the wheel, server and browser gate.
+See [BUILD.md](BUILD.md) for phase contracts. The [branch comparison](docs/branch-comparison.md) maps shared features and open differences across all pinned revisions. See the [studio guide](docs/ui.md) for optional analysis during upload, combined search, sequence search and the graph.
+
+## Local fixture workflow
+
+After the one-time setup, use [start.cmd](start.cmd) on Windows or [start.sh](start.sh) on Linux to launch the API, worker and web app in separate terminals. See [Windows instructions](RUN.md#start-in-separate-terminals) and [Linux instructions](RUN.md#linux).
+
+Use Git, Docker Compose, FFmpeg with libx264 and FFprobe. From the repository root, after the locked installs above, run these once in order.
+
+```sh
+uv run python -m tools.dev init
+uv run python -m tools.dev storage
+uv run alembic upgrade head
+uv run python -m tools.make_fixture --out .local/fixtures
+uv run python -m tools.dev seed
+uv run python -m tools.verify --through P07
 ```
 
----
+The browser tests start their own API, worker and Vite on loopback ports 18000 and 15173. For interactive use, run these in separate terminals.
 
-## Search & Retrieval Flow
-
-**Note in "Query Decomposition" branch** <span style="color:red"><strong>
-I am currently experimenting with vibecoding inside the <code>query-decompose</code> / constraint decomposition stage.
-This part is unstable, may change frequently, and is <u>not final</u>.
-I will merge it into the main flow once the behavior and accuracy are fixed. </strong></span>
-
-```mermaid
-flowchart TD
-    A[User Query] --> B[LLM Query Expansion]
-    B --> C[Constraint Decomposition]
-    
-    subgraph Retrieval["Retriever (Parallel)"]
-        V[Vector Search: NV-Embed-v2]
-        K[Keyword Search: BM25]
-        F[Graph Search: Identity Graph]
-    end
-    
-    C --> V
-    C --> K
-    C --> F
-    
-    subgraph Scoring["Reranking"]
-        RRF["Hybrid Fusion (Weighted)"]
-        CE[Cross-Encoder Verification]
-        LLM["VLM Visual Verification (Gemini)"]
-    end
-    
-    V --> RRF
-    K --> RRF
-    RRF --> CE
-    CE --> LLM
-    LLM --> Q[Final Ranked Results]
+```sh
+uv run uvicorn indexer.api.main:app --no-proxy-headers --host 127.0.0.1 --port 18001 --no-access-log
+uv run python -m indexer.worker
+npm --prefix apps/web run dev -- --host localhost --port 5173 --strictPort
 ```
 
----
+Open [localhost:5173](http://localhost:5173/) when `/health/ready` returns ready. The interactive API uses loopback port 18001. Leave 18000 and 15173 free for Playwright. To use another API port, change the uvicorn command and set `$env:API_URL` to the matching loopback URL in the Vite terminal before launch. `uv run python -m tools.dev smoke` checks the default interactive port.
 
-## Core Features
+With `AUTH_MODE=local` the studio opens automatically as the local owner. Keep access restricted to loopback. Follow [model setup](docs/models.md). In local owner mode installed visual and multilingual encoders are enabled by default. An explicit `LOCAL_RETRIEVAL=false` disables them. Keep the same setting on the API and worker. Choose **Ingest media**, drop `lantern.mp4` and `lantern.srt` from `.local/fixtures`, then choose **Start upload** and **Approve and index**. **All available** selects the installed analyses for your review. Wait for the core job to commit and check the individual jobs under **Multimodal indexing**. On the dashboard, check the actual frame and cue counts. A silent video can have searchable frames and zero cues.
 
-* **Parallel Ingestion Pipeline**: Independent audio/video processing with GPU-aware resource orchestration.
-* **Multimodal Intelligence**:
+Open **Search → All media** and describe a scene in your own words. **Visual matches** reports the searched frame count and links to individual sampled times. Choose **Video frames** to search by image similarity alone. See the [silent-video test](apps/web/gpu/visual.spec.ts) for a reproducible example.
 
-  * **Audio**: **AST (Audio Spectrogram Transformer)** for 527-class event tagging, **CLAP** for text-audio retrieval, and **Whisper v3** for ASR.
-  * **Vision**: **SigLIP (1152d)** for dense captioning, **X-CLIP** for temporal video understanding from Microsoft, and **SAM 2** for tracking.
-  * **Identity**: Temporal face tracking with **InsightFace ArcFace (512-dim)** and **HDBSCAN** global identity clustering.
-* **Advanced Temporal Fusion**:
+Open **Search**, enter `"Blue Lantern"` including the quotes and press Enter. The result opens the paused video at four seconds. In **Graph**, select a subtitle to inspect linked moments and their recordings. Click a time range to open review. **Back to graph** restores the focus, filter and hop setting. See the [UI checklist](docs/ui.md) for the current scope and remaining work.
 
-  * **3-Tier Memory**: Tracks entities across short-term (Window) and long-term (Graph) contexts.
-  * **Fused Scenelets**: 5s window fusion of visual descriptions and dialogue transcripts.
-* **Agentic Search Engine**:
+Explicitly save a search with **Save search**. The saved definition is encrypted for your account and library. Keep `.local/query.key` private and backed up. Rerunning uses current access checks. The trash icon removes your definition.
 
-  * **Hybrid Retrieval**: RRF Fusion (Vector + Keyword) across Multi-Vector Scenes.
-  * **LLM Reranking**: Reasoning-based verification using **Gemini 1.5**.
-
-## Capabilities
-
-| Module                 | Technology          | Capability                                   |
-| ---------------------- | ------------------- | -------------------------------------------- |
-| **VLM Intelligence**   | Gemini 1.5 Pro      | Narrative synthesis & reasoning traces       |
-| **Action Recognition** | InternVideo2.5      | Dense motion description                     |
-| **Face Identity**      | InsightFace ArcFace | 512D biometric vectors                       |
-| **ASR**                | Whisper/AI4Bharat   | Multi-lingual transcription (Fallback logic) |
-| **Search Fusion**      | RRF                 | Hybrid ranking (Dense + Sparse)              |
-
-## Tech Stack
-
-* **Backend**: Python 3.12, FastAPI, Celery, Redis
-* **Vector Database**: Qdrant with Multi-Vector support
-* **frontend**: React 19, Vite, Tailwind CSS 4.0
-
-## Getting Started
-
-### 1. Requirements
-
-Ensure you have Docker, Python 3.12, and Node.js 20+ installed.
-
-### 2. Initialization
-
-```powershell
-./init.ps1
-```
-
-### 3. Running
-
-```powershell
-python run.py
-cd web && npm run dev
-```
-
----
-
-## Configuration (`.env`)
-
-| Variable               | Default     | Description                      |
-| ---------------------- | ----------- | -------------------------------- |
-| `QDRANT_HOST`          | `localhost` | Vector DB host                   |
-| `USE_INDIC_ASR`        | `True`      | Enable AI4Bharat for Indic langs |
-| `ENABLE_HYBRID_SEARCH` | `True`      | Use weighted RRF for ranking     |
-
----
-
-## Search Examples
-
-| Query                              | Modalities Used                        |
-| ---------------------------------- | -------------------------------------- |
-| "Person in red shirt running fast" | Visual (SigLIP) + Action (InternVideo) |
-| "Crowd cheering in background"     | Audio Events (AST + CLAP)              |
-| "Prakash speaking near the door"   | Face ID + Voice ID + VLM               |
-| "Text 'EXIT' visible on sign"      | OCR (PP-OCRv5)                         |
+Stop the three foreground processes and run `docker compose --env-file .env -f infra/compose.yaml stop`. Keep the volumes, .local and .env together. On restart use `uv run python -m tools.dev storage` to pick up [existing volumes](RUN.md#docker-storage) and upgrade migrations before starting the services. See [progress](docs/progress.json) for remaining acceptance work.

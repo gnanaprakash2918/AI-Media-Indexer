@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1240" role="img" aria-labelledby="title desc">
+  <title id="title">AI Media Indexer | From recording to cited moment</title>
+  <desc id="desc">Read each row from left to right. The React studio submits a file to FastAPI.
+  A reviewer approves processing. A worker leases the job from PostgreSQL and publishes
+  searchable evidence. Private files hold the source and playback copy. For each query the
+  API checks scope, retrieves and ranks evidence from the same recording and time, then
+  checks playback again. Reviewers can correct a cue or export a transcript. Withdrawal
+  advances the policy epoch. Full purge and deployment qualification remain open.</desc>
+  <defs>
+    <style>
+      text{font-family:"Segoe UI",Arial,sans-serif}
+      .title{font-weight:700;font-size:52px;letter-spacing:-1.6px;fill:#112640}
+      .tag{font-weight:700;font-size:17px;letter-spacing:1.2px}
+      .heading{font-weight:700;font-size:29px;letter-spacing:-.7px;fill:#112640}
+      .body{font-size:21px;fill:#334961}
+      .note{font-size:19px;font-weight:600}
+      .icon{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+      .store{font-size:21px;fill:#e1ecfa}
+      .wire{stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+    <marker id="write" orient="auto-start-reverse" markerWidth="7" markerHeight="7" refX="6" refY="3.5">
+      <path d="M0 0L7 3.5L0 7Z" fill="#2651c0"/>
+    </marker>
+    <marker id="read" orient="auto" markerWidth="7" markerHeight="7" refX="6" refY="3.5">
+      <path d="M0 0L7 3.5L0 7Z" fill="#006e63"/>
+    </marker>
+  </defs>
+  <rect width="1680" height="1240" fill="#f3f6fa"/>
+  <g transform="translate(56 40)">
+    <rect width="42" height="32" rx="7" fill="#2651c0"/>
+    <path d="M16 8v16l13-8Z" fill="white"/>
+    <text x="58" y="24" class="tag" fill="#23437a">AI MEDIA INDEXER   /   SYSTEM ARCHITECTURE</text>
+  </g>
+  <text x="54" y="139" class="title">From recording to cited moment</text>
+  <text x="1624" y="64" class="tag" text-anchor="end" fill="#536881">LOCAL CANDIDATE</text>
+  <g class="note">
+    <path d="M1188 122h33" class="wire" stroke="#2651c0" marker-end="url(#write)"/>
+    <text x="1237" y="129" fill="#2651c0">Indexing</text>
+    <path d="M1382 122h33" class="wire" stroke="#006e63" marker-end="url(#read)"/>
+    <text x="1431" y="129" fill="#006e63">Search and review</text>
+  </g>
+
+  <!-- The write path. Only server processes have direct access to the stores. -->
+  <g class="wire" stroke="#2651c0" marker-end="url(#write)">
+    <path d="M414 322h37"/><path d="M820 322h37"/><path d="M1226 322h37"/>
+    <path d="M637 460v64"/><path d="M970 469v55" marker-start="url(#write)"/>
+    <path d="M1332 460v23q0 13-13 13h-148q-13 0-13 13v15"/><path d="M1510 460v64"/>
+  </g>
+  <g transform="translate(56 184)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#eaf0ff"/>
+    <g class="icon" stroke="#2651c0" transform="translate(28 28)"><path d="M16 22V3M9 10l7-7 7 7M3 21v6q0 2 2 2h22q2 0 2-2v-6"/></g>
+    <text x="82" y="51" class="tag" fill="#2651c0">01  /  STUDIO</text>
+    <text x="22" y="108" class="heading">Import media</text>
+    <text x="22" y="145" class="body">React sends file parts</text>
+    <text x="22" y="175" class="body">and an optional SRT, or</text>
+    <text x="22" y="205" class="body">requests a hosted video.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#2651c0">Upload ID and digests</text>
+  </g>
+  <g transform="translate(462 184)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#eaf0ff"/>
+    <g class="icon" stroke="#2651c0" transform="translate(28 28)"><path d="M16 2l12 5v8q0 9-12 15Q4 24 4 15V7ZM11 15l4 4 7-8"/></g>
+    <text x="82" y="51" class="tag" fill="#2651c0">02  /  FASTAPI</text>
+    <text x="22" y="108" class="heading">Review access</text>
+    <text x="22" y="145" class="body">Check the owner and role.</text>
+    <text x="22" y="175" class="body">Probe the private source.</text>
+    <text x="22" y="205" class="body">Approve each purpose.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#2651c0">Restricted until reviewed</text>
+  </g>
+  <g transform="translate(868 184)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#eaf0ff"/>
+    <g class="icon" stroke="#2651c0" transform="translate(28 28)"><rect x="6" y="6" width="20" height="20" rx="3"/><path d="M11 2v4m10-4v4m-10 20v4m10-4v4M2 11h4m-4 10h4m20-10h4m-4 10h4M12 12h8v8h-8Z"/></g>
+    <text x="82" y="51" class="tag" fill="#2651c0">03  /  WORKER</text>
+    <text x="22" y="108" class="heading">Build the index</text>
+    <text x="22" y="145" class="body">Lease a job. Make an MP4.</text>
+    <text x="22" y="175" class="body">Read SRT or transcribe audio.</text>
+    <text x="22" y="205" class="body">Encode selected frames.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#2651c0">Optional local models</text>
+  </g>
+  <g transform="translate(1274 184)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#eaf0ff"/>
+    <g class="icon" stroke="#2651c0" transform="translate(28 28)"><path d="M4 16l8 8L28 8M4 26v3h24v-3"/></g>
+    <text x="82" y="51" class="tag" fill="#2651c0">04  /  WORKER</text>
+    <text x="22" y="108" class="heading">Publish results</text>
+    <text x="22" y="145" class="body">Check the lease and epoch.</text>
+    <text x="22" y="175" class="body">Commit cues and vectors.</text>
+    <text x="22" y="205" class="body">Queue selected analyses.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#2651c0">One SQL transaction</text>
+  </g>
+
+  <!-- Authoritative data and derived material. -->
+  <rect x="56" y="530" width="1568" height="198" rx="18" fill="#122a47"/>
+  <path d="M1221 530h385q18 0 18 18v162q0 18-18 18h-385Z" fill="#1d3b5c"/>
+  <g class="icon" stroke="#a8c8fa" transform="translate(81 551)">
+    <ellipse cx="15" cy="7" rx="13" ry="5"/>
+    <path d="M2 7v18c0 7 26 7 26 0V7M2 16c0 7 26 7 26 0"/>
+  </g>
+  <text x="126" y="576" class="tag" fill="#b8d6ff">POSTGRESQL   /   SHARED STATE</text>
+  <path d="M83 597H1191M437 619v84M844 619v84" stroke="#44617f"/>
+  <g class="store">
+    <text x="83" y="637">Sessions and memberships</text>
+    <text x="83" y="668">Reviews, grants and denials</text>
+    <text x="83" y="699">Library policy epoch</text>
+    <text x="464" y="637">Revisions and clock maps</text>
+    <text x="464" y="668">Jobs, attempts and receipts</text>
+    <text x="464" y="699">Outbox and active generation</text>
+    <text x="870" y="637">Cues, coverage and edits</text>
+    <text x="870" y="668">Text, frame and clip vectors</text>
+    <text x="870" y="699">Tracks and detections</text>
+  </g>
+  <g class="icon" stroke="#a8c8fa" transform="translate(1250 551)">
+    <path d="M2 26V6q0-2 2-2h9l4 5h11q2 0 2 2v15q0 2-2 2H4q-2 0-2-2ZM2 14h28"/>
+  </g>
+  <text x="1294" y="576" class="tag" fill="#b8d6ff">PRIVATE FILES</text>
+  <path d="M1250 597H1596" stroke="#536f8b"/>
+  <g class="store">
+    <text x="1250" y="637">Original media and sidecar</text>
+    <text x="1250" y="668">MP4 playback copy</text>
+    <text x="1250" y="699">Mask previews</text>
+  </g>
+
+  <!-- Search and review. The API checks each request, including byte ranges. -->
+  <g class="wire" stroke="#006e63" marker-end="url(#read)">
+    <path d="M414 936h37"/><path d="M820 936h37"/><path d="M1226 936h37"/>
+    <path d="M637 728v64"/><path d="M1043 728v64"/><path d="M1449 728v64"/>
+  </g>
+  <g transform="translate(56 798)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#dff5ed"/>
+    <g class="icon" stroke="#006e63" transform="translate(28 28)"><circle cx="13" cy="13" r="10"/><path d="M21 21l8 8"/></g>
+    <text x="82" y="51" class="tag" fill="#006e63">05  /  STUDIO</text>
+    <text x="22" y="108" class="heading">Ask a question</text>
+    <text x="22" y="145" class="body">Choose a library and scope.</text>
+    <text x="22" y="175" class="body">Search a phrase, scene,</text>
+    <text x="22" y="205" class="body">clip or ordered pair.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#006e63">Query and filters</text>
+  </g>
+  <g transform="translate(462 798)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#dff5ed"/>
+    <g class="icon" stroke="#006e63" transform="translate(28 28)"><path d="M3 8h26M3 16h26M3 24h26"/><path d="M12 5v6m10 2v6M9 21v6" stroke-width="5"/></g>
+    <text x="82" y="51" class="tag" fill="#006e63">06  /  FASTAPI</text>
+    <text x="22" y="108" class="heading">Retrieve evidence</text>
+    <text x="22" y="145" class="body">Check the current review.</text>
+    <text x="22" y="175" class="body">Read published cues and</text>
+    <text x="22" y="205" class="body">compatible vector spaces.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#006e63">Latest revision, if approved</text>
+  </g>
+  <g transform="translate(868 798)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#dff5ed"/>
+    <g class="icon" stroke="#006e63" transform="translate(28 28)"><path d="M4 4v24h24M10 9h17M10 15h12M10 21h6" stroke-width="3"/></g>
+    <text x="82" y="51" class="tag" fill="#006e63">07  /  SEARCH</text>
+    <text x="22" y="108" class="heading">Rank moments</text>
+    <text x="22" y="145" class="body">Align by recording and time.</text>
+    <text x="22" y="175" class="body">Combine channel ranks.</text>
+    <text x="22" y="205" class="body">Keep gaps and uncertainty.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#006e63">Citations and match times</text>
+  </g>
+  <g transform="translate(1274 798)">
+    <rect width="350" height="276" rx="16" fill="white" stroke="#ccd6df" stroke-width="1.5"/>
+    <rect x="22" y="22" width="44" height="44" rx="12" fill="#dff5ed"/>
+    <g class="icon" stroke="#006e63" transform="translate(28 28)"><rect x="2" y="5" width="28" height="22" rx="4"/><path d="M13 11l8 5-8 5Z"/></g>
+    <text x="82" y="51" class="tag" fill="#006e63">08  /  STUDIO + API</text>
+    <text x="22" y="108" class="heading">Review the clip</text>
+    <text x="22" y="145" class="body">Recheck playback access.</text>
+    <text x="22" y="175" class="body">Seek the cited interval.</text>
+    <text x="22" y="205" class="body">Edit or export a transcript.</text>
+    <path d="M22 226H328" stroke="#dce3e9"/>
+    <text x="22" y="257" class="note" fill="#006e63">Revision checks on edits</text>
+  </g>
+
+  <path d="M56 1111H1624" stroke="#c5d1df" stroke-width="1.5"/>
+  <g class="icon" stroke="#a04c15" transform="translate(56 1132)">
+    <path d="M16 2l12 5v8q0 9-12 15Q4 24 4 15V7ZM11 15l4 4 7-8"/>
+  </g>
+  <text x="102" y="1156" class="tag" fill="#924511">ACCESS</text>
+  <text x="269" y="1156" class="body">Whole-record approval only. Withdrawal advances the library epoch and cancels active jobs. Full purge remains open.</text>
+  <g class="icon" stroke="#526882" transform="translate(56 1180)">
+    <path d="M2 16h7l5-12 6 24 4-12h6"/>
+  </g>
+  <text x="102" y="1204" class="tag" fill="#445c76">SERVICES</text>
+  <text x="269" y="1204" class="body">Readiness checks Qdrant. S3 is an alternate store. Live feeds, personal search and protective redaction are outside this profile.</text>
+</svg>

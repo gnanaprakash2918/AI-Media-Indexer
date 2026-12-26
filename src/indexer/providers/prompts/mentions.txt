@@ -1,0 +1,6 @@
+Extract explicit mentions only. Return {"mentions":[{"surface":"...",
+"type":"...", "start_cp":0,"end_cp":1,"observation_id":"..."}]}.
+Use zero-based Unicode code-point offsets, end exclusive, in the original
+input. Include repeated occurrences separately. Types must be allowed.
+Do not resolve pronouns, infer the current speaker, invent relationships
+or normalize the quoted span. Return an empty array if none are supported.

@@ -1,0 +1,61 @@
+.measured {
+  max-width: 56rem;
+  margin: 2rem auto;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.measured h2 {
+  margin: 0.25rem 0;
+  font-size: clamp(1.35rem, 4vw, 1.9rem);
+  letter-spacing: -0.03em;
+}
+.measured p {
+  margin: 0.35rem 0;
+}
+.measured q {
+  color: var(--ink);
+  font-weight: 600;
+}
+.measured ol {
+  padding: 0;
+  list-style: none;
+}
+.measured li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  border-top: 1px solid var(--line);
+  align-items: center;
+  padding: 1rem 0;
+}
+.measured li a {
+  display: grid;
+  flex: 1 1 18rem;
+  min-width: 0;
+  gap: 0.35rem;
+}
+.measured time {
+  font-size: 0.875rem;
+  color: var(--accent);
+}
+.measured-rail {
+  position: relative;
+  height: 6px;
+  margin: 0.2rem 0;
+  background: var(--outline);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.measured-rail span {
+  position: absolute;
+  min-width: 3px;
+  inset-block: 0;
+  background: var(--accent);
+}
+.measured li a:hover .measured-rail span {
+  background: var(--hover);
+}
+.measured .clip-trigger {
+  margin: 0;
+  font-size: 0.875rem;
+}

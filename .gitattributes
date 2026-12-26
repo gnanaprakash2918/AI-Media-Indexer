@@ -1,0 +1,5 @@
+BUILD.md -text
+*.sh text eol=lf
+*.cmd text eol=crlf
+# The full synthetic demo is available on GitHub, outside source packages.
+docs/motion/studio.mp4 binary export-ignore

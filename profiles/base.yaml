@@ -1,0 +1,18 @@
+profile: base
+core_seconds: 600
+context_seconds: 5
+guard_ms: 5000
+max_extra_visual_requests_per_minute: 12
+sentinel_hz: 4
+prefetch_cores: 2
+decode_slot_bytes: 268435456
+mask_max_seconds: 5
+mask_max_frames: 120
+query_candidates_per_channel: 100
+rerank_limit: 20
+refine_limit: 3
+queue_lease_seconds: 60
+pause_when_review_missing: true
+external_processing: false
+required_if_present: [subtitles, speech, image, text_index]
+optional: []

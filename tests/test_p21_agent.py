@@ -1,0 +1,194 @@
+from indexer.search.agent import plan, retry_terms
+
+
+def test_generic_spoken_queries_share_the_original_topic_across_search_modes():
+    from indexer.search.intent import SPEECH, media_intent
+    from indexer.search.parse import Lookup, parse_subtitles
+
+    for query, topic in [
+        ("Where do they mention gate B-17?", "gate B-17"),
+        ("When did someone say சென்னை ４２?", "சென்னை ４２"),
+        ("Where was محطة القطار mentioned in the subtitles?", "محطة القطار"),
+        ("talking about New York", "New York"),
+        ("the transcript mentions a blue car", "a blue car"),
+        ("where does the speaker discuss C++?", "C++"),
+    ]:
+        assert parse_subtitles(query) == Lookup("terms", topic)
+        assert media_intent(query).speech == topic
+        assert media_intent(query).focus == SPEECH
+        for scope in ("all", "transcript"):
+            action = plan(query, scope)
+            assert (action.tool, action.query) == ("caption", topic)
+        assert plan(query, "visual").query == query
+
+
+def test_unsupported_constraints_are_never_simplified_to_a_spoken_topic():
+    from indexer.search.parse import parse_subtitles
+
+    for query in (
+        "Where did Maya mention coffee?",
+        "Where do they mention the train before boarding?",
+        "Where do they mention tea but not coffee?",
+        "When is the door mentioned while a cat walks?",
+        'Where do they mention "tea" after "coffee"?',
+        "Where did they say hello and show a bag?",
+    ):
+        assert parse_subtitles(query).kind == "unsupported"
+    for query in ("Maya says hello", "talking about trains while holding a cup"):
+        assert parse_subtitles(query).text == query
+
+
+def test_agent_keeps_quoted_language_and_constraints():
+    literal = plan('When was "மணி 42" mentioned?', "all")
+    assert literal.query == "மணி 42" and not literal.correctable
+    combined = plan('show "a blue cat" during "arrived"', "all")
+    assert (
+        combined.phrase == "arrived" and combined.query == "a blue cat" and not combined.correctable
+    )
+    assert plan('"station" then "train"', "all").then == "train"
+    assert plan('What was said before "train"?', "all").direction == "previous"
+    assert plan("voice named atlas", "all", True).tool == "track"
+    assert plan("Who is holding a lamp?", "all").tool == "clarify"
+    assert plan('What did they say after "a" during "b"?', "all").tool == "clarify"
+    assert plan('show "blue" during "lantern"', "visual").tool == "clarify"
+
+
+def test_correction_is_plain_data_not_new_syntax():
+    question = "What time did the blue train leave?"
+    assert plan(question, "transcript").tool == "caption"
+    assert plan(question, "visual").tool == "visual"
+    assert retry_terms(question, "train", "departure time") == "departure time"
+    assert retry_terms(question, "train", "http://example.org") == "leave"
+    assert retry_terms(question, "train", 'show "x" during "y"') == "leave"
+    assert retry_terms("red", "red", None) is None
+
+
+def test_track_references_survive_name_changes_and_preserve_constraints():
+    from uuid import uuid4
+
+    from indexer.api.routes.sequence import Step
+    from indexer.api.routes.tracks import track_query
+    from indexer.search.track_ids import TrackRef
+
+    key = uuid4()
+    for query in (f"face ID: {key}", f"show face_id={key}", f"face {str(key).upper()}"):
+        assert track_query(query) == ("face", TrackRef(key), "")
+        assert plan(query, "all", True).tool == "track"
+    assert track_query(str(key)) == ("track", TrackRef(key), "")
+    assert track_query(f'voice ID {key} saying "train"') == ("voice", TrackRef(key), "train")
+    assert track_query(f"Speaker group ID: {key}") == ("voice", TrackRef(key, True), "")
+    assert track_query("Face ID 2 with light") == ("face", 2, "light")
+    assert track_query("Voice #3") == ("voice", 3, "")
+    assert track_query("speaker_id:1") == ("voice", 1, "")
+    assert track_query('"Face ID 2"') is None
+    assert track_query("face named Alex") == ("face", "Alex", "")
+    assert Step(channel="voice", query=str(key)).selector == TrackRef(key)
+    assert Step(channel="face", query=f"face group id {key}").selector == TrackRef(key, True)
+    assert Step(channel="voice", query="Voice #2").number == 2
+    assert Step(channel="subtitle", query=str(key)).selector == str(key)
+
+
+def test_mistyped_explicit_id_is_never_a_broad_lookup():
+    from uuid import uuid4
+
+    import pytest
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+
+    from indexer.api.routes.sequence import Step
+    from indexer.api.routes.tracks import track_query
+
+    key = uuid4()
+    for text in (
+        "face id",
+        "Voice ID 0",
+        "speaker_id:1000000",
+        "face ID 1 saying train",
+        f"voice ID {str(key)[:9]}",
+        "face group id 2",
+        f'face id {key} with ""',
+    ):
+        with pytest.raises(HTTPException) as invalid:
+            track_query(text)
+        assert invalid.value.status_code == 422
+    for text in ("voice ID 1", f"voice ID {key}", "ID xyz", "face #3 with text"):
+        with pytest.raises(ValidationError):
+            Step(channel="face", query=text)
+
+
+async def test_raw_uuid_finds_only_scoped_track_kinds(monkeypatch):
+    from uuid import uuid4
+
+    from indexer.api.routes import tracks
+    from indexer.search.track_ids import TrackRef
+
+    calls = []
+
+    async def read(db, user, kind, **options):
+        calls.append((kind, options))
+        return {"items": [{"kind": kind}] if kind == "voice" else [], "more": False}
+
+    monkeypatch.setattr(tracks, "matches", read)
+    scope = {"video_ids": [uuid4()], "selector": TrackRef(uuid4())}
+    result = await tracks.query_matches(None, {}, "track", **scope)
+    assert result["items"] == [{"kind": "voice"}]
+    assert calls == [("face", scope), ("voice", scope)]
+    calls.clear()
+    assert not (await tracks.query_matches(None, {}, "face", **scope))["items"]
+    assert calls == [("face", scope)]
+
+
+async def test_agent_restarts_from_a_fresh_generation_once_and_never_crosses_policy(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    import pytest
+    from fastapi import HTTPException
+
+    from indexer.api.routes import agent
+
+    user = {"library_id": "l", "epoch": 4}
+    fresh = object()
+    original = object()
+    actor = AsyncMock(return_value=user)
+    model = SimpleNamespace(close=AsyncMock())
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+
+    @asynccontextmanager
+    async def transaction():
+        yield fresh
+
+    monkeypatch.setattr(agent, "engine", SimpleNamespace(begin=transaction))
+    monkeypatch.setattr(agent, "current", AsyncMock())
+    monkeypatch.setattr(agent, "require", lambda _: actor)
+    monkeypatch.setattr(agent, "snapshot", AsyncMock(return_value=2))
+    calls = []
+
+    async def run(body, request, context, db, model):
+        calls.append(db)
+        await agent.renew(db, request, context, 1 if db is original or body == "again" else 2)
+        return {"result": "fresh"}
+
+    monkeypatch.setattr(agent, "run_agent", run)
+    assert await agent.run_current("query", request, user, original, model) == {"result": "fresh"}
+    assert calls == [original, fresh]
+    calls.clear()
+    with pytest.raises(HTTPException) as exc:
+        await agent.run_current("again", request, user, original, model)
+    assert exc.value.status_code == 409
+    assert calls == [original, fresh]
+
+    calls.clear()
+    actor.return_value = dict(user, epoch=5)
+    with pytest.raises(HTTPException) as exc:
+        await agent.run_current("query", request, user, original, model)
+    assert exc.value.status_code == 409
+    assert calls == [original]
+
+    calls.clear()
+    actor.side_effect = [user, dict(user, epoch=5)]
+    with pytest.raises(HTTPException) as exc:
+        await agent.run_current("query", request, user, original, model)
+    assert exc.value.status_code == 409
+    assert calls == [original]

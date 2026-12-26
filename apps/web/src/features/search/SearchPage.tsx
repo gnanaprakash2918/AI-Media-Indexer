@@ -1,0 +1,1369 @@
+import { SearchExamples } from "./SearchExamples";
+import { SearchSignal } from "./SearchSignal";
+import { NearbyScenes, type ReviewScene } from "./NearbyScenes";
+import {
+  RecordingAccess,
+  RecordingShelf,
+  recordingSummaries,
+} from "../library/RecordingShelf";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { SearchActivity, useSearchActivity } from "./SearchActivity";
+import { AgentEvidence } from "../tools/AgentEvidence";
+import type { components } from "../../api/generated";
+import {
+  useRestoredView,
+  useSearchResult,
+  useViewState,
+} from "../../app/ViewHistory";
+import { MeasuredResults, type Measurement } from "./MeasuredResults";
+import { SequenceSearch } from "./SequenceSearch";
+import "./search.css";
+import { TrackResults, type TrackPage } from "./Tracks";
+import { Clip, ClipLink, ClipCatalog } from "./Clip";
+import { LayerControls, PreviewLayers } from "./PreviewTracks";
+import { readContext } from "./clipBounds";
+import { AnswerBasis, EvidenceScore, type Explanation } from "./EvidenceScore";
+import { relatedSections, type Results } from "./Related";
+import { orderedSections, section } from "./resultOrder";
+import { FrameSearch } from "./FrameSearch";
+import { VoiceSearch } from "./VoiceSearch";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Search,
+  X,
+  Library,
+  Captions,
+  ArrowUpRight,
+  Play,
+  ArrowRight,
+  Bookmark,
+  Trash2,
+} from "lucide-react";
+import {
+  RequestError,
+  post,
+  type CaptionPreview,
+  type Client,
+} from "../../api/client";
+import { Preview } from "../library/Preview";
+import { formatElapsed } from "../review/clock";
+interface Hit {
+  explanation?: Explanation;
+  edited: boolean;
+  id: string;
+  title: string;
+  excerpt: string;
+  start_ms: number;
+  end_ms: number;
+  video_id: string;
+  language: string;
+}
+interface Scope {
+  query: string;
+  language: string;
+  mode: string;
+  rerank?: boolean;
+  video_id?: string | null;
+  transcript_only?: boolean;
+}
+interface Recording {
+  id: string;
+  title: string;
+  duration_ms: number;
+  frame_count: number;
+  cue_count: number;
+}
+function countLabel(count: number, unit: string) {
+  return count.toLocaleString() + " " + unit + (count === 1 ? "" : "s");
+}
+function parsePair(query: string) {
+  return /^show "([^"]+)" during "([^"]+)"$/is.exec(query);
+}
+const trackPageSize = 20;
+export interface SearchState extends Scope {
+  offset?: number;
+  limit?: number;
+}
+interface Saved extends Scope {
+  id: string;
+}
+interface Result {
+  next_cursor?: string | null;
+  run_id?: string;
+  nearby?: ReviewScene[];
+  agent?: components["schemas"]["AgentResult"];
+  coverage?: { matching_cues?: number };
+  measure?: Measurement;
+  tracks?: TrackPage;
+  overlap_clips?: TrackPage;
+  named_clips?: TrackPage;
+  track_kind?: string;
+  retrieval?: Results;
+  answer?: {
+    state: "supported" | "insufficient";
+    claims: { text: string; citation_ids: string[] }[];
+  };
+  citations: { id: string; method: string; uncertainty_ms: number }[];
+  items: Hit[];
+  state: string;
+}
+
+// A continuation rechecks the ordered prefix on the server. Keep the first
+// answer and its citations together while accumulating each independent list.
+function appendPage(previous: Result, page: Result): Result {
+  const current = page.retrieval;
+  const prior = previous.retrieval;
+  const visual = current?.visual;
+  return {
+    ...page,
+    run_id: previous.run_id,
+    answer: previous.answer,
+    items: previous.items.concat(page.items),
+    citations: previous.citations.concat(page.citations),
+    named_clips: page.named_clips
+      ? {
+          ...page.named_clips,
+          items: [
+            ...(previous.named_clips?.items ?? []),
+            ...page.named_clips.items,
+          ],
+        }
+      : previous.named_clips,
+    retrieval: current
+      ? {
+          ...current,
+          comparison: prior?.comparison ?? current.comparison,
+          items: [...(prior?.items ?? []), ...current.items],
+          visual: visual
+            ? {
+                ...visual,
+                items: [...(prior?.visual?.items ?? []), ...visual.items],
+              }
+            : prior?.visual,
+        }
+      : prior,
+  };
+}
+export function SearchPage({
+  api,
+  root,
+  memory,
+  prepareAsk,
+}: {
+  api: Client;
+  root: string;
+  memory: { current: SearchState | null };
+  prepareAsk: (question: string, video: string, transcript: boolean) => void;
+}) {
+  const [params, changeSource] = useSearchParams();
+  const location = useLocation();
+  const { review } = useContext(RecordingAccess);
+  const requested = params.get("source");
+  const restored = useRestoredView("submitted");
+  const [submittedSearch, setSubmittedSearch] =
+    useViewState<SearchState | null>(
+      "submitted",
+      requested === null || (memory.current?.video_id ?? "") === requested
+        ? memory.current
+        : null,
+    );
+  const [index, setIndex] = useSearchResult<{
+    items: Recording[];
+    frames: number;
+    cues: number;
+  }>("recordings");
+  const [video, setVideo] = useViewState(
+    "SearchPage.video",
+    requested ?? submittedSearch?.video_id ?? "",
+  );
+  const pair = parsePair(submittedSearch?.query ?? "");
+  const tabs = [
+    "All media",
+    "Transcript",
+    "Voices",
+    "Video frames",
+    "Video clips",
+    "Scene + speech",
+    "Sequence",
+  ] as const;
+  const [selectedTab, selectTab] = useViewState<(typeof tabs)[number]>(
+    "SearchPage.tab",
+    location.state?.voices
+      ? "Voices"
+      : pair
+        ? "Scene + speech"
+        : submittedSearch?.transcript_only
+          ? "Transcript"
+          : "All media",
+  );
+  const [mode, setMode] = useViewState(
+    "SearchPage.mode",
+    submittedSearch?.mode ?? "fast",
+  );
+  const [rerank, setRerank] = useViewState(
+    "SearchPage.rerank",
+    submittedSearch?.rerank ?? true,
+  );
+  // The full scan only supports captions. Remember where it was chosen so
+  // Fast restores All media without widening an explicit Transcript search.
+  const fromAllMedia = selectedTab === "All media" && mode === "exhaustive";
+  const tab = fromAllMedia ? "Transcript" : selectedTab;
+  const combined = tab === "Scene + speech",
+    onlyText = tab === "Transcript",
+    visual = tab === "Video frames" || tab === "Video clips";
+  const [scene, setScene] = useViewState("SearchPage.scene", pair?.[1] ?? "");
+
+  const [saved = [], setSaved] = useSearchResult<Saved[]>("saved");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useViewState(
+    "SearchPage.query",
+    pair?.[2] ?? submittedSearch?.query ?? "",
+  );
+  const searchBox = useRef<HTMLTextAreaElement>(null);
+  const trackLookup =
+    !onlyText &&
+    !combined &&
+    /^(?:(?:show\s+)?(?:faces?|voices?|speakers?)(?:\s|[_#:=\-]|$)|[a-f\d]{8}-[a-f\d-]{27}$)/i.test(
+      query.trim(),
+    );
+  const combinedQuery = `show "${scene.trim()}" during "${query.trim()}"`;
+  const tooLong = combined && combinedQuery.length > 4096;
+  const incomplete =
+    !query.trim() ||
+    tooLong ||
+    (combined && (!scene.trim() || /"/.test(scene + query)));
+  const [language, setLanguage] = useViewState(
+    "SearchPage.language",
+    submittedSearch?.language ?? "",
+  );
+  const currentScope: Scope = {
+    query: combined ? combinedQuery : query,
+    video_id: video || null,
+    transcript_only: onlyText,
+    language,
+    mode: onlyText && mode === "accurate" ? "fast" : mode,
+    rerank,
+  };
+
+  const [finished, setResponse] = useSearchResult<Result>(
+    "matches",
+    JSON.stringify(submittedSearch),
+  );
+  // Provisional rankings belong to the current request only. Back navigation
+  // must never restore one as a finished search after an abort or policy error.
+  const [provisional, setProvisional] = useState<Result>();
+  const response = provisional ?? finished;
+  const [early, preview] = useState<CaptionPreview[]>([]);
+  const [lookup, setLookup] = useState<Scope | undefined>(
+    response ? (submittedSearch ?? undefined) : undefined,
+  );
+  const [trackOffset, setTrackOffset] = useState(submittedSearch?.offset ?? 0);
+  const activity = useSearchActivity("matches", !!response);
+  const [pending, setPending] = useState(false);
+  const [individualFrames, setIndividualFrames] = useState(false);
+  const compact = !!response || pending || tab === "Voices";
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function focusQuery(event: KeyboardEvent) {
+      if (
+        event.key !== "/" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        document.querySelector("dialog[open]") ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            event.target.closest("input, textarea, select, [role=textbox]")))
+      )
+        return;
+      const field = page.current?.querySelector<HTMLElement>(
+        '[aria-keyshortcuts="/"]:enabled',
+      );
+      if (field) {
+        event.preventDefault();
+        field.focus();
+      }
+    }
+    document.addEventListener("keydown", focusQuery);
+    return () => document.removeEventListener("keydown", focusQuery);
+  }, []);
+  const startTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    // Anchor the movement to the input as the introduction collapses.
+    // Measure once on either side of submission, never on streamed updates.
+    const from = startTop.current;
+    startTop.current = null;
+    const surface = page.current;
+    if (!compact || from === null || !surface || !searchBox.current) return;
+    const distance = from - searchBox.current.getBoundingClientRect().top;
+    if (distance <= 0 || window.scrollY > 0) return;
+    surface.style.setProperty("--dock-from", distance + "px");
+    surface.dataset.docking = "";
+    return () => {
+      delete surface.dataset.docking;
+      surface.style.removeProperty("--dock-from");
+    };
+  }, [compact]);
+  const [error, setError] = useState("");
+  const request = useRef(new AbortController());
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ items: Recording[] }>(recordingSummaries, {
+      signal: controller.signal,
+    })
+      .then(({ items }) => {
+        if (!controller.signal.aborted)
+          setIndex({
+            items,
+            frames: items.reduce((n, item) => n + item.frame_count, 0),
+            cues: items.reduce((n, item) => n + item.cue_count, 0),
+          });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setIndex(undefined);
+      });
+    api<{ items: Saved[] }>("/saved-searches", { signal: controller.signal })
+      .then((data) => setSaved(data.items))
+      .catch(() => {
+        if (!controller.signal.aborted) setNotice("Saved searches unavailable");
+      });
+    // Only an explicit Find clips action starts a query on navigation.
+    // A missing or invalidated snapshot leaves the fields ready for submission.
+    if (location.state?.findTrack && !restored && submittedSearch)
+      void submit(submittedSearch);
+    return () => {
+      controller.abort();
+      request.current.abort();
+    };
+  }, []);
+  async function changeSaved(remove?: string) {
+    setSaving(true);
+    try {
+      if (remove) {
+        await api("/saved-searches/" + remove, { method: "DELETE" });
+        setSaved((rows = []) => rows.filter((item) => item.id !== remove));
+        setNotice("Search removed");
+      } else {
+        const entry = await api<Saved>("/saved-searches", post(currentScope));
+        setSaved((rows = []) => [entry, ...rows].slice(0, 100));
+        setNotice("Search saved");
+      }
+    } catch {
+      setNotice("Could not update saved searches. Check your query or retry.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  function rerun(saved: Saved) {
+    reset();
+    const savedPair = parsePair(saved.query);
+    selectTab(
+      savedPair
+        ? "Scene + speech"
+        : saved.transcript_only
+          ? "Transcript"
+          : "All media",
+    );
+    setScene(savedPair?.[1] ?? "");
+
+    if (requested !== null) saved = { ...saved, video_id: requested || null };
+    setVideo(saved.video_id ?? "");
+    setQuery(savedPair?.[2] ?? saved.query);
+    setLanguage(saved.language);
+    setMode(saved.mode);
+    setRerank(saved.rerank ?? true);
+    void submit(saved);
+  }
+  function reset() {
+    request.current.abort();
+    activity.clear();
+    memory.current = null;
+    setSubmittedSearch(null);
+    setLookup(undefined);
+    setProvisional(undefined);
+    setResponse(undefined);
+    preview([]);
+    setPending(false);
+    setError("");
+  }
+  const claim = response?.answer?.claims[0];
+  const evidence =
+    claim &&
+    response?.items.find(
+      (hit) =>
+        claim.citation_ids.includes(hit.id) &&
+        hit.excerpt === claim.text &&
+        response.citations.some((c) => c.id === hit.id),
+    );
+  const link = (hit: Hit) =>
+    root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms;
+  function stopLoading() {
+    request.current.abort();
+    activity.clear();
+    setPending(false);
+  }
+
+  function loadMatches(all = false) {
+    if (!pending && lookup && finished?.next_cursor) {
+      void submit(lookup, 0, submittedSearch?.limit, finished.next_cursor, all);
+    }
+  }
+
+  async function submit(
+    definition = currentScope,
+    offset = 0,
+    limit = trackPageSize,
+    cursor?: string,
+    loadAll = false,
+  ) {
+    if (definition === currentScope && incomplete) return;
+    const { query: submitted, language: lang, mode: searchMode } = definition;
+    if (!submitted.trim()) return;
+    if (
+      !compact &&
+      definition === currentScope &&
+      window.scrollY === 0 &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      startTop.current = searchBox.current?.getBoundingClientRect().top ?? null;
+    }
+    request.current.abort();
+    const controller = (request.current = new AbortController());
+    setLookup({ ...definition, query: submitted, language: lang });
+    activity.start(
+      definition.transcript_only
+        ? "subtitles"
+        : parsePair(submitted)
+          ? "paired"
+          : "all",
+    );
+    setPending(true);
+    setError("");
+    setProvisional(undefined);
+    let accumulated = cursor ? finished : undefined;
+    if (!cursor) setResponse(undefined);
+    preview([]);
+    try {
+      for (;;) {
+        const data = await api<Result>("/search", {
+          ...post({
+            query: submitted,
+            cursor,
+            mode: searchMode,
+            rerank: definition.rerank ?? true,
+            offset,
+            limit,
+            filters: {
+              language: lang || null,
+              channels: definition.transcript_only ? ["subtitle"] : [],
+              video_ids: definition.video_id ? [definition.video_id] : [],
+            },
+          }),
+          onProgress: (step) => {
+            if (!controller.signal.aborted) activity.progress(step);
+          },
+          onCaptions: (items) => {
+            if (!cursor && !controller.signal.aborted) preview(items);
+          },
+          onRanking: (initial) => {
+            if (cursor || controller.signal.aborted) return;
+            preview([]);
+            setProvisional(initial);
+          },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        accumulated = accumulated ? appendPage(accumulated, data) : data;
+        setResponse(accumulated);
+        if (loadAll && data.next_cursor && data.next_cursor !== cursor) {
+          cursor = data.next_cursor;
+          continue;
+        }
+        const frames =
+          data.retrieval?.visual?.frame_count ?? data.retrieval?.joint?.frames;
+        const coverage = [
+          data.agent
+            ? data.agent.answer
+              ? data.agent.strategy === "visual"
+                ? countLabel(data.agent.items.length, "verified clip")
+                : "Source checked"
+              : data.agent.state === "insufficient"
+                ? data.agent.items.length || data.agent.alternatives?.length
+                  ? "Unverified clips"
+                  : "Insufficient evidence"
+                : "Candidate clips"
+            : searchMode === "accurate"
+              ? "Direct lookup · no agent review"
+              : "",
+          frames !== undefined
+            ? frames.toLocaleString() + " frames compared"
+            : "",
+          data.state === "partial" ? "Partial coverage" : "",
+        ].filter(Boolean);
+        activity.finish(coverage.join(" · "));
+        setTrackOffset(offset);
+        memory.current = {
+          ...definition,
+          offset,
+          limit,
+          query: submitted,
+          language: lang,
+          mode: searchMode,
+        };
+        setSubmittedSearch(memory.current);
+        break;
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        activity.finish();
+        if (
+          cursor &&
+          e instanceof RequestError &&
+          [401, 403, 409].includes(e.status)
+        ) {
+          setResponse(undefined);
+          setError(
+            "The library or search results changed. Search again for current matches.",
+          );
+        } else if (e instanceof RequestError && e.status === 422) {
+          // A rejected mode fails before the event stream opens. Invalid
+          // query syntax arrives as an error event from the active search.
+          if (searchMode === "accurate" && e.beforeSearch) {
+            setError(
+              "The server didn’t accept Accurate mode. Restart the API after updating, then run this search again.",
+            );
+          } else if (
+            /^(?:show\s+)?(?:faces?|voices?|speakers?)/i.test(submitted.trim())
+          ) {
+            setError(
+              "Select All media and enter a track number or a complete ID. Try Face ID 1 or Voice ID 2.",
+            );
+          } else {
+            setError(e.message);
+          }
+        } else {
+          setError((e as Error).message);
+        }
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        preview([]);
+        setProvisional(undefined);
+        setPending(false);
+      }
+    }
+  }
+  const [context] = useState(readContext);
+  const scoped = video ? "?source=" + encodeURIComponent(video) : "";
+  const selected = video
+    ? index?.items.find((item) => item.id === video)
+    : undefined;
+  const scopeCount = video ? (selected ? 1 : 0) : (index?.items.length ?? 0);
+  const scopeLabel =
+    scopeCount && index
+      ? [
+          countLabel(scopeCount, "recording"),
+          !onlyText &&
+            countLabel(selected?.frame_count ?? index.frames, "indexed frame"),
+          countLabel(selected?.cue_count ?? index.cues, "transcript cue"),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
+
+  const verifyPair = Boolean(
+    response?.retrieval?.person?.pair &&
+    response.retrieval.person.visual &&
+    response.retrieval.person.channels.includes("face") &&
+    !response.retrieval.missing.includes("visual"),
+  );
+  const sections = [];
+  if (response && !response.measure && !response.tracks && !response.agent) {
+    // At equal confidence, lead with the query-aware ranking. Exact
+    // matches and verified answers still come first across all sections.
+    let transcripts = response.items;
+    if (lookup && !onlyText && response.retrieval) {
+      const related = relatedSections({
+        api,
+        root,
+        result: response.retrieval,
+        individualFrames,
+        language: lookup.language,
+      });
+      sections.push(...related.sections);
+      // Keep an answer's primary citation and direct transcript-only results.
+      transcripts = response.items.filter(
+        (hit) =>
+          hit === evidence ||
+          !related.scenes.some(
+            (scene) =>
+              scene.cue_id === hit.id &&
+              scene.video_id === hit.video_id &&
+              scene.excerpt === hit.excerpt &&
+              scene.start_ms === hit.start_ms &&
+              scene.end_ms === hit.end_ms &&
+              (scene.explanation?.confidence ?? -1) >=
+                (hit.explanation?.confidence ?? -1),
+          ),
+      );
+    }
+    const named = response.named_clips;
+    const person = response.retrieval?.person;
+    const overlap = response.overlap_clips;
+    if (named)
+      sections.push(
+        section("named", named.items, (items, first) => (
+          <section aria-label="Named tracks">
+            <h2>
+              {person ? (
+                <>
+                  Full tracks for <bdi>{person.label}</bdi>
+                </>
+              ) : (
+                <>Clips named {lookup?.query}</>
+              )}
+            </h2>
+            <TrackResults api={api} root={root} page={{ ...named, items }} />
+            {first && named.more && !response.next_cursor && (
+              <p>
+                For more clips, search for “face named”, “voice named” or
+                “object named” followed by the name.
+              </p>
+            )}
+          </section>
+        )),
+      );
+    if (
+      !response.retrieval?.constrained &&
+      (transcripts.length > 0 || response.items.length === 0) &&
+      (!person || response.items.length > 0)
+    )
+      sections.push(
+        section("transcript", transcripts, (items, first) => (
+          <>
+            {!onlyText && <h2>Transcript matches</h2>}
+            {evidence && items.includes(evidence) && (
+              <section className="answer" aria-label="Subtitle evidence">
+                <h2 className="row">
+                  <Captions size={20} />
+                  Subtitle evidence
+                </h2>
+                <p>
+                  The indexed subtitle reads{" "}
+                  <q dir="auto">{evidence.excerpt}</q>.
+                </p>
+                <AnswerBasis info={evidence.explanation} />
+                <ClipLink
+                  hit={evidence}
+                  api={api}
+                  channel="transcript"
+                  className="citation"
+                  to={link(evidence)}
+                >
+                  <Play size={15} /> {evidence.title}{" "}
+                  <time className="timecode">
+                    {formatElapsed(evidence.start_ms)}
+                  </time>
+                </ClipLink>
+                <small>
+                  This is the start of the subtitle cue. Speech timing is
+                  unverified.
+                </small>
+              </section>
+            )}
+            {first && (
+              <p role="status">
+                {response.items.length
+                  ? response.state === "partial"
+                    ? response.coverage?.matching_cues
+                      ? `Showing ${response.items.length} of ${response.coverage.matching_cues} matching cues`
+                      : response.next_cursor
+                        ? `${response.items.length} matching cues loaded`
+                        : "Partial results"
+                    : response.items.length +
+                      (response.items.length === 1 ? " moment" : " moments")
+                  : response.state === "insufficient_evidence"
+                    ? "Subtitles alone cannot establish that. Try a quoted phrase or ask when the subtitles mention it."
+                    : "No literal transcript match."}
+              </p>
+            )}
+            <div className="matches">
+              {items.map((hit) => (
+                <article className="panel match-card" key={hit.id}>
+                  <ClipLink
+                    hit={hit}
+                    api={api}
+                    channel="transcript"
+                    aria-label={
+                      "Play moment in " +
+                      hit.title +
+                      " at " +
+                      formatElapsed(hit.start_ms)
+                    }
+                    to={link(hit)}
+                  >
+                    <Preview api={api} video={hit.video_id} at={hit.start_ms} />
+                    <div className="row">
+                      <Captions size={17} />
+                      <h2 dir="auto">{hit.title}</h2>
+                    </div>
+                    <time className="timecode">
+                      {formatElapsed(hit.start_ms)} –{" "}
+                      {formatElapsed(hit.end_ms)}
+                    </time>
+                  </ClipLink>
+                  <p className="excerpt" dir="auto" lang={hit.language}>
+                    {hit.excerpt}
+                  </p>
+                  <Clip api={api} hit={hit} channel="transcript" />
+                  <EvidenceScore
+                    info={hit.explanation}
+                    label="Why this matched"
+                  >
+                    <p>
+                      {hit.edited && "Reviewed edit of "}
+                      {response.citations
+                        .find((c) => c.id === hit.id)
+                        ?.method.startsWith("whisper")
+                        ? "Automatic transcript"
+                        : "SRT sidecar"}{" "}
+                      · {hit.language} · Cue timing ·{" "}
+                      {response.citations.find((c) => c.id === hit.id)?.method}
+                    </p>
+                  </EvidenceScore>
+                </article>
+              ))}
+            </div>
+          </>
+        )),
+      );
+    if (overlap)
+      sections.push(
+        section("overlap", overlap.items, (items, first) => (
+          <section aria-label="Overlapping tracks">
+            <div className="row">
+              <h2>Tracks at matching moments</h2>
+              {first && overlap.more && (
+                <div className="row end">
+                  <Link to={root + "/people" + scoped}>Faces &amp; voices</Link>
+                  <Link to={root + "/tracking" + scoped}>
+                    Tracking &amp; masks
+                  </Link>
+                </div>
+              )}
+            </div>
+            <small>
+              These clips overlap a matching frame or caption. Speaker identity
+              is unknown.
+            </small>
+            <TrackResults api={api} root={root} page={{ ...overlap, items }} />
+          </section>
+        )),
+      );
+  }
+  const shelf = index && (
+    <RecordingShelf
+      api={api}
+      root={root}
+      source={video}
+      items={index.items}
+      voices={tab === "Voices"}
+      all
+    />
+  );
+  const specialist = visual || tab === "Sequence" || tab === "Voices";
+  const results = (
+    <div ref={page} className={compact ? "search-page showing" : "search-page"}>
+      <div className="search-intro">
+        <div>
+          <h1 className="search-heading">
+            Find moments
+            <SearchSignal key={tab} mode={tab} />
+          </h1>
+          {index &&
+            !video &&
+            !onlyText &&
+            tab !== "Voices" &&
+            !pending &&
+            !response && (
+              <p className="index-summary">
+                {countLabel(index.frames, "indexed video frame")} ·{" "}
+                {countLabel(index.cues, "transcript cue")}
+                {" · "}
+                <Link className="accent" to={root + "/player"}>
+                  Inspect index
+                </Link>
+              </p>
+            )}
+        </div>
+        {(!!index?.items.length || !!video) && (
+          <label className="recording-filter">
+            <Library size={17} aria-hidden />
+            <select
+              aria-label="Recording"
+              value={video}
+              onChange={(e) => {
+                if (e.target.value === video) return;
+                reset();
+                setVideo(e.target.value);
+                if (requested !== null)
+                  changeSource(
+                    { source: e.target.value },
+                    { state: { fresh: true, voices: tab === "Voices" } },
+                  );
+              }}
+            >
+              <option value="">All recordings</option>
+              {video && !index?.items.some((v) => v.id === video) && (
+                <option value={video}>
+                  Selected recording outside this list
+                </option>
+              )}
+              {index?.items.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {specialist && shelf}
+      <div className="search-modes" role="group" aria-label="Search type">
+        {tabs.map((t) => (
+          <button
+            key={t}
+            aria-pressed={t === tab}
+            onClick={() => {
+              if (t === tab) return;
+              reset();
+              if (t === "All media" || t === "Scene + speech") {
+                if (mode === "exhaustive") setMode("fast");
+              } else if (mode === "accurate") setMode("fast");
+              selectTab(t);
+            }}
+          >
+            {t}
+          </button>
+        ))}
+        {review && (
+          <Link className="track-link" to={root + "/people" + scoped}>
+            Faces &amp; voices <ArrowUpRight size={15} />
+          </Link>
+        )}
+      </div>
+      {specialist && <LayerControls />}
+      {tab === "Voices" ? (
+        <VoiceSearch key={video} video={video} api={api} root={root} />
+      ) : tab === "Sequence" ? (
+        <SequenceSearch key={video} video={video} api={api} root={root} />
+      ) : visual ? (
+        <FrameSearch
+          key={tab + video}
+          clips={tab === "Video clips"}
+          api={api}
+          root={root}
+          initial={query}
+          video={video}
+        />
+      ) : (
+        <>
+          <form
+            className="composer"
+            onChange={reset}
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            {combined && (
+              <>
+                <div className="search-field paired">
+                  <Search size={21} />
+                  <input
+                    dir="auto"
+                    aria-label="Scene description"
+                    maxLength={420}
+                    placeholder="What was on screen? e.g. a blue train"
+                    value={scene}
+                    onChange={(e) => setScene(e.target.value)}
+                  />
+                </div>
+                <p className="paired-hint">
+                  Rank frames inside captions containing these exact words.
+                  Leave out quotation marks.
+                </p>
+              </>
+            )}
+            <div className="search-field">
+              <Search size={21} />
+              <textarea
+                ref={searchBox}
+                aria-keyshortcuts="/"
+                autoComplete="off"
+                dir="auto"
+                role="searchbox"
+                aria-label={
+                  combined
+                    ? "Spoken words"
+                    : onlyText
+                      ? "Search subtitles"
+                      : "Search subtitles and video frames"
+                }
+                placeholder={
+                  combined
+                    ? "Exact words in the transcript"
+                    : onlyText
+                      ? "Find words in transcripts"
+                      : "Search words, objects, sounds or moments"
+                }
+                maxLength={4096}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+              />
+              {query ? (
+                <button
+                  className="icon-button clear-query"
+                  type="button"
+                  aria-label={
+                    combined ? "Clear transcript phrase" : "Clear query"
+                  }
+                  title={combined ? "Clear transcript phrase" : "Clear query"}
+                  onClick={() => {
+                    reset();
+                    setQuery("");
+                    searchBox.current?.focus();
+                  }}
+                >
+                  <X size={18} aria-hidden />
+                </button>
+              ) : (
+                <kbd aria-hidden="true">/</kbd>
+              )}
+              <button
+                className="primary"
+                title="Find moments"
+                aria-label="Find moments"
+                disabled={(pending && !provisional) || incomplete}
+              >
+                <span>Find moments</span>
+                <ArrowRight size={18} aria-hidden />
+              </button>
+            </div>
+            {tooLong && (
+              <p role="alert">
+                Shorten the scene or spoken words by{" "}
+                {combinedQuery.length - 4096} characters.
+              </p>
+            )}
+            <div className="row filters">
+              <select
+                aria-label="Mode"
+                aria-describedby={
+                  tab === "All media" || combined ? "preset-help" : undefined
+                }
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+              >
+                <option value="fast">Fast</option>
+                {(selectedTab === "All media" || combined) && (
+                  <option value="accurate">Accurate</option>
+                )}
+                {!combined && (
+                  <option value="exhaustive">
+                    All matching transcript cues
+                  </option>
+                )}
+              </select>
+              <select
+                aria-label="Subtitle language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+              >
+                <option value="">All languages</option>
+                <option value="und">Unspecified</option>
+                <option value="en">English</option>
+                <option value="ta">தமிழ்</option>
+                <option value="ar">العربية</option>
+              </select>
+              <label
+                className="rerank-option"
+                title="Reorder close matches using additional evidence. Turning this off keeps the initial ranking and any Accurate source checks."
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={rerank}
+                  onChange={(event) => setRerank(event.target.checked)}
+                />
+                Reranker
+              </label>
+              <small>
+                {response?.agent
+                  ? "Evidence review"
+                  : response?.retrieval?.person
+                    ? "Reviewed labels"
+                    : response?.retrieval?.joint
+                      ? "Voice + face + scene"
+                      : trackLookup
+                        ? "Track lookup"
+                        : combined
+                          ? "Same time"
+                          : /^".+"$/s.test(query.trim())
+                            ? "Exact phrase"
+                            : query.trim().endsWith("?")
+                              ? "Question"
+                              : "All terms"}
+              </small>
+              <button
+                className="end"
+                type="button"
+                disabled={saving || incomplete}
+                onClick={() => changeSaved()}
+              >
+                <Bookmark size={16} />
+                {saving ? "Saving…" : "Save search"}
+              </button>
+            </div>
+            {(tab === "All media" || combined) && (
+              <p className="preset-help" id="preset-help">
+                {mode === "accurate"
+                  ? "Check scenes, transcripts, face and voice labels, and sounds. Accurate shows verified scenes first and can retry once. Exact filters stay fixed."
+                  : "Rank indexed evidence quickly. Choose Accurate for an extra source check."}
+              </p>
+            )}
+            {currentScope.mode === "exhaustive" && (
+              <p className="paired-hint" role="status">
+                This preset checks every matching transcript cue and shows{" "}
+                {trackPageSize} results per page.
+                {fromAllMedia && " Fast returns to All media."}
+              </p>
+            )}
+          </form>
+          <SearchActivity
+            key={activity.run?.started}
+            run={activity.run}
+            scope={scopeLabel}
+            stop={() => {
+              if (finished?.next_cursor) stopLoading();
+              else reset();
+              searchBox.current?.focus();
+            }}
+            failed={!!error}
+          />
+          {shelf}
+          {!combined && !response && !pending && !error && (
+            <SearchExamples
+              transcriptOnly={onlyText}
+              onChoose={(sample) => {
+                reset();
+                setQuery(sample);
+                requestAnimationFrame(() => {
+                  const input = searchBox.current;
+                  if (!input || input.value !== sample) return;
+                  input.focus();
+                  if (sample.includes(" ID "))
+                    input.setSelectionRange(sample.length - 1, sample.length);
+                });
+              }}
+            />
+          )}
+          {notice && <p role="status">{notice}</p>}
+          {saved.length > 0 && (
+            <div className="saved">
+              <h2>Saved searches</h2>
+              {saved.map((item) => (
+                <div key={item.id} className="row">
+                  <button
+                    className="definition"
+                    dir="auto"
+                    aria-label={"Run saved search " + item.query}
+                    onClick={() => rerun(item)}
+                  >
+                    {item.query}
+                  </button>
+                  <small>
+                    {item.mode} · {item.language || "All languages"}
+                    {item.rerank === false && " · Reranker off"}
+                    {item.video_id &&
+                      " · " +
+                        (index?.items.find((v) => v.id === item.video_id)
+                          ?.title ?? "One recording")}
+                    {item.transcript_only && " · Transcript"}
+                  </small>
+                  <button
+                    disabled={saving}
+                    aria-label={"Delete saved search " + item.query}
+                    onClick={() => changeSaved(item.id)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {response && <LayerControls />}
+          {!!response?.nearby?.length && (
+            <NearbyScenes
+              hits={response.nearby}
+              api={api}
+              root={root}
+              key={response.run_id ?? lookup?.query}
+            />
+          )}
+          {response?.agent && lookup && (
+            <AgentEvidence
+              api={api}
+              root={root}
+              result={response.agent}
+              last={lookup.query}
+              reviewFast={() => {
+                setMode("fast");
+                void submit({ ...lookup, mode: "fast" });
+              }}
+            />
+          )}
+          {response?.measure && lookup && (
+            <MeasuredResults
+              api={api}
+              root={root}
+              result={response.measure}
+              offset={trackOffset}
+              onPage={(offset) => submit(lookup, offset)}
+              pageSize={trackPageSize}
+            />
+          )}
+          {lookup &&
+            response &&
+            !response.measure &&
+            !lookup.language &&
+            lookup.mode === "fast" && (
+              <Link
+                className="row accent"
+                to={root + "/agent" + scoped}
+                state={{ fresh: true, verifyPair }}
+                onClick={() => {
+                  prepareAsk(
+                    lookup.query,
+                    lookup.video_id ?? "",
+                    !!lookup.transcript_only,
+                  );
+                }}
+              >
+                <Search size={15} />{" "}
+                {verifyPair
+                  ? "Verify scene with Ask AI"
+                  : "Review this search with Ask AI"}
+              </Link>
+            )}
+          {lookup &&
+            !onlyText &&
+            response &&
+            !response.measure &&
+            !response.tracks &&
+            !response.agent &&
+            !response.retrieval && (
+              <p>
+                No visual results were returned.{" "}
+                <button onClick={() => selectTab("Video frames")}>
+                  Search the video frames
+                </button>
+              </p>
+            )}
+          {provisional && (
+            <p role="status">
+              You can play these results now. Qwen3-VL is comparing close
+              matches and may change their order.
+            </p>
+          )}
+          {pending && early.length > 0 && (
+            <section
+              aria-label="Early transcript matches"
+              className="early-matches"
+            >
+              <h2>
+                <Captions size={17} />
+                Transcript matches so far
+              </h2>
+              <small>
+                Ranking is still in progress. Playable clips will appear when it
+                finishes.
+              </small>
+              {early.map((hit) => (
+                <div key={hit.id}>
+                  <time>{formatElapsed(hit.start_ms)}</time>
+                  <b dir="auto">{hit.title}</b>
+                  <span dir="auto">{hit.excerpt}</span>
+                </div>
+              ))}
+            </section>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {response?.tracks && (
+            <section>
+              <div className="row">
+                <h2>
+                  {response.track_kind === "sound"
+                    ? "Sound events"
+                    : response.track_kind === "object"
+                      ? "Detected objects"
+                      : response.track_kind === "ocr"
+                        ? "On-screen text"
+                        : response.track_kind === "scene"
+                          ? "Video scenes"
+                          : response.track_kind === "mask"
+                            ? "Tracked objects"
+                            : response.track_kind === "voice"
+                              ? "Speech turns"
+                              : response.track_kind === "track"
+                                ? "Track clips"
+                                : "Face appearances"}
+                </h2>
+                <Link
+                  className="end"
+                  to={
+                    response.track_kind === "ocr" ||
+                    response.track_kind === "object" ||
+                    response.track_kind === "sound" ||
+                    response.track_kind === "scene" ||
+                    response.track_kind === "mask"
+                      ? root +
+                        "/tracking" +
+                        (lookup?.video_id ? "?source=" + lookup.video_id : "")
+                      : root +
+                        "/people?kind=" +
+                        response.track_kind +
+                        (lookup?.video_id
+                          ? "&source=" + encodeURIComponent(lookup.video_id)
+                          : "")
+                  }
+                >
+                  Browse and index tracks <ArrowUpRight size={16} />
+                </Link>
+              </div>
+              <small>
+                Labels and numbers are local to a recording. Overlapping
+                captions are context only.{" "}
+                {["face", "voice", "track"].includes(
+                  response.track_kind ?? "",
+                ) &&
+                  "Select a recording for a number, or paste a full track ID to find just that track."}
+                {response.track_kind === "object" &&
+                  "Filter by category with detected objects with clock."}
+                {response.track_kind === "sound" &&
+                  "Filter by sound with sounds with music."}
+                {response.track_kind === "ocr" && (
+                  <>
+                    Sampled frames can miss text. Filter with{" "}
+                    <b>screen text with STOP</b>.
+                  </>
+                )}
+                {response.track_kind === "mask" && (
+                  <>
+                    Filter by name with a query like{" "}
+                    <b>object named backpack</b>.
+                  </>
+                )}
+              </small>
+              {lookup && (trackOffset > 0 || response.tracks.more) && (
+                <nav className="row" aria-label="Track result pages">
+                  <button
+                    disabled={!trackOffset}
+                    onClick={() =>
+                      submit(lookup, Math.max(0, trackOffset - trackPageSize))
+                    }
+                  >
+                    Previous clips
+                  </button>
+                  <span>Page {1 + trackOffset / trackPageSize}</span>
+                  <button
+                    disabled={!response.tracks.more}
+                    onClick={() => submit(lookup, trackOffset + trackPageSize)}
+                  >
+                    Next clips
+                  </button>
+                </nav>
+              )}
+              <TrackResults api={api} root={root} page={response.tracks} />
+            </section>
+          )}
+          {(response?.retrieval?.visual?.items.length ?? 0) > 1 && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={individualFrames}
+                onChange={(e) => setIndividualFrames(e.target.checked)}
+              />
+              Show individual frames
+            </label>
+          )}
+          {orderedSections(sections, response?.run_id ?? lookup?.query)}
+          {lookup && finished?.next_cursor && (
+            <nav className="row" aria-label="More search results">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => loadMatches()}
+              >
+                Load more matches
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => loadMatches(true)}
+              >
+                Load all matches
+              </button>
+              {pending && (
+                <button type="button" onClick={stopLoading}>
+                  Stop loading
+                </button>
+              )}
+            </nav>
+          )}
+          {response?.next_cursor === undefined &&
+            lookup?.mode === "fast" &&
+            response?.retrieval?.has_more &&
+            response.retrieval.items.some(({ matches }) =>
+              Object.keys(matches).some((channel) => channel !== "frame"),
+            ) &&
+            response.retrieval.items.length < 100 && (
+              <button
+                disabled={pending}
+                onClick={() => void submit(lookup, 0, 100)}
+              >
+                {response.retrieval.person?.pair
+                  ? "Show more shared moments"
+                  : "Show more ranked moments"}
+              </button>
+            )}
+        </>
+      )}
+    </div>
+  );
+  return (
+    <ClipCatalog.Provider value={{ recordings: index?.items, context }}>
+      <PreviewLayers>{results}</PreviewLayers>
+    </ClipCatalog.Provider>
+  );
+}

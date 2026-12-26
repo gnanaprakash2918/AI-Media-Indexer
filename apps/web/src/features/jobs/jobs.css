@@ -1,0 +1,529 @@
+.queue {
+  max-width: 1160px;
+  margin: auto;
+}
+.job-title {
+  margin-bottom: 22px;
+}
+.job-title > a,
+.kind,
+.steps li > span,
+.job-cover {
+  display: grid;
+  place-items: center;
+}
+.job-title > a,
+.kind {
+  background: var(--soft);
+  color: var(--accent);
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+}
+.job-focus,
+.job-badge,
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.job-focus {
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.job-cover {
+  width: 154px;
+  aspect-ratio: 16/9;
+  background: var(--stage);
+  color: var(--accent);
+  border-radius: 10px;
+}
+.job-cover a {
+  width: 100%;
+}
+.job-name {
+  flex: 1 1 215px;
+}
+.job-name h2 {
+  font-size: 21px;
+  margin: 9px 0 4px;
+}
+.job-badge {
+  display: inline-flex;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 620;
+  text-transform: capitalize;
+  background: var(--soft);
+  color: var(--accent);
+}
+.job-badge.committed {
+  background: color-mix(in srgb, var(--mint) 11%, transparent);
+  color: var(--mint);
+}
+.job-badge.failed {
+  color: var(--danger);
+}
+.job-body {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 18px;
+  margin-top: 18px;
+}
+.job-body h2 {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.job-timing {
+  font-variant-numeric: tabular-nums;
+  margin-top: 16px;
+}
+.timing-total,
+.job-timing h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.timing-total strong {
+  font-size: 22px;
+  color: var(--mint);
+}
+.timing-queue {
+  margin-top: 14px;
+  --bar: var(--muted);
+}
+.job-timing h3 {
+  border-top: 1px solid var(--line);
+  margin: 10px 0 5px;
+  padding-top: 14px;
+}
+.job-interval {
+  display: grid;
+  grid-template-columns: minmax(125px, 38%) 1fr minmax(85px, auto);
+  align-items: center;
+  gap: 10px;
+  padding-block: 7px;
+  font-size: 13px;
+}
+.job-interval small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.job-interval b {
+  text-align: right;
+  font-weight: 570;
+}
+.job-scale {
+  height: 7px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+.job-scale i {
+  display: block;
+  position: relative;
+  height: 100%;
+  min-width: 2px;
+  background: var(--bar, var(--accent));
+}
+.timing-analyses {
+  --bar: var(--mint);
+}
+.timing-analyses p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+.timing-analyses a {
+  display: block;
+  position: relative;
+}
+.timing-analyses svg {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  color: var(--accent);
+}
+.timing-analyses a:hover {
+  background: var(--raised);
+}
+.run-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  margin-top: 14px;
+}
+@media (max-width: 560px) {
+  .job-interval {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+  .job-scale {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 4px;
+  }
+  .timing-analyses svg {
+    bottom: 22px;
+  }
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.steps li {
+  position: relative;
+  padding-top: 23px;
+  font-size: 14px;
+}
+.steps li > span {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--muted);
+  background: var(--bg);
+}
+.steps li:not(:first-child):before {
+  position: absolute;
+  top: 0;
+  left: 15px;
+  width: 2px;
+  height: 24px;
+  content: "";
+  background: var(--line);
+}
+.steps li.done > span,
+.steps li.done > small {
+  color: var(--mint);
+}
+.steps li.done > span {
+  background: color-mix(in srgb, var(--mint) 11%, transparent);
+}
+.steps li.current > span {
+  color: var(--accent);
+  background: var(--soft);
+}
+.steps li > small {
+  margin-left: auto;
+}
+.steps div small,
+.job-list div small {
+  display: block;
+  margin-top: 5px;
+}
+.job-body dl {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.job-body dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 0;
+}
+.job-body dt {
+  color: var(--muted);
+}
+.job-body dd {
+  margin: 0;
+}
+.job-filters {
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.job-filters span {
+  opacity: 0.8;
+  font-size: 12px;
+}
+.queue-hint {
+  color: var(--muted);
+  margin-bottom: 18px;
+  font-size: 14px;
+}
+.job-list {
+  overflow: hidden;
+}
+.recording-work + .recording-work {
+  border-top: 1px solid var(--line);
+}
+.recording-summary {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(155px, 22%) 128px auto;
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  box-shadow: none;
+}
+.recording-summary[aria-expanded="true"],
+.recording-summary:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.recording-summary:focus-visible {
+  outline-offset: -4px;
+}
+.recording-summary[aria-expanded="true"] .work-chevron {
+  transform: rotate(90deg);
+}
+.work-title,
+.work-meter {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+.work-title strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.work-title small,
+.work-meter,
+.queue-stage small,
+.queue-pages small {
+  font-size: 12px;
+  font-weight: 470;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.work-title small {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.work-meter progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--mint);
+}
+.recording-summary .job-badge {
+  justify-self: end;
+}
+.queue-stages {
+  padding: 0 20px 0 44px;
+}
+.queue-stage,
+.queue-stage a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.queue-stage {
+  padding-block: 14px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+.queue-stage a {
+  flex: 1 1 380px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.queue-stage a > div {
+  min-width: 0;
+  flex: 1;
+}
+.queue-stage a:hover strong {
+  color: var(--accent);
+}
+.queue-stage a small {
+  display: block;
+  margin-top: 4px;
+}
+.stage-mark {
+  width: 8px;
+  height: 8px;
+  background: var(--muted);
+  border-radius: 50%;
+  flex: none;
+}
+.stage-mark.committed {
+  background: var(--mint);
+}
+.stage-mark.running {
+  background: var(--accent);
+}
+.stage-mark.failed {
+  background: var(--danger);
+}
+.stage-actions:empty {
+  display: none;
+}
+.stage-actions button {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.queue-stages summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  padding-block: 12px;
+}
+.queue-pages {
+  justify-content: center;
+  margin-top: 18px;
+}
+@media (max-width: 810px) {
+  .recording-summary {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 10px;
+    padding: 15px;
+  }
+  .recording-summary .kind {
+    display: none;
+  }
+  .work-meter {
+    grid-column: 1/-1;
+    grid-row: 2;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+  .queue-stages {
+    padding: 0 14px;
+  }
+  .queue-stage,
+  .queue-stage a {
+    gap: 8px;
+  }
+  .stage-actions {
+    padding-left: 16px;
+  }
+  .job-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .job-focus {
+    gap: 14px;
+  }
+  .job-cover {
+    width: 110px;
+  }
+  .job-filters button {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+}
+@media (max-width: 470px) {
+  .recording-summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .recording-summary .job-badge {
+    grid-row: 2;
+    grid-column: 1;
+    justify-self: start;
+  }
+  .work-title small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .work-meter {
+    grid-row: 3;
+  }
+  .queue-stage a {
+    flex-wrap: wrap;
+  }
+  .queue-stage a > div {
+    flex-basis: 80%;
+  }
+  .queue-stage .job-badge {
+    margin-left: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .job-badge.running svg,
+  .steps .current .lucide-loader-circle {
+    animation: job-turn 2s linear infinite;
+  }
+  @keyframes job-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+.analysis-jobs {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 18px;
+}
+.analysis-jobs a {
+  color: var(--accent);
+  padding-block: 8px;
+}
+.analysis-jobs small {
+  color: var(--muted);
+}
+
+.live-index,
+.job-plan {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  padding: 13px;
+  border-radius: 10px;
+  margin-block: 10px;
+  font-size: 14px;
+}
+.live-index progress {
+  height: 7px;
+  accent-color: var(--mint);
+  width: 100%;
+  max-width: 100%;
+}
+.live-index small,
+.job-plan small,
+.work-stage small {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.job-plan span,
+.work-summary span {
+  background: var(--soft);
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.work-summary {
+  margin: 12px 0;
+}
+.analysis-jobs a.work-stage {
+  display: grid;
+  gap: 6px;
+  padding: 12px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.work-stage.running strong,
+.work-stage.committed .end {
+  color: var(--mint);
+}
+.work-stage.failed strong {
+  color: var(--danger);
+}
+.work-stage:hover {
+  background: var(--raised);
+}
+.work-stage .live-index {
+  margin: 0;
+}

@@ -1,0 +1,114 @@
+:root {
+  color-scheme: dark;
+  --bg: #090a0e;
+  --panel: #11131b;
+  --raised: #1a1d29;
+  --stage: #05060a;
+  --ink: #f5f6fb;
+  --muted: #a7b1c5;
+  --line: #282c39;
+  --outline: #404656;
+  --accent: #a0a8ff;
+  --hover: #b0b6ff;
+  --on-accent: #10122b;
+  --soft: #222743;
+  --mint: #62e1b4;
+  --rose: #ee90ce;
+  --blue: #96bcff;
+  --gold: #ffca7d;
+  --violet: #cab3fe;
+  --danger: #ffa09d;
+  --r-control: 9px;
+  --r-card: 12px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --surface-in: surface-enter 160ms var(--ease-out);
+  --font: "Inter Variable", system-ui, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", monospace;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  accent-color: var(--accent);
+  caret-color: var(--accent);
+  scrollbar-color: var(--outline) transparent;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f8fc;
+  --panel: #fff;
+  --raised: #f1f3fa;
+  --stage: #e8ebf3;
+  --ink: #121628;
+  --muted: #515f77;
+  --line: #dce1ed;
+  --outline: #b8c0d2;
+  --accent: #5147d8;
+  --on-accent: #fff;
+  --hover: #4036b8;
+  --soft: #edecff;
+  --mint: #09754e;
+  --rose: #b32f83;
+  --blue: #2456aa;
+  --gold: #99540a;
+  --violet: #7046be;
+  --danger: #b42128;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--bg);
+  font: 14px/1.5 var(--font);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.timecode {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+.shell {
+  max-width: 1540px;
+  margin-inline: auto;
+  padding: 28px clamp(22px, 3vw, 48px) 42px;
+}
+.review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(306px, 23vw, 370px);
+  gap: 18px;
+}
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+@media (max-width: 1150px) {
+  .review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .shell {
+    padding: 20px 14px 30px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  dialog::backdrop {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

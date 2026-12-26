@@ -1,0 +1,232 @@
+"""End-to-end retrieval and ranking regressions on a rolled-back approved catalog."""
+
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException
+from test_p22_relevance import publish_captions
+
+from indexer.api.routes import agent, search, similar
+from indexer.db import tables as t
+from indexer.search import explain, rerank
+
+
+@pytest.fixture
+async def series(search_catalog, monkeypatch):
+    db, user, scope, _, videos, _ = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    monkeypatch.setattr(rerank.local, "enabled", lambda *args: False)
+    ids = await publish_captions(
+        search_catalog, [(i * 20, i * 20 + 19, f"Lantern stop {i}") for i in range(137)], "en"
+    )
+    return db, user, scope, videos[0], ids
+
+
+@pytest.mark.parametrize(
+    "mode,channels,query",
+    [
+        ("fast", ("subtitle",), "lantern"),
+        ("exhaustive", ("subtitle",), "lantern"),
+        ("fast", (), "lantern"),
+        ("fast", (), '"Lantern"'),
+        ("fast", (), "Where is the lantern?"),
+    ],
+)
+async def test_every_scoped_occurrence_is_reachable(series, mode, channels, query):
+    db, user, _, video, ids = series
+    body = search.Search(
+        query=query,
+        limit=19,
+        mode=mode,
+        filters=search.Filters(channels=channels, video_ids=(video,)),
+    )
+    direct, fused, scores = [], [], []
+    for _ in range(9):
+        page = await search.search(body, user, db)
+        assert len(page["items"]) <= 19
+        assert [h["id"] for h in page["items"]] == [c["id"] for c in page["citations"]]
+        direct.extend(h["id"] for h in page["items"])
+        ranked = page.get("retrieval", {}).get("items", [])
+        assert len(ranked) <= 19
+        fused.extend(h["cue_id"] for h in ranked)
+        scores.extend(h["explanation"].get("match_score") for h in page["items"] + ranked)
+        if not page.get("next_cursor"):
+            break
+        body = body.model_copy(update={"cursor": page["next_cursor"]})
+    print(mode, query, channels, len(direct), len(fused))
+    assert not page.get("next_cursor")
+    if not query.endswith("?"):
+        assert direct == ids
+    if not channels and not query.startswith('"'):
+        assert len(fused) == len(set(fused)) == len(ids)
+        assert set(fused) == set(map(str, ids))
+    assert scores and all(0 < s <= 1 for s in scores)
+
+
+async def test_cursor_is_bound_to_scope_order_and_current_evidence(series):
+    db, user, scope, video, ids = series
+    body = search.Search(
+        query="lantern", limit=4, filters=search.Filters(video_ids=(video,), channels=("subtitle",))
+    )
+    first = await search.search(body, user, db)
+    cursor = first["next_cursor"]
+    assert cursor
+    more = body.model_copy(update={"cursor": cursor})
+    for other in (
+        more.model_copy(update={"query": "Lantern"}),
+        more.model_copy(update={"limit": 5}),
+        more.model_copy(update={"filters": search.Filters(channels=("subtitle",))}),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await search.search(other, user, db)
+        assert exc.value.status_code == 409
+    await db.execute(
+        t.corrections.insert().values(
+            **scope,
+            target_ref=ids[0],
+            expected_revision=0,
+            new_revision=1,
+            action="subtitle",
+            patch={"text": "Another lantern"},
+            actor=user["principal_id"],
+            reason_code="fixture",
+            idempotency_key="edit",
+        )
+    )
+    with pytest.raises(HTTPException) as exc:
+        await search.search(more, user, db)
+    assert exc.value.status_code == 409
+
+
+def semantic(index, text, score=0.6):
+    hit = {
+        "id": str(index),
+        "excerpt": text,
+        "rank_score": 1 / (60 + index),
+        "matches": {"transcript": {"score": score, "at": index, "rank": index}},
+    }
+    return dict(hit, explanation=explain.combined(hit))
+
+
+@pytest.mark.parametrize(
+    "query,decoy,good",
+    [
+        ("Where is bus 17?", "Bus 170 is at gate six.", "Bus 17 stops at the plaza."),
+        ("red bicycle", "He bought a bicycle helmet and a red scarf.", "I saw the red bicycle."),
+        ("Where is flight AX42?", "Flight AX24 is in terminal 3.", "AX42 is in terminal 2."),
+        ("பால்", "பல்", "பால்"),
+        ("C++ course", "Take a C course.", "Here is the C++ course."),
+    ],
+)
+async def test_distinct_strong_caption_beyond_model_window(monkeypatch, query, decoy, good):
+    monkeypatch.setattr(rerank.local, "enabled", lambda *_: True)
+    predict = AsyncMock(side_effect=lambda req, times: [1.0] * len(times))
+    monkeypatch.setattr(rerank.local, "rank", predict)
+    rows = [semantic(i, decoy) for i in range(1, 101)] + [semantic(101, good)]
+    hits = await rerank.rerank(query, rows)
+    print(query, next(i for i, row in enumerate(hits, 1) if row["id"] == "101"))
+    assert len(hits) == 101 and hits[0]["id"] == "101"
+    assert hits[0]["explanation"]["rerank"]["prior"] == 101
+    if predict.await_count:
+        passages = predict.await_args.args[0]["passages"]
+        assert good in passages and len(passages) <= 20
+
+
+async def test_weak_singleton_is_not_assigned_high_confidence(monkeypatch):
+    monkeypatch.setattr(rerank.local, "enabled", lambda *_: False)
+    values = []
+    for score in (0.001, 0.88):
+        (row,) = await rerank.rerank("harbor", [semantic(1, "unrelated", score)])
+        values.append(row["explanation"]["rerank"]["score"])
+    assert values[1] > values[0] + 0.3
+
+
+@pytest.mark.parametrize("cited", [True, False])
+async def test_accurate_preserves_uncited_text_separately(monkeypatch, series, cited):
+    db, user, _, video, _ = series
+    items = [
+        {
+            "video_id": video,
+            "channel": "subtitle",
+            "title": "Trip",
+            "excerpt": f"Lantern {i}",
+            "reference": i,
+            "start_ms": i,
+            "end_ms": i + 1,
+            "explanation": explain.direct("terms"),
+        }
+        for i in range(1, 4)
+    ]
+    answer = {"kind": "extract", "text": "Lantern 2", "citation": 2} if cited else None
+    mock = AsyncMock(
+        return_value={
+            "items": items,
+            "answer": answer,
+            "strategy": "caption",
+            "state": "grounded" if cited else "insufficient",
+            "limitations": [],
+            "steps": [{"tool": "verify", "count": 3}],
+        }
+    )
+    monkeypatch.setattr(agent, "ask", mock)
+    page = await search.search(
+        search.Search(query="When is the lantern?", mode="accurate"), user, db
+    )
+    result = page["agent"]
+    assert [hit["excerpt"] for hit in result["items"]] == (["Lantern 2"] if cited else [])
+    assert {hit["excerpt"] for hit in result["alternatives"]} == (
+        {"Lantern 1", "Lantern 3"} if cited else {"Lantern 1", "Lantern 2", "Lantern 3"}
+    )
+    all_rows = result["items"] + result["alternatives"]
+    assert [hit["reference"] for hit in all_rows] == [1, 2, 3]
+    assert all("match_score" in h["explanation"] for h in all_rows)
+    assert not result["answer"] or result["answer"]["citation"] == 1
+
+
+async def test_frames_beyond_twenty_four_are_pageable(search_catalog, monkeypatch):
+    db, user, _, _, videos, _revisions = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda channel="image": channel == "image")
+    monkeypatch.setattr(similar, "question_vector", AsyncMock(return_value="q"))
+
+    async def batch(db, user, ids, visual):
+        return {revision: [(500, 0.43)] for revision in ids}
+
+    monkeypatch.setattr(similar, "visual_batch", batch)
+    body = search.Search(
+        query="blue square",
+        limit=18,
+        rerank=False,
+        filters=search.Filters(channels=("frame",), video_ids=tuple(videos[:35])),
+    )
+    page = await search.search(body, user, db)
+    assert page["next_cursor"]
+    tail = await search.search(body.model_copy(update={"cursor": page["next_cursor"]}), user, db)
+    assert not tail["next_cursor"]
+    for key in ("visual", "items"):
+        groups = [response["retrieval"] for response in (page, tail)]
+        rows = [
+            r for group in groups for r in (group[key]["items"] if key == "visual" else group[key])
+        ]
+        assert len(rows) == len({h["video_id"] for h in rows}) == 35
+
+    async def scored(*args):
+        from types import SimpleNamespace
+
+        for video in videos[:35]:
+            yield (
+                SimpleNamespace(video=video, title="Demo", duration_ms=10000),
+                [(500, 0.43)],
+                [],
+                [],
+            )
+
+    monkeypatch.setattr(similar, "scored_sources", scored)
+    first = await similar.find_frames(similar.FrameQuery(query="blue"), user, db)
+    assert len(first["items"]) == 24 and first["next_cursor"]
+    second = await similar.find_frames(
+        similar.FrameQuery(query="blue", cursor=first["next_cursor"]), user, db
+    )
+    assert not second["next_cursor"]
+    frames = first["items"] + second["items"]
+    assert len(frames) == len({h["video_id"] for h in frames}) == 35
+    assert all(h["explanation"]["match_score"] == 0.43 for h in frames)

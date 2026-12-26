@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 710" role="img" aria-labelledby="title desc">
+  <title id="title">How the studio turns state into motion</title>
+  <desc id="desc">Read each row from left to right. Authorized recordings determine dashboard totals. The selected search type determines a decorative symbol. Only the active search supplies progress steps. Reduced motion preserves the values, selection and status text.</desc>
+  <style>
+    text { font-family: "Segoe UI", Arial, sans-serif; fill: #f1f3fc; }
+    .heading { font-size: 35px; font-weight: 700; }
+    .label { font-size: 16px; font-weight: 700; letter-spacing: 2px; fill: #b5bfd7; }
+    .name { font-size: 24px; font-weight: 650; }
+    .detail { font-size: 20px; fill: #c4cce1; }
+    .tile { fill: #151827; stroke: #34394f; stroke-width: 1.4; }
+  </style>
+  <rect width="1200" height="710" fill="#090b12" rx="20"/>
+  <text x="40" y="60" class="heading">How the studio turns state into motion</text>
+  <text class="label" x="40" y="111">01 / TRIGGER</text>
+  <text class="label" x="434" y="111">02 / REACT COMPONENT</text>
+  <text class="label" x="828" y="111">03 / VISIBLE FEEDBACK</text>
+  <g transform="translate(40 132)" color="#a0a8ff">
+    <path d="M345 67h37m-9-9 9 9-9 9M739 67h37m-9-9 9 9-9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(0 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <g transform="translate(24 19)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="3" y="3" width="23" height="16" rx="3" opacity=".55"/><rect x="-2" y="9" width="22" height="15" rx="3" fill="#151827"/><path d="M7 13v7l6-3.5z" fill="currentColor" stroke="none"/></g>
+      <text class="name" x="64" y="42">Library response</text>
+      <text class="detail" x="22" y="79">Authorized recordings<tspan x="22" dy="28">arrive from the API.</tspan></text>
+    </g>
+    <g transform="translate(394 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <text class="name" x="22" y="42" style="fill:#a0a8ff">LibrarySummary</text>
+      <text class="detail" x="22" y="79">Home totals the filtered<tspan x="22" dy="28">rows before pagination.</tspan></text>
+    </g>
+    <g transform="translate(788 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <text class="name" x="22" y="42">Dashboard icons</text>
+      <text class="detail" x="22" y="79">Stack, clock and scan play<tspan x="22" dy="28">once when totals arrive.</tspan></text>
+    </g>
+  </g>
+  <g transform="translate(40 286)" color="#62e1b4">
+    <path d="M345 67h37m-9-9 9 9-9 9M739 67h37m-9-9 9 9-9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(0 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <g transform="translate(24 19)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M0 13v3m5-8v13m5-18v23m5-16v9m5-13v17m5-11v5" stroke-width="3"/></g>
+      <text class="name" x="64" y="42">Search type</text>
+      <text class="detail" x="22" y="79">A keyboard or pointer<tspan x="22" dy="28">selects a different mode.</tspan></text>
+    </g>
+    <g transform="translate(394 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <text class="name" x="22" y="42" style="fill:#62e1b4">SearchSignal</text>
+      <text class="detail" x="22" y="79">SearchPage keys the SVG<tspan x="22" dy="28">by the active type.</tspan></text>
+    </g>
+    <g transform="translate(788 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <text class="name" x="22" y="42">Mode symbol</text>
+      <text class="detail" x="22" y="79">Two waves settle around<tspan x="22" dy="28">the new symbol.</tspan></text>
+    </g>
+  </g>
+  <g transform="translate(40 440)" color="#ef96ce">
+    <path d="M345 67h37m-9-9 9 9-9 9M739 67h37m-9-9 9 9-9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(0 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <g transform="translate(24 19)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="12" cy="14" r="12"/><path d="M12 7v8l6 3"/></g>
+      <text class="name" x="64" y="42">Search request</text>
+      <text class="detail" x="22" y="79">The API sends steps<tspan x="22" dy="28">as a search runs.</tspan></text>
+    </g>
+    <g transform="translate(394 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <text class="name" x="22" y="42" style="fill:#ef96ce">SearchActivity</text>
+      <text class="detail" x="22" y="79">The active request owns<tspan x="22" dy="28">the step log and status.</tspan></text>
+    </g>
+    <g transform="translate(788 0)">
+      <rect class="tile" width="332" height="134" rx="15"/>
+      <text class="name" x="22" y="42">Progress feedback</text>
+      <text class="detail" x="22" y="79">Text names the stage.<tspan x="22" dy="28">Motion shows activity.</tspan></text>
+    </g>
+  </g>
+  <rect x="40" y="605" width="1120" height="70" rx="14" fill="#1d243a"/>
+  <text x="63" y="648" class="name">Reduced motion</text>
+  <text x="292" y="648" class="detail">CSS stops the animations. Totals, selections and status text remain visible.</text>
+</svg>

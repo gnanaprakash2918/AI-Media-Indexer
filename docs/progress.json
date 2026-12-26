@@ -1,0 +1,1210 @@
+{
+  "schema": 1,
+  "phases": {
+    "P00": {
+      "state": "verified",
+      "last_step": 6,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p00_bootstrap.py"
+          ],
+          "exit": 0,
+          "seconds": 3.406
+        },
+        {
+          "command": [
+            "python",
+            "-m",
+            "tools.wheel"
+          ],
+          "exit": 0,
+          "seconds": 9.281
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "typecheck"
+          ],
+          "exit": 0,
+          "seconds": 3.5
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "test"
+          ],
+          "exit": 0,
+          "seconds": 2.406
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "build"
+          ],
+          "exit": 0,
+          "seconds": 4.157
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p00"
+          ],
+          "exit": 0,
+          "seconds": 8.984
+        }
+      ],
+      "blocked_by": [],
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "receipt": "docs/receipts/P00.md"
+    },
+    "P01": {
+      "state": "verified",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p01_clock.py"
+          ],
+          "exit": 0,
+          "seconds": 1.625
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "test",
+            "--",
+            "p01",
+            "presentation"
+          ],
+          "exit": 0,
+          "seconds": 2.422
+        }
+      ],
+      "blocked_by": [],
+      "revision_or_diff_id": "d3a5c9e76ca13d0eae91a48108b385380f738d3f6364b0c61b9518010d8f97a6",
+      "receipt": "docs/receipts/P01.md"
+    },
+    "P02": {
+      "state": "verified",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p02_storage.py"
+          ],
+          "exit": 0,
+          "seconds": 7.609
+        }
+      ],
+      "blocked_by": [],
+      "revision_or_diff_id": "a94716c508513eaea3da8ad2afe00ef858595908bee87928fcf504eae72ce256",
+      "receipt": "docs/receipts/P02.md"
+    },
+    "P03": {
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p03_access.py",
+            "tests/test_p03_oidc.py"
+          ],
+          "exit": 0,
+          "seconds": 9.828
+        }
+      ],
+      "blocked_by": [
+        "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open."
+      ],
+      "revision_or_diff_id": "f808b249d18035919cf621a3d1cf00732718fb52d91ded66a471018b7396d8c1",
+      "receipt": "docs/receipts/P03.md"
+    },
+    "P04": {
+      "state": "working",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p04_jobs.py"
+          ],
+          "exit": 0,
+          "seconds": 5.516
+        }
+      ],
+      "blocked_by": [
+        "Staged-write kill and replay, sub-batch recovery, multi-host failover, scheduling fairness, large recordings and throughput qualification remain open."
+      ],
+      "revision_or_diff_id": "11066f16d1a335c83ac64de4057e730cd182b7659347edfa669d5117727cd895",
+      "receipt": "docs/receipts/P04.md"
+    },
+    "P05": {
+      "state": "local_pass",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "typecheck"
+          ],
+          "exit": 0,
+          "seconds": 11.312
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p05"
+          ],
+          "exit": 0,
+          "seconds": 36.172
+        }
+      ],
+      "blocked_by": [
+        "Full route and locale accessibility review, production identity and offline recovery qualification remain open."
+      ],
+      "revision_or_diff_id": "b27ae56d3cf870801cf70ae4b61631bb49fa08784deaf1b7d530258a00191921",
+      "receipt": "docs/receipts/P05.md"
+    },
+    "P06": {
+      "state": "local_pass",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p06_upload.py",
+            "tests/test_p06_links.py"
+          ],
+          "exit": 0,
+          "seconds": 41.016
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p06"
+          ],
+          "exit": 0,
+          "seconds": 35.39
+        }
+      ],
+      "blocked_by": [
+        "Live third-party caption availability, language label accuracy, preview variants, multi-stream selection, long-running large media and wider review qualification remain open.",
+        "Recovery between transfer storage writes and database commit and multi-host cleanup still require qualification."
+      ],
+      "revision_or_diff_id": "02240aa1724fa893fbab880fb30d94d0b40fcf518110e2938dea162cbb57a6f0",
+      "receipt": "docs/receipts/P06.md"
+    },
+    "P07": {
+      "state": "working",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p07_subtitles.py"
+          ],
+          "exit": 0,
+          "seconds": 8.469
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p07"
+          ],
+          "exit": 0,
+          "seconds": 27.062
+        }
+      ],
+      "blocked_by": [
+        "Production intake, arbitrary codecs, provider failures during publication and long-running recovery remain open.",
+        "Process termination during multipart object storage writes and cross-host reconciliation remain unqualified."
+      ],
+      "revision_or_diff_id": "5b0a6906c3ecea5268e2708048adb376e61d0e185fc8074ba90aafddd6c3374f",
+      "receipt": "docs/receipts/P07.md"
+    },
+    "P08": {
+      "state": "working",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p08_decode.py"
+          ],
+          "exit": 0,
+          "seconds": 6.14
+        }
+      ],
+      "blocked_by": [
+        "Durable seam reconciliation, seek anchors, decoder budget and restarts",
+        "Previously published previews and embeddings have not been regenerated. Real device playback and irregular edit lists remain unqualified."
+      ],
+      "revision_or_diff_id": "b2c7216134d553aa7b5b71e38dde6a9780a43820d7c73750bab6fa790ef0f7ca",
+      "receipt": "docs/receipts/P08.md"
+    },
+    "P09": {
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p09_sampler.py"
+          ],
+          "exit": 0,
+          "seconds": 4.016
+        }
+      ],
+      "blocked_by": [
+        "Flash, VFR, audio triggers, retained observations, sampling miss evaluation"
+      ],
+      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "receipt": "docs/receipts/P09.md"
+    },
+    "P10": {
+      "state": "working",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p10_providers.py",
+            "tests/test_p10_setup_models.py"
+          ],
+          "exit": 0,
+          "seconds": 8.563
+        }
+      ],
+      "blocked_by": [
+        "Deployment licensing, separate production manifests and multi-device capacity checks remain open.",
+        "Cold model loading and throughput across representative hardware, production media accuracy and deployments beyond the tested Windows NTFS host remain unqualified."
+      ],
+      "revision_or_diff_id": "ea306210bdca8cf57d8ef8e1005ec27ba576638884b53f47c8c1b4b6ad7ac019",
+      "receipt": "docs/receipts/P10.md"
+    },
+    "P11": {
+      "state": "working",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p11_speech.py"
+          ],
+          "exit": 0,
+          "seconds": 6.875
+        }
+      ],
+      "blocked_by": [
+        "Real multilingual recordings, word alignment, within-block language switches, overlap accuracy, code-switching and long-run recovery remain unqualified."
+      ],
+      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
+      "receipt": "docs/receipts/P11.md"
+    },
+    "P12": {
+      "state": "working",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p12_spaces.py",
+            "tests/test_p12_local.py",
+            "tests/test_p12_clips.py"
+          ],
+          "exit": 0,
+          "seconds": 4.625
+        }
+      ],
+      "blocked_by": [
+        "Small and low-contrast events, long recordings, live clip retrieval accuracy, open-vocabulary audio, multichannel preservation and calibration remain open."
+      ],
+      "revision_or_diff_id": "6c8f942a91e3ab1e5f5ac38154d1480b0f592a2343d79e75de7029c7943ade1a",
+      "receipt": "docs/receipts/P12.md"
+    },
+    "P13": {
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p13_perception.py"
+          ],
+          "exit": 0,
+          "seconds": 3.344
+        }
+      ],
+      "blocked_by": [
+        "Script accuracy and recall on real signs are unmeasured. Long job checkpoints, grounded caption generation and production permission qualification remain open."
+      ],
+      "revision_or_diff_id": "414389c3d6cd9a8ba1073e67f9b32aa03c1ef1cf31ccd1dd5b7c62668c41c5b3",
+      "receipt": "docs/receipts/P13.md"
+    },
+    "P14": {
+      "state": "working",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p14_segments.py"
+          ],
+          "exit": 0,
+          "seconds": 16.594
+        }
+      ],
+      "blocked_by": [
+        "Real world cut calibration, source PTS hierarchy, semantic chapter summaries, late audio and OCR boundaries and long worker restarts remain open.",
+        "Publication races, lost vector acknowledgments and partition repair still need proof."
+      ],
+      "revision_or_diff_id": "ca21412b65e7c16eee01b46a886a3d2b838fa19da58a788476705d2460507897",
+      "receipt": "docs/receipts/P14.md"
+    },
+    "P15": {
+      "state": "working",
+      "last_step": 0,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p15_refine.py"
+          ],
+          "exit": 0,
+          "seconds": 4.046
+        }
+      ],
+      "blocked_by": [
+        "API, budgets, proxy mapping and live speech cases"
+      ],
+      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "receipt": "docs/receipts/P15.md"
+    },
+    "P16": {
+      "state": "working",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p16_turns.py"
+          ],
+          "exit": 0,
+          "seconds": 4.0
+        }
+      ],
+      "blocked_by": [
+        "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open."
+      ],
+      "revision_or_diff_id": "256e77d5e83038982da4a4582a4668130d9b5a1b9bbcc930a10f7a30c3562b3f",
+      "receipt": "docs/receipts/P16.md"
+    },
+    "P17": {
+      "state": "working",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p17_tracks.py",
+            "tests/test_p17_auto_groups.py",
+            "tests/test_p17_regroup.py"
+          ],
+          "exit": 0,
+          "seconds": 7.312
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p17"
+          ],
+          "exit": 0,
+          "seconds": 38.5
+        }
+      ],
+      "blocked_by": [
+        "481 simulated lighting pairs still missed after regrouping. Portraits are synthetic and reused. Independent labeled pose, lighting, crowd, lookalike, multilingual diarization, boundary error, identity switches, consent and withdrawal qualification, pyannote 3.1, time to searchable, storage and memory per hour, and long-program throughput remain open. P03 deployment dependencies and release qualification remain open. Future indexing needs a worker restart for the timing change.",
+        "Name suggestions still need independent multilingual and physical touchscreen usability checks and live permission change qualification."
+      ],
+      "revision_or_diff_id": "33ba9a5aee28c97425b3d6db7f1d066f81b71737c142781a45e07869cc1071d6",
+      "receipt": "docs/receipts/P17.md"
+    },
+    "P18": {
+      "state": "working",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p18_masks.py"
+          ],
+          "exit": 0,
+          "seconds": 7.062
+        }
+      ],
+      "blocked_by": [
+        "Private recordings, lookalike subjects, low texture, full occlusion, prolonged loss and cross-shot recovery remain unverified. Use previews only. Protective release is not qualified."
+      ],
+      "revision_or_diff_id": "6dc541f31419e33a844a6bec5acb93bd969beded969ee94725f117585c538b25",
+      "receipt": "docs/receipts/P18.md"
+    },
+    "P19": {
+      "state": "blocked",
+      "last_step": 0,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p19_attribution.py"
+          ],
+          "exit": 0,
+          "seconds": 1.734
+        }
+      ],
+      "blocked_by": [
+        "Synchronized crop and voice model, consent and calibration"
+      ],
+      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "receipt": "docs/receipts/P19.md"
+    },
+    "P20": {
+      "state": "working",
+      "last_step": 0,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p20_graph.py"
+          ],
+          "exit": 0,
+          "seconds": 1.766
+        }
+      ],
+      "blocked_by": [
+        "Typed persistence and live NER, consent-filtered API"
+      ],
+      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "receipt": "docs/receipts/P20.md"
+    },
+    "P21": {
+      "state": "working",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p21_predicates.py",
+            "tests/test_p21_sequence.py",
+            "tests/test_p21_agent.py",
+            "tests/test_p21_aggregate.py"
+          ],
+          "exit": 0,
+          "seconds": 6.14
+        }
+      ],
+      "blocked_by": [
+        "The first GPU run used the old server process. Live race verification, calibration and multilingual real-media evidence remain open.",
+        "Dense hour-long evidence, multi-tenant contention, track lookup fan-out and exhaustive query budgets need further qualification.",
+        "Only a narrow set of English speech requests has been checked. Independent multilingual relevance and ambiguous speaker requests remain open."
+      ],
+      "revision_or_diff_id": "518f33520bdeb003b18f4ddf9bdd9ff416d88f8cb5281fba1a78079569bb4365",
+      "receipt": "docs/receipts/P21.md"
+    },
+    "P22": {
+      "state": "working",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p22_fusion.py",
+            "tests/test_p22_relevance.py",
+            "tests/test_p22_scope.py",
+            "tests/test_p22_tracks.py",
+            "tests/test_p22_agent.py",
+            "tests/test_p22_rag.py",
+            "tests/test_p22_pages.py",
+            "tests/test_p22_rerank.py",
+            "tests/test_p22_clips.py"
+          ],
+          "exit": 0,
+          "seconds": 35.985
+        },
+        {
+          "command": [
+            "python",
+            "-m",
+            "mypy",
+            "src/indexer"
+          ],
+          "exit": 0,
+          "seconds": 5.469
+        }
+      ],
+      "blocked_by": [
+        "Per-channel partial results, concurrent warm latency, large catalogs, long-video quality and independent calibration including the clip cutoff remain open.",
+        "The transcript scan returns the top page. Durable continuation, result cursors and exhaustive multimodal ranking remain open.",
+        "Plan behavior on production-sized track and correction histories, cross-tenant load and sustained mixed-media throughput remain unmeasured.",
+        "Query preferences are English heuristics. Real multilingual rankings and cross-channel relevance weights need representative labeled recordings.",
+        "Qwen tie-breaking needs independent real-media, motion, multilingual and concurrency evaluation. It uses indexed sound labels and transcripts, without raw audio input.",
+        "Reviewed-name search needs real-library evaluation of ambiguous names, languages, long queries and the 100-fragment channel cap. A shared face and voice label is not proof of speaker identity.",
+        "Synthetic interval stress tests exceed some request caps. Whole-library search latency and memory under load still need measurement.",
+        "Phrase grading and English visual preferences need independent relevance labels. Common-term queries can cost more. Long-tail latency and language-specific word boundaries remain open.",
+        "Sparse ranking scans the approved projection. High concurrency, independent relevance and refusal labels, nuanced conflicts and large end-to-end catalog performance remain open.",
+        "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open."
+      ],
+      "revision_or_diff_id": "afa8a27e00b418bc8c484416382745e961fb757fee1d70b93a59959263357019",
+      "receipt": "docs/receipts/P22.md"
+    },
+    "P23": {
+      "state": "blocked",
+      "last_step": 0,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p23_live.py"
+          ],
+          "exit": 0,
+          "seconds": 3.922
+        }
+      ],
+      "blocked_by": [
+        "Live connector, multi-feed load, wrap, restart and capacity tests"
+      ],
+      "revision_or_diff_id": "58509c31bac57ce0fbd72843026e9119405078961c789414e1ff19e393c44815",
+      "receipt": "docs/receipts/P23.md"
+    },
+    "P24": {
+      "state": "working",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p24_library.py"
+          ],
+          "exit": 0,
+          "seconds": 14.032
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p24"
+          ],
+          "exit": 0,
+          "seconds": 64.64
+        }
+      ],
+      "blocked_by": [
+        "Full intake wizard, interval consent, large-library and long-queue qualification, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted hosted download starts over.",
+        "All catalog views still return every authorized recording. Server paging, backend filter parity and large-library latency remain open.",
+        "Large real poster decoding, assistive technology and remote catalog latency are still unverified."
+      ],
+      "revision_or_diff_id": "f091398da1fe6e26d29f86f1488b89548d88d05a52fb4de26ec8a47df7afdf63",
+      "receipt": "docs/receipts/P24.md"
+    },
+    "P25": {
+      "state": "working",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p25_jobs.py"
+          ],
+          "exit": 0,
+          "seconds": 4.719
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p25"
+          ],
+          "exit": 0,
+          "seconds": 29.875
+        }
+      ],
+      "blocked_by": [
+        "Live connectors, lag and retention, stage coverage ranges, extended reconnect replay and cross-device progress remain open.",
+        "Index build duration and write overhead at production scale and extended queue history remain unqualified."
+      ],
+      "revision_or_diff_id": "b6533a41283fb475a921366f7372535a16666d0d64aebefc8b47abf5251e8a8a",
+      "receipt": "docs/receipts/P25.md"
+    },
+    "P26": {
+      "state": "working",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p26"
+          ],
+          "exit": 0,
+          "seconds": 42.828
+        }
+      ],
+      "blocked_by": [
+        "Single operation reporting for frame-only and sequence queries, event coverage on older servers, IME qualification, multilingual filters, clause editing, reference-image search, independent labeled relevance and release qualification remain open.",
+        "Full scans are limited to matching transcript cues. Exhaustive retrieval across all media still requires P22 qualification. Live provider and physical device checks remain open."
+      ],
+      "revision_or_diff_id": "a851485fbe275f3ffa9a14149062446f084d21c19a8f74969e3d481daec44da9",
+      "receipt": "docs/receipts/P26.md"
+    },
+    "P27": {
+      "state": "working",
+      "last_step": 6,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p27_saved.py"
+          ],
+          "exit": 0,
+          "seconds": 4.5
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p27"
+          ],
+          "exit": 0,
+          "seconds": 78.938
+        }
+      ],
+      "blocked_by": [
+        "Independent action precision and translations, large-library performance and human review remain open.",
+        "Representative usability checks for query priorities and per-channel explanations across real languages and recordings remain open.",
+        "Real-library responsiveness, accessibility during a live GPU rerank and user evaluation of changing result order remain open.",
+        "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open.",
+        "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open."
+      ],
+      "revision_or_diff_id": "09c24417537170323d2bdff6e56372bb24df10e99406e328cd65bfc8db8f758c",
+      "receipt": "docs/receipts/P27.md"
+    },
+    "P28": {
+      "state": "working",
+      "last_step": 5,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p28"
+          ],
+          "exit": 0,
+          "seconds": 20.562
+        }
+      ],
+      "blocked_by": [
+        "Live provider delivery, language tag accuracy, long-recording behavior, display scaling beyond the tested viewports and assistive-technology validation remain open."
+      ],
+      "revision_or_diff_id": "d84c8a4d22d8476e5c28dbc1be432e7d2b3d82db967aa5c5fdfb73b98659d9f2",
+      "receipt": "docs/receipts/P28.md"
+    },
+    "P29": {
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p29"
+          ],
+          "exit": 0,
+          "seconds": 22.532
+        }
+      ],
+      "blocked_by": [
+        "Recording-local group suggestions still require review. Comparison covers at most 512 tracks per five-minute window. Identity ground truth, diarization overlap, lane visibility and waveform paging through hour 100 remain open."
+      ],
+      "revision_or_diff_id": "b194bbfb9ff47839488f491e812aec79d32b9bb47991d7b9b229d407ee2849e3",
+      "receipt": "docs/receipts/P29.md"
+    },
+    "P30": {
+      "state": "working",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p30_follow.py"
+          ],
+          "exit": 0,
+          "seconds": 3.453
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p30"
+          ],
+          "exit": 0,
+          "seconds": 58.797
+        }
+      ],
+      "blocked_by": [
+        "P30 remains open for native fullscreen, rotation, non-square pixel and inverse-coordinate qualification, live permission removal, verified speaker highlights and the complete correction workflow. The overlays are previews only. P03 identity and release dependencies remain open. Multiple faces use indexed boxes. SAM produces one shot mask per prompt. Older APIs have limited timeline navigation. Accuracy on real multi-person video is unmeasured."
+      ],
+      "revision_or_diff_id": "facb8450fa8382735548d53e8c58975c6e699ea892ff16f3f1e0f4a599dbcd1d",
+      "receipt": "docs/receipts/P30.md"
+    },
+    "P31": {
+      "state": "working",
+      "last_step": 1,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p31_boundaries.py"
+          ],
+          "exit": 0,
+          "seconds": 9.75
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p31"
+          ],
+          "exit": 0,
+          "seconds": 12.375
+        }
+      ],
+      "blocked_by": [
+        "Manual boundaries affect navigation only. Reprojection of semantic evidence, general turn editing, history review and long-recording conflicts remain open.",
+        "Live recognizer behavior and concurrent cross-device editing remain unqualified."
+      ],
+      "revision_or_diff_id": "baae88eff4f0f34e977b025c0c1fffe859a1defbea4a1186978231f6a67663a6",
+      "receipt": "docs/receipts/P31.md"
+    },
+    "P32": {
+      "state": "working",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "test",
+            "--",
+            "context"
+          ],
+          "exit": 0,
+          "seconds": 1.968
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p32"
+          ],
+          "exit": 0,
+          "seconds": 18.391
+        }
+      ],
+      "blocked_by": [
+        "Policy-qualified diaries, identity review and cross-recording graph reasoning remain open."
+      ],
+      "revision_or_diff_id": "c4adb3b17b2281a0fe556dc33100358b4bc0fb1549a44da6c0937c29c7e88a67",
+      "receipt": "docs/receipts/P32.md"
+    },
+    "P33": {
+      "state": "working",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p33_exports.py"
+          ],
+          "exit": 0,
+          "seconds": 3.36
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p33"
+          ],
+          "exit": 0,
+          "seconds": 16.406
+        }
+      ],
+      "blocked_by": [
+        "Verify purge, active revocation, redaction, media exports, administration and restored backups."
+      ],
+      "revision_or_diff_id": "7eaffeb75af856b515173adcb45f4df541854be798a97be41e3b832821f1d679",
+      "receipt": "docs/receipts/P33.md"
+    },
+    "P34": {
+      "state": "working",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p34_evaluation.py",
+            "tests/test_p34_inventory.py",
+            "tests/test_p34_relevance.py",
+            "tests/test_p34_rag.py"
+          ],
+          "exit": 0,
+          "seconds": 6.984
+        }
+      ],
+      "blocked_by": [
+        "Static coverage leaves 34 open signatures, 87 partial mappings and three out of the local profile. Runtime parity, independent action labels, locked human labels and live qualification remain open.",
+        "Dense overlap still materializes candidate pairs. Real ground truth and multilingual acceptance are outstanding.",
+        "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open.",
+        "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified."
+      ],
+      "revision_or_diff_id": "d537f39dd14299561fca619ec361ab28a1ca5e6794b909717c83905929031f83",
+      "receipt": "docs/receipts/P34.md"
+    },
+    "P35": {
+      "state": "working",
+      "last_step": 3,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p35_budget.py",
+            "tests/test_p35_pipeline.py"
+          ],
+          "exit": 0,
+          "seconds": 15.094
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "test",
+            "--",
+            "Workspace"
+          ],
+          "exit": 0,
+          "seconds": 3.89
+        }
+      ],
+      "blocked_by": [
+        "Long full-rate workloads, memory outside these buffers, storage capacity, real model throughput, fairness and paired quality remain open.",
+        "Production database concurrency, cold imports, end-to-end video loads and long-session browser memory remain unqualified.",
+        "Contention during long processing and streams, production connection limits, cold starts and real-media quality at target load remain unmeasured.",
+        "Representative correction histories, sustained 6-hour and 120-hour indexing, labeled multilingual quality, precision comparisons and tenant scheduling still need qualification.",
+        "The base benchmark requires an approved speech manifest. Cold model setup remains expensive. The generated GPU and SQL controls leave sustained mixed workloads and the locked quality gate open."
+      ],
+      "revision_or_diff_id": "71fb9ea77a5851de84f092e639145c5780683398c7fe78aa6c77ec4c5a9a9790",
+      "receipt": "docs/receipts/P35.md"
+    },
+    "P36": {
+      "state": "blocked",
+      "last_step": 0,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p36_restore.py"
+          ],
+          "exit": 0,
+          "seconds": 5.094
+        }
+      ],
+      "blocked_by": [
+        "Independent denial recovery with restored personal data, prior reader, object and index recovery",
+        "Enterprise identity, service isolation, failures, retention and recovery point"
+      ],
+      "revision_or_diff_id": "41ee3c20433e09cc5e16a3ace3228a466ab69f2abf10b58901c7003ce84fa08b",
+      "receipt": "docs/receipts/P36.md"
+    },
+    "P37": {
+      "state": "working",
+      "last_step": 4,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p37_telemetry.py",
+            "tests/test_p37_logging.py"
+          ],
+          "exit": 0,
+          "seconds": 4.266
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "test",
+            "--",
+            "telemetry"
+          ],
+          "exit": 0,
+          "seconds": 2.141
+        },
+        {
+          "command": [
+            "npm",
+            "--prefix",
+            "apps/web",
+            "run",
+            "e2e",
+            "--",
+            "p37"
+          ],
+          "exit": 0,
+          "seconds": 21.234
+        }
+      ],
+      "blocked_by": [
+        "Worker drain and rollback under load, production alerts, provider images, migration failure drills and production release qualification remain open."
+      ],
+      "revision_or_diff_id": "58ca7d184921bc8d96130bc1077d47ffe8253e7d9339620acce39b00800332c3",
+      "receipt": "docs/receipts/P37.md"
+    },
+    "P38": {
+      "state": "blocked",
+      "last_step": 0,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p38_rehearsal.py"
+          ],
+          "exit": 0,
+          "seconds": 2.922
+        }
+      ],
+      "blocked_by": [
+        "Authorized continuous 120-hour recording, short corpus, operator-signed measurements and replay",
+        "Approved real inference, OIDC, isolated hardware, live stream and full acceptance matrix"
+      ],
+      "revision_or_diff_id": "77c606c5fa03cdf709b884acc67147bbc089205a5d17ae97fa95053df8aa77be",
+      "receipt": "docs/receipts/P38.md"
+    },
+    "P39": {
+      "state": "blocked",
+      "last_step": 2,
+      "checks": [
+        {
+          "command": [
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_p39_candidate.py",
+            "tests/test_p39_start.py"
+          ],
+          "exit": 0,
+          "seconds": 8.157
+        }
+      ],
+      "blocked_by": [
+        "P03 and downstream acceptance gates, independent operator reproduction, labeled multilingual and long/live tests, cross-store purge and restore, signed images and rollback approval remain open.",
+        "Deployment timings, current-revision image provenance and recovery with real access policy need independent verification.",
+        "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open."
+      ],
+      "revision_or_diff_id": "66f1e92c65e2655e765b26ab8d8a190e47ee890ea6e3c11b9c45865189fe516d",
+      "receipt": "docs/receipts/P39.md"
+    }
+  },
+  "next": "P03"
+}

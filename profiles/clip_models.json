@@ -1,0 +1,144 @@
+{
+  "gemma": {
+    "model": "google/embeddinggemma-2",
+    "revision": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "files": {
+      "chat_template.jinja": {
+        "size": 1016,
+        "oid": "8df4ab8961aa08b66b470c5adbdc51374aabb63b"
+      },
+      "config.json": {
+        "size": 4455,
+        "oid": "dc524b2cbef566d66d8533c67dc68a6a8f5d340a"
+      },
+      "model.safetensors": {
+        "size": 1488915288,
+        "oid": "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+      },
+      "preprocessor_config.json": {
+        "size": 511,
+        "oid": "4adff307a29874c969eda7edb5d3f07faaef879d"
+      },
+      "processor_config.json": {
+        "size": 1788,
+        "oid": "63043a5a2fd2e25a2fc5336fcdaf24e515d12289"
+      },
+      "tokenizer.json": {
+        "size": 32170510,
+        "oid": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+      },
+      "tokenizer.model": {
+        "size": 4689013,
+        "oid": "e594c8a90eb08d8bda498ff4747977dc827ae0c3c56b5c0d41a605a22d02ef03"
+      },
+      "tokenizer_config.json": {
+        "size": 1599,
+        "oid": "a9afd12fb3ca2c418fd405320ace85ad46748d03"
+      }
+    }
+  },
+  "qwen": {
+    "model": "Qwen/Qwen3-VL-Embedding-2B",
+    "revision": "9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda",
+    "files": {
+      "added_tokens.json": {
+        "size": 707,
+        "oid": "b54f9135e44c1e81047e8d05cb027af8bc039eed"
+      },
+      "chat_template.jinja": {
+        "size": 5519,
+        "oid": "a0b161f8af53a32ce7e659103babce500990a863"
+      },
+      "config.json": {
+        "size": 1570,
+        "oid": "e426469143f8255335f039fa32c959584558d1cc"
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "oid": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      "model.safetensors": {
+        "size": 4255140312,
+        "oid": "c73fa9caeddeb3ff831d46c085a7a5708343248ca777e90f2d486964464509c1"
+      },
+      "preprocessor_config.json": {
+        "size": 783,
+        "oid": "0dfe4c69669474dcbc3a9cb2880759b51c888973"
+      },
+      "special_tokens_map.json": {
+        "size": 613,
+        "oid": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      "tokenizer.json": {
+        "size": 11423705,
+        "oid": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a"
+      },
+      "tokenizer_config.json": {
+        "size": 5404,
+        "oid": "1d4fba2de0e94e8f97e08927cfb7d084160c2880"
+      },
+      "video_preprocessor_config.json": {
+        "size": 817,
+        "oid": "e32b1d90356f74457edbfca27aa1e121dab7cdc7"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "oid": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "rerank": {
+    "model": "Qwen/Qwen3-VL-Reranker-2B",
+    "revision": "4bd860ac4f15ad1897a214615cccc700f8f71818",
+    "files": {
+      "added_tokens.json": {
+        "size": 707,
+        "oid": "b54f9135e44c1e81047e8d05cb027af8bc039eed"
+      },
+      "chat_template.jinja": {
+        "size": 5292,
+        "oid": "124386803f142761528f710e77ae483f5f8c4fc4"
+      },
+      "config.json": {
+        "size": 1652,
+        "oid": "5a1243ac0690555a8954aaafc4cfe5d720e5b0f1"
+      },
+      "generation_config.json": {
+        "size": 213,
+        "oid": "473d046ae2c09fde761a299ddc91ab5ba3cf67be"
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "oid": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      "model.safetensors": {
+        "size": 4255140312,
+        "oid": "466ec01961061e9d7f804b4fb1625fb6f406106cd1567e026096d4736fa9d5b9"
+      },
+      "preprocessor_config.json": {
+        "size": 628,
+        "oid": "90fad0b3c84027dc002e4968b6a77fd0f59aadc6"
+      },
+      "special_tokens_map.json": {
+        "size": 613,
+        "oid": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      "tokenizer.json": {
+        "size": 11422654,
+        "oid": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "tokenizer_config.json": {
+        "size": 5445,
+        "oid": "fec7f182135c384a08ea2fc9635566ca79c45afc"
+      },
+      "video_preprocessor_config.json": {
+        "size": 817,
+        "oid": "e32b1d90356f74457edbfca27aa1e121dab7cdc7"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "oid": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  }
+}

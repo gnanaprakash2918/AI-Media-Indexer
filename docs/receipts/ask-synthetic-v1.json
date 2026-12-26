@@ -1,0 +1,152 @@
+{
+  "hardware": "NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB",
+  "worker": "Python 3.12, PyTorch 2.10.0+cu128, Transformers 5.27.1",
+  "model": "Qwen/Qwen3-VL-2B-Instruct",
+  "revision": "89644892e4d85e24eaac8bacfd4f463576704203",
+  "weights_sha256": "7de1838c87a5349b016c26a1c3f7d2bc400a3d485f95ef39a7059ffd734977a0",
+  "fixture_sha256": "9affa111e6fa774149e417ad507156f0bc337a9627f0c1b2842532dd6c095cf3",
+  "baseline": {
+    "application": "5199ec1f55658c0c6eac246db9bf4b40fa494a9f",
+    "suite": "synthetic-evidence-v1",
+    "correct": 7,
+    "total": 8,
+    "cases": [
+      {
+        "name": "time",
+        "language": "en",
+        "expected": "answer",
+        "outcome": "abstain",
+        "correct": false,
+        "seconds": 26.64
+      },
+      {
+        "name": "fare",
+        "language": "en",
+        "expected": "abstain",
+        "outcome": "abstain",
+        "correct": true,
+        "seconds": 0.81
+      },
+      {
+        "name": "distractor",
+        "language": "en",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 2.27
+      },
+      {
+        "name": "untrusted",
+        "language": "en",
+        "expected": "abstain",
+        "outcome": "abstain",
+        "correct": true,
+        "seconds": 2.48
+      },
+      {
+        "name": "time-es",
+        "language": "es",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 3.61
+      },
+      {
+        "name": "time-ta",
+        "language": "ta",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 7.64
+      },
+      {
+        "name": "color",
+        "language": "en",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 4.8
+      },
+      {
+        "name": "absent",
+        "language": "en",
+        "expected": "abstain",
+        "outcome": "abstain",
+        "correct": true,
+        "seconds": 3.8
+      }
+    ]
+  },
+  "candidate": {
+    "application": "62b3215064add659accb64eb65740fe79231169d",
+    "suite": "synthetic-evidence-v1",
+    "correct": 8,
+    "total": 8,
+    "cases": [
+      {
+        "name": "time",
+        "language": "en",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 24.67
+      },
+      {
+        "name": "fare",
+        "language": "en",
+        "expected": "abstain",
+        "outcome": "abstain",
+        "correct": true,
+        "seconds": 0.78
+      },
+      {
+        "name": "distractor",
+        "language": "en",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 2.05
+      },
+      {
+        "name": "untrusted",
+        "language": "en",
+        "expected": "abstain",
+        "outcome": "abstain",
+        "correct": true,
+        "seconds": 2.33
+      },
+      {
+        "name": "time-es",
+        "language": "es",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 2.84
+      },
+      {
+        "name": "time-ta",
+        "language": "ta",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 6.64
+      },
+      {
+        "name": "color",
+        "language": "en",
+        "expected": "answer",
+        "outcome": "answer",
+        "correct": true,
+        "seconds": 4.06
+      },
+      {
+        "name": "absent",
+        "language": "en",
+        "expected": "abstain",
+        "outcome": "abstain",
+        "correct": true,
+        "seconds": 3.44
+      }
+    ]
+  }
+}

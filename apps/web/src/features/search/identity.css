@@ -1,0 +1,47 @@
+.track-identity {
+  font-size: 0.8rem;
+  min-width: 0;
+  margin-block: 0.45rem;
+}
+.track-identity summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  list-style: none;
+  flex-wrap: wrap;
+  color: var(--accent);
+  padding-block: 0.35rem;
+}
+.track-identity summary::-webkit-details-marker {
+  display: none;
+}
+.track-identity summary span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.track-identity[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.track-identity > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.75rem;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-radius: 0.65rem;
+  gap: 0.45rem;
+}
+.track-identity code {
+  user-select: all;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.track-identity .row {
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.track-identity .row button {
+  font-size: 0.8rem;
+  padding: 0.4rem 0.6rem;
+  min-width: 0;
+}

@@ -1,0 +1,555 @@
+import { test, expect } from "@playwright/test";
+import { enter, indexFixture } from "./studio";
+
+// The history cases need searchable media even on the first CI run, before P07.
+test.beforeAll(() => {
+  test.setTimeout(90000);
+  indexFixture();
+});
+
+test("skip navigation focuses the workspace without changing history", async ({
+  page,
+}) => {
+  await enter(page);
+  const url = page.url();
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect(page).toHaveURL(url);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("main :focus")).toHaveCount(1);
+});
+
+test("compact navigation keeps status readable and moves keyboard focus into the selected page", async ({
+  page,
+}) => {
+  await enter(page);
+  const main = page.getByRole("main");
+  const health = page.getByText("API online");
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(health).toHaveCSS("font-size", "12px");
+  const search = page.getByRole("link", { name: "Search", exact: true });
+  await search.press("Enter");
+  await expect(main).toBeFocused();
+  await expect(search).toHaveAttribute("aria-current", "page");
+  await page.setViewportSize({ width: 375, height: 720 });
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  await menu.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("link", { name: "Dashboard" }).press("Enter");
+  await expect(main).toBeFocused();
+  await expect(drawer).toBeHidden();
+  await page.keyboard.press("Tab");
+  await expect(main.locator(":focus")).toHaveCount(1);
+  await menu.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+});
+
+test("workspace motion follows navigation, native focus and reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    document.addEventListener("animationstart", (event) => {
+      const root = document.documentElement;
+      root.dataset.effects =
+        (root.dataset.effects ?? "") + event.animationName + " ";
+    });
+    document.addEventListener("transitionrun", (event) => {
+      if (
+        event.target instanceof HTMLDialogElement &&
+        event.propertyName === "translate"
+      )
+        document.documentElement.dataset.drawer = event.target.open
+          ? "opening"
+          : "closing";
+    });
+  });
+  await enter(page);
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-effects", /mark-scan/);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search subtitles" }),
+  ).toBeVisible();
+  await expect(root).toHaveAttribute("data-effects", /surface-enter/);
+  await page.setViewportSize({ width: 375, height: 750 });
+  const toggle = page.getByRole("button", { name: "Open navigation" });
+  await toggle.click();
+  await expect(root).toHaveAttribute("data-drawer", "opening");
+  await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(root).toHaveAttribute("data-drawer", "closing");
+  await expect(toggle).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    document.documentElement.dataset.effects = "";
+    document.documentElement.dataset.drawer = "";
+  });
+  await toggle.click();
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(root).toHaveAttribute("data-effects", "");
+  await expect(root).toHaveAttribute("data-drawer", "");
+  const grid = page.getByRole("button", { name: "Grid view" });
+  await grid.hover();
+  await page.mouse.down();
+  await expect(grid).toHaveCSS("translate", "none");
+  await expect(grid).toHaveCSS("transform", "none");
+  await page.mouse.up();
+});
+
+test("expired sessions clear the workspace even when the event stream is down", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.clock.install();
+  const deadline = await page.evaluate(() =>
+    new Date(Date.now() + 60000).toISOString(),
+  );
+  await page.route("**/events", (r) => r.fulfill({ status: 204 }));
+  await page.route("**/auth/config", (r) =>
+    r.fulfill({ json: { mode: "oidc" } }),
+  );
+  let checks = 0;
+  await page.route("**/api/v1/session", async (route) => {
+    if (checks++) return route.fulfill({ status: 401 });
+    const response = await route.fetch();
+    return route.fulfill({
+      json: { ...(await response.json()), expires_at: deadline },
+    });
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(page.getByText("Sign in with your organization")).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await expect(page.getByText("Dashboard")).toHaveCount(0);
+  expect(checks).toBe(2);
+});
+
+test("dashboard checks the session immediately and loads other screens on demand", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) =>
+    requests.push(new URL(request.url()).pathname),
+  );
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/auth/config", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await page.goto("/");
+  try {
+    await expect.poll(() => requests.includes("/api/v1/session")).toBe(true);
+    expect(requests).not.toContain("/api/v1/local/session");
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  const secondary = () =>
+    requests.filter((url) =>
+      /\/(Ask|Queue|ImportWizard|Settings|Permissions)\.tsx$/.test(url),
+    );
+  expect(secondary()).toEqual([]);
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect.poll(secondary).toEqual(["/src/features/jobs/Queue.tsx"]);
+});
+
+test("full player Back restores the exact results and scroll without replaying a search", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const recording = page.getByRole("combobox", {
+    name: "Recording",
+    exact: true,
+  });
+  const id = await recording
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first()
+    .getAttribute("value");
+  const url = page.url() + "?source=" + id;
+  await page.goto(url);
+  let searches = 0;
+  await page.route("**/search", (route) => {
+    searches++;
+    return route.fulfill({
+      json: {
+        state: "complete",
+        citations: [],
+        items: Array.from({ length: 12 }, (_, i) => ({
+          id: String(i),
+          video_id: id,
+          title: "lantern.mp4",
+          language: "en",
+          start_ms: i * 1000,
+          end_ms: i * 1000 + 700,
+          excerpt: "Result " + i,
+        })),
+      },
+    });
+  });
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill("browse the results");
+  await query.press("Enter");
+  const hits = page.getByRole("link", { name: /Play moment in/ });
+  await expect(hits).toHaveCount(12);
+  for (const i of [8, 9]) {
+    // A link near the bottom edge can be visible but still scroll when
+    // clicked. Center it after the search bar has docked, then measure.
+    await page
+      .locator(".search-page")
+      .evaluate((node) =>
+        Promise.all(
+          node.getAnimations().map((animation) => animation.finished),
+        ),
+      );
+    await hits
+      .nth(i)
+      .evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+    await expect(hits.nth(i)).toBeInViewport({ ratio: 1 });
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(100);
+    // Playwright can realign the link on a click retry during animation.
+    // Keep the measured position fixed all the way into the preview.
+    await hits.nth(i).click({ scroll: "none" });
+    const preview = page.getByRole("dialog", { name: "Clip preview" });
+    await expect(preview).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    await preview.getByRole("link", { name: "Open recording" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Review moment" }),
+    ).toBeVisible();
+    const validation = page.waitForResponse("**/api/v1/session", {
+      timeout: 5000,
+    });
+    if (i === 8) await page.goBack();
+    else await page.getByRole("link", { name: "Back to search" }).click();
+    await validation;
+    await expect(page).toHaveURL(url);
+    await expect(hits).toHaveCount(12);
+    await expect(query).toHaveValue("browse the results");
+    expect(searches).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  }
+  await query.fill("different terms");
+  await expect(hits).toHaveCount(0);
+  await query.press("Enter");
+  await expect(hits).toHaveCount(12);
+  expect(searches).toBe(2);
+});
+
+test("failed history revalidation removes the previous library and navigation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await expect(page.getByLabel("Search subtitles")).toBeVisible();
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByLabel("Library", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+});
+
+test("the workspace opens once and keeps late results out of another library", async ({
+  page,
+}) => {
+  let sessions = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/local/session")) sessions++;
+  });
+  await page.goto("/");
+  const library = page.getByLabel("Library", { exact: true });
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByText("Enter studio")).toHaveCount(0);
+  await expect(page.getByLabel("Fixture role")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  const studio = await library.inputValue();
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/videos", async (route) => {
+    if (route.request().url().includes(studio)) return route.continue();
+    await wait;
+    await route
+      .fulfill({
+        json: {
+          items: [{ id: "old", title: "Obsolete record", duration_ms: 300 }],
+        },
+      })
+      .catch(() => {});
+  });
+  const pending = page.waitForRequest(
+    (r) => r.url().endsWith("/videos") && !r.url().includes(studio),
+  );
+  await library.selectOption({ label: "Workshop" });
+  await pending;
+  await library.selectOption({ label: "Studio" });
+  release();
+  await expect(library).toHaveValue(studio);
+  await expect(page.getByText("Obsolete record")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  expect(sessions).toBe(1);
+});
+test("organization login cannot fall through to the synthetic account", async ({
+  page,
+}) => {
+  let synthetic = false;
+  await page.route("**/auth/config", (r) =>
+    r.fulfill({ json: { mode: "oidc" } }),
+  );
+  await page.route("**/local/session", (r) => {
+    synthetic = true;
+    return r.abort();
+  });
+  await page.goto("/");
+  await expect(page.getByText("Sign in with your organization")).toBeVisible();
+  expect(synthetic).toBe(false);
+});
+test("dashboard and library selection fit narrow screens", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  for (const width of [320, 820, 1340]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: "../../.local/screens/dashboard-" + width + ".png",
+    });
+  }
+});
+test("the health indicator and workspace recover when the API returns", async ({
+  page,
+}) => {
+  let offline = true;
+  for (const path of ["**/health/live", "**/api/v1/auth/config"]) {
+    await page.route(path, (route) =>
+      offline ? route.fulfill({ status: 502, body: "" }) : route.continue(),
+    );
+  }
+  await page.goto("/");
+  await expect(page.getByText("API unavailable")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  offline = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("API online")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+});
+
+test("theme, desktop rail, mobile drawer and viewer access", async ({
+  page,
+}) => {
+  await page.route(/\/api\/v1\/(local\/)?session$/, async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const data = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...data,
+        memberships: [
+          { ...data.memberships[0], role: "viewer", actions: ["read"] },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Switch to dark mode" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(
+    page.getByLabel("Library", { exact: true }).locator("option"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(
+    page.getByRole("link", { name: "Search", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Ingest media")).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand navigation" }).click();
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Search", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Search subtitles")).toBeVisible();
+});
+
+test("Back and Forward restore each view after session validation, never across libraries", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const recordings = page.getByLabel("Filter recordings");
+  await recordings.fill("lantern");
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  await query.fill('"Blue Lantern"');
+  await query.press("Enter");
+  await expect(page.locator(".match-card").first()).toBeVisible();
+  await page.getByRole("link", { name: "Graph", exact: true }).click();
+  await expect(page.locator(".match-card")).toHaveCount(0);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/v1/session",
+    async (route) => {
+      await pending;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const verifying = page.waitForRequest("**/api/v1/session", { timeout: 8000 });
+  await page.goBack();
+  await verifying;
+  await expect(query).toHaveCount(0);
+  release();
+  await expect(query).toHaveValue('"Blue Lantern"');
+  await expect(page.locator(".match-card").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Transcript", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(recordings).toHaveValue("lantern");
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.goForward();
+  await expect(query).toHaveValue('"Blue Lantern"');
+  await query.fill("private draft");
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await page.goBack();
+  await expect(query).toHaveValue("private draft");
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify([
+        history.state,
+        localStorage,
+        sessionStorage,
+        location.href,
+      ]),
+    ),
+  ).not.toContain("private draft");
+  await page
+    .getByLabel("Library", { exact: true })
+    .selectOption({ label: "Workshop" });
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.goBack();
+  await expect(query).toHaveValue("");
+});
+test("return to the same paused playhead and transcript filter", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: /lantern.mp4/ })
+    .first()
+    .click();
+  const filter = page.getByLabel("Filter transcript");
+  await filter.fill("blue");
+  await page
+    .getByRole("button", { name: /Blue Lantern/ })
+    .first()
+    .click();
+  await expect(page.locator("video").first()).toHaveJSProperty(
+    "currentTime",
+    4,
+  );
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page.goBack();
+  await expect(filter).toHaveValue("blue");
+  await expect(page.locator("video").first()).toHaveJSProperty(
+    "currentTime",
+    4,
+  );
+  await expect(page.locator("video").first()).toHaveJSProperty("paused", true);
+});
+
+test("restore scrolling after the list arrives, and a tracking draft without its approval", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Tracking & masks", exact: true })
+    .click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Center box").click();
+  await page.getByLabel("Track name").fill("Draft mask");
+  await page.getByLabel("Direction").selectOption("back");
+  const approval = page.getByRole("checkbox", {
+    name: /approve local masking/,
+  });
+  await approval.check();
+  const fixture = await page.getByLabel("Source recording").inputValue();
+  await page.route("**/videos/list-*/playback", (route) =>
+    route.continue({
+      url: route
+        .request()
+        .url()
+        .replace(/list-\d+/, fixture),
+    }),
+  );
+  await page.route("**/videos", async (route) => {
+    const response = await route.fetch();
+    const { items } = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        items: Array.from({ length: 32 }, (_, i) => ({
+          ...items[0],
+          id: "list-" + i,
+          title: "Recording " + i,
+        })),
+      },
+    });
+  });
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recording 31", exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 620));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(500);
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  await page.unroute("**/videos");
+  await page.goBack();
+  await expect(page.getByLabel("Track name")).toHaveValue("Draft mask");
+  await expect(page.getByLabel("Direction")).toHaveValue("back");
+  await expect(page.locator(".selection-rect")).toBeVisible();
+  await expect(approval).not.toBeChecked();
+});

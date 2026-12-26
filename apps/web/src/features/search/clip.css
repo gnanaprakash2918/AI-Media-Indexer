@@ -1,0 +1,215 @@
+.clip-trigger {
+  color: var(--accent);
+  background: var(--soft);
+  border: 0;
+  margin: 10px 0;
+  min-height: 36px;
+  padding: 7px 12px;
+}
+.clip-trigger small {
+  color: inherit;
+  opacity: 0.8;
+}
+.clip-player {
+  margin: auto;
+  padding: 0;
+  width: min(780px, 94vw);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: var(--r-card);
+  box-shadow: 0 18px 90px #0006;
+}
+.clip-player::backdrop {
+  background: #050711bd;
+  backdrop-filter: blur(5px);
+}
+.clip-player > .row,
+.clip-player p {
+  padding: 12px 18px;
+  margin: 0;
+}
+.clip-player header strong {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.clip-player video {
+  background: #000;
+  width: 100%;
+  max-height: clamp(150px, 94dvh - 392px, 56dvh);
+  vertical-align: middle;
+}
+.clip-stage {
+  position: relative;
+  background: #05060a;
+}
+.clip-stage video[hidden],
+.clip-stage[hidden] {
+  display: none;
+}
+.clip-stage.audio-only {
+  text-align: center;
+  padding: 24px 12px;
+  color: var(--accent);
+}
+.clip-stage.audio-only .caption {
+  position: static;
+  transform: none;
+  margin: 12px auto 0;
+}
+.clip-player footer {
+  border-top: 1px solid var(--line);
+}
+.clip-player footer a {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--accent);
+}
+.clip-track {
+  position: relative;
+  display: grid;
+  align-items: center;
+  flex: 1;
+  min-width: 80px;
+}
+.clip-rail {
+  position: absolute;
+  inset-inline: 8px;
+  height: 6px;
+  background: var(--outline);
+  border-radius: 6px;
+}
+.clip-rail span {
+  position: absolute;
+  background: var(--accent);
+  min-width: 3px;
+  border-radius: 2px;
+  inset-block: -2px;
+}
+.clip-rail i {
+  position: absolute;
+  width: 3px;
+  background: var(--ink);
+  inset-block: -5px;
+  transform: translateX(-50%);
+}
+.clip-controls input {
+  position: relative;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  height: 36px;
+  border: 0;
+  padding: 0;
+}
+.clip-controls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--panel);
+  background: var(--ink);
+  border-radius: 50%;
+}
+.clip-controls input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--panel);
+  background: var(--ink);
+  border-radius: 50%;
+}
+.clip-player .clip-bounds {
+  padding-top: 0;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+.clip-bounds small {
+  display: block;
+  margin-bottom: 4px;
+}
+.clip-bounds > div:first-child small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.clip-bounds button {
+  min-height: 34px;
+  font-size: 0.84rem;
+}
+.clip-player time {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.frame-strip article {
+  min-width: 0;
+}
+
+.clip-player .clip-vote {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 6px 12px;
+}
+.clip-player header .end,
+.clip-player footer .end {
+  margin-inline-start: auto;
+}
+.clip-player .clip-vote button {
+  padding: 6px 10px;
+  font-size: 0.84rem;
+  min-height: 32px;
+}
+
+body:has(.clip-player[open]) {
+  overflow: hidden;
+}
+a[aria-haspopup="dialog"]:hover h2 {
+  color: var(--accent);
+}
+.clip-player {
+  max-height: 94dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.clip-player p {
+  overflow-wrap: anywhere;
+  padding-block: 4px 10px;
+}
+
+.clip-controls .clip-repeat {
+  padding-inline: 9px;
+}
+.clip-toggle path {
+  transition: d 160ms var(--ease-out);
+}
+.clip-replay {
+  animation: clip-rewind 220ms var(--ease-out);
+}
+@keyframes clip-rewind {
+  from {
+    transform: rotate(90deg);
+  }
+}
+.clip-repeat[aria-pressed="true"] svg {
+  animation: clip-loop 220ms var(--ease-out);
+}
+@keyframes clip-loop {
+  from {
+    transform: rotate(-180deg);
+  }
+}
+.clip-controls .clip-repeat[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+  border-color: var(--accent);
+}
+@media (max-width: 440px) {
+  .clip-player .clip-controls {
+    gap: 7px;
+  }
+  .clip-controls .clip-track {
+    min-width: 50px;
+  }
+}

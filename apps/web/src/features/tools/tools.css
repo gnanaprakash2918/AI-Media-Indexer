@@ -1,0 +1,146 @@
+.tool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+.tool-heading {
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.tool-heading h1 {
+  margin: 0;
+}
+.tool-heading select {
+  max-width: min(100%, 28rem);
+}
+.tool-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+.tool small,
+.tool .setting {
+  display: block;
+}
+.tool .setting,
+.tool .evidence-link {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  padding: 1rem 0;
+}
+.tool .setting {
+  justify-content: space-between;
+}
+.tool .ready {
+  color: var(--accent);
+}
+.model-manager,
+.model-manager label,
+.model-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+}
+.model-manager {
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.model-manager :is(input, select) {
+  min-width: 0;
+  width: 100%;
+}
+.model-manager .model-terms {
+  display: flex;
+  align-items: center;
+}
+.model-manager input[type="checkbox"] {
+  width: auto;
+}
+.model-choice {
+  border-radius: var(--r-card);
+  padding: 1rem;
+  background: var(--soft);
+}
+.model-choice a {
+  display: block;
+  margin: 0.5rem 0;
+  text-decoration: underline;
+}
+.model-choice button {
+  justify-self: start;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .model-manager [role="status"] svg {
+    animation: model-loading 1s linear infinite;
+  }
+}
+@keyframes model-loading {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.clip-settings > div {
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.clip-settings label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.clip-settings input {
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.clip-settings input[aria-invalid="true"] {
+  border-color: currentColor;
+}
+.tool-query input {
+  flex: 1;
+  min-width: 0;
+}
+.tool.ask {
+  max-width: 52rem;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.tool.ask time {
+  font-variant-numeric: tabular-nums;
+}
+.tool.ask .row {
+  flex-wrap: wrap;
+}
+.tool.ask .tool-query {
+  flex-wrap: nowrap;
+}
+
+.tool .index-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.25rem, 100%), 1fr));
+  gap: 1.25rem 1rem;
+  margin-block: 1rem;
+}
+.tool .index-counts dt {
+  font-size: 0.875rem;
+}
+.tool .index-counts dd {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.tool [aria-label="Index coverage"] .setting {
+  flex-wrap: wrap;
+  border-top: 0;
+  padding-top: 0;
+}
+.tool [aria-label="Index coverage source"] {
+  max-width: 100%;
+}
