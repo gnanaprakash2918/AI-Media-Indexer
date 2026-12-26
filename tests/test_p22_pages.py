@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 from test_p22_relevance import publish_captions
 
-from indexer.api.routes import agent, search, similar
+from indexer.api.routes import agent, search, search_contracts, similar
 from indexer.db import tables as t
 from indexer.search import explain, rerank
 
@@ -95,6 +95,9 @@ async def test_cursor_is_bound_to_scope_order_and_current_evidence(series):
     )
     with pytest.raises(HTTPException) as exc:
         await search.search(more, user, db)
+    assert exc.value.status_code == 409
+    with pytest.raises(HTTPException) as exc:
+        await search.search(more.model_copy(update={"bulk": True}), user, db)
     assert exc.value.status_code == 409
 
 
@@ -230,3 +233,113 @@ async def test_frames_beyond_twenty_four_are_pageable(search_catalog, monkeypatc
     frames = first["items"] + second["items"]
     assert len(frames) == len({h["video_id"] for h in frames}) == 35
     assert all(h["explanation"]["match_score"] == 0.43 for h in frames)
+
+
+@pytest.mark.parametrize("count", [20, 200, 1000])
+def test_bulk_continuations_bound_prefix_visits(count):
+    visits = 0
+
+    class Counted(list):
+        def __iter__(self):
+            nonlocal visits
+            for row in super().__iter__():
+                visits += 1
+                yield row
+
+    body = search.Search(query="lantern", bulk=True)
+    seen = []
+    while True:
+        start = search.pages.offset(body)
+        end = min(count, start + search.pages.width(body, start))
+        result = {
+            "items": Counted({"id": i} for i in range(end)),
+            "citations": [],
+            "coverage": {"more_cues": end < count},
+        }
+        search.pages.page(body, {}, result, start)
+        seen.extend(row["id"] for row in result["items"][:])
+        if not result["next_cursor"]:
+            break
+        body = body.model_copy(update={"cursor": result["next_cursor"]})
+    assert seen == list(range(count))
+    assert visits <= 2 * count
+
+
+async def test_bulk_continuation_preserves_ordinary_cursor_and_citations(series):
+    db, user, _, video, ids = series
+    request = search.Search(
+        query="lantern",
+        limit=19,
+        filters=search.Filters(video_ids=(video,), channels=("subtitle",)),
+    )
+    first = await search.search(request, user, db)
+    rest = await search.search(
+        request.model_copy(update={"cursor": first["next_cursor"], "bulk": True}), user, db
+    )
+    assert not rest["next_cursor"]
+    for key in ("items", "citations"):
+        assert [row["id"] for row in first[key] + rest[key]] == ids
+
+
+@pytest.mark.parametrize("size", [1, 32, 128])
+async def test_compound_alignment_one_statement_per_batch(search_catalog, size):
+    from types import SimpleNamespace
+
+    from sqlalchemy import event
+
+    from indexer.api.routes import compound
+
+    db, user, _, generation, _, revisions = search_catalog
+    statements = []
+
+    def count(*args):
+        statements.append(args[2])
+
+    event.listen(db.sync_connection, "before_cursor_execute", count)
+    try:
+        plan = SimpleNamespace(voice="River", face="Sam", topic="lantern")
+        assert not await compound.aligned(db, user, tuple(revisions[:size]), generation, plan, None)
+        assert len(statements) == 1
+    finally:
+        event.remove(db.sync_connection, "before_cursor_execute", count)
+
+
+async def test_generated_search_and_catalog_contracts(series):
+    import json
+
+    from fastapi.encoders import jsonable_encoder
+    from pydantic import TypeAdapter
+
+    db, user, _, video, _ = series
+    for view in ("names", "summary", "full"):
+        data = await search.videos(user, db, view=view)
+        assert len(data["items"]) > 100
+        assert search.CatalogPage.model_validate(data).model_dump(mode="json") == jsonable_encoder(
+            data
+        )
+    request = search.Search(
+        query="lantern", filters=search.Filters(video_ids=(video,), channels=("subtitle",))
+    )
+    result = await search.search(request, user, db)
+    assert search.SearchResult.model_validate(result).model_dump(
+        mode="json", exclude_unset=True
+    ) == jsonable_encoder(result)
+    for timing in ({"timing": "estimated"}, {}):
+        citation = result["citations"][0] | {"uncertainty_ms": timing}
+        assert (
+            search_contracts.CaptionCitation.model_validate(citation).model_dump()["uncertainty_ms"]
+            == timing
+        )
+    response = await search.search(request, user, db, "text/event-stream")
+    events = []
+    async for chunk in response.body_iterator:
+        kind, data = chunk.strip().split("\n")
+        wire = {
+            "event": kind.removeprefix("event: "),
+            "data": json.loads(data.removeprefix("data: ")),
+        }
+        TypeAdapter(search_contracts.SearchEvent).validate_python(wire)
+        events.append(wire)
+    assert events[-1]["event"] == "result"
+    for key in ("items", "citations", "next_cursor"):
+        assert events[-1]["data"][key] == jsonable_encoder(result[key])

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from bisect import bisect_left
+from collections import defaultdict
 from itertools import batched
 from uuid import uuid4
 
@@ -20,7 +21,7 @@ from indexer.search import compound, explain, rerank, track_labels
 from indexer.search.agent import evaluate, evaluate_action
 from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
-from indexer.search.track_queries import published, recordings
+from indexer.search.track_queries import published_tracks, recordings
 from indexer.telemetry import emit, tracked
 
 
@@ -34,10 +35,15 @@ def parse(text):
 def intervals(user, revision, kind, value):
     k, f = t.tracks.c, t.fragments.c
     query = (
-        published(user, revision, kind)
+        published_tracks(user, kind)
+        .where(
+            k.revision_id.in_(revision)
+            if isinstance(revision, tuple)
+            else k.revision_id == revision
+        )
         .join(t.fragments, f.track_id == k.id)
         .where(within(t.fragments, user), k.state == "estimated")
-        .add_columns(f.id.label("fragment"), f.start_ms, f.end_ms)
+        .add_columns(k.revision_id, f.id.label("fragment"), f.start_ms, f.end_ms)
     )
     if kind == "voice":
         query = query.join(t.turns, t.turns.c.fragment_id == f.id).where(
@@ -58,17 +64,20 @@ def intervals(user, revision, kind, value):
     )
 
 
-async def aligned(db, user, source, generation, plan, language):
+async def aligned(db, user, revisions, generation, plan, language):
     from .agent import cue_query
 
-    voice = intervals(user, source.id, "voice", plan.voice).subquery()
-    face = intervals(user, source.id, "face", plan.face).subquery()
-    text = cue_query(user, generation, source.id).subquery()
+    voice = intervals(user, revisions, "voice", plan.voice).subquery()
+    face = intervals(user, revisions, "face", plan.face).subquery()
+    text = (
+        cue_query(user, generation, revisions).add_columns(t.observations.c.revision_id).subquery()
+    )
     v, f, c = voice.c, face.c, text.c
     a = func.greatest(v.start_ms, f.start_ms, c.start_ms)
     b = func.least(v.end_ms, f.end_ms, c.end_ms)
     query = (
         select(
+            v.revision_id,
             v.label.label("voice"),
             f.label.label("face"),
             f.fragment.label("appearance"),
@@ -80,19 +89,26 @@ async def aligned(db, user, source, generation, plan, language):
             b.label("end_ms"),
         )
         .select_from(voice)
-        .join(face, (v.start_ms < f.end_ms) & (f.start_ms < v.end_ms))
+        .join(
+            face,
+            (v.revision_id == f.revision_id) & (v.start_ms < f.end_ms) & (f.start_ms < v.end_ms),
+        )
         .join(
             text,
-            (c.start_ms < func.least(v.end_ms, f.end_ms))
+            (c.revision_id == v.revision_id)
+            & (c.start_ms < func.least(v.end_ms, f.end_ms))
             & (c.end_ms > func.greatest(v.start_ms, f.start_ms)),
         )
-        .order_by(a, b, c.id, f.fragment, v.fragment)
+        .order_by(v.revision_id, a, b, c.id, f.fragment, v.fragment)
     )
     if language:
         query = query.where(c.language == language)
-    return [
-        row for row in await db.execute(query) if compound.topic_matches(plan.topic, row.excerpt)
-    ]
+    spans: dict = defaultdict(list)
+    async with db.stream(query.execution_options(yield_per=512)) as cursor:
+        async for row in cursor:
+            if compound.topic_matches(plan.topic, row.excerpt):
+                spans[row.revision_id].append(row)
+    return spans
 
 
 @tracked
@@ -187,12 +203,21 @@ def ranked(rows, facets, limit, *, use_reranker=True):
     return result
 
 
-async def eligible_sources(db, user, candidates):
+async def eligible_pages(db, user, candidates):
     for page in batched(await db.execute(candidates), 512):
         approved = await approved_purposes(db, user, [source.id for source in page])
-        for source in page:
-            if {"voice", "face"} <= approved.get(source.id, set()):
-                yield source
+        eligible = (s for s in page if {"voice", "face"} <= approved.get(s.id, set()))
+        for group in batched(eligible, 128):
+            yield group
+
+
+async def aligned_sources(db, user, candidates, generation, plan, language):
+    async for group in eligible_pages(db, user, candidates):
+        revisions = tuple(s.id for s in group)
+        spans = await aligned(db, user, revisions, generation, plan, language)
+        for source in group:
+            if source.id in spans:
+                yield source, spans[source.id]
 
 
 @tracked
@@ -217,10 +242,9 @@ async def retrieve(
     if not generation:
         missing.add("empty")
     if not missing:
-        async for source in eligible_sources(db, user, candidates):
-            spans = await aligned(db, user, source, generation, plan, language)
-            if not spans:
-                continue
+        async for source, spans in aligned_sources(
+            db, user, candidates, generation, plan, language
+        ):
             if vectors is None:
                 try:
                     vectors = await rank(

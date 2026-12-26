@@ -47,7 +47,7 @@ import {
 // Use durations already listed by Search. Opening a preview always checks
 // playback access and the current media duration again.
 export const ClipCatalog = createContext<{
-  recordings?: { id: string; duration_ms: number }[];
+  recordings?: { id: string; duration_ms: number | null }[];
   context: Context;
 } | null>(null);
 

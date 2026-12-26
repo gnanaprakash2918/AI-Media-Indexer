@@ -641,7 +641,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 35.985
+          "seconds": 94.485
         },
         {
           "command": [
@@ -651,7 +651,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 5.469
+          "seconds": 2.375
         }
       ],
       "blocked_by": [
@@ -666,7 +666,7 @@
         "Sparse ranking scans the approved projection. High concurrency, independent relevance and refusal labels, nuanced conflicts and large end-to-end catalog performance remain open.",
         "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open."
       ],
-      "revision_or_diff_id": "afa8a27e00b418bc8c484416382745e961fb757fee1d70b93a59959263357019",
+      "revision_or_diff_id": "7818d618bb56a2237c13a0ffc9a43f5eded21c2d44732af9cd8e5199c45e3163",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

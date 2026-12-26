@@ -1266,6 +1266,41 @@ export interface components {
             /** Strategy */
             strategy: string;
         };
+        /** AgentSearchResult */
+        AgentSearchResult: {
+            agent: components["schemas"]["AgentResult"];
+            answer: components["schemas"]["ExtractAnswer"] | null;
+            /** Citations */
+            citations: components["schemas"]["CaptionCitation"][];
+            coverage?: components["schemas"]["SearchCoverage"] | null;
+            /** Epoch */
+            epoch: string;
+            /** Items */
+            items: components["schemas"]["CaptionHit"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "agent";
+            /** Mode */
+            mode?: ("fast" | "accurate" | "exhaustive") | null;
+            /** Nearby */
+            nearby?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Snapshot */
+            snapshot?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "complete" | "partial" | "insufficient_evidence" | "unavailable";
+        };
         /** AgentStep */
         AgentStep: {
             /** Count */
@@ -1351,6 +1386,202 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** Bounds */
+        Bounds: {
+            /** End Ms */
+            end_ms: number;
+            /** Start Ms */
+            start_ms: number;
+        };
+        /** CaptionBatch */
+        CaptionBatch: {
+            /** Items */
+            items: components["schemas"]["CaptionPreview"][];
+        };
+        /** CaptionCitation */
+        CaptionCitation: {
+            /** Channel */
+            channel: string;
+            /**
+             * Generation Id
+             * Format: uuid
+             */
+            generation_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Method */
+            method: string;
+            /** Observation Ids */
+            observation_ids: string[];
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            span: components["schemas"]["Bounds"];
+            /** Uncertainty Ms */
+            uncertainty_ms: components["schemas"]["Uncertainty"] | components["schemas"]["EstimatedTiming"] | components["schemas"]["UnknownTiming"];
+            /**
+             * Verification State
+             * @enum {string}
+             */
+            verification_state: "reviewed_edit" | "automatic_transcript" | "supplied_text";
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
+        /** CaptionHit */
+        CaptionHit: {
+            /** Channel */
+            channel: string;
+            /** Citation Ids */
+            citation_ids: string[];
+            /** Edited */
+            edited: boolean;
+            /** End Ms */
+            end_ms: number;
+            /** Excerpt */
+            excerpt: string;
+            explanation: components["schemas"]["Explanation"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Language */
+            language: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Score */
+            score: number;
+            /**
+             * Segment Id
+             * Format: uuid
+             */
+            segment_id: string;
+            /** Start Ms */
+            start_ms: number;
+            /**
+             * Timing Level
+             * @constant
+             */
+            timing_level: "cue";
+            /** Title */
+            title: string;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
+        /** CaptionPreview */
+        CaptionPreview: {
+            /** End Ms */
+            end_ms: number;
+            /** Excerpt */
+            excerpt: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Start Ms */
+            start_ms: number;
+            /** Title */
+            title: string;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
+        /** CaptionsEvent */
+        CaptionsEvent: {
+            data: components["schemas"]["CaptionBatch"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "captions";
+        };
+        /** CatalogName */
+        CatalogName: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** CatalogPage */
+        CatalogPage: {
+            /** Epoch */
+            epoch: string;
+            /** Items */
+            items: components["schemas"]["CatalogVideo"][] | components["schemas"]["CatalogSummary"][] | components["schemas"]["CatalogName"][];
+            /** Next Cursor */
+            next_cursor: null;
+            /** Snapshot */
+            snapshot: string | null;
+        };
+        /** CatalogSummary */
+        CatalogSummary: {
+            /** Cue Count */
+            cue_count: number;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Frame Count */
+            frame_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Preview Asset Id */
+            preview_asset_id: string | null;
+            /** Title */
+            title: string;
+        };
+        /** CatalogVideo */
+        CatalogVideo: {
+            /** Can Reindex */
+            can_reindex: boolean;
+            /** Clip Count */
+            clip_count: number | null;
+            /** Cue Count */
+            cue_count: number;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Frame Count */
+            frame_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Preview Asset Id */
+            preview_asset_id: string | null;
+            /** Resumable */
+            resumable: components["schemas"]["ResumableJob"][];
+            /** Title */
+            title: string;
+        };
+        /** Claim */
+        Claim: {
+            /** Citation Ids */
+            citation_ids: string[];
+            /** Text */
+            text: string;
+        };
         /** Complete */
         Complete: {
             /** Digests */
@@ -1386,6 +1617,23 @@ export interface components {
             /** Video Id */
             video_id?: string | null;
         };
+        /** ErrorEvent */
+        ErrorEvent: {
+            data: components["schemas"]["SearchFailure"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "error";
+        };
+        /** EstimatedTiming */
+        EstimatedTiming: {
+            /**
+             * Timing
+             * @constant
+             */
+            timing: "estimated";
+        };
         /** Explanation */
         Explanation: {
             /** Confidence */
@@ -1406,6 +1654,18 @@ export interface components {
             signals: components["schemas"]["Signal"][];
             /** Votes */
             votes: components["schemas"]["RankVote"][];
+        };
+        /** ExtractAnswer */
+        ExtractAnswer: {
+            /** Claims */
+            claims: components["schemas"]["Claim"][];
+            /** Limitations */
+            limitations: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "supported" | "insufficient";
         };
         /** Filters */
         Filters: {
@@ -1487,6 +1747,125 @@ export interface components {
             role: string;
             /** Title */
             title: string;
+        };
+        /** MeasuredClip */
+        MeasuredClip: {
+            /** Duration Ms */
+            duration_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Number */
+            number: number;
+            /** Start Ms */
+            start_ms: number;
+            /** Title */
+            title: string;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
+        /** MeasuredSearchResult */
+        MeasuredSearchResult: {
+            answer: components["schemas"]["ExtractAnswer"] | null;
+            /** Citations */
+            citations: components["schemas"]["CaptionCitation"][];
+            coverage?: components["schemas"]["SearchCoverage"] | null;
+            /** Epoch */
+            epoch: string;
+            /** Items */
+            items: components["schemas"]["CaptionHit"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "measure";
+            measure: components["schemas"]["Measurement"];
+            /** Mode */
+            mode?: ("fast" | "accurate" | "exhaustive") | null;
+            /** Nearby */
+            nearby?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Snapshot */
+            snapshot?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "complete" | "partial" | "insufficient_evidence" | "unavailable";
+        };
+        /** Measurement */
+        Measurement: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "subtitle" | "ocr" | "face" | "voice" | "mask" | "object" | "sound";
+            /** Clips */
+            clips: components["schemas"]["MeasuredClip"][];
+            /** Count */
+            count: number | null;
+            /** Matched Recordings */
+            matched_recordings: number;
+            /** More */
+            more: boolean;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "count" | "duration" | "first" | "last" | "all";
+            /** Recordings */
+            recordings: number;
+            /** Text */
+            text: string;
+            /** Total Ms */
+            total_ms: number | null;
+        };
+        /** MediaSearchResult */
+        MediaSearchResult: {
+            answer: components["schemas"]["ExtractAnswer"] | null;
+            /** Citations */
+            citations: components["schemas"]["CaptionCitation"][];
+            coverage?: components["schemas"]["SearchCoverage"] | null;
+            /** Epoch */
+            epoch: string;
+            /** Items */
+            items: components["schemas"]["CaptionHit"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "media";
+            /** Mode */
+            mode?: ("fast" | "accurate" | "exhaustive") | null;
+            named_clips?: components["schemas"]["TrackMatches"] | null;
+            /** Nearby */
+            nearby?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Next Cursor */
+            next_cursor: string | null;
+            overlap_clips?: components["schemas"]["TrackMatches"] | null;
+            retrieval?: components["schemas"]["RankedMedia"] | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Snapshot */
+            snapshot?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "complete" | "partial" | "insufficient_evidence" | "unavailable";
         };
         /** Member */
         Member: {
@@ -1575,6 +1954,15 @@ export interface components {
              */
             track_id: string;
         };
+        /** ProgressEvent */
+        ProgressEvent: {
+            data: components["schemas"]["SearchStep"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "progress";
+        };
         /** Prompt */
         Prompt: {
             /** At Ms */
@@ -1639,6 +2027,28 @@ export interface components {
             source: string;
             /** Weight */
             weight?: number;
+        };
+        /** RankedMedia */
+        RankedMedia: {
+            /** Has More */
+            has_more?: boolean | null;
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** Missing */
+            missing: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** RankingEvent */
+        RankingEvent: {
+            data: components["schemas"]["MediaSearchResult"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "ranking";
         };
         /** Reindex */
         Reindex: {
@@ -1722,6 +2132,32 @@ export interface components {
             /** Weakest Rank */
             weakest_rank?: number;
         };
+        /** ResultEvent */
+        ResultEvent: {
+            data: components["schemas"]["SearchResult"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "result";
+        };
+        /** ResumableJob */
+        ResumableJob: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Stage */
+            stage: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "paused" | "failed" | "interrupted";
+        };
         /** Review */
         Review: {
             /**
@@ -1751,6 +2187,12 @@ export interface components {
         };
         /** Search */
         Search: {
+            /**
+             * Bulk
+             * @description Expand continuation pages for Load all.
+             * @default false
+             */
+            bulk: boolean;
             /** Cursor */
             cursor?: string | null;
             /**
@@ -1788,6 +2230,28 @@ export interface components {
              * @default true
              */
             rerank: boolean;
+        };
+        /** SearchCoverage */
+        SearchCoverage: {
+            /** Complete For Indexed Scope */
+            complete_for_indexed_scope: boolean;
+            /** Matching Cues */
+            matching_cues?: number | null;
+        };
+        SearchEvent: components["schemas"]["ProgressEvent"] | components["schemas"]["CaptionsEvent"] | components["schemas"]["RankingEvent"] | components["schemas"]["ResultEvent"] | components["schemas"]["ErrorEvent"];
+        /** SearchFailure */
+        SearchFailure: {
+            /** Status */
+            status: number;
+        };
+        /** SearchResult */
+        SearchResult: components["schemas"]["MediaSearchResult"] | components["schemas"]["MeasuredSearchResult"] | components["schemas"]["TrackSearchResult"] | components["schemas"]["AgentSearchResult"];
+        /** SearchStep */
+        SearchStep: {
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Stage */
+            stage: string;
         };
         /** Segment */
         Segment: {
@@ -1907,6 +2371,70 @@ export interface components {
             /** Start Ms */
             start_ms: number;
         };
+        /** TrackMatches */
+        TrackMatches: {
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** More */
+            more: boolean;
+        };
+        /** TrackSearchResult */
+        TrackSearchResult: {
+            answer: components["schemas"]["ExtractAnswer"] | null;
+            /** Citations */
+            citations: components["schemas"]["CaptionCitation"][];
+            coverage?: components["schemas"]["SearchCoverage"] | null;
+            /** Epoch */
+            epoch: string;
+            /** Items */
+            items: components["schemas"]["CaptionHit"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tracks";
+            /** Mode */
+            mode?: ("fast" | "accurate" | "exhaustive") | null;
+            /** Nearby */
+            nearby?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Snapshot */
+            snapshot?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "complete" | "partial" | "insufficient_evidence" | "unavailable";
+            /** Track Kind */
+            track_kind: string;
+            tracks: components["schemas"]["TrackMatches"];
+        };
+        /** Uncertainty */
+        Uncertainty: {
+            /** End */
+            end: [
+                number,
+                number
+            ];
+            /** Start */
+            start: [
+                number,
+                number
+            ];
+        };
+        /**
+         * UnknownTiming
+         * @description Older observations may have no timing estimate.
+         */
+        UnknownTiming: Record<string, never>;
         /** Upload */
         Upload: {
             /** Display Name */
@@ -2668,7 +3196,8 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SearchResult"];
+                    "text/event-stream": string;
                 };
             };
             /** @description Validation Error */
@@ -3256,7 +3785,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CatalogPage"];
                 };
             };
             /** @description Validation Error */

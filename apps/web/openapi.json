@@ -26,6 +26,7 @@
         "type": "object"
       },
       "AgentAnswer": {
+        "additionalProperties": false,
         "properties": {
           "citation": {
             "title": "Citation",
@@ -53,6 +54,7 @@
         "type": "object"
       },
       "AgentHit": {
+        "additionalProperties": false,
         "properties": {
           "channel": {
             "title": "Channel",
@@ -175,6 +177,7 @@
         "type": "object"
       },
       "AgentResult": {
+        "additionalProperties": false,
         "properties": {
           "alternatives": {
             "items": {
@@ -239,7 +242,129 @@
         "title": "AgentResult",
         "type": "object"
       },
+      "AgentSearchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentResult"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionHit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "agent",
+            "title": "Kind",
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fast",
+                  "accurate",
+                  "exhaustive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "nearby": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearby"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "partial",
+              "insufficient_evidence",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "epoch",
+          "run_id",
+          "items",
+          "citations",
+          "answer",
+          "kind",
+          "agent"
+        ],
+        "title": "AgentSearchResult",
+        "type": "object"
+      },
       "AgentStep": {
+        "additionalProperties": false,
         "properties": {
           "count": {
             "title": "Count",
@@ -441,6 +566,509 @@
         "title": "BoundaryChange",
         "type": "object"
       },
+      "Bounds": {
+        "additionalProperties": false,
+        "properties": {
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "Bounds",
+        "type": "object"
+      },
+      "CaptionBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionPreview"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CaptionBatch",
+        "type": "object"
+      },
+      "CaptionCitation": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "generation_id": {
+            "format": "uuid",
+            "title": "Generation Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "observation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Observation Ids",
+            "type": "array"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "span": {
+            "$ref": "#/components/schemas/Bounds"
+          },
+          "uncertainty_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uncertainty"
+              },
+              {
+                "$ref": "#/components/schemas/EstimatedTiming"
+              },
+              {
+                "$ref": "#/components/schemas/UnknownTiming"
+              }
+            ],
+            "title": "Uncertainty Ms"
+          },
+          "verification_state": {
+            "enum": [
+              "reviewed_edit",
+              "automatic_transcript",
+              "supplied_text"
+            ],
+            "title": "Verification State",
+            "type": "string"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "video_id",
+          "revision_id",
+          "generation_id",
+          "observation_ids",
+          "span",
+          "uncertainty_ms",
+          "method",
+          "channel",
+          "verification_state"
+        ],
+        "title": "CaptionCitation",
+        "type": "object"
+      },
+      "CaptionHit": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "citation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Citation Ids",
+            "type": "array"
+          },
+          "edited": {
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "segment_id": {
+            "format": "uuid",
+            "title": "Segment Id",
+            "type": "string"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "timing_level": {
+            "const": "cue",
+            "title": "Timing Level",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms",
+          "id",
+          "title",
+          "video_id",
+          "excerpt",
+          "revision_id",
+          "segment_id",
+          "edited",
+          "language",
+          "channel",
+          "score",
+          "explanation",
+          "timing_level",
+          "citation_ids"
+        ],
+        "title": "CaptionHit",
+        "type": "object"
+      },
+      "CaptionPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms",
+          "id",
+          "title",
+          "video_id",
+          "excerpt"
+        ],
+        "title": "CaptionPreview",
+        "type": "object"
+      },
+      "CaptionsEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CaptionBatch"
+          },
+          "event": {
+            "const": "captions",
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "data"
+        ],
+        "title": "CaptionsEvent",
+        "type": "object"
+      },
+      "CatalogName": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "CatalogName",
+        "type": "object"
+      },
+      "CatalogPage": {
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CatalogVideo"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CatalogSummary"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CatalogName"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Items"
+          },
+          "next_cursor": {
+            "title": "Next Cursor",
+            "type": "null"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          }
+        },
+        "required": [
+          "items",
+          "snapshot",
+          "next_cursor",
+          "epoch"
+        ],
+        "title": "CatalogPage",
+        "type": "object"
+      },
+      "CatalogSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "cue_count": {
+            "title": "Cue Count",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "frame_count": {
+            "title": "Frame Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "preview_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Asset Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "duration_ms",
+          "frame_count",
+          "cue_count",
+          "preview_asset_id"
+        ],
+        "title": "CatalogSummary",
+        "type": "object"
+      },
+      "CatalogVideo": {
+        "additionalProperties": false,
+        "properties": {
+          "can_reindex": {
+            "title": "Can Reindex",
+            "type": "boolean"
+          },
+          "clip_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clip Count"
+          },
+          "cue_count": {
+            "title": "Cue Count",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "frame_count": {
+            "title": "Frame Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "preview_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Asset Id"
+          },
+          "resumable": {
+            "items": {
+              "$ref": "#/components/schemas/ResumableJob"
+            },
+            "title": "Resumable",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "duration_ms",
+          "frame_count",
+          "cue_count",
+          "preview_asset_id",
+          "clip_count",
+          "can_reindex",
+          "resumable"
+        ],
+        "title": "CatalogVideo",
+        "type": "object"
+      },
+      "Claim": {
+        "additionalProperties": false,
+        "properties": {
+          "citation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Citation Ids",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "citation_ids"
+        ],
+        "title": "Claim",
+        "type": "object"
+      },
       "Complete": {
         "properties": {
           "digests": {
@@ -520,7 +1148,42 @@
         "title": "Definition",
         "type": "object"
       },
+      "ErrorEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SearchFailure"
+          },
+          "event": {
+            "const": "error",
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "data"
+        ],
+        "title": "ErrorEvent",
+        "type": "object"
+      },
+      "EstimatedTiming": {
+        "additionalProperties": false,
+        "properties": {
+          "timing": {
+            "const": "estimated",
+            "title": "Timing",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timing"
+        ],
+        "title": "EstimatedTiming",
+        "type": "object"
+      },
       "Explanation": {
+        "additionalProperties": false,
         "properties": {
           "confidence": {
             "title": "Confidence",
@@ -575,6 +1238,40 @@
           "votes"
         ],
         "title": "Explanation",
+        "type": "object"
+      },
+      "ExtractAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "supported",
+              "insufficient"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "claims",
+          "limitations"
+        ],
+        "title": "ExtractAnswer",
         "type": "object"
       },
       "Filters": {
@@ -817,6 +1514,413 @@
         "title": "Library",
         "type": "object"
       },
+      "MeasuredClip": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms",
+          "number",
+          "video_id",
+          "title",
+          "duration_ms"
+        ],
+        "title": "MeasuredClip",
+        "type": "object"
+      },
+      "MeasuredSearchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionHit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "measure",
+            "title": "Kind",
+            "type": "string"
+          },
+          "measure": {
+            "$ref": "#/components/schemas/Measurement"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fast",
+                  "accurate",
+                  "exhaustive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "nearby": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearby"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "partial",
+              "insufficient_evidence",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "epoch",
+          "run_id",
+          "items",
+          "citations",
+          "answer",
+          "kind",
+          "measure"
+        ],
+        "title": "MeasuredSearchResult",
+        "type": "object"
+      },
+      "Measurement": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "subtitle",
+              "ocr",
+              "face",
+              "voice",
+              "mask",
+              "object",
+              "sound"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "clips": {
+            "items": {
+              "$ref": "#/components/schemas/MeasuredClip"
+            },
+            "title": "Clips",
+            "type": "array"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "matched_recordings": {
+            "title": "Matched Recordings",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "operation": {
+            "enum": [
+              "count",
+              "duration",
+              "first",
+              "last",
+              "all"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "total_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Ms"
+          }
+        },
+        "required": [
+          "operation",
+          "text",
+          "channel",
+          "count",
+          "total_ms",
+          "recordings",
+          "matched_recordings",
+          "clips",
+          "more"
+        ],
+        "title": "Measurement",
+        "type": "object"
+      },
+      "MediaSearchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionHit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "media",
+            "title": "Kind",
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fast",
+                  "accurate",
+                  "exhaustive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "named_clips": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackMatches"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nearby": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearby"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "overlap_clips": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackMatches"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retrieval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RankedMedia"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "partial",
+              "insufficient_evidence",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "epoch",
+          "run_id",
+          "items",
+          "citations",
+          "answer",
+          "kind",
+          "next_cursor"
+        ],
+        "title": "MediaSearchResult",
+        "type": "object"
+      },
       "Member": {
         "additionalProperties": false,
         "properties": {
@@ -1000,6 +2104,25 @@
         "title": "PreviewChoice",
         "type": "object"
       },
+      "ProgressEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SearchStep"
+          },
+          "event": {
+            "const": "progress",
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "data"
+        ],
+        "title": "ProgressEvent",
+        "type": "object"
+      },
       "Prompt": {
         "additionalProperties": false,
         "properties": {
@@ -1153,6 +2276,7 @@
         "type": "object"
       },
       "RankVote": {
+        "additionalProperties": false,
         "properties": {
           "rank": {
             "title": "Rank",
@@ -1172,6 +2296,62 @@
           "rank"
         ],
         "title": "RankVote",
+        "type": "object"
+      },
+      "RankedMedia": {
+        "additionalProperties": true,
+        "properties": {
+          "has_more": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has More"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "missing"
+        ],
+        "title": "RankedMedia",
+        "type": "object"
+      },
+      "RankingEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MediaSearchResult"
+          },
+          "event": {
+            "const": "ranking",
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "data"
+        ],
+        "title": "RankingEvent",
         "type": "object"
       },
       "Reindex": {
@@ -1319,6 +2499,7 @@
         "type": "object"
       },
       "Rerank": {
+        "additionalProperties": false,
         "properties": {
           "contributions": {
             "additionalProperties": {
@@ -1371,6 +2552,60 @@
           "score"
         ],
         "title": "Rerank",
+        "type": "object"
+      },
+      "ResultEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SearchResult"
+          },
+          "event": {
+            "const": "result",
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "data"
+        ],
+        "title": "ResultEvent",
+        "type": "object"
+      },
+      "ResumableJob": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "paused",
+              "failed",
+              "interrupted"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "revision",
+          "state"
+        ],
+        "title": "ResumableJob",
         "type": "object"
       },
       "Review": {
@@ -1451,6 +2686,12 @@
       "Search": {
         "additionalProperties": false,
         "properties": {
+          "bulk": {
+            "default": false,
+            "description": "Expand continuation pages for Load all.",
+            "title": "Bulk",
+            "type": "boolean"
+          },
           "cursor": {
             "anyOf": [
               {
@@ -1516,7 +2757,121 @@
         "title": "Search",
         "type": "object"
       },
+      "SearchCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "complete_for_indexed_scope": {
+            "title": "Complete For Indexed Scope",
+            "type": "boolean"
+          },
+          "matching_cues": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matching Cues"
+          }
+        },
+        "required": [
+          "complete_for_indexed_scope"
+        ],
+        "title": "SearchCoverage",
+        "type": "object"
+      },
+      "SearchEvent": {
+        "discriminator": {
+          "mapping": {
+            "captions": "#/components/schemas/CaptionsEvent",
+            "error": "#/components/schemas/ErrorEvent",
+            "progress": "#/components/schemas/ProgressEvent",
+            "ranking": "#/components/schemas/RankingEvent",
+            "result": "#/components/schemas/ResultEvent"
+          },
+          "propertyName": "event"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ProgressEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CaptionsEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RankingEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ResultEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorEvent"
+          }
+        ]
+      },
+      "SearchFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "SearchFailure",
+        "type": "object"
+      },
+      "SearchResult": {
+        "discriminator": {
+          "mapping": {
+            "agent": "#/components/schemas/AgentSearchResult",
+            "measure": "#/components/schemas/MeasuredSearchResult",
+            "media": "#/components/schemas/MediaSearchResult",
+            "tracks": "#/components/schemas/TrackSearchResult"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MediaSearchResult"
+          },
+          {
+            "$ref": "#/components/schemas/MeasuredSearchResult"
+          },
+          {
+            "$ref": "#/components/schemas/TrackSearchResult"
+          },
+          {
+            "$ref": "#/components/schemas/AgentSearchResult"
+          }
+        ],
+        "title": "SearchResult"
+      },
+      "SearchStep": {
+        "additionalProperties": false,
+        "properties": {
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "elapsed_ms"
+        ],
+        "title": "SearchStep",
+        "type": "object"
+      },
       "Segment": {
+        "additionalProperties": false,
         "properties": {
           "at": {
             "title": "At",
@@ -1652,6 +3007,7 @@
         "type": "object"
       },
       "Signal": {
+        "additionalProperties": false,
         "properties": {
           "at": {
             "title": "At",
@@ -1783,6 +3139,7 @@
         "type": "object"
       },
       "TrackContext": {
+        "additionalProperties": false,
         "properties": {
           "end_ms": {
             "title": "End Ms",
@@ -1813,6 +3170,201 @@
           "end_ms"
         ],
         "title": "TrackContext",
+        "type": "object"
+      },
+      "TrackMatches": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "title": "TrackMatches",
+        "type": "object"
+      },
+      "TrackSearchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionHit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "tracks",
+            "title": "Kind",
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fast",
+                  "accurate",
+                  "exhaustive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "nearby": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearby"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "partial",
+              "insufficient_evidence",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "track_kind": {
+            "title": "Track Kind",
+            "type": "string"
+          },
+          "tracks": {
+            "$ref": "#/components/schemas/TrackMatches"
+          }
+        },
+        "required": [
+          "state",
+          "epoch",
+          "run_id",
+          "items",
+          "citations",
+          "answer",
+          "kind",
+          "tracks",
+          "track_kind"
+        ],
+        "title": "TrackSearchResult",
+        "type": "object"
+      },
+      "Uncertainty": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "End",
+            "type": "array"
+          },
+          "start": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Start",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "Uncertainty",
+        "type": "object"
+      },
+      "UnknownTiming": {
+        "additionalProperties": false,
+        "description": "Older observations may have no timing estimate.",
+        "properties": {},
+        "title": "UnknownTiming",
         "type": "object"
       },
       "Upload": {
@@ -3041,7 +4593,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "description": "Server-sent events. Each parsed event and data pair follows SearchEvent.",
+                  "type": "string"
+                },
+                "x-event-schema": {
+                  "$ref": "#/components/schemas/SearchEvent"
+                }
               }
             },
             "description": "Successful Response"
@@ -3978,7 +5541,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPage"
+                }
               }
             },
             "description": "Successful Response"

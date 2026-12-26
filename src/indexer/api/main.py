@@ -39,6 +39,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     tracks,
     uploads,
 )
+from .routes.search_contracts import register_events
 from .routes.session import configure_oidc
 
 
@@ -113,6 +114,7 @@ def create_app() -> FastAPI:
             "unavailable": unavailable,
         }
 
+    register_events(app.openapi())
     return app
 
 
