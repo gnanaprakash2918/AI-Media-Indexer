@@ -7,6 +7,7 @@ import {
   Navigate,
   Routes,
   Route,
+  useLocation,
   useNavigate,
   useNavigationType,
 } from "react-router-dom";
@@ -110,6 +111,10 @@ export function Workspace({
   const [controller] = useState(() => new AbortController());
   const prefix = "/libraries/" + library.id;
   const root = "/l/" + library.id;
+  const { pathname } = useLocation();
+  // Dashboard and Search can transition directly within this access scope.
+  // Other screens reuse controls such as List view. Hide those while loading.
+  const boundary = pathname === root + "/search" ? root : pathname;
   const api = useMemo(
     () => client(prefix, controller.signal, session.csrf),
     [controller, prefix, session.csrf],
@@ -160,7 +165,7 @@ export function Workspace({
     };
   }, [controller, prefix, invalidate, recheck, library.epoch, changeKey]);
   const routes = (
-    <Suspense fallback={<p role="status">Loading workspace…</p>}>
+    <ViewHistory checking={checking}>
       <div className="work-pane" data-navigation={navigation}>
         <Routes>
           <Route
@@ -322,7 +327,7 @@ export function Workspace({
           />
         </Routes>
       </div>
-    </Suspense>
+    </ViewHistory>
   );
   return (
     <OpenTrackSearch.Provider
@@ -344,7 +349,12 @@ export function Workspace({
           jobs: library.actions.includes("import"),
         }}
       >
-        <ViewHistory checking={checking}>{routes}</ViewHistory>
+        <Suspense
+          key={boundary}
+          fallback={<p role="status">Loading workspace…</p>}
+        >
+          {routes}
+        </Suspense>
       </RecordingAccess.Provider>
     </OpenTrackSearch.Provider>
   );

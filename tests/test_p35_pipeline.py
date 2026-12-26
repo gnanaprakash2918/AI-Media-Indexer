@@ -183,3 +183,53 @@ async def test_bulk_search_reads_latest_edits_once(search_catalog):
     assert len(queries) == 9
     assert all(sql.count("FROM corrections") == 1 for sql in queries)
     assert "cue_vectors" not in queries[-1]
+
+
+def test_profile_separates_memory_and_checks_every_replay():
+    import tracemalloc
+
+    from tools.profile import measure
+
+    tracing = []
+
+    def workload():
+        tracing.append(tracemalloc.is_tracing())
+        return [{"id": 1, "score": 0.875}]
+
+    result = measure(workload, 3)
+    assert tracing == [False] * 4 + [True]
+    assert len(result["milliseconds"]) == 3
+    assert result["peak_python_bytes"] > 0
+    assert result["output_bytes"] > 0
+    assert len(result["sha256"]) == 64
+    for changed in (1, 4):
+        outcomes = iter([[i == changed] for i in range(5)])
+        with pytest.raises(ValueError, match="changed"):
+            measure(outcomes.__next__, 3)
+        assert not tracemalloc.is_tracing()
+
+
+def test_flamegraph_filters_imports_and_preserves_shared_stack_counts():
+    from xml.etree import ElementTree
+
+    from tools.flamegraph import render, summarize
+    from tools.release import allowed
+
+    stacks = summarize(
+        [
+            "main (private);import (private) 100",
+            (
+                "main (private);replay (tools/profile.py);workloads.<locals>.chapters (tools/profile.py);"
+                "samples (indexer/media/boundaries.py) 17"
+            ),
+            "main (private);replay (tools\\profile.py);workloads.<locals>.chapters (private) 3",
+        ]
+    )
+    assert stacks[()] == stacks[("chapters",)] == 20
+    assert stacks["chapters", "samples"] == 17
+    svg = render(stacks, stacks)
+    assert "private" not in svg and "85.0%" in svg
+    assert ElementTree.fromstring(svg).findtext("{*}desc")
+    assert allowed("docs/performance.svg")
+    with pytest.raises(ValueError, match="replay"):
+        summarize(["main (private) 1"])

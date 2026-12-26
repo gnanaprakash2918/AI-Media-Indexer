@@ -28,6 +28,7 @@ ROOT_FILES = {
     "docs/system-map.pdf",
     "docs/architecture.svg",
     "docs/indexing-benchmark.svg",
+    "docs/performance.svg",
     "docs/branch-features.csv",
     "docs/branch-heads.json",
     "docs/branch-routes.csv",

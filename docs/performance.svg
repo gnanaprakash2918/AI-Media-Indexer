@@ -1,0 +1,299 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 846" role="img" aria-labelledby="title desc">
+<title id="title">Media indexer CPU flame graphs</title>
+<desc id="desc">Before and after on the same synthetic workloads. Read from the bottom up. Width is the share of samples within each run, including callees.</desc>
+<style>text{font:16px sans-serif;fill:#162f42}.heading{font:bold 24px sans-serif}.name{font:14px monospace}g:hover rect{stroke:#162f42;stroke-width:2}</style>
+<rect width="100%" height="100%" fill="#fafbfc"/>
+<text class="heading" x="40" y="45">Media indexer  /  CPU flame graphs</text>
+<text x="40" y="77">Read from the bottom up. Width shows the share of each run, including calls above it. Hover over a block for its full stack.</text>
+<text class="heading" x="40" y="127">Before  /  4,865 samples</text>
+<g><title>chapters · 1126 samples · 23.1%</title><rect x="40.00" y="372" width="277.74" height="24" fill="#f19464" stroke="white"/>
+<text class="name" x="46.00" y="389">chapters</text>
+</g>
+<g><title>chapters → hierarchy · 1124 samples · 23.1%</title><rect x="40.00" y="347" width="277.25" height="24" fill="#f5b767" stroke="white"/>
+<text class="name" x="46.00" y="364">hierarchy</text>
+</g>
+<g><title>chapters → hierarchy → chapter · 113 samples · 2.3%</title><rect x="40.00" y="322" width="27.87" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → chapter → part · 99 samples · 2.0%</title><rect x="40.00" y="297" width="24.42" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → chapter → part → uuid5 · 90 samples · 1.8%</title><rect x="40.00" y="272" width="22.20" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → chapter → part → uuid5 → UUID.__init__ · 26 samples · 0.5%</title><rect x="40.00" y="247" width="6.41" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → chapter → part → uuid5 → UUID.bytes · 2 samples · 0.0%</title><rect x="46.41" y="247" width="0.49" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events · 1006 samples · 20.7%</title><rect x="67.87" y="322" width="248.14" height="24" fill="#f9cf8e" stroke="white"/>
+<text class="name" x="73.87" y="339">events</text>
+</g>
+<g><title>chapters → hierarchy → events → __init__ · 12 samples · 0.2%</title><rect x="67.87" y="297" width="2.96" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → keyframes · 19 samples · 0.4%</title><rect x="70.83" y="297" width="4.69" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples · 956 samples · 19.7%</title><rect x="75.52" y="297" width="235.81" height="24" fill="#f19464" stroke="white"/>
+<text class="name" x="81.52" y="314">samples</text>
+</g>
+<g><title>chapters → hierarchy → events → samples → &lt;genexpr&gt; · 2 samples · 0.0%</title><rect x="75.52" y="272" width="0.49" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → median · 767 samples · 15.8%</title><rect x="76.01" y="272" width="189.19" height="24" fill="#f5b767" stroke="white"/>
+<text class="name" x="82.01" y="289">median</text>
+</g>
+<g><title>chapters → hierarchy → events → samples → median → &lt;genexpr&gt; · 275 samples · 5.7%</title><rect x="76.01" y="247" width="67.83" height="24" fill="#f9cf8e" stroke="white"/>
+<text class="name" x="82.01" y="264">&lt;gene…</text>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack · 77 samples · 1.6%</title><rect x="265.20" y="272" width="18.99" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → _all · 1 sample · 0.0%</title><rect x="265.20" y="247" width="0.25" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose · 41 samples · 0.8%</title><rect x="265.45" y="247" width="10.11" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → all · 2 samples · 0.0%</title><rect x="265.45" y="222" width="0.49" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → all → _wrapreduction_any_all · 2 samples · 0.0%</title><rect x="265.45" y="197" width="0.49" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose · 38 samples · 0.8%</title><rect x="265.94" y="222" width="9.37" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → &lt;genexpr&gt; · 2 samples · 0.0%</title><rect x="265.94" y="197" width="0.49" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → all · 9 samples · 0.2%</title><rect x="266.43" y="197" width="2.22" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → all → _wrapreduction_any_all · 7 samples · 0.1%</title><rect x="266.43" y="172" width="1.73" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → all → _wrapreduction_any_all → _all · 1 sample · 0.0%</title><rect x="266.43" y="147" width="0.25" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → errstate.__enter__ · 3 samples · 0.1%</title><rect x="268.65" y="197" width="0.74" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → norm · 17 samples · 0.3%</title><rect x="275.56" y="247" width="4.19" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>dense_evaluation · 1885 samples · 38.7%</title><rect x="317.74" y="372" width="464.95" height="24" fill="#f19464" stroke="white"/>
+<text class="name" x="323.74" y="389">dense_evaluation</text>
+</g>
+<g><title>dense_evaluation → measure · 1883 samples · 38.7%</title><rect x="317.74" y="347" width="464.46" height="24" fill="#f5b767" stroke="white"/>
+<text class="name" x="323.74" y="364">measure</text>
+</g>
+<g><title>dense_evaluation → measure → assign · 1834 samples · 37.7%</title><rect x="317.74" y="322" width="452.37" height="24" fill="#f9cf8e" stroke="white"/>
+<text class="name" x="323.74" y="339">assign</text>
+</g>
+<g><title>dense_evaluation → measure → candidates · 47 samples · 1.0%</title><rect x="770.11" y="322" width="11.59" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>dense_evaluation → measure → candidates → &lt;lambda&gt; · 1 sample · 0.0%</title><rect x="770.11" y="297" width="0.25" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>dense_evaluation → measure → span · 1 sample · 0.0%</title><rect x="781.71" y="322" width="0.25" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>isolated_events · 890 samples · 18.3%</title><rect x="782.69" y="372" width="219.53" height="24" fill="#f19464" stroke="white"/>
+<text class="name" x="788.69" y="389">isolated_events</text>
+</g>
+<g><title>isolated_events → supported · 890 samples · 18.3%</title><rect x="782.69" y="347" width="219.53" height="24" fill="#f5b767" stroke="white"/>
+<text class="name" x="788.69" y="364">supported</text>
+</g>
+<g><title>isolated_events → supported → &lt;lambda&gt; · 18 samples · 0.4%</title><rect x="782.69" y="322" width="4.44" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>isolated_events → supported → add_signal · 6 samples · 0.1%</title><rect x="787.13" y="322" width="1.48" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>named_page · 15 samples · 0.3%</title><rect x="1002.22" y="372" width="3.70" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>named_page → combine · 15 samples · 0.3%</title><rect x="1002.22" y="347" width="3.70" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>named_page → combine → combined_basis · 1 sample · 0.0%</title><rect x="1002.22" y="322" width="0.25" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>named_page → combine → diverse · 1 sample · 0.0%</title><rect x="1002.47" y="322" width="0.25" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>named_page → combine → named_moments · 11 samples · 0.2%</title><rect x="1002.71" y="322" width="2.71" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>named_page → combine → named_moments → windows · 8 samples · 0.2%</title><rect x="1002.71" y="297" width="1.97" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>named_page → combine → named_moments → windows → spans · 6 samples · 0.1%</title><rect x="1002.71" y="272" width="1.48" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>named_page → combine → named_moments → windows → tokens · 2 samples · 0.0%</title><rect x="1004.19" y="272" width="0.49" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>named_page → combine → named_moments → windows → tokens → findall · 1 sample · 0.0%</title><rect x="1004.19" y="247" width="0.25" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>named_page → combine → rrf · 1 sample · 0.0%</title><rect x="1005.43" y="322" width="0.25" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>named_page → combine → rrf → top · 1 sample · 0.0%</title><rect x="1005.43" y="297" width="0.25" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>named_page → combine → rrf → top → nsmallest · 1 sample · 0.0%</title><rect x="1005.43" y="272" width="0.25" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>named_windows · 863 samples · 17.7%</title><rect x="1005.92" y="372" width="212.87" height="24" fill="#f19464" stroke="white"/>
+<text class="name" x="1011.92" y="389">named_windows</text>
+</g>
+<g><title>named_windows → windows · 862 samples · 17.7%</title><rect x="1005.92" y="347" width="212.62" height="24" fill="#f5b767" stroke="white"/>
+<text class="name" x="1011.92" y="364">windows</text>
+</g>
+<g><title>named_windows → windows → spans · 468 samples · 9.6%</title><rect x="1005.92" y="322" width="115.44" height="24" fill="#f9cf8e" stroke="white"/>
+<text class="name" x="1011.92" y="339">spans</text>
+</g>
+<g><title>named_windows → windows → tokens · 2 samples · 0.0%</title><rect x="1121.36" y="322" width="0.49" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>sparse_evaluation · 84 samples · 1.7%</title><rect x="1218.79" y="372" width="20.72" height="24" fill="#f19464" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure · 84 samples · 1.7%</title><rect x="1218.79" y="347" width="20.72" height="24" fill="#f5b767" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → &lt;genexpr&gt; · 5 samples · 0.1%</title><rect x="1218.79" y="322" width="1.23" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → assign · 46 samples · 0.9%</title><rect x="1220.02" y="322" width="11.35" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → candidates · 16 samples · 0.3%</title><rect x="1231.37" y="322" width="3.95" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → span · 7 samples · 0.1%</title><rect x="1235.31" y="322" width="1.73" height="24" fill="#f9cf8e" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → span → &lt;genexpr&gt; · 3 samples · 0.1%</title><rect x="1235.31" y="297" width="0.74" height="24" fill="#f19464" stroke="white"/>
+</g>
+<text class="heading" x="40" y="477">After  /  530 samples</text>
+<g><title>chapters · 245 samples · 46.2%</title><rect x="40.00" y="722" width="554.72" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="46.00" y="739">chapters</text>
+</g>
+<g><title>chapters → hierarchy · 244 samples · 46.0%</title><rect x="40.00" y="697" width="552.45" height="24" fill="#80d3c8" stroke="white"/>
+<text class="name" x="46.00" y="714">hierarchy</text>
+</g>
+<g><title>chapters → hierarchy → chapter · 115 samples · 21.7%</title><rect x="40.00" y="672" width="260.38" height="24" fill="#afe5da" stroke="white"/>
+<text class="name" x="46.00" y="689">chapter</text>
+</g>
+<g><title>chapters → hierarchy → chapter → part · 112 samples · 21.1%</title><rect x="40.00" y="647" width="253.58" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="46.00" y="664">part</text>
+</g>
+<g><title>chapters → hierarchy → chapter → part → uuid5 · 97 samples · 18.3%</title><rect x="40.00" y="622" width="219.62" height="24" fill="#80d3c8" stroke="white"/>
+<text class="name" x="46.00" y="639">uuid5</text>
+</g>
+<g><title>chapters → hierarchy → chapter → part → uuid5 → UUID.__init__ · 42 samples · 7.9%</title><rect x="40.00" y="597" width="95.09" height="24" fill="#afe5da" stroke="white"/>
+<text class="name" x="46.00" y="614">UUID.__i…</text>
+</g>
+<g><title>chapters → hierarchy → chapter → part → uuid5 → UUID.bytes · 2 samples · 0.4%</title><rect x="135.09" y="597" width="4.53" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events · 124 samples · 23.4%</title><rect x="300.38" y="672" width="280.75" height="24" fill="#afe5da" stroke="white"/>
+<text class="name" x="306.38" y="689">events</text>
+</g>
+<g><title>chapters → hierarchy → events → __init__ · 6 samples · 1.1%</title><rect x="300.38" y="647" width="13.58" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → keyframes · 17 samples · 3.2%</title><rect x="313.96" y="647" width="38.49" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → keyframes → &lt;lambda&gt; · 2 samples · 0.4%</title><rect x="313.96" y="622" width="4.53" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples · 92 samples · 17.4%</title><rect x="352.45" y="647" width="208.30" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="358.45" y="664">samples</text>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack · 52 samples · 9.8%</title><rect x="352.45" y="622" width="117.74" height="24" fill="#80d3c8" stroke="white"/>
+<text class="name" x="358.45" y="639">unpack</text>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → _all · 2 samples · 0.4%</title><rect x="352.45" y="597" width="4.53" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose · 33 samples · 6.2%</title><rect x="356.98" y="597" width="74.72" height="24" fill="#afe5da" stroke="white"/>
+<text class="name" x="362.98" y="614">allclo…</text>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → all · 1 sample · 0.2%</title><rect x="356.98" y="572" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → all → _wrapreduction_any_all · 1 sample · 0.2%</title><rect x="356.98" y="547" width="2.26" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose · 29 samples · 5.5%</title><rect x="359.25" y="572" width="65.66" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="365.25" y="589">isclo…</text>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → &lt;genexpr&gt; · 3 samples · 0.6%</title><rect x="359.25" y="547" width="6.79" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → _all_dispatcher · 1 sample · 0.2%</title><rect x="366.04" y="547" width="2.26" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → all · 7 samples · 1.3%</title><rect x="368.30" y="547" width="15.85" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → all → _wrapreduction_any_all · 3 samples · 0.6%</title><rect x="368.30" y="522" width="6.79" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → allclose → isclose → errstate.__enter__ · 2 samples · 0.4%</title><rect x="384.15" y="547" width="4.53" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>chapters → hierarchy → events → samples → unpack → norm · 8 samples · 1.5%</title><rect x="431.70" y="597" width="18.11" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>dense_evaluation · 130 samples · 24.5%</title><rect x="594.72" y="722" width="294.34" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="600.72" y="739">dense_evaluation</text>
+</g>
+<g><title>dense_evaluation → measure · 124 samples · 23.4%</title><rect x="594.72" y="697" width="280.75" height="24" fill="#80d3c8" stroke="white"/>
+<text class="name" x="600.72" y="714">measure</text>
+</g>
+<g><title>dense_evaluation → measure → &lt;genexpr&gt; · 1 sample · 0.2%</title><rect x="594.72" y="672" width="2.26" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>dense_evaluation → measure → assign · 58 samples · 10.9%</title><rect x="596.98" y="672" width="131.32" height="24" fill="#afe5da" stroke="white"/>
+<text class="name" x="602.98" y="689">assign</text>
+</g>
+<g><title>dense_evaluation → measure → assign → augment · 53 samples · 10.0%</title><rect x="596.98" y="647" width="120.00" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="602.98" y="664">augment</text>
+</g>
+<g><title>dense_evaluation → measure → candidates · 63 samples · 11.9%</title><rect x="728.30" y="672" width="142.64" height="24" fill="#afe5da" stroke="white"/>
+<text class="name" x="734.30" y="689">candidates</text>
+</g>
+<g><title>dense_evaluation → measure → candidates → &lt;lambda&gt; · 6 samples · 1.1%</title><rect x="728.30" y="647" width="13.58" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>dense_evaluation → measure → span · 1 sample · 0.2%</title><rect x="870.94" y="672" width="2.26" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>dense_evaluation → measure → span → &lt;genexpr&gt; · 1 sample · 0.2%</title><rect x="870.94" y="647" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>event_page · 3 samples · 0.6%</title><rect x="889.06" y="722" width="6.79" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>event_page → combine · 2 samples · 0.4%</title><rect x="889.06" y="697" width="4.53" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>event_page → combine → supported · 2 samples · 0.4%</title><rect x="889.06" y="672" width="4.53" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>event_page → combine → supported → add_signal · 1 sample · 0.2%</title><rect x="889.06" y="647" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>isolated_events · 54 samples · 10.2%</title><rect x="895.85" y="722" width="122.26" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="901.85" y="739">isolated_ev…</text>
+</g>
+<g><title>isolated_events → supported · 54 samples · 10.2%</title><rect x="895.85" y="697" width="122.26" height="24" fill="#80d3c8" stroke="white"/>
+<text class="name" x="901.85" y="714">supported</text>
+</g>
+<g><title>isolated_events → supported → &lt;genexpr&gt; · 2 samples · 0.4%</title><rect x="895.85" y="672" width="4.53" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>isolated_events → supported → &lt;lambda&gt; · 8 samples · 1.5%</title><rect x="900.38" y="672" width="18.11" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>isolated_events → supported → add_signal · 5 samples · 0.9%</title><rect x="918.49" y="672" width="11.32" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>named_page · 1 sample · 0.2%</title><rect x="1018.11" y="722" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>named_page → combine · 1 sample · 0.2%</title><rect x="1018.11" y="697" width="2.26" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>named_page → combine → combined_basis · 1 sample · 0.2%</title><rect x="1018.11" y="672" width="2.26" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>named_windows · 18 samples · 3.4%</title><rect x="1020.38" y="722" width="40.75" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>named_windows → windows · 18 samples · 3.4%</title><rect x="1020.38" y="697" width="40.75" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.__init__ · 8 samples · 1.5%</title><rect x="1020.38" y="672" width="18.11" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.__init__ → &lt;genexpr&gt; · 1 sample · 0.2%</title><rect x="1020.38" y="647" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.__init__ → matching · 7 samples · 1.3%</title><rect x="1022.64" y="647" width="15.85" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.__init__ → matching → tokens · 5 samples · 0.9%</title><rect x="1022.64" y="622" width="11.32" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.__init__ → matching → tokens → findall · 2 samples · 0.4%</title><rect x="1022.64" y="597" width="4.53" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.__init__ → matching → tokens → findall → _compile · 1 sample · 0.2%</title><rect x="1022.64" y="572" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.__init__ → matching → tokens → stem · 2 samples · 0.4%</title><rect x="1027.17" y="597" width="4.53" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>named_windows → windows → _Intervals.intersect · 3 samples · 0.6%</title><rect x="1038.49" y="672" width="6.79" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>named_windows → windows → spans · 5 samples · 0.9%</title><rect x="1045.28" y="672" width="11.32" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>named_windows → windows → spans → Person.accepts · 1 sample · 0.2%</title><rect x="1045.28" y="647" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>named_windows → windows → spans → _Intervals.__init__ · 1 sample · 0.2%</title><rect x="1047.55" y="647" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>named_windows → windows → spans → _Intervals.__init__ → &lt;genexpr&gt; · 1 sample · 0.2%</title><rect x="1047.55" y="622" width="2.26" height="24" fill="#80d3c8" stroke="white"/>
+</g>
+<g><title>named_windows → windows → spans → _Intervals.intersect · 2 samples · 0.4%</title><rect x="1049.81" y="647" width="4.53" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>sparse_evaluation · 75 samples · 14.2%</title><rect x="1061.13" y="722" width="169.81" height="24" fill="#57bdb4" stroke="white"/>
+<text class="name" x="1067.13" y="739">sparse_evaluation</text>
+</g>
+<g><title>sparse_evaluation → measure · 74 samples · 14.0%</title><rect x="1061.13" y="697" width="167.55" height="24" fill="#80d3c8" stroke="white"/>
+<text class="name" x="1067.13" y="714">measure</text>
+</g>
+<g><title>sparse_evaluation → measure → &lt;genexpr&gt; · 3 samples · 0.6%</title><rect x="1061.13" y="672" width="6.79" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → assign · 16 samples · 3.0%</title><rect x="1067.92" y="672" width="36.23" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → candidates · 31 samples · 5.8%</title><rect x="1104.15" y="672" width="70.19" height="24" fill="#afe5da" stroke="white"/>
+<text class="name" x="1110.15" y="689">candi…</text>
+</g>
+<g><title>sparse_evaluation → measure → candidates → &lt;lambda&gt; · 1 sample · 0.2%</title><rect x="1104.15" y="647" width="2.26" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → span · 7 samples · 1.3%</title><rect x="1174.34" y="672" width="15.85" height="24" fill="#afe5da" stroke="white"/>
+</g>
+<g><title>sparse_evaluation → measure → span → &lt;genexpr&gt; · 5 samples · 0.9%</title><rect x="1174.34" y="647" width="11.32" height="24" fill="#57bdb4" stroke="white"/>
+</g>
+</svg>

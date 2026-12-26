@@ -1,5 +1,7 @@
 # Evaluation
 
+The [performance audit](performance-audit.md) compares indexing, retrieval and temporal scoring with the same generated inputs. It includes [before and after CPU flame graphs](performance.svg), output checks, timings and memory costs.
+
 The [hybrid retrieval comparison](hybrid-retrieval.md) traces the index and search paths, compares the design with HAVEN, VideoRAG and VideoTree, and measures distinct occurrences proposed for review under a fixed budget.
 
 Use recording groups for splits, keeping edits, extracts and dubs together. Freeze reviewed labels in a private test environment. Supply the truth and prediction JSONL fields specified in BUILD.md. Run `uv run python -m eval.score --truth eval/locked.jsonl --predictions .local/candidate.jsonl` and `uv run python -m eval.compare --truth eval/locked.jsonl --baseline .local/baseline.jsonl --candidate .local/candidate.jsonl`. The paired comparison weights each original recording equally and resamples groups with replacement.
