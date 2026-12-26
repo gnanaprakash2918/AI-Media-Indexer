@@ -35,7 +35,7 @@ Download the [architecture guide (19-page PDF)](docs/architecture-guide.pdf) or 
 
 ## Setup
 
-Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
+Install Git, Docker Compose, FFmpeg with libx264 and FFprobe. Run `uv sync --locked` with Python 3.12 and `npm --prefix apps/web ci` with Node 22.12+. Use `npm.cmd` in PowerShell if script execution is disabled.
 Install Chromium with `npx playwright install chromium` in apps/web.
 Run `uv run python -m tools.verify P00` for the wheel, server and browser gate.
 See [BUILD.md](BUILD.md) for phase contracts. The [branch comparison](docs/branch-comparison.md) maps shared features and open differences across all pinned revisions. See the [studio guide](docs/ui.md) for optional analysis during upload, combined search, sequence search and the graph.
@@ -44,7 +44,7 @@ See [BUILD.md](BUILD.md) for phase contracts. The [branch comparison](docs/branc
 
 After the one-time setup, use [start.cmd](start.cmd) on Windows or [start.sh](start.sh) on Linux to launch the API, worker and web app in separate terminals. See [Windows instructions](RUN.md#start-in-separate-terminals) and [Linux instructions](RUN.md#linux).
 
-Use Git, Docker Compose, FFmpeg with libx264 and FFprobe. From the repository root, after the locked installs above, run these once in order.
+From the repository root, after the locked installs above, run these once in order.
 
 ```sh
 uv run python -m tools.dev init
