@@ -4,6 +4,9 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+# Ordered keyword evidence for unquoted text, independent of the result page.
+FRAGMENT, SCATTERED, ADJACENT, WHOLE = 0.25, 0.5, 0.75, 1.0
+
 QUOTE = r'(?:"([^"]+)"|“([^”]+)”)'
 COMBINED = re.compile(rf"show\s+{QUOTE}\s+during\s+{QUOTE}", re.IGNORECASE)
 SIMULTANEOUS = re.compile(

@@ -7,6 +7,7 @@ from heapq import heappop, heappush
 from indexer.search import people
 from indexer.search.explain import combined_basis
 from indexer.search.fuse import rrf, vote_weight
+from indexer.search.parse import FRAGMENT
 
 
 def distinct_frames(ranked, spacing=4000):
@@ -317,14 +318,27 @@ def combine(
     focused = not require_overlap and any(
         value > 0 for channel in focus for value, _ in ranks.get(channel, ())
     )
+    peak_frame = max((score for score, _ in ranks.get("frame", ())), default=0)
     for channel, keys in rankings.items():
         for rank, key in enumerate(keys, 1):
             signal = groups[key]["matches"][channel]
             signal["rank"] = rank
             if focused:
                 weight_value = (weights or {}).get(channel, 1.0 if channel in focus else 0.35)
+                if (
+                    channel in ("object", "mask")
+                    and channel in focus
+                    and weight_value < 1
+                    and peak_frame > 0
+                    and (frame := groups[key]["matches"].get("frame"))
+                ):
+                    # A class-only detection on a weak frame should not overwhelm
+                    # a strong match to the complete scene. Compare within this query.
+                    weight_value *= max(0, round(frame["score"], 4)) / peak_frame
                 if weight_value != 1:
                     signal["weight"] = weight_value
+            if channel == "keyword" and signal["score"] == FRAGMENT:
+                signal["weight"] = signal.get("weight", 1.0) * FRAGMENT
 
     def weight(channel, key):
         return vote_weight(groups[key]["matches"], channel)

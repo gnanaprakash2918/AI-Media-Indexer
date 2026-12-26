@@ -9,7 +9,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 from pydantic import Field
-from sqlalchemy import Text, func, literal_column, select, true
+from sqlalchemy import func, literal, select, true
 
 from indexer.api.deps import (
     latest_revision,
@@ -27,7 +27,7 @@ from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
 from indexer.search import explain, rerank
 from indexer.search.aggregate import parse_measure
-from indexer.search.cues import latest_edits, projected_revision, projected_text
+from indexer.search.cues import latest_edits, projected_revision, projected_text, term_match
 from indexer.search.nearby import Nearby
 from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.sources import snapshot
@@ -432,11 +432,13 @@ async def media_matches(
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
     rescore = body.rerank and text_only and lookup.kind == "terms" and body.mode == "fast"
-    request = (
-        body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
-        if rescore
-        else body
-    )
+    request = body
+    if rescore:
+        request = body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
+    elif not text_only and lookup.kind == "terms":
+        # Match the other channel shortlists. Page size is a display choice,
+        # not the number of captions allowed to corroborate a frame.
+        request = body.model_copy(update={"limit": 100})
     if lookup.kind != "unsupported":
         report("subtitles")
     result = await transcript_matches(request, user, db, lookup)
@@ -458,7 +460,7 @@ async def media_matches(
         if rescore and result["items"]:
             report("rerank")
             ordered = await rerank.rerank(
-                body.query, result["items"], language=filters.language, limit=body.limit
+                lookup.text, result["items"], language=filters.language, limit=body.limit
             )
             if user["epoch"] != await db.scalar(
                 select(t.libraries.c.epoch).where(t.libraries.c.id == user["library_id"])
@@ -491,6 +493,11 @@ async def media_matches(
         use_reranker=body.rerank,
         for_review=for_review,
     )
+    if lookup.kind == "terms" and len(result["items"]) > body.limit:
+        for field in ("items", "citations"):
+            result[field] = result[field][: body.limit]
+        result["coverage"]["complete_for_indexed_scope"] = False
+        result["state"] = "partial"
     if subject and subject.quoted and not ranked.get("person"):
         raise HTTPException(422, "Use a reviewed voice label with a quoted phrase")
     if ranked.get("person"):
@@ -550,7 +557,7 @@ async def media_matches(
 async def _approved_hits(db, user, statement, generation):
     if not generation:
         return
-    # Results are grouped by source. Carry just the final revision across page
+    # Within each grade results are grouped by source. Carry the final revision across page
     # boundaries, and only within this transaction's shared lock.
     previous = None
     allowed: set[UUID] = set()
@@ -583,15 +590,13 @@ async def transcript_matches(body, user, db, lookup):
         }
     query = lookup.text
     quoted = lookup.kind in ("exact", "question")
-    config = literal_column("'simple'", type_=Text())
     edits = latest_edits(user)
     excerpt = func.coalesce(edits.c.text, o.text)
-    test = (
-        excerpt.contains(query, autoescape=True)
-        if quoted
-        else func.lower(excerpt).contains(query.lower(), autoescape=True)
-        | func.to_tsvector(config, excerpt).bool_op("@@")(func.plainto_tsquery(config, query))
-    )
+    if quoted:
+        test, quality = excerpt.contains(query, autoescape=True), literal(1.0)
+    else:
+        test, quality = term_match(excerpt, query)
+    grade = quality.label("term_grade")
     sql = (
         select(
             o.id,
@@ -604,6 +609,7 @@ async def transcript_matches(body, user, db, lookup):
             o.provider_key,
             o.provenance,
             excerpt.label("excerpt"),
+            grade,
             func.coalesce(edits.c.new_revision, 0).label("edit_version"),
             v.id.label("video_id"),
             v.title,
@@ -640,19 +646,24 @@ async def transcript_matches(body, user, db, lookup):
     best: list[tuple[dict, dict]] = []
 
     async def score_batch():
-        # Direct cue hits share the same base score and confidence, so their
-        # scores are comparable across windows. Preserve SQL order on ties.
+        # Compare the same evidence tier first across windows. Preserve SQL order on ties.
         ranked = await rerank.rerank(query, items, language=filters.language, limit=body.limit)
         by_id = {c["id"]: c for c in citations}
         for hit in ranked:
             hit["explanation"]["rerank"]["prior"] += count - len(items)
             best.append((hit, by_id[hit["id"]]))
-        best.sort(key=lambda pair: -pair[0]["explanation"]["rerank"]["score"])
+        best.sort(
+            key=lambda pair: (
+                -pair[0]["explanation"]["confidence"],
+                -pair[0]["explanation"]["rerank"]["score"],
+            )
+        )
         del best[body.limit :]
         items.clear()
         citations.clear()
 
-    ordered = sql.order_by(t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
+    # Rank before truncation. A better occurrence can be in a much older recording.
+    ordered = sql.order_by(grade.desc(), t.sources.c.created_at.desc(), v.id, o.start_ms, o.id)
     async with aclosing(_approved_hits(db, user, ordered, generation)) as hits:
         async for row in hits:
             count += 1
@@ -675,9 +686,10 @@ async def transcript_matches(body, user, db, lookup):
                     title=row.title,
                     language=row.language,
                     channel=row.channel,
-                    score=1,
+                    score=row.term_grade,
                     explanation=explain.direct(
-                        "paired" if lookup.visual else "exact" if quoted else "terms"
+                        "paired" if lookup.visual else "exact" if quoted else "terms",
+                        term_grade=row.term_grade,
                     ),
                     timing_level="cue",
                     citation_ids=[row.id],

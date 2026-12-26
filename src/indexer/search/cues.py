@@ -1,10 +1,53 @@
 """Cue identities shared by transcript readers, editors and rebuilds."""
 
-from sqlalchemy import func, select
+import unicodedata
+
+from sqlalchemy import Text, case, func, literal_column, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from indexer.db import tables as t
 from indexer.db.scope import latest_revision, within
+from indexer.search.parse import ADJACENT, FRAGMENT, SCATTERED, WHOLE
+
+DASHES = "-‐‑–—"
+SPACES = " " * len(DASHES)
+SPLIT_DASHES = str.maketrans(DASHES, SPACES)
+
+
+def term_match(excerpt, query):
+    """Return the SQL predicate and a stable ordinal grade for unquoted terms."""
+    # Compare the same current text on both paths. Never alter the cited excerpt.
+    config = literal_column("'simple'", type_=Text())
+    # UTF-8 ASCII rows are already normalized. Avoid the Unicode conversion
+    # for every occurrence of a common query in a long transcript.
+    normalized = case(
+        (func.octet_length(excerpt) == func.length(excerpt), excerpt),
+        else_=func.normalize(excerpt, literal_column("NFKC")),
+    )
+    text = func.lower(normalized)
+    words = unicodedata.normalize("NFKC", query).lower()
+    substring = text.contains(words, autoescape=True)
+    # The full-text parser drops these symbols. A mention of C is not C++.
+    if any(c in words for c in "+#%@") or not any(c.isalnum() for c in words):
+        return substring, case((text == words, WHOLE), else_=ADJACENT)
+    document = func.to_tsvector(config, text)
+    all_terms = document.bool_op("@@")(func.plainto_tsquery(config, words))
+    # PostgreSQL indexes a hyphenated word and its components at consecutive
+    # positions. For proximity only, avoid inserting the compound between them.
+    phrase = func.to_tsvector(config, func.translate(text, DASHES, SPACES)).bool_op("@@")(
+        func.phraseto_tsquery(config, words.translate(SPLIT_DASHES))
+    )
+    # Preserve substring recall, including text without whitespace boundaries.
+    # Scores order whole cues, adjacent terms, scattered terms and fragments.
+    bounded = func.strpos(func.concat(" ", text, " "), f" {words} ") > 0
+    grade = case(
+        (text == words, WHOLE),
+        (bounded, ADJACENT),
+        (phrase, ADJACENT),
+        (all_terms, SCATTERED),
+        else_=FRAGMENT,
+    )
+    return substring | all_terms, grade
 
 
 def active_ids(actor, revision):

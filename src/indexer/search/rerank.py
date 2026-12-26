@@ -98,6 +98,11 @@ def strength(signal):
 def collect(query, hit, peak, logit, position, channels, lift) -> Rerank:
     matches = hit.get("matches", {})
     base = hit.get("rank_score", 1.0) / peak
+    # Direct transcript searches have no RRF. Their global lexical grade
+    # survives cross-encoding and is comparable across exhaustive pages.
+    info = hit["explanation"]
+    if info.get("metric") == "filter" and info.get("reason") == "terms":
+        base = info["score"]
     words = terms(query)
     coverage = len(words & terms(passage(hit))) / max(1, len(words))
 

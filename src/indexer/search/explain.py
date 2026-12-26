@@ -3,6 +3,7 @@
 from typing import Literal, NotRequired, TypedDict
 
 from indexer.search.fuse import vote_weight
+from indexer.search.parse import FRAGMENT
 
 
 class Signal(TypedDict):
@@ -41,15 +42,20 @@ class Explanation(TypedDict):
     votes: list[RankVote]
 
 
-def direct(reason: str, *, detector=None, at=0, channel="track") -> Explanation:
+def direct(reason: str, *, detector=None, at=0, channel="track", term_grade=1.0) -> Explanation:
     """The filter passed. Detector confidence, when measured, has its own scale."""
     signals: list[Signal] = []
     if detector is not None:
         signals.append({"channel": channel, "at": at, "value": detector})
+    confidence = 2
+    if reason in ("exact", "neighbor"):
+        confidence = 3
+    elif reason == "overlap" or term_grade == FRAGMENT:
+        confidence = 1
     return {
         "metric": "filter",
-        "score": 1.0,
-        "confidence": 3 if reason in ("exact", "neighbor") else 1 if reason == "overlap" else 2,
+        "score": term_grade,
+        "confidence": confidence,
         "reason": reason,
         "signals": signals,
         "votes": [],

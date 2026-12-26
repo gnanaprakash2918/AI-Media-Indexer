@@ -43,6 +43,7 @@ SUITES = {
     ],
     "P22": [
         "tests/test_p22_fusion.py",
+        "tests/test_p22_relevance.py",
         "tests/test_p22_scope.py",
         "tests/test_p22_tracks.py",
         "tests/test_p22_agent.py",
