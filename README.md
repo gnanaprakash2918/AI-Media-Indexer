@@ -1,4 +1,19 @@
+<img src="docs/motion/mark.svg" width="42" height="42" align="left" alt="">
+
 # Media Indexer
+
+Search a recording by words, sounds or scenes, then jump to the matching moment and review the evidence.
+
+<a href="https://github.com/gnanaprakash2918/AI-Media-Indexer/raw/refs/heads/main/docs/motion/studio.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/motion/studio.gif">
+    <img src="docs/motion/studio.png" width="896" alt="The dashboard shows three synthetic recordings with their durations and available evidence in grid view.">
+  </picture>
+</a>
+
+[Download the 15-second demo](https://github.com/gnanaprakash2918/AI-Media-Indexer/raw/refs/heads/main/docs/motion/studio.mp4) · [System architecture](docs/architecture.md) · [UI motion diagram](docs/motion.md) · [Quick start](#setup)
+
+The silent 1080p demo uses synthetic recordings and illustrated thumbnails.
 
 **Local development candidate.** The local owner can approve reviewed non-personal recordings with optional subtitles. Start with the fixture below, then [set up local models](docs/model-setup.md) or [switch checkpoints](docs/model-setup.md#switch-models). See [operations](docs/operations.md), [limits](docs/limitations.md), [release handoff](docs/release.md) and [resume instructions](docs/progress.md).
 

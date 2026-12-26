@@ -1194,7 +1194,7 @@
             "tests/test_p39_start.py"
           ],
           "exit": 0,
-          "seconds": 4.672
+          "seconds": 8.157
         }
       ],
       "blocked_by": [
@@ -1202,7 +1202,7 @@
         "Deployment timings, current-revision image provenance and recovery with real access policy need independent verification.",
         "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open."
       ],
-      "revision_or_diff_id": "e0c81b075092dff0eb36fab3dea80923b7777b6bb65b6b942b41c64e84c07e5b",
+      "revision_or_diff_id": "66f1e92c65e2655e765b26ab8d8a190e47ee890ea6e3c11b9c45865189fe516d",
       "receipt": "docs/receipts/P39.md"
     }
   },

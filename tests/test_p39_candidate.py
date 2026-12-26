@@ -1,4 +1,5 @@
 import ast
+import hashlib
 import io
 import json
 import re
@@ -13,7 +14,9 @@ from tools import release
 from tools.release import allowed, state
 
 
-@pytest.mark.parametrize("name", ["architecture.md", "production-audit.md", "repository-audit.md"])
+@pytest.mark.parametrize(
+    "name", ["architecture.md", "production-audit.md", "repository-audit.md", "motion.md"]
+)
 def test_handoff_is_navigable(name):
     guide = Path("docs") / name
     content = guide.read_text(encoding="utf-8")
@@ -32,6 +35,28 @@ def test_architecture_figures_are_accessible():
         assert f"({name})" in content and allowed(path.as_posix())
         svg = ET.parse(path).getroot()
         assert svg.findtext("{*}title") and svg.findtext("{*}desc")
+
+
+def test_motion_guide_and_reviewed_previews():
+    readme = Path("README.md").read_text(encoding="utf-8")
+    guide = Path("docs/motion.md").read_text(encoding="utf-8")
+    assert "(motion.md)" in Path("docs/architecture.md").read_text(encoding="utf-8")
+    assert "prefers-reduced-motion" in readme
+    for asset in ("mark.svg", "architecture.svg"):
+        path = Path("docs/motion") / asset
+        assert allowed(path.as_posix()) and f"(motion/{asset})" in guide
+        root = ET.parse(path).getroot()
+        assert root.findtext("{*}title") and root.findtext("{*}desc")
+    for asset in ("studio.gif", "studio.png"):
+        path = Path("docs/motion") / asset
+        assert path.as_posix() in readme
+        assert (
+            hashlib.sha256(path.read_bytes()).hexdigest()
+            == release.SYNTHETIC_IMAGES[path.as_posix()]
+        )
+    assert "docs/motion/studio.mp4" in readme
+    assert not allowed("docs/motion/studio.mp4")
+    assert not allowed("docs/motion/other.gif")
 
 
 def test_architecture_documents_the_migration_head():

@@ -14,6 +14,8 @@ Read each row from left to right. Blue follows a write from import to publicatio
 
 ### Processes and boundaries
 
+The [UI motion diagram](motion.md) traces the browser side of this map. It separates library totals, search type selection and progress events, and explains what stays visible with reduced motion.
+
 The application is a modular monolith. Two Python processes import the same `indexer` package. A separate web application speaks HTTP to FastAPI. Local model processes run on demand so an ordinary subtitle lookup can run without loading a model. The [product decision](adr/0001-product-contract.md) explains the scope of the single-owner workspace.
 
 ```mermaid
