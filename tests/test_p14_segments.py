@@ -102,6 +102,34 @@ def test_hierarchy_retains_brief_changes_and_deduplicates_static_samples():
             assert parent["start_ms"] <= r["start_ms"] < r["end_ms"] <= parent["end_ms"]
 
 
+def test_hard_changes_skip_medians_but_still_influence_nearby_cuts(monkeypatch):
+    from statistics import median
+    from unittest.mock import Mock
+
+    import numpy as np
+
+    from indexer.media import boundaries
+
+    times = [0, 100, 200, 300, 60400, 60500]
+    vectors = np.zeros((len(times), 768), dtype="<f4")
+    vectors[:, :2] = [(1, 0), (0, 1), (1, 0), (0.8, 0.6), (0.8, 0.6), (1, 0)]
+    batches = [(times[:3], vectors[:3].tobytes()), (times[3:], vectors[3:].tobytes())]
+    measured = Mock(wraps=median)
+    monkeypatch.setattr(boundaries, "median", measured)
+    rows = list(boundaries.samples(batches, 61000))
+
+    # Compare against an unconditional threshold calculation over the full window.
+    expected = []
+    for ms, _, distance, _ in rows:
+        recent = [d for tick, _, d, _ in rows if ms - 60000 <= tick < ms]
+        mid = median(recent) if recent else 0.0
+        mad = median(abs(d - mid) for d in recent) if recent else 0.0
+        expected.append(distance >= 0.055 and (distance > mid + 3 * mad or distance >= 0.32))
+    assert [row[3] for row in rows] == expected == [False, True, True, False, False, True]
+    # Only the two moderate transitions need a median and a median absolute deviation.
+    assert measured.call_count == 4
+
+
 def test_hierarchy_splits_long_audio_at_pauses_and_keeps_every_interval():
     from uuid import uuid4
 

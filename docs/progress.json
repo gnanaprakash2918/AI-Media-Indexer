@@ -432,13 +432,14 @@
             "tests/test_p14_segments.py"
           ],
           "exit": 0,
-          "seconds": 3.766
+          "seconds": 16.594
         }
       ],
       "blocked_by": [
-        "Real world cut calibration, source PTS hierarchy, semantic chapter summaries, late audio and OCR boundaries and long worker restarts remain open."
+        "Real world cut calibration, source PTS hierarchy, semantic chapter summaries, late audio and OCR boundaries and long worker restarts remain open.",
+        "Publication races, lost vector acknowledgments and partition repair still need proof."
       ],
-      "revision_or_diff_id": "f7bb8c545954c709e0e47f4e09ef376157bfb81efdfe39750ccfb5350a55bf01",
+      "revision_or_diff_id": "ca21412b65e7c16eee01b46a886a3d2b838fa19da58a788476705d2460507897",
       "receipt": "docs/receipts/P14.md"
     },
     "P15": {

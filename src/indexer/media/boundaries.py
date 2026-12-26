@@ -56,11 +56,12 @@ def samples(batches, duration):
             distance = max(0.0, 1 - float(vector @ prior)) if prior is not None else 0.0
             while recent and recent[0][0] < ms - 60000:
                 recent.popleft()
-            cut = False
-            if distance >= 0.055:
+            # Hard cuts still inform the next window, but need no adaptive threshold.
+            cut = distance >= 0.32
+            if not cut and distance >= 0.055:
                 mid = median(x[1] for x in recent) if recent else 0.0
                 mad = median(abs(x[1] - mid) for x in recent) if recent else 0.0
-                cut = distance > mid + 3 * mad or distance >= 0.32
+                cut = distance > mid + 3 * mad
             recent.append((ms, distance))
             yield ms, vector, distance, cut
             prior, previous = vector, ms
