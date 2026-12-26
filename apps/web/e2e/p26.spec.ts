@@ -1,6 +1,47 @@
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
 
+test("focus and clear the active search without changing filters, composing text or submitting", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: /Search subtitles/ });
+  await expect(field).toBeVisible();
+  const submitted: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/search"))
+      submitted.push(r.url());
+  });
+  await page.keyboard.press("/");
+  await expect(field).toBeFocused();
+  await field.fill("மீரா العربية");
+  await field.press("/");
+  await expect(field).toHaveValue("மீரா العربية/");
+  await field.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  const language = page.getByLabel("Subtitle language");
+  await language.selectOption("ta");
+  await page.getByRole("button", { name: "Clear query" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await expect(language).toHaveValue("ta");
+  await page.getByRole("button", { name: "Sounds", exact: true }).click();
+  await expect(field).toHaveValue("Sounds");
+  await expect(field).toBeFocused();
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.keyboard.press("/");
+  await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Video frames", exact: true }).click();
+  await page.keyboard.press("/");
+  await expect(page.getByLabel("Describe a scene")).toBeFocused();
+  await page.getByRole("button", { name: "Sequence", exact: true }).click();
+  await page.keyboard.press("/");
+  await expect(page.getByLabel("First description")).toBeFocused();
+  expect(submitted).toEqual([]);
+});
+
 test("switch search presets from All media without losing the draft or filters", async ({
   page,
 }) => {

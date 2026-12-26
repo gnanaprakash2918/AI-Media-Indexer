@@ -57,6 +57,8 @@ After the core index commits, selected analyses run in parallel. Each card shows
 
 ## Search more than the transcript
 
+On **Search**, press `/` to focus the active search field. In a text field, `/` types normally. Choosing an example fills the draft for editing. In the main query box, Shift+Enter adds a line and Enter runs the search. **Clear query** keeps the selected recording, mode and language.
+
 In **All media** and **Scene + speech**, choose Fast or Accurate in **Mode**. Switching presets stops a running search and keeps the draft, recording and language. Press Enter to search again.
 
 Opening **Search** from the sidebar restores your recent results for the same view without running the query again. If results have expired, the draft stays ready to submit. Press Enter or choose **Find moments** to fetch fresh results. **Run saved search** and **Find clips** explicitly start searches.

@@ -162,6 +162,8 @@ export function FrameSearch({
         <div className="search-field">
           <input
             aria-label={clips ? "Describe an action" : "Describe a scene"}
+            aria-keyshortcuts="/"
+            dir="auto"
             placeholder={
               clips
                 ? "Describe an action, like someone pouring tea"

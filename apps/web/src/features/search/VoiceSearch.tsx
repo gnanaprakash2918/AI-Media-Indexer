@@ -107,6 +107,7 @@ function SpeakerClips({
           <input
             type="search"
             aria-label="Transcript words"
+            aria-keyshortcuts="/"
             autoComplete="off"
             placeholder="Filter clips by transcript words"
             dir="auto"
@@ -266,6 +267,7 @@ function Directory({ api, root, video }: Props) {
               <input
                 type="search"
                 aria-label="Search voices"
+                aria-keyshortcuts="/"
                 placeholder="Search by name or voice ID"
                 dir="auto"
                 autoComplete="off"
@@ -361,6 +363,7 @@ export function VoiceSearch(props: Props) {
             <input
               type="search"
               aria-label="Search voices"
+              aria-keyshortcuts="/"
               placeholder="Enter a saved voice name"
               autoComplete="off"
               dir="auto"

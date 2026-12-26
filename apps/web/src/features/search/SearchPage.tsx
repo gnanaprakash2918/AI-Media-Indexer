@@ -1,3 +1,4 @@
+import { SearchExamples } from "./SearchExamples";
 import { NearbyScenes, type ReviewScene } from "./NearbyScenes";
 import {
   RecordingAccess,
@@ -34,6 +35,8 @@ import {
 } from "react";
 import {
   Search,
+  X,
+  Library,
   Captions,
   ArrowUpRight,
   Play,
@@ -266,6 +269,33 @@ export function SearchPage({
   const [individualFrames, setIndividualFrames] = useState(false);
   const compact = !!response || pending || tab === "Voices";
   const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function focusQuery(event: KeyboardEvent) {
+      if (
+        event.key !== "/" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        document.querySelector("dialog[open]") ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            event.target.closest("input, textarea, select, [role=textbox]")))
+      )
+        return;
+      const field = page.current?.querySelector<HTMLElement>(
+        '[aria-keyshortcuts="/"]:enabled',
+      );
+      if (field) {
+        event.preventDefault();
+        field.focus();
+      }
+    }
+    document.addEventListener("keydown", focusQuery);
+    return () => document.removeEventListener("keydown", focusQuery);
+  }, []);
   const startTop = useRef<number | null>(null);
   useLayoutEffect(() => {
     // Anchor the movement to the input as the introduction collapses.
@@ -740,26 +770,72 @@ export function SearchPage({
         )),
       );
   }
+  const shelf = index && (
+    <RecordingShelf
+      api={api}
+      root={root}
+      source={video}
+      items={index.items}
+      voices={tab === "Voices"}
+      all
+    />
+  );
+  const specialist = visual || tab === "Sequence" || tab === "Voices";
   const results = (
     <div ref={page} className={compact ? "search-page showing" : "search-page"}>
-      <h1 className="search-heading">
-        Find moments <span>in your library.</span>
-      </h1>
-      <p>
-        Describe a scene, enter a saved track name or try “face named Atlas” or
-        “voice named River”.
-      </p>
-      {index && (
-        <RecordingShelf
-          api={api}
-          root={root}
-          source={video}
-          items={index.items}
-          voices={tab === "Voices"}
-          all
-        />
-      )}
-      <div className="row search-modes">
+      <div className="search-intro">
+        <div>
+          <h1 className="search-heading">Find moments</h1>
+          {index &&
+            !video &&
+            !onlyText &&
+            tab !== "Voices" &&
+            !pending &&
+            !response && (
+              <p className="index-summary">
+                {countLabel(index.frames, "indexed video frame")} ·{" "}
+                {countLabel(index.cues, "transcript cue")}
+                {" · "}
+                <Link className="accent" to={root + "/player"}>
+                  Inspect index
+                </Link>
+              </p>
+            )}
+        </div>
+        {(!!index?.items.length || !!video) && (
+          <label className="recording-filter">
+            <Library size={17} aria-hidden />
+            <select
+              aria-label="Recording"
+              value={video}
+              onChange={(e) => {
+                if (e.target.value === video) return;
+                reset();
+                setVideo(e.target.value);
+                if (requested !== null)
+                  changeSource(
+                    { source: e.target.value },
+                    { state: { fresh: true, voices: tab === "Voices" } },
+                  );
+              }}
+            >
+              <option value="">All recordings</option>
+              {video && !index?.items.some((v) => v.id === video) && (
+                <option value={video}>
+                  Selected recording outside this list
+                </option>
+              )}
+              {index?.items.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {specialist && shelf}
+      <div className="search-modes" role="group" aria-label="Search type">
         {tabs.map((t) => (
           <button
             key={t}
@@ -782,52 +858,7 @@ export function SearchPage({
           </Link>
         )}
       </div>
-      {(!!index?.items.length || !!video) && (
-        <div className="recording-filter">
-          <select
-            aria-label="Recording"
-            value={video}
-            onChange={(e) => {
-              if (e.target.value === video) return;
-              reset();
-              setVideo(e.target.value);
-              if (requested !== null)
-                changeSource(
-                  { source: e.target.value },
-                  { state: { fresh: true, voices: tab === "Voices" } },
-                );
-            }}
-          >
-            <option value="">All recordings</option>
-            {video && !index?.items.some((v) => v.id === video) && (
-              <option value={video}>
-                Selected recording outside this list
-              </option>
-            )}
-            {index?.items.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.title}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {(visual || tab === "Sequence" || tab === "Voices") && <LayerControls />}
-      {index &&
-        !video &&
-        !onlyText &&
-        tab !== "Voices" &&
-        !pending &&
-        !response && (
-          <p className="index-summary">
-            {countLabel(index.frames, "indexed video frame")} ·{" "}
-            {countLabel(index.cues, "transcript cue")}
-            {" · "}
-            <Link className="accent" to={root + "/player"}>
-              Inspect index
-            </Link>
-          </p>
-        )}
+      {specialist && <LayerControls />}
       {tab === "Voices" ? (
         <VoiceSearch key={video} video={video} api={api} root={root} />
       ) : tab === "Sequence" ? (
@@ -874,6 +905,8 @@ export function SearchPage({
               <Search size={21} />
               <textarea
                 ref={searchBox}
+                aria-keyshortcuts="/"
+                autoComplete="off"
                 dir="auto"
                 role="searchbox"
                 aria-label={
@@ -888,7 +921,7 @@ export function SearchPage({
                     ? "Exact words in the transcript"
                     : onlyText
                       ? "Find words in transcripts"
-                      : "Describe a scene, search spoken words or paste a track ID"
+                      : "Search words, objects, sounds or moments"
                 }
                 maxLength={4096}
                 value={query}
@@ -904,13 +937,33 @@ export function SearchPage({
                   }
                 }}
               />
+              {query ? (
+                <button
+                  className="icon-button clear-query"
+                  type="button"
+                  aria-label={
+                    combined ? "Clear transcript phrase" : "Clear query"
+                  }
+                  title={combined ? "Clear transcript phrase" : "Clear query"}
+                  onClick={() => {
+                    reset();
+                    setQuery("");
+                    searchBox.current?.focus();
+                  }}
+                >
+                  <X size={18} aria-hidden />
+                </button>
+              ) : (
+                <kbd aria-hidden="true">/</kbd>
+              )}
               <button
                 className="primary"
                 title="Find moments"
                 aria-label="Find moments"
                 disabled={(pending && !provisional) || incomplete}
               >
-                <ArrowRight size={21} />
+                <span>Find moments</span>
+                <ArrowRight size={18} aria-hidden />
               </button>
             </div>
             {tooLong && (
@@ -985,7 +1038,7 @@ export function SearchPage({
                 onClick={() => changeSaved()}
               >
                 <Bookmark size={16} />
-                Save search
+                {saving ? "Saving…" : "Save search"}
               </button>
             </div>
             {(tab === "All media" || combined) && (
@@ -1014,46 +1067,22 @@ export function SearchPage({
             }}
             failed={!!error}
           />
+          {shelf}
           {!combined && !response && !pending && !error && (
-            <div className="row examples">
-              <span>Try searching for</span>
-              {[
-                '"Blue Lantern"',
-                'Count "Blue Lantern"',
-                ...(!onlyText
-                  ? [
-                      "Face ID 1",
-                      "Voice ID 1",
-                      "Faces",
-                      "Objects",
-                      "Scenes",
-                      "Screen text",
-                      "Detected objects",
-                      "Sounds",
-                    ]
-                  : []),
-                'When do the subtitles mention "Blue Lantern"?',
-              ].map((sample) => (
-                <button
-                  key={sample}
-                  onClick={() => {
-                    reset();
-                    setQuery(sample);
-                    if (sample.includes(" ID "))
-                      requestAnimationFrame(() => {
-                        searchBox.current?.focus();
-                        searchBox.current?.setSelectionRange(
-                          sample.length - 1,
-                          sample.length,
-                        );
-                      });
-                  }}
-                >
-                  {sample}
-                  <ArrowUpRight size={15} />
-                </button>
-              ))}
-            </div>
+            <SearchExamples
+              transcriptOnly={onlyText}
+              onChoose={(sample) => {
+                reset();
+                setQuery(sample);
+                requestAnimationFrame(() => {
+                  const input = searchBox.current;
+                  if (!input || input.value !== sample) return;
+                  input.focus();
+                  if (sample.includes(" ID "))
+                    input.setSelectionRange(sample.length - 1, sample.length);
+                });
+              }}
+            />
           )}
           {notice && <p role="status">{notice}</p>}
           {saved.length > 0 && (

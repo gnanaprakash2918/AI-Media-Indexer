@@ -66,6 +66,7 @@ function Field({
       <input
         required
         aria-label={label + " description"}
+        aria-keyshortcuts={label === "First" ? "/" : undefined}
         maxLength={track ? 64 : 160}
         dir="auto"
         placeholder={
