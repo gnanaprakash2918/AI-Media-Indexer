@@ -13,7 +13,7 @@ from tools import release
 from tools.release import allowed, state
 
 
-@pytest.mark.parametrize("name", ["architecture.md", "production-audit.md"])
+@pytest.mark.parametrize("name", ["architecture.md", "production-audit.md", "repository-audit.md"])
 def test_handoff_is_navigable(name):
     guide = Path("docs") / name
     content = guide.read_text(encoding="utf-8")
