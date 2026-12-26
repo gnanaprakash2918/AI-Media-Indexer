@@ -17,6 +17,34 @@ QUESTION = re.compile(
     re.IGNORECASE,
 )
 
+# Only strip a complete, anonymous speech request. Keep the topic in its
+# original script, including punctuation such as a gate code or C++.
+_SPOKEN = re.compile(
+    r"(?:(?:when|where)\s+)?"
+    r"(?:(?:(?:do|does|did)\s+)?(?:they|someone|the speaker|the subtitles?|the transcript)\s+"
+    r"(?:say|says|said|mentions?|mentioned|discuss(?:es|ed)?|talk(?:s|ed)? about)"
+    r"|talking about|speaking about|discussing)\s+(.+?)\??",
+    re.IGNORECASE,
+)
+_MENTIONED = re.compile(
+    r"(?:when|where)\s+(?:is|was)\s+(.+?)\s+mentioned(?: in the (?:subtitles|transcript))?\??",
+    re.IGNORECASE,
+)
+_CONSTRAINT = re.compile(
+    r"""\b(?:who|not|no|never|nobody|without|except|neither|but|or|and|first|last|every|"""
+    r"""before|after|then|during|while|when|until|within|between|as)\b|["“”?؟？]""",
+    re.IGNORECASE,
+)
+
+
+def spoken_topic(query: str) -> str | None:
+    match = _SPOKEN.fullmatch(query) or _MENTIONED.fullmatch(query)
+    if match:
+        topic = match[1].strip()
+        if any(c.isalnum() for c in topic) and not _CONSTRAINT.search(topic):
+            return topic
+    return None
+
 
 @dataclass(frozen=True)
 class Lookup:
@@ -40,6 +68,8 @@ def parse_subtitles(raw: str) -> Lookup:
         if not phrase.strip():
             raise ValueError("Empty quote")
         return Lookup("question" if question else "exact", phrase)
+    if topic := spoken_topic(query):
+        return Lookup("terms", topic)
     if query.endswith(("?", "؟", "？")) or re.match(
         r"^(who|what|when|where|why|how|which)\b", query, re.IGNORECASE
     ):

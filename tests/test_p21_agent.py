@@ -1,6 +1,43 @@
 from indexer.search.agent import plan, retry_terms
 
 
+def test_generic_spoken_queries_share_the_original_topic_across_search_modes():
+    from indexer.search.intent import SPEECH, media_intent
+    from indexer.search.parse import Lookup, parse_subtitles
+
+    for query, topic in [
+        ("Where do they mention gate B-17?", "gate B-17"),
+        ("When did someone say சென்னை ４２?", "சென்னை ４２"),
+        ("Where was محطة القطار mentioned in the subtitles?", "محطة القطار"),
+        ("talking about New York", "New York"),
+        ("the transcript mentions a blue car", "a blue car"),
+        ("where does the speaker discuss C++?", "C++"),
+    ]:
+        assert parse_subtitles(query) == Lookup("terms", topic)
+        assert media_intent(query).speech == topic
+        assert media_intent(query).focus == SPEECH
+        for scope in ("all", "transcript"):
+            action = plan(query, scope)
+            assert (action.tool, action.query) == ("caption", topic)
+        assert plan(query, "visual").query == query
+
+
+def test_unsupported_constraints_are_never_simplified_to_a_spoken_topic():
+    from indexer.search.parse import parse_subtitles
+
+    for query in (
+        "Where did Maya mention coffee?",
+        "Where do they mention the train before boarding?",
+        "Where do they mention tea but not coffee?",
+        "When is the door mentioned while a cat walks?",
+        'Where do they mention "tea" after "coffee"?',
+        "Where did they say hello and show a bag?",
+    ):
+        assert parse_subtitles(query).kind == "unsupported"
+    for query in ("Maya says hello", "talking about trains while holding a cup"):
+        assert parse_subtitles(query).text == query
+
+
 def test_agent_keeps_quoted_language_and_constraints():
     literal = plan('When was "மணி 42" mentioned?', "all")
     assert literal.query == "மணி 42" and not literal.correctable

@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from indexer.search.parse import spoken_topic
+
 VISUAL = frozenset({"frame", "object", "mask", "face"})
 SPEECH = frozenset({"transcript", "keyword", "voice"})
 SOUND = frozenset({"sound"})
@@ -70,6 +72,8 @@ class MediaIntent:
 
 
 def media_intent(query: str) -> MediaIntent:
+    if topic := spoken_topic(query.strip()):
+        return MediaIntent(query, topic, query, SPEECH)
     # Split only when each side has its own cue. Keep unrecognized descriptions
     # (including other languages) intact for both multilingual encoders.
     parts = re.split(r"\s+(?:while|and|as)\s+", query, flags=re.IGNORECASE)

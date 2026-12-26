@@ -296,6 +296,8 @@ def plan(question: str, scope: Scope, is_track=False):
         return clarify
     if len(text) > 512:
         return clarify
+    if scope != "visual" and lookup.kind == "terms" and lookup.text != text:
+        return Plan(tool="caption", query=lookup.text) if len(lookup.text) <= 160 else clarify
     # Keep simultaneous visual conditions together through verification.
     # A still image cannot prove a sound, a speaker or temporal ordering.
     if len(text) <= 420 and (
