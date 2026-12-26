@@ -682,13 +682,13 @@
             "tests/test_p23_live.py"
           ],
           "exit": 0,
-          "seconds": 3.922
+          "seconds": 2.547
         }
       ],
       "blocked_by": [
         "Live connector, multi-feed load, wrap, restart and capacity tests"
       ],
-      "revision_or_diff_id": "58509c31bac57ce0fbd72843026e9119405078961c789414e1ff19e393c44815",
+      "revision_or_diff_id": "e300fe318dd96bd2e5ffa4b4abfa34959910271693a55615457b31d7e46a4e86",
       "receipt": "docs/receipts/P23.md"
     },
     "P24": {

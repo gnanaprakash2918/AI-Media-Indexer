@@ -310,3 +310,24 @@ A separate comparison on the same 513 rows matched all 64 responses after exclud
 **GPU.** Three cold text-to-frame runs per build each followed the first request with eight warm queries. The median increase in device memory after the first request fell from 995 to 725 MiB. All query vectors matched byte for byte. Cold median latency was 7.94 s before and 6.42 s after, with substantial startup variation. The image tower still loads on the first actual image batch.
 
 Python tracing excludes PostgreSQL, native and child process allocations. The GPU readings include other desktop activity. A single generated recording cannot provide a source-level confidence interval or establish accuracy on real media. Large edit histories, concurrent traffic, sustained 6-hour and 120-hour indexing, and independently labeled relevance and timing remain open.
+
+
+## Offline replay and loss intervals
+
+Run `uv run python -m tools.replay_report` with FFmpeg available. The tool generates
+a six-second, 4 fps test clip in temporary storage. It paces the same compressed packets
+at 1×, 2× and 4×. Capture lag is the maximum wall-clock delay relative to scheduled
+delivery, measured before deliberate reordering. The peak counts compressed ring
+payloads only. The reference file and comparison buffers are outside that budget.
+
+One packet arrives one frame late and another arrives 2.5 seconds late. The byte
+budget forces eviction of the first six frames. Expected losses in milliseconds are
+[0, 1500) from byte pressure and [2000, 2250) from excessive lateness. Review stops
+at 3000 ms. The uninterrupted reviewed prefix ends at 0 until the first gap is
+recovered, then at 2000 until the late packet is recovered. Replay checks packet
+identity, event time and bytes against the fixture. The ring keeps its 30-second
+age bound. An expired packet needs an independent retained copy for repair.
+
+These diagnostics do not authorize publication. Persisted checkpoints, capture clock
+drift, unknown entrants, multi-feed load, real reconnects and idle withdrawal still
+need live validation.
