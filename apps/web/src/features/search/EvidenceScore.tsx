@@ -111,14 +111,21 @@ const levels = [
 function EvidenceLevel({ info }: { info: Explanation }) {
   const value = info.confidence;
   return (
-    <span className="evidence-level" data-level={value}>
-      <span aria-hidden="true">
-        {[1, 2, 3].map((n) => (
-          <i key={n} data-active={n <= value} />
-        ))}
+    <>
+      <span className="evidence-level" data-level={value}>
+        <span aria-hidden="true">
+          {[1, 2, 3].map((n) => (
+            <i key={n} data-active={n <= value} />
+          ))}
+        </span>
+        {info.reason === "face_scene" ? "Scene suggested" : levels[value]}
       </span>
-      {info.reason === "face_scene" ? "Scene suggested" : levels[value]}
-    </span>
+      {info.match_score != null && (
+        <span className="match-score">
+          Match {Math.round(info.match_score * 100)}/100
+        </span>
+      )}
+    </>
   );
 }
 
@@ -174,7 +181,8 @@ export function EvidenceScore({
             : score(info)}
         </strong>
         <small>
-          Scores order results for this search. They do not estimate the
+          Match strength reflects the available evidence for this query.
+          Verification is shown separately. Scores do not estimate the
           probability that the whole request is correct.
         </small>
         {info.rerank && (
@@ -191,8 +199,8 @@ export function EvidenceScore({
                   : "Indexed signals only"}
               {info.rerank.coverage != null &&
                 (info.metric === "filter" ||
-                  info.signals.some(
-                    (s) => ["transcript", "keyword", "bm25"].includes(s.channel),
+                  info.signals.some((s) =>
+                    ["transcript", "keyword", "bm25"].includes(s.channel),
                   )) &&
                 " · " +
                   Math.round(info.rerank.coverage * 100) +

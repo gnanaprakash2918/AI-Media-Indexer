@@ -61,13 +61,19 @@ Opening **Search** from the sidebar restores your recent results for the same vi
 
 - **Fast** is the default. It ranks the indexed evidence and can compare close frames locally.
 - **Accurate** checks scene descriptions and questions with the local AI. It can try one revised search if the first evidence is weak. The original question, reviewed names and selected recording stay fixed. The animated display follows the server as it retrieves, checks and revisits evidence. Open **Search activity** for the event times. A supported answer links to its source. If verification is unavailable, review any suggested clips manually. Exact phrases, counts and label filters retain their direct lookups.
-- **All matching transcript cues** switches to **Transcript** and checks every matching cue before showing up to 20 results. Select **Fast** to return to **All media**. If you started on **Transcript**, both transcript presets stay there.
+- **All matching transcript cues** switches to **Transcript** and checks every matching cue before showing the first page of 20. Select **Fast** to return to **All media**. If you started on **Transcript**, both transcript presets stay there.
+
+Choose **Load more matches** for the next page or **Load all matches** to keep fetching pages for the submitted search. Broad searches can take longer and use more memory. **Stop loading** keeps the pages already loaded. The original answer keeps its citations. If the library or earlier results change, run the search again. In Accurate, **Other candidate clips** lists additional uncited evidence when available. **Review all candidates in Fast** opens the wider ranking for the same search.
+
+**Match** shows relevance out of 100. Open **Why this matched** for the evidence and contributing scores. A score of 80 describes match strength. It does not mean an 80% chance the answer is correct. The evidence label tells you whether the result was verified.
+
+In **Video frames**, choose **Load more frames** for the next page and **Show individual frames** to separate nearby samples. In **Video clips**, choose **Check more clips** to review another batch even if the previous batch returned no positive match.
 
 For visual descriptions with **Reranker** on, Accurate starts with Fast’s ranking and checks the leading frames. For an action it checks three frames in time order per clip. The **Cited clip** supports the answer. Other visual suggestions appear under **Unverified clips** in their original order, even when one clip is confirmed. **Unsupported** means the check declined that frame. **Suggested** means it still needs review. Use the Fast review button to repeat the search with the same recording and language filters. This option also appears after an inconclusive action check for two reviewed face labels.
 
 Try `River and Sam repairing a bicycle while wearing gloves` for simultaneous actions, or `River and Sam waving while the subtitles say "Three trains"` for a scene timed to exact words. Leave the surrounding scene unquoted. Quoting the whole query requests a transcript match. For a two-person action, the result shows how many clips the local model checked on each pass. Each verified clip has its own source and description. Choose **Review all candidates in Fast** to inspect the broader ranking.
 
-**Reranker** starts on. Turn it off and press Enter to keep the initial ranking. This skips second-pass scoring and the optional frame comparison. Accurate still checks evidence and can retry. Saved searches remember the switch. For longer ranked lists, **Show more ranked moments** or **Show more shared moments** expands the Fast shortlist from 20 to as many as 100.
+**Reranker** starts on. Turn it off and press Enter to keep the initial ranking. This skips second-pass scoring and the optional frame comparison. Accurate still checks evidence and can retry. Saved searches remember the switch. Older servers without paging may offer **Show more ranked moments** or **Show more shared moments** for up to 100 results.
 
 **Nearby scenes to review** lists unverified suggestions in order of visual similarity. The vertical marker shows the suggested frame. Dots show when face labels were measured. A single dot marks both labels together at a different time. Two dots show separate observations, one on each side of the frame. Open the preview to check who is visible and what happens. Expand the list to review up to 15 scenes.
 
@@ -103,7 +109,7 @@ In **All media**, type a full name saved in **Faces & voices**. A name such as `
 | `Alex Rivera and Sam Lee` | The same shared-frame check for two complete labels |
 | `Alex Rivera and Sam performing a dance` | Both detections on an indexed frame ranked by similarity to “performing a dance” |
 
-Use the full label, including all words. Letter case is ignored for names. A phrase in quotes by itself still searches caption text. Natural-language role cues use English. Search considers up to 100 matching fragments per track type and uses the active recording and language filters.
+Use the full label, including all words. Letter case is ignored for names. A phrase in quotes by itself still searches caption text. Natural-language role cues use English. Search uses the active recording and language filters. Paged All media searches can show matching fragments beyond the first 100 per track type.
 
 For a two-person search, join the two saved labels with **and** or **&**. A first name can expand to one unique reviewed face label in the selected recordings. Use both full labels for ambiguous names. Add **together** to make the intent explicit for short names. Add an action to rank only shared samples with visual evidence. The detector and the visual index can sample different frames, so some real appearances may be missed. If no shared samples are available, use **Review face labels** to check the saved names. **Video frames** can search by scene alone without enforcing either label.
 

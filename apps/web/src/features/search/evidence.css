@@ -24,6 +24,7 @@
   display: none;
 }
 .evidence-level,
+.match-score,
 .evidence-toggle {
   display: inline-flex;
   align-items: center;

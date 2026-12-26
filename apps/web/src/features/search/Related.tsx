@@ -148,11 +148,13 @@ export function relatedSections({
   root,
   result,
   language,
+  individualFrames = false,
 }: {
   api: Client;
   root: string;
   result: Results;
   language: string;
+  individualFrames?: boolean;
 }) {
   const frames = result.visual;
   const mixed = result.items.filter(
@@ -175,24 +177,28 @@ export function relatedSections({
     (mixed.length > 0 || priority.length > 0 || !!result.comparison) &&
     result.items.some((s) => s.explanation?.rerank);
   const candidates = reranked ? result.items : mixed;
-  const scenes = groupFrames(
-    ranked(candidates),
-    (s) => !!s.matches.frame && Object.keys(s.matches).length === 1,
-  );
+  const ordered = ranked(candidates);
+  const scenes = individualFrames
+    ? ordered
+    : groupFrames(
+        ordered,
+        (s) => !!s.matches.frame && Object.keys(s.matches).length === 1,
+      );
   // A fused result already plays its caption and the frames inside it.
   // Keep other recordings and separate cues (including translations).
-  const visual = groupFrames(
-    ranked(frames?.items ?? []).filter(
-      (hit) =>
-        !candidates.some(
-          (s) =>
-            s.video_id === hit.video_id &&
-            s.matches.frame &&
-            (s.matches.frame.at === hit.start_ms ||
-              (hit.start_ms >= s.start_ms && hit.start_ms < matchEnd(s))),
-        ),
-    ),
+  const separate = ranked(frames?.items ?? []).filter(
+    (hit) =>
+      !candidates.some(
+        (s) =>
+          s.video_id === hit.video_id &&
+          s.matches.frame &&
+          (s.matches.frame.at === hit.start_ms ||
+            (!individualFrames &&
+              hit.start_ms >= s.start_ms &&
+              hit.start_ms < matchEnd(s))),
+      ),
   );
+  const visual = individualFrames ? separate : groupFrames(separate);
   const hasEvents = scenes.some((s) => eventTypes.some((k) => s.matches[k]));
   const visualPanel =
     frames &&
@@ -422,8 +428,7 @@ export function relatedSections({
                   )}
                   {(frame_ms == null || hit.start_ms !== matchEnd(hit)) && (
                     <small>
-                      {frame_ms != null &&
-                        (caption ? "Caption " : "Interval ")}
+                      {frame_ms != null && (caption ? "Caption " : "Interval ")}
                       {timeSpan(hit.start_ms, matchEnd(hit))}
                     </small>
                   )}
@@ -462,9 +467,7 @@ export function relatedSections({
                   )}
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
                   <Clip api={api} hit={hit} />
-                  {(ocr ||
-                    item.matches.object ||
-                    (frame && !caption)) && (
+                  {(ocr || item.matches.object || (frame && !caption)) && (
                     <ObjectLookup
                       category={item.matches.object?.text}
                       ocr={ocr?.text}

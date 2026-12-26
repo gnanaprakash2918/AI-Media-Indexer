@@ -1,0 +1,258 @@
+import { test, expect } from "@playwright/test";
+import { enter } from "./studio";
+
+test("continuations retain earlier matches, use submitted scope and discard stale evidence", async ({
+  page,
+}) => {
+  await enter(page);
+  const href = await page
+    .getByRole("link", { name: /lantern.mp4/ })
+    .first()
+    .getAttribute("href");
+  const video_id = href!.split("/video/")[1].split("/")[0];
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+  const requests: { query: string; cursor?: string }[] = [];
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/search", async (route) => {
+    const request = route.request().postDataJSON();
+    requests.push(request);
+    if (request.cursor && request.query === "pause") await waiting;
+    if (request.cursor && request.query === "expired")
+      return route.fulfill({
+        status: 409,
+        json: { detail: "Library changed" },
+      });
+    const index = request.cursor === "last" ? 3 : request.cursor ? 2 : 1;
+    const more = request.query === "every" && index === 2;
+    const id = "cue-" + index;
+    const hit = {
+      id,
+      video_id,
+      title: "Recording " + index,
+      start_ms: index * 1000,
+      end_ms: index * 1000 + 500,
+      excerpt: "Lantern number " + index,
+      language: "en",
+      channel: "subtitle",
+      explanation: {
+        metric: "filter",
+        score: 1,
+        confidence: 2,
+        reason: "terms",
+        signals: [],
+        votes: [],
+        match_score: index === 1 ? 0.82 : 0.65,
+      },
+    };
+    return route.fulfill({
+      json: {
+        run_id: id,
+        state: index === 1 || more ? "partial" : "complete",
+        items: [hit],
+        citations: [{ id, method: "demo", uncertainty_ms: 0 }],
+        next_cursor: index === 1 ? "next" : more ? "last" : null,
+      },
+    });
+  });
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill("lantern");
+  await box.press("Enter");
+  const more = page.getByRole("button", { name: "Load more matches" });
+  await expect(page.getByText("Match 82/100", { exact: true })).toBeVisible();
+  await more.click({ timeout: 5000 });
+  await expect(page.getByText("Match 65/100", { exact: true })).toBeVisible();
+  await expect(page.locator(".match-card")).toHaveCount(2);
+  await expect(more).toHaveCount(0);
+  expect(requests[1]).toEqual({ ...requests[0], cursor: "next" });
+  await box.fill("every");
+  await expect(page.locator(".match-card")).toHaveCount(0);
+  await box.press("Enter");
+  await page
+    .getByRole("button", { name: "Load all matches" })
+    .click({ timeout: 5000 });
+  await expect(page.locator(".match-card")).toHaveCount(3);
+  await expect(more).toHaveCount(0);
+  await box.fill("pause");
+  await box.press("Enter");
+  await page
+    .getByRole("button", { name: "Load all matches" })
+    .click({ timeout: 5000 });
+  await page
+    .getByRole("button", { name: "Stop loading", exact: true })
+    .click({ timeout: 5000 });
+  release();
+  await expect(more).toBeEnabled();
+  await expect(page.locator(".match-card")).toHaveCount(1);
+  await box.fill("expired");
+  await box.press("Enter");
+  await more.click({ timeout: 5000 });
+  await expect(page.getByText(/search again/i).first()).toBeVisible();
+  await expect(page.locator(".match-card")).toHaveCount(0);
+});
+
+test("clip search can continue past an entire rejected batch", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Video clips", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  await page.route("**/search/clips", (route) => {
+    const last = route.request().postDataJSON().cursor === "after-eight";
+    return route.fulfill({
+      json: {
+        clip_count: 9,
+        checked: last ? 1 : 8,
+        model: "demo",
+        items: last
+          ? [
+              {
+                video_id,
+                start_ms: 500,
+                clip_start_ms: 500,
+                end_ms: 2800,
+                title: "Ninth window",
+                score: 0.76,
+              },
+            ]
+          : [],
+        next_cursor: last ? null : "after-eight",
+      },
+    });
+  });
+  const field = page.getByLabel("Describe an action");
+  await field.fill("opening a book");
+  await field.press("Enter");
+  const more = page.getByRole("button", { name: "Check more clips" });
+  await more.click({ timeout: 5000 });
+  await expect(page.getByText(/9 checked/)).toBeVisible();
+  await expect(page.getByText("Ninth window")).toBeVisible();
+  await expect(more).toHaveCount(0);
+});
+
+test("frame continuations preserve grouped samples for individual review", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Video frames", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  await page.route("**/search/frames", (route) => {
+    const last = route.request().postDataJSON().cursor === "more";
+    return route.fulfill({
+      json: {
+        frame_count: 2,
+        items: [
+          {
+            video_id,
+            start_ms: last ? 4500 : 500,
+            clip_start_ms: 0,
+            end_ms: last ? 5500 : 4000,
+            title: "Lantern frame",
+            score: last ? 0.57 : 0.7,
+          },
+        ],
+        next_cursor: last ? null : "more",
+      },
+    });
+  });
+  const field = page.getByLabel("Describe a scene");
+  await field.fill("light at night");
+  await field.press("Enter");
+  const more = page.getByRole("button", { name: "Load more frames" });
+  await more.click({ timeout: 5000 });
+  await expect(more).toHaveCount(0);
+  await expect(page.getByText("Lantern frame")).toHaveCount(1);
+  await page.getByLabel("Show individual frames").check({ timeout: 5000 });
+  await expect(page.getByText("Lantern frame")).toHaveCount(2);
+});
+
+test("Accurate separates uncited clips and opens the full Fast ranking", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  const hit = (reference: number) => ({
+    video_id,
+    reference,
+    title: "Lantern " + reference,
+    channel: "subtitle",
+    start_ms: reference * 1000,
+    end_ms: reference * 1000 + 700,
+    excerpt: "Blue lamp " + reference,
+    matches: { transcript: { at: reference * 1000, score: 0.6 } },
+    explanation: {
+      confidence: 2,
+      metric: "fusion",
+      score: 0.02,
+      match_score: 0.9 - 0.1 * reference,
+      reason: "terms",
+      signals: [],
+      votes: [],
+    },
+  });
+  await page.route("**/search", (route) => {
+    const { mode, cursor } = route.request().postDataJSON();
+    const results =
+      mode === "accurate"
+        ? {
+            agent: {
+              strategy: "caption",
+              state: "grounded",
+              limitations: [],
+              steps: [{ tool: "verify", count: 2, result: "supported" }],
+              items: [hit(1)],
+              alternatives: [hit(2)],
+              answer: { citation: 1, kind: "extract", text: "Blue lamp 1" },
+            },
+          }
+        : {
+            retrieval: {
+              items: [hit(cursor ? 2 : 1)],
+              missing: [],
+              has_more: !cursor,
+            },
+            next_cursor: cursor ? null : "next",
+          };
+    return route.fulfill({
+      json: { state: "complete", items: [], citations: [], ...results },
+    });
+  });
+  await page.getByLabel("Mode", { exact: true }).selectOption("accurate");
+  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  await box.fill("When is the blue lamp mentioned?");
+  await box.press("Enter");
+  await expect(
+    page.getByRole("link", { name: "Review source 1" }),
+  ).toBeVisible();
+  await expect(page.getByText("Blue lamp 2")).toBeHidden();
+  await page.getByText(/Other candidate clips/).click({ timeout: 5000 });
+  await expect(page.getByText("Blue lamp 2")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Review all candidates in Fast" })
+    .click({ timeout: 5000 });
+  await page
+    .getByRole("button", { name: "Load more matches" })
+    .click({ timeout: 5000 });
+  await expect(page.locator(".search-page .match-score")).toHaveText([
+    "Match 80/100",
+    "Match 70/100",
+  ]);
+});

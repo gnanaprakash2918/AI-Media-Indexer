@@ -90,6 +90,7 @@ interface Saved extends Scope {
   id: string;
 }
 interface Result {
+  next_cursor?: string | null;
   run_id?: string;
   nearby?: ReviewScene[];
   agent?: components["schemas"]["AgentResult"];
@@ -107,6 +108,43 @@ interface Result {
   citations: { id: string; method: string; uncertainty_ms: number }[];
   items: Hit[];
   state: string;
+}
+
+// A continuation rechecks the ordered prefix on the server. Keep the first
+// answer and its citations together while accumulating each independent list.
+function appendPage(previous: Result, page: Result): Result {
+  const current = page.retrieval;
+  const prior = previous.retrieval;
+  const visual = current?.visual;
+  return {
+    ...page,
+    run_id: previous.run_id,
+    answer: previous.answer,
+    items: previous.items.concat(page.items),
+    citations: previous.citations.concat(page.citations),
+    named_clips: page.named_clips
+      ? {
+          ...page.named_clips,
+          items: [
+            ...(previous.named_clips?.items ?? []),
+            ...page.named_clips.items,
+          ],
+        }
+      : previous.named_clips,
+    retrieval: current
+      ? {
+          ...current,
+          comparison: prior?.comparison ?? current.comparison,
+          items: [...(prior?.items ?? []), ...current.items],
+          visual: visual
+            ? {
+                ...visual,
+                items: [...(prior?.visual?.items ?? []), ...visual.items],
+              }
+            : prior?.visual,
+        }
+      : prior,
+  };
 }
 export function SearchPage({
   api,
@@ -225,6 +263,7 @@ export function SearchPage({
   const [trackOffset, setTrackOffset] = useState(submittedSearch?.offset ?? 0);
   const activity = useSearchActivity("matches", !!response);
   const [pending, setPending] = useState(false);
+  const [individualFrames, setIndividualFrames] = useState(false);
   const compact = !!response || pending || tab === "Voices";
   const page = useRef<HTMLDivElement>(null);
   const startTop = useRef<number | null>(null);
@@ -337,10 +376,24 @@ export function SearchPage({
     );
   const link = (hit: Hit) =>
     root + "/video/" + hit.video_id + "/review?at=" + hit.start_ms;
+  function stopLoading() {
+    request.current.abort();
+    activity.clear();
+    setPending(false);
+  }
+
+  function loadMatches(all = false) {
+    if (!pending && lookup && finished?.next_cursor) {
+      void submit(lookup, 0, submittedSearch?.limit, finished.next_cursor, all);
+    }
+  }
+
   async function submit(
     definition = currentScope,
     offset = 0,
     limit = trackPageSize,
+    cursor?: string,
+    loadAll = false,
   ) {
     if (definition === currentScope && incomplete) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
@@ -366,36 +419,45 @@ export function SearchPage({
     setPending(true);
     setError("");
     setProvisional(undefined);
-    setResponse(undefined);
+    let accumulated = cursor ? finished : undefined;
+    if (!cursor) setResponse(undefined);
     preview([]);
     try {
-      const data = await api<Result>("/search", {
-        ...post({
-          query: submitted,
-          mode: searchMode,
-          rerank: definition.rerank ?? true,
-          offset,
-          limit,
-          filters: {
-            language: lang || null,
-            channels: definition.transcript_only ? ["subtitle"] : [],
-            video_ids: definition.video_id ? [definition.video_id] : [],
+      for (;;) {
+        const data = await api<Result>("/search", {
+          ...post({
+            query: submitted,
+            cursor,
+            mode: searchMode,
+            rerank: definition.rerank ?? true,
+            offset,
+            limit,
+            filters: {
+              language: lang || null,
+              channels: definition.transcript_only ? ["subtitle"] : [],
+              video_ids: definition.video_id ? [definition.video_id] : [],
+            },
+          }),
+          onProgress: (step) => {
+            if (!controller.signal.aborted) activity.progress(step);
           },
-        }),
-        onProgress: (step) => {
-          if (!controller.signal.aborted) activity.progress(step);
-        },
-        onCaptions: (items) => {
-          if (!controller.signal.aborted) preview(items);
-        },
-        onRanking: (initial) => {
-          if (controller.signal.aborted) return;
-          preview([]);
-          setProvisional(initial);
-        },
-        signal: controller.signal,
-      });
-      if (!controller.signal.aborted) {
+          onCaptions: (items) => {
+            if (!cursor && !controller.signal.aborted) preview(items);
+          },
+          onRanking: (initial) => {
+            if (cursor || controller.signal.aborted) return;
+            preview([]);
+            setProvisional(initial);
+          },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        accumulated = accumulated ? appendPage(accumulated, data) : data;
+        setResponse(accumulated);
+        if (loadAll && data.next_cursor && data.next_cursor !== cursor) {
+          cursor = data.next_cursor;
+          continue;
+        }
         const frames =
           data.retrieval?.visual?.frame_count ?? data.retrieval?.joint?.frames;
         const coverage = [
@@ -418,7 +480,6 @@ export function SearchPage({
           data.state === "partial" ? "Partial coverage" : "",
         ].filter(Boolean);
         activity.finish(coverage.join(" · "));
-        setResponse(data);
         setTrackOffset(offset);
         memory.current = {
           ...definition,
@@ -429,11 +490,21 @@ export function SearchPage({
           mode: searchMode,
         };
         setSubmittedSearch(memory.current);
+        break;
       }
     } catch (e) {
       if (!controller.signal.aborted) {
         activity.finish();
-        if (e instanceof RequestError && e.status === 422) {
+        if (
+          cursor &&
+          e instanceof RequestError &&
+          [401, 403, 409].includes(e.status)
+        ) {
+          setResponse(undefined);
+          setError(
+            "The library or search results changed. Search again for current matches.",
+          );
+        } else if (e instanceof RequestError && e.status === 422) {
           // A rejected mode fails before the event stream opens. Invalid
           // query syntax arrives as an error event from the active search.
           if (searchMode === "accurate" && e.beforeSearch) {
@@ -495,6 +566,7 @@ export function SearchPage({
         api,
         root,
         result: response.retrieval,
+        individualFrames,
         language: lookup.language,
       });
       sections.push(...related.sections);
@@ -531,7 +603,7 @@ export function SearchPage({
               )}
             </h2>
             <TrackResults api={api} root={root} page={{ ...named, items }} />
-            {first && named.more && (
+            {first && named.more && !response.next_cursor && (
               <p>
                 For more clips, search for “face named”, “voice named” or
                 “object named” followed by the name.
@@ -584,7 +656,9 @@ export function SearchPage({
                   ? response.state === "partial"
                     ? response.coverage?.matching_cues
                       ? `Showing ${response.items.length} of ${response.coverage.matching_cues} matching cues`
-                      : "Partial results"
+                      : response.next_cursor
+                        ? `${response.items.length} matching cues loaded`
+                        : "Partial results"
                     : response.items.length +
                       (response.items.length === 1 ? " moment" : " moments")
                   : response.state === "insufficient_evidence"
@@ -923,8 +997,8 @@ export function SearchPage({
             )}
             {currentScope.mode === "exhaustive" && (
               <p className="paired-hint" role="status">
-                This preset checks every matching transcript cue and shows up to{" "}
-                {trackPageSize} results.
+                This preset checks every matching transcript cue and shows{" "}
+                {trackPageSize} results per page.
                 {fromAllMedia && " Fast returns to All media."}
               </p>
             )}
@@ -934,7 +1008,8 @@ export function SearchPage({
             run={activity.run}
             scope={scopeLabel}
             stop={() => {
-              reset();
+              if (finished?.next_cursor) stopLoading();
+              else reset();
               searchBox.current?.focus();
             }}
             failed={!!error}
@@ -1199,8 +1274,42 @@ export function SearchPage({
               <TrackResults api={api} root={root} page={response.tracks} />
             </section>
           )}
+          {(response?.retrieval?.visual?.items.length ?? 0) > 1 && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={individualFrames}
+                onChange={(e) => setIndividualFrames(e.target.checked)}
+              />
+              Show individual frames
+            </label>
+          )}
           {orderedSections(sections, response?.run_id ?? lookup?.query)}
-          {lookup?.mode === "fast" &&
+          {lookup && finished?.next_cursor && (
+            <nav className="row" aria-label="More search results">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => loadMatches()}
+              >
+                Load more matches
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => loadMatches(true)}
+              >
+                Load all matches
+              </button>
+              {pending && (
+                <button type="button" onClick={stopLoading}>
+                  Stop loading
+                </button>
+              )}
+            </nav>
+          )}
+          {response?.next_cursor === undefined &&
+            lookup?.mode === "fast" &&
             response?.retrieval?.has_more &&
             response.retrieval.items.some(({ matches }) =>
               Object.keys(matches).some((channel) => channel !== "frame"),

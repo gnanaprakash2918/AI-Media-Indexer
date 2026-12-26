@@ -194,6 +194,7 @@ export function AgentEvidence({
 }) {
   const answer = result.answer;
   const visual = result.strategy === "visual";
+  const textSearch = ["caption", "hybrid", "paired"].includes(result.strategy);
   const unverifiedVisual = visual && !answer;
   const review = visual && reviewFast ? sceneGroups(result) : null;
   const hits =
@@ -287,15 +288,16 @@ export function AgentEvidence({
             : (limits[key] ?? "Coverage is incomplete.")}
         </small>
       ))}
-      {(visual || unverifiedAction || morePairs) && reviewFast && (
-        <div className="row">
-          <button type="button" onClick={reviewFast}>
-            {unverifiedAction || (unverifiedVisual && hits.length)
-              ? "Review unverified clips in Fast"
-              : "Review all candidates in Fast"}
-          </button>
-        </div>
-      )}
+      {(visual || textSearch || unverifiedAction || morePairs) &&
+        reviewFast && (
+          <div className="row">
+            <button type="button" onClick={reviewFast}>
+              {unverifiedAction || (unverifiedVisual && hits.length)
+                ? "Review unverified clips in Fast"
+                : "Review all candidates in Fast"}
+            </button>
+          </div>
+        )}
       {hits.length > 0 && (
         <h3>
           {unverifiedVisual
@@ -308,6 +310,15 @@ export function AgentEvidence({
         </h3>
       )}
       {ordered.map(renderClip)}
+      {textSearch && !!result.alternatives?.length && (
+        <details className="weaker-results">
+          <summary>
+            Other candidate clips ({result.alternatives.length})
+          </summary>
+          <p>These clips matched the search but were not cited in an answer.</p>
+          {ranked(result.alternatives).map((hit) => renderClip(hit, 0))}
+        </details>
+      )}
       {!!review?.unchecked.length && (
         <details className="weaker-results">
           <summary>

@@ -11,6 +11,7 @@ import { Preview } from "../library/Preview";
 import { formatElapsed } from "../review/clock";
 
 export interface VisualResult {
+  next_cursor?: string | null;
   frame_count: number;
   video_count?: number;
   unindexed_video_count?: number;
@@ -91,6 +92,7 @@ export function FrameSearch({
   );
   const activity = useSearchActivity(slot, !!result);
   const [pending, wait] = useState(false);
+  const [individualFrames, setIndividualFrames] = useState(false);
   const [error, warn] = useState("");
   function reset() {
     active.current?.abort();
@@ -99,25 +101,41 @@ export function FrameSearch({
     warn("");
     setResult(undefined);
   }
-  async function search() {
+  async function search(cursor?: string | null) {
     active.current?.abort();
     activity.start(slot);
     const ac = (active.current = new AbortController());
     wait(true);
     warn("");
-    setResult(undefined);
+    if (!cursor) setResult(undefined);
     try {
       const data = await api<VisualResult | ClipResult>("/search/" + slot, {
-        ...post({ query, video_id: video || null }),
+        ...post({ query, video_id: video || null, cursor }),
         signal: ac.signal,
       });
       if (!ac.signal.aborted) {
         activity.finish();
+        if (cursor && result) {
+          data.items = result.items.concat(data.items);
+          if ("checked" in result && "checked" in data)
+            data.checked += result.checked;
+        }
         setResult(data);
       }
     } catch (e) {
       if (!ac.signal.aborted) {
         activity.finish();
+        if (
+          cursor &&
+          e instanceof RequestError &&
+          [401, 403, 409].includes(e.status)
+        ) {
+          setResult(undefined);
+          warn(
+            "The library or search results changed. Search again for current matches.",
+          );
+          return;
+        }
         warn(
           !clips
             ? "Frame search unavailable. Check the local encoder in Settings or try a shorter description."
@@ -189,8 +207,18 @@ export function FrameSearch({
                 : "No indexed frames yet. Choose Reindex on the dashboard."}
             </p>
           )}
+          {!clips && result.items.length > 1 && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={individualFrames}
+                onChange={(e) => setIndividualFrames(e.target.checked)}
+              />
+              Show individual frames
+            </label>
+          )}
           <div className="cards">
-            {(clips
+            {(clips || individualFrames
               ? ranked(result.items)
               : groupFrames(ranked(result.items))
             ).map((item) => {
@@ -228,6 +256,15 @@ export function FrameSearch({
               );
             })}
           </div>
+          {result.next_cursor && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void search(result.next_cursor)}
+            >
+              {clips ? "Check more clips" : "Load more frames"}
+            </button>
+          )}
         </>
       )}
     </>
