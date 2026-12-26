@@ -39,7 +39,8 @@ def moments(cues, frames, texts, keywords, duration, screen):
         cue = by_id.get(key)
         end = hit.get("end_ms", getattr(cue, "end_ms", at))
         excerpt = hit.get("excerpt", getattr(cue, "text", None))
-        spans.setdefault(key, (at, end, excerpt, {}))[3]["keyword"] = {
+        kind = "bm25" if hit.get("bm25") else "keyword"
+        spans.setdefault(key, (at, end, excerpt, {}))[3][kind] = {
             "at": at,
             "score": hit["score"],
         }
@@ -376,6 +377,7 @@ def diverse(fused, groups, rankings, limit):
         "mask",
         "keyword",
         "transcript",
+        "bm25",
     ):
         for key in rankings.get(channel, ()):
             # A hard filter has no ranking vote. Promoting its first

@@ -74,6 +74,7 @@ const names: Record<string, string> = {
   object: "YOLOX object",
   transcript: "BGE-M3",
   keyword: "Caption terms",
+  bm25: "BM25 caption terms",
   ocr: "PP-OCRv4",
   filter: "Indexed event",
   combined: "Combined results",
@@ -191,8 +192,7 @@ export function EvidenceScore({
               {info.rerank.coverage != null &&
                 (info.metric === "filter" ||
                   info.signals.some(
-                    (s) =>
-                      s.channel === "transcript" || s.channel === "keyword",
+                    (s) => ["transcript", "keyword", "bm25"].includes(s.channel),
                   )) &&
                 " · " +
                   Math.round(info.rerank.coverage * 100) +

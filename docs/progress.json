@@ -632,11 +632,12 @@
             "tests/test_p22_scope.py",
             "tests/test_p22_tracks.py",
             "tests/test_p22_agent.py",
+            "tests/test_p22_rag.py",
             "tests/test_p22_rerank.py",
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 40.782
+          "seconds": 51.5
         },
         {
           "command": [
@@ -646,7 +647,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 3.453
+          "seconds": 5.39
         }
       ],
       "blocked_by": [
@@ -657,9 +658,10 @@
         "Qwen tie-breaking needs independent real-media, motion, multilingual and concurrency evaluation. It uses indexed sound labels and transcripts, without raw audio input.",
         "Reviewed-name search needs real-library evaluation of ambiguous names, languages, long queries and the 100-fragment channel cap. A shared face and voice label is not proof of speaker identity.",
         "Synthetic interval stress tests exceed some request caps. Whole-library search latency and memory under load still need measurement.",
-        "Phrase grading and English visual preferences need independent relevance labels. Common-term queries can cost more. Long-tail latency and language-specific word boundaries remain open."
+        "Phrase grading and English visual preferences need independent relevance labels. Common-term queries can cost more. Long-tail latency and language-specific word boundaries remain open.",
+        "Sparse ranking scans the approved projection. High concurrency, independent relevance and refusal labels, nuanced conflicts and large end-to-end catalog performance remain open."
       ],
-      "revision_or_diff_id": "a8288ea9806c1b1a8d9933286241298574e49ef05e8359cbed301e9242345846",
+      "revision_or_diff_id": "fcfd5699e99e116f4da3bcbdb4d41bdf41b11550ed5e3335a2b5384577fc8da2",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

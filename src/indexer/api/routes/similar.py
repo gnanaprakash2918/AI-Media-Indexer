@@ -25,6 +25,7 @@ from indexer.search.hybrid import review_index
 from indexer.search.intent import MediaIntent, media_intent
 from indexer.search.moments import combine, distinct_frames
 from indexer.search.sources import reviewed_pages, snapshot
+from indexer.search.sparse import CaptionBM25
 from indexer.search.timeline import timelines
 from indexer.search.track_queries import face_names, matches, paired_faces
 from indexer.telemetry import fusion_summary, tracked
@@ -184,7 +185,7 @@ def text_scores(cues, vectors, query):
             yield cue.start_ms, float(score), cue.id
 
 
-async def score_cues(db, user, ids, generation, language, question, check, missing):
+async def score_cues(db, user, ids, generation, language, question, check, missing, *, sparse=None):
     """Only current, published cue versions may contribute text scores."""
     o, pub, vec = t.observations.c, t.publications.c, t.cue_vectors.c
     edits = latest_edits(user)
@@ -218,6 +219,8 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
         )
     if language:
         query = query.where(o.language == language)
+    if sparse is not None and question is None:
+        query = await sparse.prefilter(db, query)
     cues: dict = defaultdict(list)
     scores: dict = defaultdict(list)
     pending: dict = defaultdict(list)
@@ -280,6 +283,7 @@ async def scored_sources(
     check=None,
     missing=None,
     need_cues=False,
+    sparse=None,
     outlines=None,
 ):
     generation = await snapshot(db, user)
@@ -294,7 +298,9 @@ async def scored_sources(
                 {row.video: page_timelines[row.id] for row in page if row.id in page_timelines}
             )
         cues, scores = (
-            await score_cues(db, user, ids, generation, language, text, check, missing)
+            await score_cues(
+                db, user, ids, generation, language, text, check, missing, sparse=sparse
+            )
             if text is not None or need_cues
             else ({}, {})
         )
@@ -380,6 +386,7 @@ async def multimodal(
     video_ids=(),
     channels=(),
     literal=(),
+    sparse_query=None,
     limit=12,
     require_overlap=False,
     progress=None,
@@ -490,6 +497,11 @@ async def multimodal(
         # Exact caption constraints are checked on projected cue text.
         text_requested = bool(person.topic) and not person.quoted
         plan = MediaIntent(person.visual, person.topic, "")
+    sparse = (
+        CaptionBM25(sparse_query)
+        if sparse_query and text_requested and not person and not require_overlap
+        else None
+    )
     missing = set()
     if visual_requested and not enabled():
         missing.add("visual")
@@ -497,7 +509,7 @@ async def multimodal(
     if text_requested and not enabled("text_index"):
         missing.add("multilingual")
         text_requested = False
-    if not visual_requested and not text_requested and not signal_videos:
+    if not visual_requested and not text_requested and not signal_videos and not sparse:
         fusion_summary([], missing, frames=0)
         return {"items": [], "missing": sorted(missing), "visual": None}
     if not body.query.strip():
@@ -542,7 +554,7 @@ async def multimodal(
     )
     if video_ids:
         candidates = candidates.where(t.sources.c.id.in_(video_ids))
-    if visual is None and text_query is None:
+    if visual is None and text_query is None and not sparse:
         candidates = candidates.where(t.sources.c.id.in_(signal_videos))
     has_video = (
         select(t.renditions.c.id)
@@ -574,7 +586,8 @@ async def multimodal(
         language=body.language,
         check=check,
         missing=missing,
-        need_cues=bool(person and person.topic),
+        need_cues=bool(sparse or (person and person.topic)),
+        sparse=sparse,
         outlines=outlines,
     ):
         if visual is not None and not hits and row.has_video:
@@ -584,8 +597,18 @@ async def multimodal(
             video_count += 1
             if not require_overlap and not person:
                 visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
+        if sparse:
+            sparse.add(row.video, row.title, row.duration_ms, cues)
         if hits or texts or row.video in signal_videos:
             sources.append((row.video, row.title, row.duration_ms, cues, hits, texts))
+    if sparse:
+        additional = sparse.finish()
+        seen = {source[0] for source in sources}
+        for hit in additional:
+            if hit["video_id"] not in seen:
+                sources.append((hit["video_id"], hit["title"], hit["duration_ms"], [], [], []))
+                seen.add(hit["video_id"])
+        literal = [*literal, *additional]
     if (
         capture
         and person

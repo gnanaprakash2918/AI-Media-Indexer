@@ -46,6 +46,8 @@ const channels: Record<string, string> = {
   sequence: "Sequence",
 };
 const limits: Record<string, string> = {
+  conflict:
+    "Sources disagree on a number, date or time. Review the clips to check the details.",
   sound:
     "No matching indexed sound was found. Play the recording to check the audio.",
   shared_samples:

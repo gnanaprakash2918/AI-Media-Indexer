@@ -3,6 +3,7 @@ from collections import defaultdict
 from math import isfinite
 
 RRF_OFFSET = 60
+CAPTION_CHANNELS = ("keyword", "transcript", "bm25")
 
 
 def score(channels, weights):
@@ -25,16 +26,15 @@ def vote_weight(matches, channel):
     signal = matches[channel]
     if signal["score"] <= 0:
         return 0.0
-    # The lexical and semantic lists can describe the same caption. Keep
-    # both observations, but count only the stronger weighted vote. An early
-    # substring hit must not erase a stronger semantic match. Ties go to terms.
-    if channel in ("transcript", "keyword"):
-        other = matches.get("keyword" if channel == "transcript" else "transcript")
-        if other and other["score"] > 0:
-            current = signal.get("weight", 1.0) / (RRF_OFFSET + signal["rank"])
-            alternative = other.get("weight", 1.0) / (RRF_OFFSET + other["rank"])
-            if alternative > current or (alternative == current and channel == "transcript"):
-                return 0.0
+    # Count only the strongest weighted vote from a single caption. On a
+    # tie prefer exact terms, then semantic retrieval, then partial words.
+    if channel in CAPTION_CHANNELS:
+        competing = [k for k in CAPTION_CHANNELS if k in matches and matches[k]["score"] > 0]
+        if len(competing) > 1 and channel != max(
+            competing,
+            key=lambda k: matches[k].get("weight", 1.0) / (RRF_OFFSET + matches[k]["rank"]),
+        ):
+            return 0.0
     return signal.get("weight", 1.0)
 
 

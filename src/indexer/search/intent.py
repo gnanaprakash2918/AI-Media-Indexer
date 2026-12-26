@@ -9,7 +9,7 @@ VISUAL = frozenset({"frame", "object", "mask", "face"})
 # An attribute is a useful visual preference, but still allow hybrid retrieval
 # for ambiguous noun phrases. A color never selects an identity.
 APPEARANCE = VISUAL - {"face"}
-SPEECH = frozenset({"transcript", "keyword", "voice"})
+SPEECH = frozenset({"transcript", "keyword", "bm25", "voice"})
 SOUND = frozenset({"sound"})
 SCREEN = frozenset({"ocr"})
 

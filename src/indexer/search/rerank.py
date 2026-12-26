@@ -15,6 +15,7 @@ import yaml
 from indexer.db.session import settings
 from indexer.providers import local
 from indexer.search.explain import Rerank, combined_basis
+from indexer.search.fuse import CAPTION_CHANNELS
 from indexer.telemetry import elapsed, emit
 
 FACETS = {"appearance", "action", "place"}
@@ -109,12 +110,12 @@ def collect(query, hit, peak, logit, position, channels, lift) -> Rerank:
     # Compare ranks within each channel. A cue can have both lexical and
     # semantic evidence, but its caption gets just one share of the score.
     signals = {kind: strength(match) for kind, match in matches.items()}
-    text = max(signals.pop("transcript", 0.0), signals.pop("keyword", 0.0))
+    text = max(signals.pop(kind, 0.0) for kind in CAPTION_CHANNELS)
     text_weight = max(
         (
             m.get("weight", 1.0)
             for k, m in matches.items()
-            if k in ("transcript", "keyword") and m["score"] > 0
+            if k in CAPTION_CHANNELS and m["score"] > 0
         ),
         default=0.0 if matches else 1.0,
     )
@@ -185,7 +186,7 @@ async def rerank(query, rows, *, language=None, limit=20):
     cross = await cross_scores(query, head, language)
     lifts = relative_strength(head)
     channels = {
-        "transcript" if kind == "keyword" else kind
+        "transcript" if kind in CAPTION_CHANNELS else kind
         for hit in head
         for kind, signal in hit.get("matches", {}).items()
         if strength(signal) > 0

@@ -26,6 +26,7 @@ from indexer.policy.decide import decide, decide_many
 from indexer.providers import clips
 from indexer.providers.local import enabled, image_space
 from indexer.search import explain, rerank
+from indexer.search.agent import plan
 from indexer.search.aggregate import parse_measure
 from indexer.search.cues import latest_edits, projected_revision, projected_text, term_match
 from indexer.search.nearby import Nearby
@@ -477,6 +478,7 @@ async def media_matches(
     # described image, including when the cue lookup cannot answer a question.
     exact = lookup.kind in ("exact", "question")
     description = lookup.visual or (lookup.text if exact else body.query).strip()
+    sparse = lookup.kind == "unsupported" and plan(body.query, "all").tool in ("caption", "hybrid")
     ranked = await multimodal(
         Related(query=description[:160], language=filters.language),
         user,
@@ -485,6 +487,7 @@ async def media_matches(
         video_ids=filters.video_ids,
         channels=("frame",) if exact else filters.channels,
         literal=result["items"],
+        **({"sparse_query": body.query} if sparse else {}),
         limit=body.limit,
         require_overlap=bool(lookup.visual),
         progress=report,

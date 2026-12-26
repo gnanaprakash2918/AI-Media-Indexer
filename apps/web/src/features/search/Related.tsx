@@ -58,6 +58,7 @@ interface Scene extends Timing {
     frame?: Match;
     transcript?: Match;
     keyword?: Match;
+    bm25?: Match;
     ocr?: Match & { text: string };
   };
   id?: string;
@@ -158,6 +159,7 @@ export function relatedSections({
     ({ matches: m }) =>
       m.ocr ||
       m.transcript ||
+      m.bm25 ||
       (m.keyword && m.frame) ||
       eventTypes.some((kind) => m[kind]),
   );
@@ -376,7 +378,8 @@ export function relatedSections({
           </small>
           <div className="cards">
             {rows.map((item) => {
-              const { frame, transcript, keyword, ocr } = item.matches;
+              const { frame, transcript, keyword, ocr, bm25 } = item.matches;
+              const caption = keyword || transcript || bm25;
               const shared =
                 result.person && item.matches.face && item.matches.voice;
               const events = eventTypes.filter(
@@ -420,7 +423,7 @@ export function relatedSections({
                   {(frame_ms == null || hit.start_ms !== matchEnd(hit)) && (
                     <small>
                       {frame_ms != null &&
-                        (keyword || transcript ? "Caption " : "Interval ")}
+                        (caption ? "Caption " : "Interval ")}
                       {timeSpan(hit.start_ms, matchEnd(hit))}
                     </small>
                   )}
@@ -445,7 +448,7 @@ export function relatedSections({
                     <span className="alignment">
                       {ocr
                         ? "Frame + on-screen text"
-                        : transcript || keyword
+                        : caption
                           ? "Frame inside caption"
                           : "Frame during event"}
                     </span>
@@ -461,7 +464,7 @@ export function relatedSections({
                   <Clip api={api} hit={hit} />
                   {(ocr ||
                     item.matches.object ||
-                    (frame && !transcript && !keyword)) && (
+                    (frame && !caption)) && (
                     <ObjectLookup
                       category={item.matches.object?.text}
                       ocr={ocr?.text}
@@ -492,7 +495,7 @@ export function relatedSections({
                           ? "Ordered by frame similarity within the exact phrase."
                           : "Combined rank uses each channel’s position. Scores use different scales."}
                       </small>
-                      {[frame, transcript, keyword, ocr].map(
+                      {[frame, transcript, keyword, ocr, bm25].map(
                         (match, i) =>
                           match && (
                             <Link
@@ -508,6 +511,7 @@ export function relatedSections({
                                     "BGE-M3",
                                     "Exact terms",
                                     "PP-OCRv4",
+                                    "BM25 caption terms",
                                   ][i]
                                 }
                                 {i !== 2 && " · " + match.score.toFixed(3)}

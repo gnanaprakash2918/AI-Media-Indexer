@@ -119,7 +119,7 @@ def combined_basis(matches, paired=False) -> tuple[int, str]:
         confidence == 2
         and not paired
         and not any(
-            matches[k].get("weight", 1.0) == 1.0 for k in positive - {"frame", "transcript"}
+            matches[k].get("weight", 1.0) == 1.0 for k in positive - {"frame", "transcript", "bm25"}
         )
     ):
         confidence = 1

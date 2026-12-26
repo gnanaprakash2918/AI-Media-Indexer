@@ -5,9 +5,10 @@ import re
 from typing import Literal, cast
 
 from indexer.domain.types import Contract
-from indexer.providers.prompts import action_v1
+from indexer.providers.prompts import action_v1, answer_v2
 from indexer.providers.prompts import rag_v1 as tasks
 from indexer.search import explain
+from indexer.search.evidence import WORD, eligible, normalized
 from indexer.search.intent import VISUAL, media_intent
 from indexer.search.parse import parse_subtitles
 from indexer.search.people import Person
@@ -36,9 +37,8 @@ async def supported(model, question, selected, answer):
         return False
     if not selected.get("image") and answer not in selected.get("text", ""):
         return False
-    verdict = await model.predict(
-        tasks.VERIFY, packet(question=question, answer=answer), [selected], 24
-    )
+    check = tasks.VERIFY if selected.get("image") else answer_v2.CHECK
+    verdict = await model.predict(check, packet(question=question, answer=answer), [selected], 24)
     return tasks.Verdict.model_validate_json(verdict).supported
 
 
@@ -64,7 +64,7 @@ async def evaluate_action(model, scene, entries, declined, *, prompts=action_v1)
     return None
 
 
-async def evaluate(model, question, entries, scene=None, *, declined=None):
+async def evaluate(model, question, entries, scene=None, *, declined=None, issues=None):
     if not entries:
         return None
     if scene:
@@ -86,13 +86,26 @@ async def evaluate(model, question, entries, scene=None, *, declined=None):
         entries = [item for item in entries if not item.get("image")]
         if not entries:
             return None
-    raw = await model.predict(tasks.ANSWER, packet(question=question), entries)
-    result = tasks.SELECTION.validate_json(raw)
+    entries = eligible(question, entries, issues)
+    if not entries:
+        return None
+    # A bare ID is unambiguous only for one surviving text source. When there
+    # are alternatives, demand a quotation and check it against the chosen ID.
+    single = len(entries) == 1 and not entries[0].get("image")
+    raw = await model.predict(
+        answer_v2.selection(entries[0]["id"], single), packet(question=question), entries
+    )
+    schema = answer_v2.SELECTION if single else tasks.SELECTION
+    result = schema.validate_json(raw)
     if isinstance(result, tasks.Unknown):
         return None
     selected = next((item for item in entries if item["id"] == result.id), None)
-    answer = result.answer.strip()
-    if selected and not selected.get("image") and answer not in selected.get("text", ""):
+    if selected is None:
+        return None
+    answer = selected["text"] if isinstance(result, answer_v2.Pointer) else result.answer.strip()
+    if not answer or unsafe_answer(answer, selected.get("image")):
+        return None
+    if not selected.get("image") and answer not in selected.get("text", ""):
         # A selector can copy the right sentence with the wrong in-packet ID.
         # Resolve only a unique, complete verbatim cue. Never use fuzzy text
         # or transfer a frame claim to another source.
@@ -100,9 +113,13 @@ async def evaluate(model, question, entries, scene=None, *, declined=None):
             item for item in entries if not item.get("image") and item.get("text") == answer
         ]
         selected = candidates[0] if len(candidates) == 1 else None
-    if selected and await supported(model, question, selected, answer):
-        # Keep the entire cited cue so a short quotation cannot omit a qualifier.
-        return selected["id"], answer if selected.get("image") else selected["text"]
+    if selected:
+        # A substring can omit a qualifier. Verify exactly what we will return.
+        delivered = answer if selected.get("image") else selected["text"]
+        if not selected.get("image") and not names_present(question, delivered):
+            return None
+        if await supported(model, question, selected, delivered):
+            return selected["id"], delivered
     if selected and declined is not None:
         declined.add(selected["id"])
     return None
@@ -169,6 +186,17 @@ STOP = frozenset(
         "you",
     ]
 )
+
+
+def names_present(question: str, text: str) -> bool:
+    """Protect named subjects of sentence-case factual questions from near matches."""
+    if not re.match(r"^(?:what|where|when|which|how)\b", question, re.IGNORECASE):
+        return True
+    words = WORD.findall(question)[1:]
+    if not any(word.islower() for word in words):
+        return True
+    names = {normalized(w) for w in words if w[0].isupper()} - STOP
+    return not names or names.issubset(WORD.findall(normalized(text)))
 
 
 def tokens(text):
@@ -301,7 +329,12 @@ def plan(question: str, scope: Scope, is_track=False):
     # Keep simultaneous visual conditions together through verification.
     # A still image cannot prove a sound, a speaker or temporal ordering.
     if len(text) <= 420 and (
-        scope == "visual" or (scope == "all" and media_intent(text).focus == VISUAL)
+        scope == "visual"
+        or (
+            scope == "all"
+            and media_intent(text).focus == VISUAL
+            and not re.match(r"^(?:where|when|what time|what date|how much)\b", text, re.IGNORECASE)
+        )
     ):
         # Use the same full scene description as Fast. Removing articles and
         # prepositions can change both the visual embedding and the request.
@@ -380,10 +413,22 @@ def shortlist(sets, limit=9, *, origins=(), weights=None):
         if not weights or any(v.get("weight", 1.0) == 1.0 for v in votes[key])
     ]
     chosen = first + [k for k in order if k not in first]
+    # Keep distinct timestamps available while giving new text a chance to
+    # fit in the verifier's context. Never collapse distinct frame evidence.
+    repeats = set()
+    captions = set()
+    for key in chosen:
+        item = records[key]
+        if item["channel"] == "subtitle" and item.get("excerpt"):
+            cue = item["video_id"], normalized(item["excerpt"])
+            if cue in captions:
+                repeats.add(key)
+            captions.add(cue)
+    chosen.sort(key=repeats.__contains__)
     if weights and "retry" in origins:
         # Reserve verification slots for new evidence even if the original
         # list filled the window. Retain explicit rejections at the end.
-        fresh = [k for k in order if all(v["source"] == "retry" for v in votes[k])][:3]
+        fresh = [k for k in chosen if all(v["source"] == "retry" for v in votes[k])][:3]
         kept = set(fresh)
         for k in sorted(chosen, key=lambda k: bool(records[k].get("_declined"))):
             if len(kept) >= limit:

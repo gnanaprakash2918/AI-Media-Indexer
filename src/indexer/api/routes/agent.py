@@ -37,7 +37,7 @@ from indexer.search.agent import (
 )
 from indexer.search.cues import projected_revision, projected_text
 from indexer.search.intent import MOTION, SOUND, media_intent
-from indexer.search.parse import Lookup
+from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.people import Person
 from indexer.search.sources import snapshot
 from indexer.search.timeline import timelines
@@ -608,6 +608,13 @@ async def retrieve(db, user, body, action, query, generation):
         video_ids=ids,
         channels=channels,
         literal=literal,
+        **(
+            {"sparse_query": body.question if query == action.query else query}
+            if intent in ("caption", "hybrid")
+            and not audio_search
+            and parse_subtitles(body.question).kind == "unsupported"
+            else {}
+        ),
         limit=24,
         require_overlap=intent == "paired",
         for_review=intent == "visual" and isinstance(body, SearchQuestion),
@@ -650,7 +657,11 @@ async def retrieve(db, user, body, action, query, generation):
             elif intent != "paired":
                 ranked.append(
                     row(
-                        item, "subtitle", cue_id=UUID(item["cue_id"]), literal="keyword" in evidence
+                        item,
+                        "subtitle",
+                        cue_id=UUID(item["cue_id"]),
+                        literal="keyword" in evidence,
+                        excerpt=item["excerpt"],
                     )
                 )
         elif "ocr" in evidence and intent == "hybrid":
@@ -1161,7 +1172,9 @@ async def run_agent(body, request, user, db, model):
                         )
                 else:
                     async with asyncio.timeout_at(review_deadline if visual_search else None):
-                        quote = await evaluate(model, question, entries, scene, declined=declined)
+                        quote = await evaluate(
+                            model, question, entries, scene, declined=declined, issues=missing
+                        )
             except ConnectionAbortedError:
                 raise HTTPException(499) from None
             except (OSError, ValueError, RuntimeError, KeyError, TypeError, TimeoutError):
@@ -1201,6 +1214,7 @@ async def run_agent(body, request, user, db, model):
                 )
         if (
             (not hits and action.tool == "visual" and "visual" in missing)
+            or "conflict" in missing
             or quote
             or attempt
             or not (action.correctable or pair_scene)

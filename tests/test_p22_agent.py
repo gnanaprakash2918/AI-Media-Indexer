@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from indexer.api.routes import agent
-from indexer.providers.prompts import rag_v1
+from indexer.providers.prompts import answer_v2, rag_v1
 from indexer.search import explain
 from indexer.search.agent import evaluate, plan, revise, shortlist
 
@@ -625,7 +625,7 @@ async def test_verifier_can_downgrade_and_receives_original_evidence():
     model = scripted(answer, '{"supported":false}')
     assert await evaluate(model, "Departure?", [LINE]) is None
     checked = model.predict.await_args.args
-    assert checked[0] == rag_v1.VERIFY and checked[2] == [LINE]
+    assert checked[0] == answer_v2.CHECK and checked[2] == [LINE]
     assert "Departure?" in checked[1]
     model = scripted(answer, '{"supported":true}')
     assert await evaluate(model, "Departure?", [LINE]) == (2, LINE["text"])

@@ -100,7 +100,18 @@ VALUES = {
 }
 ALLOWED = {key: frozenset(options.split()) for key, options in VALUES.items()}
 IDS = ("request_id", "job_id", "parent_job_id", "parent_attempt_id", "attempt_id", "generation_id")
-SIGNALS = ("frame", "transcript", "keyword", "ocr", "face", "voice", "sound", "object", "mask")
+SIGNALS = (
+    "frame",
+    "transcript",
+    "keyword",
+    "bm25",
+    "ocr",
+    "face",
+    "voice",
+    "sound",
+    "object",
+    "mask",
+)
 GAPS = (
     "visual",
     "multilingual",
@@ -110,6 +121,7 @@ GAPS = (
     "verifier",
     "rewrite",
     "clarify",
+    "conflict",
     "empty",
 )
 COUNTERS = frozenset(
