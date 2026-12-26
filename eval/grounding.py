@@ -107,9 +107,9 @@ CASES = (
 )
 
 
-async def measure(model):
+async def measure(model, *, cases=None):
     results = []
-    for case in CASES:
+    for case in CASES if cases is None else cases:
         start = time.monotonic()
         try:
             answer = await evaluate(model, case.question, case.entries(), case.scene)

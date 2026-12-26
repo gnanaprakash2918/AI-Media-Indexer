@@ -17,6 +17,7 @@ SUITES = {
         "tests/test_p34_evaluation.py",
         "tests/test_p34_inventory.py",
         "tests/test_p34_relevance.py",
+        "tests/test_p34_rag.py",
     ],
     "P35": ["tests/test_p35_budget.py", "tests/test_p35_pipeline.py"],
     "P36": ["tests/test_p36_restore.py"],

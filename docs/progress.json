@@ -1025,18 +1025,20 @@
             "-q",
             "tests/test_p34_evaluation.py",
             "tests/test_p34_inventory.py",
-            "tests/test_p34_relevance.py"
+            "tests/test_p34_relevance.py",
+            "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 6.422
+          "seconds": 6.984
         }
       ],
       "blocked_by": [
         "Static coverage leaves 34 open signatures, 87 partial mappings and three out of the local profile. Runtime parity, independent action labels, locked human labels and live qualification remain open.",
         "Dense overlap still materializes candidate pairs. Real ground truth and multilingual acceptance are outstanding.",
-        "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open."
+        "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open.",
+        "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified."
       ],
-      "revision_or_diff_id": "faef3df0b899b05d5e8e645306389997d894ac323f82f4dc93cc76620922b951",
+      "revision_or_diff_id": "d537f39dd14299561fca619ec361ab28a1ca5e6794b909717c83905929031f83",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {

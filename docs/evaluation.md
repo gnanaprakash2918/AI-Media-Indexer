@@ -1,5 +1,7 @@
 # Evaluation
 
+The [grounded search comparison](rag-research.md) measures caption recall, citation accuracy, missed answers, false answers on insufficient evidence, retrieval cost and a streaming BM25 stress test.
+
 The [search relevance comparison](search-relevance.md) measures first results, missed captions, false matches and conflicting speech and visual evidence. It includes local replay commands and the cost of grading terms before a page is selected.
 
 The [performance audit](performance-audit.md) compares indexing, retrieval and temporal scoring with the same generated inputs. It includes [before and after CPU flame graphs](performance.svg), output checks, timings and memory costs.
