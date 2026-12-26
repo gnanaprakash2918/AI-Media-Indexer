@@ -418,6 +418,11 @@ export function ReviewPage({
                 )}
               </div>
               <CueTrack
+                previews={
+                  video && data.manifest.mime.startsWith("video/")
+                    ? "/api/v1" + prefix + "/videos/" + video
+                    : undefined
+                }
                 duration={data.manifest.duration_ms}
                 clock={clock}
                 cues={displayCues}

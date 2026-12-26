@@ -84,6 +84,12 @@ test("compare original subtitles with Whisper without interrupting playback", as
 test("Build the review player and source clock", async ({ page }) => {
   await enter(page);
   await review(page);
+  const slider = page.getByRole("slider", { name: "Elapsed time" });
+  await slider.hover();
+  const sheet = page.locator(".seek-preview img");
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toHaveJSProperty("naturalWidth", 640);
+  await expect(page.locator("video")).toHaveJSProperty("currentTime", 0);
   await page.getByRole("button", { name: "Next frame" }).click();
   await expect(page.locator("video")).toHaveJSProperty("currentTime", 0.04);
   await page.getByRole("button", { name: "Previous frame" }).click();

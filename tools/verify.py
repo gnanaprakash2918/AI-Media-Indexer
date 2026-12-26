@@ -30,6 +30,7 @@ SUITES = {
     "P31": ["tests/test_p31_boundaries.py"],
     "P33": ["tests/test_p33_exports.py"],
     "P27": ["tests/test_p27_saved.py"],
+    "P28": ["tests/test_p28_sprites.py"],
     "P25": ["tests/test_p25_jobs.py"],
     "P16": ["tests/test_p16_turns.py"],
     "P17": [

@@ -34,6 +34,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     search,
     sequence,
     similar,
+    sprites,
     stats,
     timeline,
     tracks,

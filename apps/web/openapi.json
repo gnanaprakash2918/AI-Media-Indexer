@@ -7039,6 +7039,101 @@
         "summary": "Source Captions"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/sprites.vtt": {
+      "get": {
+        "operationId": "sprite_map_api_v1_libraries__library_id__videos__video_id__sprites_vtt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sprite Map"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/sprites/{sheet_name}": {
+      "get": {
+        "operationId": "sprite_sheet_api_v1_libraries__library_id__videos__video_id__sprites__sheet_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sheet_name",
+            "required": true,
+            "schema": {
+              "title": "Sheet Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sprite Sheet"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/timeline": {
       "get": {
         "operationId": "timeline_api_v1_libraries__library_id__videos__video_id__timeline_get",

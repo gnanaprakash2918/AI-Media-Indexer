@@ -95,6 +95,11 @@ async def frame(
     user=Depends(require("read")),
     db=Depends(transaction),
 ):
+    row = await playable(video_id, user, db)
+    return await asyncio.to_thread(inspect_video, row, at_ms, direction)
+
+
+async def playable(video_id, user, db):
     row = (
         await db.execute(
             select(t.renditions, t.revisions.c.duration_ms)
@@ -108,7 +113,7 @@ async def frame(
     ).first()
     if not row or not await decide(db, user, row.revision_id, "playback", None, user["epoch"]):
         raise HTTPException(404)
-    return await asyncio.to_thread(inspect_video, row, at_ms, direction)
+    return row
 
 
 class Edit(Contract):
