@@ -144,13 +144,14 @@
             "tests/test_p03_oidc.py"
           ],
           "exit": 0,
-          "seconds": 9.828
+          "seconds": 12.453
         }
       ],
       "blocked_by": [
-        "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open."
+        "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open.",
+        "External sinks, transitive dependency closure, restore after a real denial and independent timing verification remain open."
       ],
-      "revision_or_diff_id": "f808b249d18035919cf621a3d1cf00732718fb52d91ded66a471018b7396d8c1",
+      "revision_or_diff_id": "ac1085b5215349dc403150d3e090b9d0f8b184a50fd029d74001fcb0c10d16ec",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {
