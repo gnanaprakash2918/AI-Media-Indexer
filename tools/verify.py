@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from tools.checkpoint import inputs_digest
+from tools.checkpoint import inputs_digest, needs_verification
 
 NPM = ["npm", "--prefix", "apps/web", "run"]
 PY = [sys.executable, "-m"]
@@ -164,7 +164,7 @@ def main():
     if args.resume:
         progress = json.loads(Path("docs/progress.json").read_text())
         index = next(
-            (i for i, key in enumerate(ids) if progress["phases"][key]["state"] != "verified"),
+            (i for i, key in enumerate(ids) if needs_verification(progress["phases"][key])),
             len(ids),
         )
         selected = ids[max(0, index - 1) : index + 1]
@@ -190,7 +190,7 @@ def main():
                     return check["exit"]
             if args.profile == "live":
                 progress = json.loads(Path("docs/progress.json").read_text())
-                if progress["phases"][key]["state"] != "verified":
+                if needs_verification(progress["phases"][key]):
                     raise ValueError(f"{key} still has open acceptance criteria")
             if inputs_digest() != log["inputs_sha256"]:
                 raise ValueError(f"{key} inputs changed during verification")

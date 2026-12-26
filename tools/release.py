@@ -4,12 +4,15 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import subprocess
 import tomllib
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from alembic.script import ScriptDirectory
+
+from tools.checkpoint import needs_verification
 
 # A new screenshot at an old path still needs a separate synthetic-data review.
 SYNTHETIC_IMAGES = {
@@ -109,16 +112,63 @@ def allowed(name: str):
     )
 
 
-def state(phases):
-    if set(phases) != {f"P{i:02}" for i in range(40)} or any(
-        row.get("state") != "verified"
-        or row.get("blocked_by") != []
-        or not row.get("checks")
-        or any(c.get("exit") != 0 for c in row["checks"])
-        for row in phases.values()
+def reviewed(key, row, files):
+    from tools.verify import gates
+
+    path = f"docs/receipts/{key}.md"
+    if (
+        not isinstance(row, dict)
+        or needs_verification(row)
+        or row.get("receipt") != path
+        or path not in files
     ):
-        return "candidate"
-    return "ready_for_review"
+        return False
+    digest = row.get("revision_or_diff_id")
+    if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
+        return False
+    checks = row.get("checks")
+    expected = [[Path(cmd[0]).stem, *cmd[1:]] for cmd in gates(key)]
+    if not isinstance(checks, list) or not checks or len(checks) != len(expected):
+        return False
+    for check, command in zip(checks, expected, strict=True):
+        if (
+            not isinstance(check, dict)
+            or check.get("command") != command
+            or type(check.get("exit")) is not int
+            or check["exit"] != 0
+        ):
+            return False
+    # Read only the last checkpoint. Never fall back to an older passing block
+    # when a later review is incomplete, failed or superseded.
+    try:
+        data = files[path].decode("utf-8").replace("\r\n", "\n")
+        _, heading, latest = ("\n" + data).rpartition("\n## ")
+        if not heading or not latest.startswith(f"{key} · verified\n"):
+            return False
+        _, marker, payload = latest.partition("\n```json\n")
+        if not marker or not payload.rstrip().endswith("\n```"):
+            return False
+        log = json.loads(payload.rstrip().removesuffix("\n```"))
+    except (UnicodeError, json.JSONDecodeError):
+        return False
+    return (
+        isinstance(log, dict)
+        and log.get("passed") is True
+        and log.get("open") == []
+        and log.get("inputs_sha256") == digest
+        and log.get("checks") == checks
+    )
+
+
+def pending_review(phases, files):
+    keys = {f"P{i:02}" for i in range(40)}
+    return sorted(
+        (phases.keys() - keys) | {key for key in keys if not reviewed(key, phases.get(key), files)}
+    )
+
+
+def state(phases, files=None):
+    return "candidate" if pending_review(phases, files or {}) else "ready_for_review"
 
 
 def git(*args):
@@ -178,7 +228,8 @@ def package(out: Path, image_tag="local"):
     web = json.loads(files["apps/web/package-lock.json"])["packages"]
     metadata = {
         "revision": head,
-        "status": state(phases),
+        "status": state(phases, files),
+        "requires_verification": pending_review(phases, files),
         "local_image_ids": image_ids(image_tag),
         "image_provenance": "Local inventory only. Image builds are not bound to this revision.",
         "alembic_revision": schema_revision(Path("migrations")),
@@ -194,7 +245,7 @@ def package(out: Path, image_tag="local"):
         "reports": "docs/receipts",
         "risks": "docs/limitations.md",
         "next": progress["next"],
-        "open": {k: v["blocked_by"] for k, v in phases.items() if v["state"] != "verified"},
+        "open": {k: v["blocked_by"] for k, v in phases.items() if needs_verification(v)},
         "python": [[p["name"], p["version"]] for p in py],
         "npm": [[k, p.get("version"), p.get("license")] for k, p in web.items() if k],
         "sha256": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()},

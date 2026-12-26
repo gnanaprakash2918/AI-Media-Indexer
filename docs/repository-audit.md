@@ -2,6 +2,29 @@
 
 **26 December 2026 · Revision `f90fbc7bb0b6` · Local development candidate**
 
+## Follow-up on all 16 findings
+
+The findings below describe the audited revision. The local fixes and evidence are
+listed here. [The phase ledger](progress.json) records the remaining acceptance work.
+
+| Findings | Change and local evidence | Limits |
+| --- | --- | --- |
+| DX-01 | [P00](receipts/P00.md) reports missing tools together and replaces an earlier successful log on failure. | External tools still need installation. |
+| SECURITY-01, SECURITY-02 | [P03](receipts/P03.md) waits for commit before acknowledging withdrawal. A worker removes scoped SQL projections, resumes in batches and confirms an empty inventory before recording a receipt. | Only the documented local SQL destination is covered. Personal processing, external sinks, backups and live consent remain gated. |
+| BUG-02, BUG-03 | [P06](receipts/P06.md) restores the upload language, locks it while resuming and tolerates denied browser storage. | Memory-only state cannot survive a tab reload. |
+| BUG-04, BUG-05 | [P06](receipts/P06.md) reserves objects before writing and delays failed disposal retries so later work can proceed. | Apply migration 022 before running the updated worker. |
+| DEPS-01 | [P10](receipts/P10.md) covers the shared GPU lock, repeat installation and both model imports. | Weight-dependent quality and memory tests remain separate. |
+| BUG-01 | [P20](receipts/P20.md) counts allowed captions after filtering. The synthetic library and selected recording now agree. | The graph still limits display to 100 eligible captions. |
+| PERF-01 | [P22](receipts/P22.md) and [P27](receipts/P27.md) use up to 512 rows per list on **Load all** continuations. With 1,000 ordered hits and a 20-row first page, fingerprinting visits 1,104 rows across three requests. | Every request rebuilds the authorized prefix. This reduces requests and repeated work. It does not put a constant bound on arbitrarily deep searches. |
+| PERF-02 | [P22](receipts/P22.md) aligns up to 128 approved revisions per query, joins on revision and preserves exclusive ends. | Timestamp and selected vector reads for matching recordings remain separate. |
+| DEBT-01 | [P22](receipts/P22.md) generates catalog, search variant and parsed event types and compares JSON and streamed evidence. | Channel-specific evidence dictionaries retain additional fields. |
+| DIRECTION-01 | [P23](receipts/P23.md) reports gaps, capture lag and replayed coverage at three speeds on a generated file. | The offline report cannot authorize publication. |
+| DOCS-01 | [P27](receipts/P27.md) separates the full recording chooser, pageable results and bounded review calls in the [guide](ui.md). | Broad searches can still consume substantial memory. |
+| TEST-01 | [P36](receipts/P36.md) exercises actual denial replay, conflict rollback, job leases, session clearing and projection cleanup against isolated database schemas. | Restore of live external stores is unverified. |
+| TEST-02 | [P39](receipts/P39.md) checks each receipt against its ledger digest and registered commands, with malformed and missing evidence tests. | The package remains a candidate until all phases and independent review are complete. |
+
+## Original findings
+
 The graph can report an empty library even when an older recording has searchable captions. Fix that first for the local demo. Before shared use, make withdrawal acknowledgments durable and prove that the cleanup worker can finish each requested purge. The [earlier production review](production-audit.md) and [release gates](progress.json) still apply.
 
 | Where to start | Findings | First proof |

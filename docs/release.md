@@ -2,6 +2,10 @@
 
 Run each phase check against the source you intend to record. Verification fingerprints the inputs before and after the checks. The checkpoint command rejects missing or stale fingerprints. Rerun the affected phase after changing any input, including an uncommitted source file. Generated receipts and progress updates are excluded.
 
+When a change affects an already reviewed phase, set `rerun_required` to `true` on its row in `docs/progress.json`. Run that phase again and review it with `tools.checkpoint`. A verified checkpoint clears the flag. The candidate manifest lists phases that still require verification under `requires_verification`.
+
+The packager checks all 40 rows against the latest entry in each committed receipt. Each needs a verified heading, no blockers, a matching input digest and the complete ordered command list for the current local gate, with successful checks. Historical phases may have different digests. A missing, conflicting or superseded record keeps the archive at `candidate`. Reviewers still need to identify changes to shared code that affect earlier phases and verify the live acceptance evidence.
+
 From a clean Git checkout follow [setup](../README.md), [verification](operations.md) and [local model setup](models.md). Build local images from the repository root.
 
 ```sh
