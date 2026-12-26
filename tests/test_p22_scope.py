@@ -4,6 +4,7 @@ from time import perf_counter
 from uuid import uuid4
 
 import numpy as np
+import pytest
 from sqlalchemy import event, select
 
 from indexer.api.routes.search import videos
@@ -12,6 +13,84 @@ from indexer.db import tables as t
 from indexer.db.session import engine
 from indexer.providers.local import image_space, text_space
 from tools.seed import identity, seed
+
+
+async def test_visual_batch_validates_one_page_at_a_time(search_catalog, monkeypatch):
+    from indexer.api.routes import similar
+
+    db, user, scope, _, _, revisions = search_catalog
+    revisions = sorted(revisions[:3])
+    rng = np.random.default_rng(662)
+    space = image_space()
+    rows = []
+    for i in range(35):
+        count = i % 16 + 1
+        vectors = rng.standard_normal((count, 768), dtype=np.float32)
+        vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+        rows.append(
+            dict(
+                **scope,
+                revision_id=revisions[i // 12],
+                ordinal=i % 12,
+                times_ms=[(i % 12) * 20 + j for j in range(count)],
+                space=space,
+                embeddings=vectors.tobytes(),
+            )
+        )
+    await db.execute(t.frame_batches.insert(), rows[::-1])
+    unpack = similar.unpack
+    sizes = []
+
+    def counted(raw, count):
+        sizes.append(count)
+        return unpack(raw, count)
+
+    monkeypatch.setattr(similar, "unpack", counted)
+    query = rng.standard_normal((768, 2), dtype=np.float32)
+    query /= np.linalg.norm(query, axis=0, keepdims=True)
+    for question in (query[:, 0].copy(), query[:, :1].copy(), query):
+        expected = {rev: [] for rev in revisions}
+        for row in rows:
+            times = row["times_ms"]
+            scores = unpack(row["embeddings"], len(times)) @ question
+            expected[row["revision_id"]].extend(zip(times, scores.tolist(), strict=True))
+        sizes.clear()
+        actual = await similar.visual_batch(db, user, revisions[::-1], question)
+        assert list(actual) == revisions
+        assert actual == expected
+        assert sizes == [36, 100, 36, 100, 6]
+    assert not await similar.visual_batch(db, dict(user, library_id=uuid4()), revisions, query)
+    await db.execute(
+        t.frame_batches.update()
+        .where(t.frame_batches.c.revision_id == revisions[-1], t.frame_batches.c.ordinal == 10)
+        .values(embeddings=bytes(len(rows[-1]["embeddings"])))
+    )
+    with pytest.raises(ValueError, match="Invalid frame embedding"):
+        await similar.visual_batch(db, user, revisions, query)
+
+
+async def test_visual_batch_rejects_misaligned_rows_before_joining():
+    from contextlib import asynccontextmanager
+
+    from indexer.api.routes.similar import visual_batch
+
+    revisions = [uuid4(), uuid4()]
+    vector = np.zeros(768, dtype="<f4")
+    vector[0] = 1
+    raw = vector.tobytes() * 2
+
+    class Corrupt:
+        @asynccontextmanager
+        async def stream(self, query):
+            yield self
+
+        async def partitions(self, size):
+            # Concatenation alone would produce two valid unit vectors.
+            yield [(revisions[0], [0], raw[:4]), (revisions[1], [0], raw[4:])]
+
+    scope = {"tenant_id": uuid4(), "library_id": uuid4()}
+    with pytest.raises(ValueError, match="Invalid frame batch"):
+        await visual_batch(Corrupt(), scope, revisions, vector)
 
 
 async def test_bulk_search_scope_is_bounded_and_denials_win():

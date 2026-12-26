@@ -90,9 +90,24 @@ async def visual_batch(db, user, revisions, question):
     )
     hits: dict = defaultdict(list)
     async with db.stream(query) as stream:
-        async for batch in stream:
-            scores = unpack(batch.embeddings, len(batch.times_ms)) @ question
-            hits[batch.revision_id].extend(zip(batch.times_ms, scores.tolist(), strict=True))
+        async for page in stream.partitions(8):
+            # Check each boundary before joining, so a short row cannot borrow
+            # vector bytes from the next revision. At most 8 x 16 frames.
+            count = 0
+            for _, times, raw in page:
+                if not 1 <= len(times) <= 16 or len(raw) != len(times) * 768 * 4:
+                    raise ValueError("Invalid frame batch")
+                count += len(times)
+            matrix = unpack(b"".join(raw for _, _, raw in page), count)
+            # Keep the original dot-product shapes, including two-step queries.
+            # Changing them can perturb nearly tied scores at the cutoff.
+            start = 0
+            for revision, times, _ in page:
+                end = start + len(times)
+                scores = matrix[start:end] @ question
+                hits[revision].extend(zip(times, scores.tolist(), strict=True))
+                start = end
+            del matrix  # Release the packed buffer before fetching the next page.
     return hits
 
 

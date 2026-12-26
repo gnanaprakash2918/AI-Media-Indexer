@@ -2,6 +2,7 @@
 
 from bisect import bisect_left
 from collections import defaultdict
+from heapq import heappop, heappush
 
 from indexer.search import people
 from indexer.search.explain import combined_basis
@@ -116,26 +117,34 @@ def supported(base, events, frames):
         for _, idx in anchors[left:right]:
             add_signal(rows[idx][-1], event)
     yield from rows
+    if not pending:
+        return
 
     # No matching cue or representative frame. Resolve an independent event against
     # the complete frame index, including samples suppressed by visual diversity.
     ordered = sorted(frames)
     times = [at for at, _ in ordered]
     pending.sort(key=lambda e: (e["end_ms"], e["start_ms"], str(e["fragment_id"])))
-    while pending:
-        first = pending.pop(0)
+    # Ends advance monotonically. Each event becomes eligible once, and its
+    # index encodes the original stable selection order within and across channels.
+    waiting = sorted(range(len(pending)), key=lambda i: pending[i]["start_ms"], reverse=True)
+    active: dict[str, list[int]] = defaultdict(list)
+    used = bytearray(len(pending))
+    for i, first in enumerate(pending):
+        if used[i]:
+            continue
         start, end = first["start_ms"], first["end_ms"]
+        while waiting and pending[waiting[-1]]["start_ms"] < end:
+            j = waiting.pop()
+            heappush(active[pending[j]["kind"]], j)
+        # All eligible intervals overlap just before the earliest remaining end.
+        # Intersect before selecting a frame to avoid bridging disjoint events.
         matches: dict = {}
-        add_signal(matches, first)
-        # Intersect before selecting a frame. Do not bridge disconnected events via a long turn.
-        following = []
-        for event in pending:
-            if event["start_ms"] < end and event["kind"] not in matches:
-                start = max(start, event["start_ms"])
-                add_signal(matches, event)
-            else:
-                following.append(event)
-        pending = following
+        for j in sorted(heappop(heap) for heap in active.values() if heap):
+            used[j] = 1
+            event = pending[j]
+            start = max(start, event["start_ms"])
+            add_signal(matches, event)
         left, right = bisect_left(times, start), bisect_left(times, end)
         if left < right:
             at, value = max(ordered[left:right], key=lambda h: h[1])

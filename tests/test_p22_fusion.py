@@ -539,6 +539,61 @@ def test_joint_track_ranking_requires_a_common_instant_and_current_recording():
     )
 
 
+@pytest.mark.parametrize("step", [0, 2])
+def test_isolated_events_do_not_rescan_the_remaining_channel(step):
+    from indexer.search.moments import supported
+
+    reads = 0
+
+    class Event(dict):
+        def __getitem__(self, key):
+            nonlocal reads
+            reads += key == "start_ms"
+            return super().__getitem__(key)
+
+    events = [
+        Event(kind="voice", start_ms=i * step, end_ms=i * step + 2, label="A", fragment_id=i)
+        for i in range(256)
+    ]
+    assert len(list(supported([], events, []))) == len(events)
+    # Count work, independent of hardware, for both tied and disjoint intervals.
+    assert reads < 20 * len(events)
+
+
+def test_isolated_events_preserve_first_eligible_per_channel_and_shared_frame():
+    from indexer.search.moments import supported
+
+    def event(kind, start, end, key, label):
+        return {
+            "kind": kind,
+            "start_ms": start,
+            "end_ms": end,
+            "fragment_id": key,
+            "label": label,
+            "confidence": 0.7,
+        }
+
+    events = [
+        event("voice", 0, 100, "v", "long"),
+        event("object", 4, 6, "b", "next"),
+        event("object", 7, 8, "a", "later"),
+        event("sound", 9, 12, "s", "new"),
+        event("object", 4, 6, "a", "first"),
+        event("object", 4, 6, "a", "duplicate"),
+        event("sound", 5, 9, "t", "short"),
+        event("mask", 6, 7, "m", "touching"),
+    ]
+    rows = list(supported([], events, [(4, 0.9), (5, 0.8), (6, 1.0)]))
+    assert [[hit.get("text", hit["at"]) for hit in row[-1].values()] for row in rows] == [
+        ["first", "short", "long", 5],
+        ["duplicate", 4],
+        ["next", 4],
+        ["touching", 6],
+        ["later"],
+        ["new"],
+    ]
+
+
 def test_audio_only_and_silent_object_fusion_does_not_require_captions():
     hit = {
         "kind": "sound",

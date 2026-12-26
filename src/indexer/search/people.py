@@ -2,7 +2,9 @@
 
 import re
 import unicodedata
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from itertools import pairwise
 
 from indexer.search.compound import tokens
 from indexer.search.intent import INTERACTION, media_intent
@@ -253,19 +255,73 @@ def parse(query: str) -> Person | None:
     return Person(name, frozenset(required), topic, visual)
 
 
+class _Intervals:
+    """Search by time, then restore input order for stable ranking of tied evidence."""
+
+    def __init__(self, intervals):
+        self.rows = [(a, b, i, row) for i, (a, b, row) in enumerate(intervals)]
+        # Chronological captions and turns usually have monotone endpoints.
+        # In that case every matching interval occupies one contiguous range.
+        self.starts = None
+        if all(a[0] <= b[0] and a[1] <= b[1] for a, b in pairwise(self.rows)):
+            self.starts = [a for a, _, _, _ in self.rows]
+            self.latest = [b for _, b, _, _ in self.rows]
+            return
+        self.rows.sort()
+        # Each midpoint holds the latest end in its subtree. A long turn can
+        # overlap many short turns without making us revisit every earlier turn.
+        self.latest = [b for _, b, _, _ in self.rows]
+        self._build(0, len(self.rows))
+
+    def _build(self, lo, hi):
+        mid = (lo + hi) // 2
+        if lo < mid:
+            self.latest[mid] = max(self.latest[mid], self._build(lo, mid))
+        if mid + 1 < hi:
+            self.latest[mid] = max(self.latest[mid], self._build(mid + 1, hi))
+        return self.latest[mid]
+
+    def intersect(self, start, end):
+        if self.starts is not None:
+            for i in range(bisect_right(self.latest, start), bisect_left(self.starts, end)):
+                a, b, _, row = self.rows[i]
+                left, right = max(start, a), min(end, b)
+                if left < right:
+                    yield left, right, row
+            return
+        found = []
+        pending = [(0, len(self.rows))]
+        while pending:
+            lo, hi = pending.pop()
+            mid = (lo + hi) // 2
+            if self.latest[mid] <= start or self.rows[lo][0] >= end:
+                continue
+            a, b, i, row = self.rows[mid]
+            left, right = max(start, a), min(end, b)
+            if left < right:
+                found.append((i, left, right, row))
+            if lo < mid:
+                pending.append((lo, mid))
+            if mid + 1 < hi and a < end:
+                pending.append((mid + 1, hi))
+        found.sort()
+        for _, left, right, row in found:
+            yield left, right, row
+
+
 def spans(person, events):
     """Prefer simultaneous support, and preserve separate appearances and turns."""
     named = [e for e in events if person.accepts(e)]
-    voices = [e for e in named if e["kind"] == "voice"]
-    for face in (e for e in named if e["kind"] == "face"):
-        # An optional voice turn must not clip away the rest of a visual action.
-        if person.visual and "voice" not in person.required:
-            continue
-        for voice in voices:
-            start = max(face["start_ms"], voice["start_ms"])
-            end = min(face["end_ms"], voice["end_ms"])
-            if start < end:
-                yield start, end, (face, voice)
+    # An optional voice turn must not clip away the rest of a visual action.
+    if not person.visual or "voice" in person.required:
+        faces = [e for e in named if e["kind"] == "face"]
+        if faces:
+            voices = _Intervals(
+                (e["start_ms"], e["end_ms"], e) for e in named if e["kind"] == "voice"
+            )
+            for face in faces:
+                for start, end, voice in voices.intersect(face["start_ms"], face["end_ms"]):
+                    yield start, end, (face, voice)
     if person.required != ROLES:
         for event in named:
             if person.required <= {event["kind"]}:
@@ -274,9 +330,13 @@ def spans(person, events):
 
 def windows(person, events, cues):
     """Bind speech to the overlapping part of a current matching caption."""
-    words = tokens(person.topic) if not person.quoted else set()
-    matching = []
-    if person.topic:
+    if not person.topic:
+        for start, end, tracks in spans(person, events):
+            yield start, end, tracks, None
+        return
+
+    def matching():
+        words = tokens(person.topic) if not person.quoted else set()
         for cue in cues:
             if person.quoted:
                 found = person.topic in cue.text
@@ -285,12 +345,9 @@ def windows(person, events, cues):
             else:
                 found = person.topic.casefold() in cue.text.casefold()
             if found:
-                matching.append(cue)
+                yield cue.start_ms, cue.end_ms, cue
+
+    captions = _Intervals(matching())
     for start, end, tracks in spans(person, events):
-        if not person.topic:
-            yield start, end, tracks, None
-            continue
-        for cue in matching:
-            left, right = max(start, cue.start_ms), min(end, cue.end_ms)
-            if left < right:
-                yield left, right, tracks, cue
+        for left, right, cue in captions.intersect(start, end):
+            yield left, right, tracks, cue

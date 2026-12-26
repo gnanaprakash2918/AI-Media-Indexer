@@ -150,6 +150,58 @@ def test_same_name_requires_same_recording_and_actual_intersection():
     assert not combine(sources, events=events, person=parse("Alex speaking about planes on screen"))
 
 
+def test_named_windows_skip_unrelated_turns_and_captions():
+    from indexer.search.people import ROLES, Person, windows
+
+    comparisons = 0
+
+    class Tick(int):
+        def __lt__(self, other):
+            nonlocal comparisons
+            comparisons += 1
+            return int(self) < int(other)
+
+    count = 256
+    events = [
+        {"kind": kind, "label": "Alex", "start_ms": Tick(i), "end_ms": Tick(i + 1)}
+        for i in range(count)
+        for kind in ("face", "voice")
+    ]
+    cues = [
+        SimpleNamespace(start_ms=Tick(i), end_ms=Tick(i + 1), text="train") for i in range(count)
+    ]
+    # A single long turn must not force a full scan of the short ones for every face.
+    events.append({"kind": "voice", "label": "Alex", "start_ms": Tick(0), "end_ms": Tick(count)})
+    person = Person("Alex", ROLES, topic="train")
+    assert len(list(windows(person, events, cues))) == 2 * count
+    assert comparisons < 96 * count
+
+
+def test_named_windows_match_nested_loop_order_for_tied_and_unsorted_evidence():
+    from indexer.search.people import ROLES, Person, windows
+
+    intervals = [(10, 18), (3, 8), (0, 20), (3, 8), (8, 10), (2, 4)]
+    events = [
+        {"kind": kind, "label": "Alex", "start_ms": a, "end_ms": b, "fragment_id": i}
+        for i, (a, b) in enumerate(intervals)
+        for kind in ("face", "voice")
+    ]
+    cues = [
+        SimpleNamespace(id=i, start_ms=a, end_ms=b, text="train" if i != 2 else "bus")
+        for i, (a, b) in enumerate(reversed(intervals))
+    ]
+    person = Person("Alex", ROLES, topic="train", quoted=True)
+    expected = []
+    for face in events[::2]:
+        for voice in events[1::2]:
+            for cue in cues:
+                start = max(face["start_ms"], voice["start_ms"], cue.start_ms)
+                end = min(face["end_ms"], voice["end_ms"], cue.end_ms)
+                if start < end and "train" in cue.text:
+                    expected.append((start, end, (face, voice), cue))
+    assert list(windows(person, events, cues)) == expected
+
+
 def test_earliest_matching_labels_cannot_displace_a_stronger_visual_match():
     from indexer.search.people import parse
 

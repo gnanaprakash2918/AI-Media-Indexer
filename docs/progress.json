@@ -634,7 +634,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 30.328
+          "seconds": 80.921
         },
         {
           "command": [
@@ -644,7 +644,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.422
+          "seconds": 35.938
         }
       ],
       "blocked_by": [
@@ -653,9 +653,10 @@
         "Plan behavior on production-sized track and correction histories, cross-tenant load and sustained mixed-media throughput remain unmeasured.",
         "Query preferences are English heuristics. Real multilingual rankings and cross-channel relevance weights need representative labeled recordings.",
         "Qwen tie-breaking needs independent real-media, motion, multilingual and concurrency evaluation. It uses indexed sound labels and transcripts, without raw audio input.",
-        "Reviewed-name search needs real-library evaluation of ambiguous names, languages, long queries and the 100-fragment channel cap. A shared face and voice label is not proof of speaker identity."
+        "Reviewed-name search needs real-library evaluation of ambiguous names, languages, long queries and the 100-fragment channel cap. A shared face and voice label is not proof of speaker identity.",
+        "Synthetic interval stress tests exceed some request caps. Whole-library search latency and memory under load still need measurement."
       ],
-      "revision_or_diff_id": "aa42a1fcd3e86bc98dc8fd6768470a574c8e3a3f0dee270defa7e1e534199065",
+      "revision_or_diff_id": "3c8ebea0001d781de6468e87637aa0a2f9d9d28e0cd396b603d51eff70fdc344",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
