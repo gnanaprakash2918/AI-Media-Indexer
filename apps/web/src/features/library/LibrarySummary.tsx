@@ -1,4 +1,5 @@
 import { formatElapsed } from "../review/clock";
+import "./library-motion.css";
 
 type Props = {
   count?: number;
@@ -18,10 +19,26 @@ export function LibrarySummary({ count, duration, frames, filtering }: Props) {
         <small>{filtering ? "Matching recordings" : "Total recordings"}</small>
         <b>{count?.toLocaleString() ?? "—"}</b>
         <svg viewBox="0 0 84 64" aria-hidden="true">
-          <rect x="29" y="7" width="48" height="34" rx="6" opacity=".35" />
-          <rect x="20" y="15" width="48" height="34" rx="6" opacity=".6" />
+          <rect
+            className="reel-back"
+            x="29"
+            y="7"
+            width="48"
+            height="34"
+            rx="6"
+            opacity=".4"
+          />
+          <rect
+            className="reel-middle"
+            x="20"
+            y="15"
+            width="48"
+            height="34"
+            rx="6"
+            opacity=".65"
+          />
           <rect x="11" y="23" width="48" height="34" rx="6" />
-          <path d="M31 33v14l12-7Z" fill="currentColor" />
+          <path className="reel-play" d="M31 33v14l12-7Z" fill="currentColor" />
         </svg>
       </div>
       <div>
@@ -37,7 +54,8 @@ export function LibrarySummary({ count, duration, frames, filtering }: Props) {
             fill="none"
           />
           <circle cx="42" cy="32" r="22" />
-          <path d="M42 19v13l10 6" fill="none" />
+          <path className="clock-minute" d="M42 32V18" />
+          <path className="clock-hour" d="M42 32l10 6" />
           <circle cx="42" cy="32" r="2" fill="currentColor" />
         </svg>
       </div>
@@ -45,7 +63,11 @@ export function LibrarySummary({ count, duration, frames, filtering }: Props) {
         <small>Indexed frames</small>
         <b>{count == null ? "—" : frames.toLocaleString()}</b>
         <svg viewBox="0 0 84 64" aria-hidden="true">
-          <path d="M11 20V9h12m38 0h12v11M11 44v11h12m38 0h12V44" fill="none" />
+          <path
+            className="frame-corners"
+            d="M11 20V9h12m38 0h12v11M11 44v11h12m38 0h12V44"
+            fill="none"
+          />
           {[19, 36, 53].map((x) => (
             <rect
               key={x}
@@ -57,7 +79,10 @@ export function LibrarySummary({ count, duration, frames, filtering }: Props) {
               opacity=".65"
             />
           ))}
-          <path d="M6 32h72" />
+          <g className="frame-beam">
+            <path d="M10 30h64" strokeWidth="7" opacity=".13" />
+            <path d="M6 32h72" strokeWidth="2.4" />
+          </g>
         </svg>
       </div>
     </section>

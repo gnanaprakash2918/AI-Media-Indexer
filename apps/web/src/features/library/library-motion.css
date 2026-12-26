@@ -1,0 +1,99 @@
+/* Start once the totals arrive. Filtering changes text without replaying the sequence. */
+.summary[aria-busy="false"] {
+  & .reel-back,
+  & .reel-middle {
+    animation: reel-fan 540ms var(--ease-out) backwards;
+  }
+  & .reel-middle {
+    --inset: -9px 8px;
+  }
+  & .reel-play {
+    transform-origin: 36px 40px;
+    animation: reel-play 340ms var(--ease-out) 160ms backwards;
+  }
+  & .clock-minute,
+  & .clock-hour {
+    transform-origin: 42px 32px;
+    animation: clock-sweep 740ms var(--ease-out) 140ms backwards;
+  }
+  & .clock-hour {
+    --turn: -36deg;
+  }
+  & .frame-corners {
+    transform-origin: center;
+    animation: frame-focus 520ms var(--ease-out) 320ms backwards;
+  }
+  & .frame-beam {
+    animation: frame-scan 860ms ease-in-out 320ms backwards;
+  }
+}
+
+@keyframes reel-fan {
+  from {
+    translate: var(--inset, -18px 16px);
+    opacity: 0;
+  }
+}
+@keyframes reel-play {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.12);
+  }
+}
+@keyframes clock-sweep {
+  from {
+    transform: rotate(var(--turn, -245deg));
+  }
+  78% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes frame-focus {
+  from {
+    transform: scale(1.13);
+    opacity: 0.4;
+  }
+  70% {
+    transform: scale(0.92);
+  }
+}
+@keyframes frame-scan {
+  from {
+    transform: translateY(-18px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  62% {
+    transform: translateY(18px);
+  }
+}
+
+/* One entrance for the entire view, independent of the number of recordings. */
+.recordings.rows {
+  animation: var(--surface-in);
+}
+.recordings.cards {
+  animation: catalog-grid 160ms var(--ease-out);
+}
+@keyframes catalog-grid {
+  from {
+    transform: translateY(4px);
+    opacity: 0.5;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .dash-heading a svg {
+    transition: transform 160ms var(--ease-out);
+  }
+  .dash-heading .primary:is(:hover, :focus-visible) svg {
+    transform: translateY(-3px);
+  }
+  .dash-heading .find-moments:is(:hover, :focus-visible) svg {
+    transform: scale(1.16) rotate(-12deg);
+  }
+}

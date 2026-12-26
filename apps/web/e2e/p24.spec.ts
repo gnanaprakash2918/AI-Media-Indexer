@@ -3,6 +3,55 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("library graphics settle, preserve totals and respect motion preferences", async ({
+  page,
+}) => {
+  const item = {
+    id: crypto.randomUUID(),
+    title: "Reel.mp4",
+    duration_ms: 23000,
+    frame_count: 17,
+    cue_count: 0,
+    preview_asset_id: null,
+  };
+  await page.route("**/videos", (r) => r.fulfill({ json: { items: [item] } }));
+  await page.addInitScript(() => {
+    document.addEventListener("animationstart", (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest(".summary, .recordings")
+      )
+        document.documentElement.dataset.motion =
+          (document.documentElement.dataset.motion ?? "") +
+          " " +
+          event.animationName;
+    });
+  });
+  const motion = () =>
+    page.evaluate(() => document.documentElement.dataset.motion ?? "");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  const summary = page.getByRole("region", {
+    name: "Visible recording summary",
+  });
+  await expect(summary.locator("b")).toHaveText(["1", "00:00:23", "17"]);
+  await expect.poll(motion).toMatch(/reel-fan.*clock-sweep.*frame-scan/);
+  await expect
+    .poll(() =>
+      summary.evaluate((el) => el.getAnimations({ subtree: true }).length),
+    )
+    .toBe(0);
+  await page.getByRole("button", { name: "Grid view" }).press("Enter");
+  await expect.poll(motion).toContain("catalog-grid");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.reload();
+  await expect(summary.locator("svg").first()).toBeVisible();
+  await page.getByRole("button", { name: "List view" }).click();
+  await expect(summary.locator("b")).toHaveText(["1", "00:00:23", "17"]);
+  expect(await motion()).toBe("");
+});
+
 test("sort the catalog, clear active filters and keep evidence visible on a phone", async ({
   page,
 }) => {

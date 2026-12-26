@@ -462,11 +462,16 @@
   }
   .summary > div {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    text-align: center;
     align-content: space-between;
     padding: 14px;
   }
   .summary svg {
-    display: none;
+    grid-area: 1/1;
+    justify-self: center;
+    width: 36px;
+    stroke-width: 2.7;
   }
   .summary small {
     font-size: 12px;
@@ -543,6 +548,9 @@
   }
   .summary > div + div {
     border-inline-start: 1px solid var(--line);
+  }
+  .summary svg {
+    width: 31px;
   }
   .summary small {
     color: var(--tone);
