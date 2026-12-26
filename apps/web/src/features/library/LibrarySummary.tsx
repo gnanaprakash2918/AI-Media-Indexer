@@ -1,0 +1,65 @@
+import { formatElapsed } from "../review/clock";
+
+type Props = {
+  count?: number;
+  duration: number;
+  frames: number;
+  filtering: boolean;
+};
+
+export function LibrarySummary({ count, duration, frames, filtering }: Props) {
+  return (
+    <section
+      className="summary"
+      aria-label="Visible recording summary"
+      aria-busy={count == null}
+    >
+      <div>
+        <small>{filtering ? "Matching recordings" : "Total recordings"}</small>
+        <b>{count?.toLocaleString() ?? "—"}</b>
+        <svg viewBox="0 0 84 64" aria-hidden="true">
+          <rect x="29" y="7" width="48" height="34" rx="6" opacity=".35" />
+          <rect x="20" y="15" width="48" height="34" rx="6" opacity=".6" />
+          <rect x="11" y="23" width="48" height="34" rx="6" />
+          <path d="M31 33v14l12-7Z" fill="currentColor" />
+        </svg>
+      </div>
+      <div>
+        <small>Total duration</small>
+        <b>{count == null ? "—" : formatElapsed(duration).slice(0, -4)}</b>
+        <svg viewBox="0 0 84 64" aria-hidden="true">
+          <circle
+            cx="42"
+            cy="32"
+            r="29"
+            strokeDasharray="1 5.07"
+            opacity=".65"
+            fill="none"
+          />
+          <circle cx="42" cy="32" r="22" />
+          <path d="M42 19v13l10 6" fill="none" />
+          <circle cx="42" cy="32" r="2" fill="currentColor" />
+        </svg>
+      </div>
+      <div>
+        <small>Indexed frames</small>
+        <b>{count == null ? "—" : frames.toLocaleString()}</b>
+        <svg viewBox="0 0 84 64" aria-hidden="true">
+          <path d="M11 20V9h12m38 0h12v11M11 44v11h12m38 0h12V44" fill="none" />
+          {[19, 36, 53].map((x) => (
+            <rect
+              key={x}
+              x={x}
+              y="17"
+              width="12"
+              height="30"
+              rx="2"
+              opacity=".65"
+            />
+          ))}
+          <path d="M6 32h72" />
+        </svg>
+      </div>
+    </section>
+  );
+}

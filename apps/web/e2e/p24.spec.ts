@@ -3,6 +3,70 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("sort the catalog, clear active filters and keep evidence visible on a phone", async ({
+  page,
+}) => {
+  const items = ["Interview 12.mp4", "Interview 2.mp4", "Audio.wav"].map(
+    (title, i) => ({
+      id: crypto.randomUUID(),
+      title,
+      duration_ms: [11000, 12000, 4000][i],
+      frame_count: i ? 0 : 3,
+      cue_count: i === 1 ? 0 : 2,
+      can_reindex: true,
+      preview_asset_id: null,
+    }),
+  );
+  await page.route("**/videos", (r) => r.fulfill({ json: { items } }));
+  await enter(page);
+  const entries = page.locator(".recording-entry");
+  const order = page.getByLabel("Sort recordings");
+  await order.selectOption("name");
+  await expect(entries.locator("h3")).toHaveText([
+    "Audio.wav",
+    "Interview 2.mp4",
+    "Interview 12.mp4",
+  ]);
+  await order.selectOption("longest");
+  await expect(entries.first()).toContainText("Interview 2.mp4");
+  const filter = page.getByLabel("Filter recordings");
+  await filter.fill("Interview");
+  await page.getByLabel("Available evidence").selectOption("transcript");
+  await expect(entries).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear filter" }).press("Enter");
+  await expect(filter).toBeFocused();
+  await expect(entries).toHaveCount(3);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Find moments" })
+    .click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search subtitles" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(order).toHaveValue("longest");
+  await page.setViewportSize({ width: 320, height: 720 });
+  const summary = page.getByRole("region", {
+    name: "Visible recording summary",
+  });
+  await expect(summary.getByText("00:00:27")).toBeVisible();
+  await expect(entries.first().getByText("00:00:12")).toBeVisible();
+  await expect(entries.first().getByText("Playback")).toBeVisible();
+  await expect(entries.nth(1).getByText("Visual search")).toBeVisible();
+  await expect(
+    entries.nth(1).getByText("Transcript", { exact: true }),
+  ).toBeVisible();
+  for (const layout of ["Grid view", "List view"]) {
+    await page.getByRole("button", { name: layout }).click();
+    await expect(
+      page.getByRole("button", { name: "Delete Audio.wav" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+  }
+});
+
 test("identical recording titles stay distinct through filtering, deletion and coverage", async ({
   page,
 }) => {

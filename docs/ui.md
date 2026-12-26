@@ -8,6 +8,8 @@ Back and Forward restore filters, tabs, the scroll position, paused playhead and
 
 Press Tab at the start of the workspace and activate **Skip to content** to move past navigation. Select **Grid view** or **List view** above the recordings to set the default for Dashboard and Ingest media. Back restores the previous page's layout. If browser storage is blocked, the controls still work for the current view.
 
+Use **Filter by filename** to narrow the list or **Find moments** to search inside recordings. The dashboard totals reflect your filters. **Sort by** orders all matching recordings by name or duration before dividing them into pages. **Clear filter** keeps the sort order and returns focus to the filename field.
+
 Repeated filenames have an identifier on the dashboard, in the delete confirmation and in the Settings coverage selector. Check that identifier before acting. **Can resume** appears when published recordings have recoverable stages. Its count is the number of recordings. Combine it with the filename and evidence filters, then choose the specific stage to resume or retry. Unpublished work stays under **Unfinished imports**.
 
 ## Show captions across tabs

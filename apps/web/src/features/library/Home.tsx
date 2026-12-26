@@ -7,6 +7,7 @@ import { Recovery, type Recoverable } from "../jobs/Recovery";
 import { useReindex } from "./useReindex";
 import { useRecordingLabel } from "./useRecordingLabel";
 import { Preview } from "./Preview";
+import { LibrarySummary } from "./LibrarySummary";
 import "./library.css";
 import { formatElapsed } from "../review/clock";
 import {
@@ -17,8 +18,10 @@ import {
   ChevronRight,
   UploadCloud,
   Search,
-  Clock3,
-  FileVideo,
+  Captions,
+  ArrowDownWideNarrow,
+  CirclePlay,
+  X,
   ScanSearch,
   RefreshCw,
 } from "lucide-react";
@@ -35,6 +38,10 @@ interface Video {
 }
 
 const pageSize = 36;
+const byName = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
 
 function countLabel(value: number, unit: string) {
   return value.toLocaleString() + " " + unit + (value === 1 ? "" : "s");
@@ -57,8 +64,17 @@ export function Home(props: LibraryProps) {
     <>
       <div className="row dash-heading">
         <h1>Dashboard</h1>
+        <Link
+          className="find-moments end"
+          to={props.root + "/search"}
+          aria-label="Find moments"
+          title="Find moments"
+        >
+          <Search size={17} aria-hidden />
+          <span>Find moments</span>
+        </Link>
         {props.canImport && (
-          <Link className="primary end" to={props.root + "/import"}>
+          <Link className="primary" to={props.root + "/import"}>
             <UploadCloud size={18} /> Ingest media
           </Link>
         )}
@@ -97,6 +113,8 @@ export function Recordings({
   const label = useRecordingLabel(rows);
   const { start, busy, error } = useReindex(api, root);
   const [filter, setFilter] = useViewState("Home.filter", "");
+  const filterInput = useRef<HTMLInputElement>(null);
+  const [sort, setSort] = useViewState("Home.sort", "");
   const [evidence, setEvidence] = useViewState("Home.evidence", "");
   const [resumeOnly, setResumeOnly] = useViewState("Home.resumeOnly", false);
   const recoverable = useMemo(
@@ -134,6 +152,15 @@ export function Recordings({
       return !query || v.title.toLowerCase().includes(query);
     });
   }, [rows, filter, evidence, resumeOnly, recoverable]);
+  const ordered = useMemo(() => {
+    if (!filtered || !sort) return filtered;
+    return [...filtered].sort((a, b) => {
+      if (sort === "name") return byName.compare(a.title, b.title);
+      return sort === "longest"
+        ? b.duration_ms - a.duration_ms
+        : a.duration_ms - b.duration_ms;
+    });
+  }, [filtered, sort]);
   const totals = useMemo(() => {
     let duration = 0,
       frames = 0;
@@ -154,6 +181,13 @@ export function Recordings({
     setPage(next);
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: "nearest" });
+  }
+  function clearFilters() {
+    setFilter("");
+    setEvidence("");
+    setResumeOnly(false);
+    setPage(0);
+    filterInput.current?.focus();
   }
   const controls = pages > 1 && (
     <div className="recording-pages">
@@ -179,32 +213,12 @@ export function Recordings({
   );
   return (
     <>
-      {!ingest && !failed && rows && rows.length > 0 && (
-        <section className="summary" aria-label="Visible recording summary">
-          <div>
-            <FileVideo />
-            <div>
-              <small>
-                {filtering ? "Matching recordings" : "Total recordings"}
-              </small>
-              <b>{count.toLocaleString()}</b>
-            </div>
-          </div>
-          <div>
-            <Clock3 />
-            <div>
-              <small>Total duration</small>
-              <b>{formatElapsed(totals.duration).slice(0, -4)}</b>
-            </div>
-          </div>
-          <div>
-            <ScanSearch />
-            <div>
-              <small>Indexed video frames</small>
-              <b>{totals.frames.toLocaleString()}</b>
-            </div>
-          </div>
-        </section>
+      {!ingest && !failed && (
+        <LibrarySummary
+          count={rows ? count : undefined}
+          filtering={filtering}
+          {...totals}
+        />
       )}
       <div className="row library-tools">
         <h2 ref={heading} tabIndex={-1}>
@@ -222,89 +236,120 @@ export function Recordings({
             Can resume ({recoverable.length.toLocaleString()})
           </button>
         )}
-        <label className="filter end">
-          <Search size={16} />
-          <input
-            type="search"
-            aria-label="Filter recordings"
-            value={filter}
+        <div className="catalog-controls end">
+          <label className="filter">
+            <Search size={17} aria-hidden />
+            <input
+              ref={filterInput}
+              type="search"
+              dir="auto"
+              aria-label="Filter recordings"
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Filter by filename"
+            />
+          </label>
+          <select
+            aria-label="Available evidence"
+            value={evidence}
             onChange={(e) => {
-              setFilter(e.target.value);
+              setEvidence(e.target.value);
               setPage(0);
             }}
-            placeholder="Filter recordings"
-          />
-        </label>
-        <select
-          aria-label="Available evidence"
-          value={evidence}
-          onChange={(e) => {
-            setEvidence(e.target.value);
-            setPage(0);
-          }}
-        >
-          <option value="">All evidence</option>
-          <option value="frames">Video frames</option>
-          <option value="clips">Video clips</option>
-          <option value="transcript">Transcript</option>
-        </select>
-        <div className="views" role="group" aria-label="Recording layout">
-          <button
-            aria-label="Grid view"
-            aria-pressed={!list}
-            onClick={() => chooseLayout(false)}
           >
-            <LayoutGrid size={17} />
-          </button>
-          <button
-            aria-label="List view"
-            aria-pressed={list}
-            onClick={() => chooseLayout(true)}
-          >
-            <List size={17} />
-          </button>
-        </div>
-      </div>
-      {failed ? (
-        <p role="alert">
-          Library unavailable{" "}
-          <button onClick={() => setAttempt((a) => a + 1)}>Retry</button>
-        </p>
-      ) : !filtered ? (
-        <p role="status">Loading recordings…</p>
-      ) : filtered.length === 0 ? (
-        <div className="empty-library">
-          <Film size={40} />
-          <h2>{filtering ? "No matching recordings" : "No recordings yet"}</h2>
-          {filtering ? (
-            <button
-              onClick={() => {
-                setFilter("");
-                setEvidence("");
-                setResumeOnly(false);
+            <option value="">All evidence</option>
+            <option value="frames">Video frames</option>
+            <option value="clips">Video clips</option>
+            <option value="transcript">Transcript</option>
+          </select>
+          <label className="recording-sort">
+            <ArrowDownWideNarrow size={17} aria-hidden />
+            <select
+              aria-label="Sort recordings"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value);
                 setPage(0);
               }}
             >
-              Clear filter
+              <option value="">Sort by</option>
+              <option value="name">Name A–Z</option>
+              <option value="longest">Longest</option>
+              <option value="shortest">Shortest</option>
+            </select>
+          </label>
+          <div className="views" role="group" aria-label="Recording layout">
+            <button
+              aria-label="Grid view"
+              title="Grid view"
+              aria-pressed={!list}
+              onClick={() => chooseLayout(false)}
+            >
+              <LayoutGrid size={17} />
             </button>
+            <button
+              aria-label="List view"
+              title="List view"
+              aria-pressed={list}
+              onClick={() => chooseLayout(true)}
+            >
+              <List size={17} />
+            </button>
+          </div>
+        </div>
+      </div>
+      {filtering && !failed && rows && (
+        <div className="filter-feedback">
+          <span role="status">{countLabel(count, "recording")} shown</span>
+          <button onClick={clearFilters}>
+            <X size={15} aria-hidden /> Clear filter
+          </button>
+        </div>
+      )}
+      {failed ? (
+        <p className="row connection" role="alert">
+          Couldn’t load recordings.
+          <button onClick={() => setAttempt((a) => a + 1)}>Retry</button>
+        </p>
+      ) : !ordered ? (
+        <p role="status">Loading recordings…</p>
+      ) : ordered.length === 0 ? (
+        <div className="empty-library">
+          {filtering ? (
+            <ScanSearch size={36} aria-hidden />
+          ) : (
+            <Film size={36} aria-hidden />
+          )}
+          <h2>{filtering ? "No matching recordings" : "No recordings yet"}</h2>
+          {filtering ? (
+            <p>Try a shorter filename or choose another evidence type.</p>
           ) : canImport ? (
-            <p>
-              Use Ingest media to add audio or video. Subtitles are optional.
-            </p>
+            ingest ? (
+              <p>Choose an audio or video file above to get started.</p>
+            ) : (
+              <p>
+                Add audio or video to start building your library. You can
+                include subtitles with each recording.
+              </p>
+            )
           ) : (
             <p>Reviewed recordings will appear here.</p>
           )}
         </div>
       ) : (
         <>
-          {controls || (filtering && <p role="status">{count} shown</p>)}
+          {controls}
           {error && <p role="alert">{error}</p>}
           <div className={list ? "recordings rows" : "recordings cards"}>
-            {filtered.slice(startAt, startAt + pageSize).map((v) => (
+            {ordered.slice(startAt, startAt + pageSize).map((v) => (
               <div key={v.id} className="recording-slot">
                 <div className="recording-entry">
                   <Link
                     className="recording"
+                    aria-describedby={"evidence-" + v.id}
                     to={root + "/video/" + v.id + "/review"}
                   >
                     <Preview
@@ -314,7 +359,7 @@ export function Recordings({
                       at={Math.floor(v.duration_ms / 2)}
                     />
                     <div className="info">
-                      <h2 dir="auto">{label(v)}</h2>
+                      <h3 dir="auto">{label(v)}</h3>
                       <small>
                         {formatLabel(v.title)}
                         {countLabel(v.frame_count ?? 0, "frame")} ·{" "}
@@ -326,36 +371,51 @@ export function Recordings({
                     <small className="timecode">
                       {formatElapsed(v.duration_ms).slice(0, -4)}
                     </small>
-                    <span className="indexed">
-                      <ScanSearch size={15} />
-                      {v.frame_count
-                        ? "Visual search"
-                        : v.cue_count
-                          ? "Transcript"
-                          : "Playback"}
-                    </span>
-                    <ChevronRight size={17} />
                   </Link>
-                  {v.can_reindex && (
-                    <button
-                      type="button"
-                      className="reindex-video"
-                      aria-label={"Reindex video " + label(v)}
-                      title="Reindex video and keep transcript corrections"
-                      disabled={!!busy}
-                      onClick={() => start(v.id, "all")}
-                    >
-                      <RefreshCw size={15} />
-                      <span>{busy === v.id ? "Starting…" : "Reindex"}</span>
-                    </button>
-                  )}
-                  {onDelete && (
-                    <DeleteRecording
-                      api={api}
-                      recording={v}
-                      label={label(v)}
-                      done={onDelete}
-                    />
+                  <div className="indexed" id={"evidence-" + v.id}>
+                    {!!(v.frame_count || v.clip_count) && (
+                      <span className="visual-label">
+                        <ScanSearch size={14} aria-hidden />
+                        Visual search
+                      </span>
+                    )}
+                    {!!v.cue_count && (
+                      <span className="transcript-label">
+                        <Captions size={14} aria-hidden />
+                        Transcript
+                      </span>
+                    )}
+                    {!v.frame_count && !v.clip_count && !v.cue_count && (
+                      <span>
+                        <CirclePlay size={14} aria-hidden />
+                        Playback
+                      </span>
+                    )}
+                  </div>
+                  {(v.can_reindex || onDelete) && (
+                    <div className="recording-actions">
+                      {v.can_reindex && (
+                        <button
+                          type="button"
+                          className="reindex-video"
+                          aria-label={"Reindex video " + label(v)}
+                          title="Reindex video and keep transcript corrections"
+                          disabled={!!busy}
+                          onClick={() => start(v.id, "all")}
+                        >
+                          <RefreshCw size={16} aria-hidden />
+                          <span>{busy === v.id ? "Starting…" : "Reindex"}</span>
+                        </button>
+                      )}
+                      {onDelete && (
+                        <DeleteRecording
+                          api={api}
+                          recording={v}
+                          label={label(v)}
+                          done={onDelete}
+                        />
+                      )}
+                    </div>
                   )}
                 </div>
                 <Recovery
