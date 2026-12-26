@@ -1,0 +1,43 @@
+.search-signal {
+  width: min(5.5em, 35vw);
+  height: 1.25em;
+  color: var(--accent);
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.search-signal line {
+  transform-origin: center;
+  animation: signal-rise 450ms var(--ease-out) backwards;
+}
+.search-signal > path {
+  transform-origin: center;
+  animation: signal-focus 420ms var(--ease-out) 150ms backwards;
+}
+.search-signal > svg {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: signal-lock 320ms var(--ease-out) 200ms backwards;
+}
+@keyframes signal-rise {
+  from {
+    transform: scaleY(0.15);
+  }
+  48% {
+    transform: scaleY(1.25);
+  }
+}
+@keyframes signal-focus {
+  from {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(0.9);
+  }
+}
+@keyframes signal-lock {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}

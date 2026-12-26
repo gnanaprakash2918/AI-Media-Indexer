@@ -25,6 +25,9 @@
   margin-bottom: 22px;
 }
 .search-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
   margin: 0;
 }
 .search-page .index-summary {
@@ -462,15 +465,28 @@
   color: var(--muted);
 }
 .search-modes button {
+  position: relative;
   background: transparent;
   border: 0;
   border-radius: 7px 7px 0 0;
 }
 .search-modes button[aria-pressed="true"] {
-  box-shadow: inset 0 -2px var(--accent);
   background: var(--soft);
   color: var(--accent);
   font-weight: 650;
+}
+.search-modes button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  animation: mode-underline 180ms var(--ease-out);
+}
+@keyframes mode-underline {
+  from {
+    transform: scaleX(0.15);
+  }
 }
 .search-modes button:enabled:hover,
 .search-modes .track-link:hover {
@@ -560,8 +576,10 @@
     margin-inline: 0;
   }
   .search-modes button[aria-pressed="true"] {
-    box-shadow: none;
     border-color: var(--accent);
+  }
+  .search-modes button[aria-pressed="true"]::after {
+    content: none;
   }
   .composer:not(.sequence) {
     padding: 12px;

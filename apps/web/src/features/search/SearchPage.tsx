@@ -1,4 +1,5 @@
 import { SearchExamples } from "./SearchExamples";
+import { SearchSignal } from "./SearchSignal";
 import { NearbyScenes, type ReviewScene } from "./NearbyScenes";
 import {
   RecordingAccess,
@@ -785,7 +786,10 @@ export function SearchPage({
     <div ref={page} className={compact ? "search-page showing" : "search-page"}>
       <div className="search-intro">
         <div>
-          <h1 className="search-heading">Find moments</h1>
+          <h1 className="search-heading">
+            Find moments
+            <SearchSignal key={tab} mode={tab} />
+          </h1>
           {index &&
             !video &&
             !onlyText &&

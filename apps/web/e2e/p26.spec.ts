@@ -1,6 +1,52 @@
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
 
+test("the search illustration follows the selected type and stops for reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const title = page.getByRole("heading", {
+    name: "Find moments",
+    exact: true,
+  });
+  const signal = title.locator(".search-signal");
+  await expect(signal).toHaveAttribute("aria-hidden", "true");
+  await expect(signal.locator("line").first()).toHaveCSS(
+    "animation-name",
+    "signal-rise",
+  );
+  const type = (name: string) =>
+    page
+      .getByRole("group", { name: "Search type" })
+      .getByRole("button", { name, exact: true });
+  const symbol = () => signal.locator("svg").innerHTML();
+  const all = await symbol();
+  await type("Transcript").press("Enter");
+  await expect(type("Transcript")).toBeFocused();
+  await expect.poll(symbol).not.toBe(all);
+  await expect(signal.locator("svg")).toHaveCSS(
+    "animation-name",
+    "signal-lock",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(signal.locator("line").first()).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await type("All media").press("Enter");
+  await expect(signal).toBeVisible();
+  expect(await symbol()).toBe(all);
+  expect(
+    await signal.evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+});
+
 test("focus and clear the active search without changing filters, composing text or submitting", async ({
   page,
 }) => {
