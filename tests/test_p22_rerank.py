@@ -16,6 +16,30 @@ from indexer.search.intent import media_intent
 from indexer.search.moments import combine
 
 
+async def test_encoder_shutdown_reaps_child_and_cancels_idle_stop(monkeypatch):
+    import sys
+
+    from indexer.providers import local
+
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import sys; sys.stdin.read()", stdin=asyncio.subprocess.PIPE
+    )
+    timer = asyncio.get_running_loop().call_later(60, local.stop)
+    monkeypatch.setattr(local, "_process", proc)
+    monkeypatch.setattr(local, "_owner", asyncio.get_running_loop())
+    monkeypatch.setattr(local, "_timer", timer)
+    try:
+        await local.shutdown()
+        await local.shutdown()
+        assert proc.returncode is not None and timer.cancelled()
+        assert local._process is local._timer is None
+    finally:
+        timer.cancel()
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+
+
 def cue(index, text, rank=1):
     return {
         "id": str(index),

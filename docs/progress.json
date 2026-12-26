@@ -636,13 +636,14 @@
             "tests/test_p22_scope.py",
             "tests/test_p22_tracks.py",
             "tests/test_p22_agent.py",
+            "tests/test_p22_transports.py",
             "tests/test_p22_rag.py",
             "tests/test_p22_pages.py",
             "tests/test_p22_rerank.py",
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 94.485
+          "seconds": 187.406
         },
         {
           "command": [
@@ -652,7 +653,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 2.375
+          "seconds": 17.344
         }
       ],
       "blocked_by": [
@@ -665,9 +666,10 @@
         "Synthetic interval stress tests exceed some request caps. Whole-library search latency and memory under load still need measurement.",
         "Phrase grading and English visual preferences need independent relevance labels. Common-term queries can cost more. Long-tail latency and language-specific word boundaries remain open.",
         "Sparse ranking scans the approved projection. High concurrency, independent relevance and refusal labels, nuanced conflicts and large end-to-end catalog performance remain open.",
-        "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open."
+        "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open.",
+        "The legacy protocol subset has no remote OAuth, arbitrary identity edits or durable task cache. Retrieval and live acceptance remain open."
       ],
-      "revision_or_diff_id": "7818d618bb56a2237c13a0ffc9a43f5eded21c2d44732af9cd8e5199c45e3163",
+      "revision_or_diff_id": "162fcb94e0e894dd5235fc63c904cc7083b7dc295cc0e9f6ae25eb5690e64888",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

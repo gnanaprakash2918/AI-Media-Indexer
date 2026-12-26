@@ -52,6 +52,7 @@ SUITES = {
         "tests/test_p22_scope.py",
         "tests/test_p22_tracks.py",
         "tests/test_p22_agent.py",
+        "tests/test_p22_transports.py",
         "tests/test_p22_rag.py",
         "tests/test_p22_pages.py",
         "tests/test_p22_rerank.py",

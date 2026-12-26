@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from indexer.db.session import service_engine, settings
-from indexer.providers import clips
+from indexer.providers import clips, local
 from indexer.providers.capabilities import inspect_profile
 from indexer.storage.s3 import S3
 from indexer.telemetry import configured, emit
@@ -37,6 +37,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     stats,
     timeline,
     tracks,
+    transports,
     uploads,
 )
 from .routes.search_contracts import register_events
@@ -53,6 +54,7 @@ async def lifespan(app):
         finally:
             emit("service.stopping")
             clips.moments.stop()
+            await local.shutdown()
             await database.dispose()
 
 
