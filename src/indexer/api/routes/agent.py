@@ -44,6 +44,7 @@ from indexer.search.timeline import timelines
 from indexer.search.track_queries import attach_tracks, matches, published
 from indexer.telemetry import emit, tracked
 
+from . import search_pages as pages
 from . import track_labels as labels
 from .review import playback_path
 from .search import Filters, Search, compare_leaders, media_matches, transcript_matches
@@ -212,6 +213,7 @@ async def accurate_search(body, request, user, db, progress, subject, capture=No
     # /search has no FastAPI response model. Apply the same allowlist as
     # /agent/query before anything reaches the event stream or result cache.
     result = _public_result.validate_python(reviewed_result)
+    candidates = result["items"]
     answer = result["answer"]
     if result["strategy"] == "visual":
         visual_results(result, body.limit)
@@ -239,6 +241,18 @@ async def accurate_search(body, request, user, db, progress, subject, capture=No
         ][: body.limit]
         if not result["items"]:
             result["state"] = "insufficient"
+    if result["strategy"] in ("hybrid", "caption", "paired"):
+        # The citation determines the answer, not which other clips can be
+        # inspected. Retain only public, reauthorized evidence from this run.
+        primary = {id(h) for h in result["items"]}
+        others = [h for h in candidates if id(h) not in primary]
+        remaining = body.limit - len(primary)
+        if others and remaining:
+            result["alternatives"] = others[:remaining]
+        for i, hit in enumerate(result["items"] + result.get("alternatives", []), 1):
+            hit["reference"] = i
+        if len(others) > remaining and "limited" not in result["limitations"]:
+            result["limitations"].append("limited")
     progress("agent_done")
     return {
         "items": [],
@@ -1343,6 +1357,7 @@ async def ask(
     try:
         async with asyncio.timeout(165):
             result = await run_current(body, request, user, db, model)
+            pages.annotate(body.question, {"agent": result})
             for step in result["steps"]:
                 emit(
                     "agent.step",

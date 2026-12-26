@@ -352,6 +352,9 @@ def combine(
         levels[confidence].append((key, score))
     selected: list[tuple[str, float]] = []
     for confidence in sorted(levels, reverse=True):
+        if limit is None:
+            selected.extend(levels[confidence])
+            continue
         remaining = limit - len(selected)
         if remaining <= 0:
             break

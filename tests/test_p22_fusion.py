@@ -198,7 +198,7 @@ async def test_all_media_includes_visual_candidates_without_claims(
 
     calls = []
 
-    async def transcript(*args):
+    async def transcript(*args, all_terms=False):
         return {"items": [], "citations": [], "state": "complete", "answer": None}
 
     async def ranked(body, *args, **kwargs):
@@ -431,7 +431,7 @@ async def test_visual_constraint_ranks_only_exact_caption_overlaps(monkeypatch):
         for i in (1, 2, 3)
     ]
 
-    async def transcript(*args):
+    async def transcript(*args, all_terms=False):
         return {
             "items": hits,
             "citations": [{"id": x["id"]} for x in hits],
@@ -647,7 +647,7 @@ async def test_progressive_search_reuses_one_read_and_cancels_cleanly(monkeypatc
     ready, stop = asyncio.Event(), asyncio.Event()
     calls = []
 
-    async def transcript(*args):
+    async def transcript(*args, all_terms=False):
         calls.append(1)
         return {
             "items": [
@@ -709,7 +709,7 @@ async def test_stream_does_not_publish_unchecked_combined_hits_or_raw_errors(mon
 
     from indexer.api.routes import search, similar
 
-    async def transcript(*args):
+    async def transcript(*args, all_terms=False):
         return {"items": [{"id": "wrong", "excerpt": "private"}], "citations": []}
 
     async def ranked(*args, **kwargs):
@@ -735,7 +735,7 @@ async def test_progress_follows_enabled_channels_without_disclosing_query(monkey
 
     from indexer.api.routes import search, similar, tracks
 
-    async def transcript(*args):
+    async def transcript(*args, all_terms=False):
         return {"items": [], "citations": [], "state": "complete", "coverage": {}}
 
     async def events(*args, **kwargs):

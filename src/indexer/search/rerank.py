@@ -3,9 +3,7 @@
 import asyncio
 import logging
 import math
-import re
 import time
-import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -14,6 +12,8 @@ import yaml
 
 from indexer.db.session import settings
 from indexer.providers import local
+from indexer.search.agent import STOP
+from indexer.search.evidence import WORD, identifiers, normalized
 from indexer.search.explain import Rerank, combined_basis
 from indexer.search.fuse import CAPTION_CHANNELS
 from indexer.telemetry import elapsed, emit
@@ -27,8 +27,61 @@ def window_size():
     return max(1, min(20, int(profile["rerank_limit"])))
 
 
-def terms(text):
-    return set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold()))
+def words(text):
+    tokens = [
+        part
+        for word in WORD.findall(normalized(text))
+        for part in ([word] if any(c.isdigit() for c in word) else word.split("-"))
+    ]
+    return [w for w in tokens if w not in STOP] or tokens
+
+
+def lexical(query, text):
+    """Return content coverage, phrase quality and whether the code matches."""
+    terms = words(query)
+    if not terms or not text:
+        return 0.0, 0.0, True
+    tokens = words(text)
+    coverage = len(set(terms).intersection(tokens)) / len(set(terms))
+    phrase = (" " + " ".join(terms) + " ") in (" " + " ".join(tokens) + " ")
+    required = identifiers(normalized(query))
+    return coverage, coverage * (1.0 if phrase else 0.7), required.issubset(tokens)
+
+
+def evidence_score(query, hit):
+    """Bounded match strength, independent of the number of results on this page."""
+    info = hit["explanation"]
+    if info.get("confidence") == 0:
+        return 0.0
+    if info.get("metric") == "filter":
+        if info.get("reason") == "terms":
+            return min(1.0, max(0.0, info["score"]))
+        if info.get("signals"):
+            return max(0.0, min(1.0, max(s["value"] for s in info["signals"])))
+        return min(1.0, max(0.0, info["score"]))
+    signals = hit.get("matches", {})
+    if not signals:
+        signals = {s["channel"]: {"score": s["value"]} for s in info.get("signals", [])}
+    _, quality, compatible_id = lexical(query, passage(hit))
+    text = 0.0
+    other = 0.0
+    for kind, signal in signals.items():
+        value = max(0.0, min(1.0, signal["score"]))
+        weight = signal.get("weight", 1.0)
+        if kind in CAPTION_CHANNELS:
+            # BM25 is unbounded. Use observed word coverage for its strength.
+            if kind == "bm25":
+                value = quality
+            text = max(text, weight * max(value, quality))
+        else:
+            other = max(other, weight * value)
+    if not compatible_id:
+        text *= 0.2
+    if not signals:
+        if info.get("metric") == "fusion":
+            return quality if compatible_id else quality * 0.2
+        return max(0.0, min(1.0, info.get("score", 0.0)))
+    return min(1.0, max(text, other) + 0.2 * min(text, other) * (1 - max(text, other)))
 
 
 def passage(hit):
@@ -104,8 +157,7 @@ def collect(query, hit, peak, logit, position, channels, lift) -> Rerank:
     info = hit["explanation"]
     if info.get("metric") == "filter" and info.get("reason") == "terms":
         base = info["score"]
-    words = terms(query)
-    coverage = len(words & terms(passage(hit))) / max(1, len(words))
+    coverage, quality, compatible_id = lexical(query, passage(hit))
 
     # Compare ranks within each channel. A cue can have both lexical and
     # semantic evidence, but its caption gets just one share of the score.
@@ -119,18 +171,21 @@ def collect(query, hit, peak, logit, position, channels, lift) -> Rerank:
         ),
         default=0.0 if matches else 1.0,
     )
-    text = max(text, coverage * text_weight)
+    similarity = max(0.0, matches.get("transcript", {}).get("score", 0.0))
+    text = 0.25 * text + 0.75 * max(quality, similarity) * text_weight
     if logit is not None:
         # A monotone bounded transform of the model logit, never a probability.
         # Keep large positive logits distinguishable instead of saturating
         # plausible topic mentions and direct answers at almost the same value.
         neural = max(0.0, min(1.0, 0.5 + logit / 24))
-        text = 0.80 * neural * text_weight + 0.20 * text
+        text = 0.60 * neural * text_weight + 0.40 * text
+    if not compatible_id:
+        text *= 0.2
     signals["transcript"] = text
 
     # A fixed denominator across the window lets every independent match
     # add support without rewarding a candidate for missing a channel.
-    parts = {"fusion": 0.30 * base}
+    parts = {"fusion": 0.30 * (0.25 * base + 0.75 * info["match_score"])}
     strongest = max(signals, key=signals.__getitem__)
     for kind, value in signals.items():
         if value > 0:
@@ -150,6 +205,10 @@ def collect(query, hit, peak, logit, position, channels, lift) -> Rerank:
     }
     if logit is not None:
         detail["logit"] = round(logit, 4)
+        # A text encoder cannot confirm a visual clause or repair a wrong
+        # identifier. Blend it only with comparable text evidence.
+        if compatible_id and text_weight == 1.0 and not set(matches).difference(CAPTION_CHANNELS):
+            info["match_score"] = round(0.70 * info["match_score"] + 0.30 * neural, 6)
     return detail
 
 
@@ -182,6 +241,41 @@ async def rerank(query, rows, *, language=None, limit=20):
     if not rows:
         return rows
     start = time.perf_counter()
+    # Use every candidate's actual evidence to choose the small model window.
+    # Keep original positions for explanations, including late promotions.
+    prior = {id(row): i for i, row in enumerate(rows, 1)}
+    for row in rows:
+        row["explanation"].pop("rerank", None)
+        row["explanation"]["match_score"] = round(evidence_score(query, row), 6)
+    if len(rows) > window_size() and any(row.get("matches") for row in rows):
+        # Keep the original shortlist on ties. Only distinct stronger evidence
+        # may displace a passage, never a later copy of the same text.
+        leading = rows[: window_size()]
+        present = {passage(row) for row in leading}
+        floor = min(
+            (
+                h["explanation"]["match_score"]
+                for h in leading
+                if h["explanation"].get("confidence", 1) > 0
+            ),
+            default=0.0,
+        )
+        challengers = []
+        for row in rows[window_size() :]:
+            text = passage(row)
+            if row["explanation"]["match_score"] > floor and (not text or text not in present):
+                challengers.append(row)
+                present.add(text)
+        if challengers:
+            leaders = sorted(
+                leading + challengers,
+                key=lambda row: (
+                    -row["explanation"].get("confidence", 0),
+                    -row["explanation"]["match_score"],
+                ),
+            )[: window_size()]
+            chosen = {id(row) for row in leaders}
+            rows = leaders + [row for row in rows if id(row) not in chosen]
     head = rows[: window_size()]
     cross = await cross_scores(query, head, language)
     lifts = relative_strength(head)
@@ -195,7 +289,7 @@ async def rerank(query, rows, *, language=None, limit=20):
     for i, hit in enumerate(head):
         lift = lifts[i] if lifts and hit["explanation"].get("confidence") == 1 else None
         hit["explanation"]["rerank"] = collect(
-            query, hit, peak, cross.get(i), i + 1, len(channels), lift
+            query, hit, peak, cross.get(i), prior[id(hit)], len(channels), lift
         )
     head.sort(key=lambda hit: -hit["explanation"]["rerank"]["score"])
     # Keep a standalone visual result on a mixed page even if the text list is

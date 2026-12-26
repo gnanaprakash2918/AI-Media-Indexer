@@ -25,7 +25,7 @@ class CaptionBM25:
     and across terms so late rare words survive even before IDFs are known.
     """
 
-    def __init__(self, query: str, limit: int = 100):
+    def __init__(self, query: str, limit: int | None = 100):
         text = normalized(query)
         self.required = identifiers(text)
         self.terms = set(WORD.findall(text)) - STOP
@@ -71,6 +71,10 @@ class CaptionBM25:
             if self.required and not self.required.issubset(tf):
                 continue
             candidate = (video, title, duration, cue, len(words), tf)
+            if self.limit is None:
+                # Paged library search must keep every matching occurrence.
+                self.pools[""].append((0.0, -self.total, candidate))
+                continue
             # Approximate length normalization only for pruning. The scoring
             # pass uses the actual mean cue length of this authorized scope.
             scores = {term: saturation(n, len(words) / 16) for term, n in tf.items()}
@@ -95,7 +99,7 @@ class CaptionBM25:
             for i, (_, _, _, _, length, tf) in pool.items()
         )
         hits = []
-        for score, i in nlargest(self.limit, ranked):
+        for score, i in nlargest(self.limit or len(pool), ranked):
             video, title, duration, cue, _, _ = pool[i]
             hits.append(
                 {

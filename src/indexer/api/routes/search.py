@@ -35,6 +35,7 @@ from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
 from indexer.telemetry import emit, tracked
 
+from . import search_pages as pages
 from .jobs import resumable_jobs
 
 
@@ -53,6 +54,7 @@ class Search(Contract):
     rerank: bool = Field(default=True, strict=True)
     filters: Filters = Filters()
     offset: int = Field(default=0, ge=0)
+    cursor: str | None = Field(default=None, pattern=pages.CURSOR_PATTERN)
     limit: int = Field(default=20, ge=1, le=100)
 
 
@@ -276,9 +278,19 @@ async def compare_leaders(body, result, request, user, db, preview):
 
 async def collected(body, user, db, stream=None, request=None):
     nearby = Nearby()
-    result = await _search(body, user, db, stream, request, nearby.capture)
+    start = pages.offset(body)
+    if start and body.offset:
+        raise HTTPException(422)
+    # Only the response is paginated. Rebuild the ordered prefix against
+    # current permissions so old results cannot be replayed after withdrawal.
+    window = body.model_copy(update={"limit": start + body.limit}) if start else body
+    result = await _search(window, user, db, None if start else stream, request, nearby.capture)
+    if not any(key in result for key in ("agent", "tracks", "measure")):
+        pages.page(body, user, result, start)
+    elif start:
+        raise HTTPException(409)
     retrieval = result.get("retrieval") or {}
-    if body.mode == "fast" or (body.mode == "accurate" and retrieval.get("person")):
+    if not start and (body.mode == "fast" or (body.mode == "accurate" and retrieval.get("person"))):
 
         def preview():
             if stream and body.mode == "fast":
@@ -300,6 +312,7 @@ async def collected(body, user, db, stream=None, request=None):
             suggestions = []
         if suggestions:
             result["nearby"] = suggestions
+    pages.annotate(body.query, result)
     emit(
         "search.complete",
         mode=body.mode,
@@ -333,6 +346,8 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
     if body.mode == "exhaustive" and filters.channels != ("subtitle",):
         raise HTTPException(422, "Exhaustive matching is available for transcripts only")
     if plan := parse_measure(body.query):
+        if body.cursor:
+            raise HTTPException(422)
         report("measure")
         return await measure(db, user, body, plan)
     if (
@@ -342,6 +357,8 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
     ):
         report("joint")
         if accurate and not filters.language:
+            if body.cursor:
+                raise HTTPException(422)
             return await agent.accurate_search(body, request, user, db, report, None)
         return await compound.search(db, user, joint, body)
     parsed = track_query(body.query)
@@ -360,6 +377,8 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
     ):
         raise HTTPException(422, "Select All media for a track ID")
     if parsed and (not filters.channels or parsed[0] == "track" or parsed[0] in filters.channels):
+        if body.cursor:
+            raise HTTPException(422)
         kind, selector, words = parsed
         report("tracks")
         found = await query_matches(
@@ -417,6 +436,8 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
                 db, user, subject, filters.video_ids
             )
         if use_agent:
+            if body.cursor:
+                raise HTTPException(409)
             return await agent.accurate_search(body, request, user, db, report, subject, capture)
     return await media_matches(body, user, db, lookup, subject, report, stream, capture)
 
@@ -436,13 +457,15 @@ async def media_matches(
     request = body
     if rescore:
         request = body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
-    elif not text_only and lookup.kind == "terms":
-        # Match the other channel shortlists. Page size is a display choice,
-        # not the number of captions allowed to corroborate a frame.
+    elif not text_only and lookup.kind == "terms" and for_review:
         request = body.model_copy(update={"limit": 100})
     if lookup.kind != "unsupported":
         report("subtitles")
-    result = await transcript_matches(request, user, db, lookup)
+    if not text_only and not for_review and lookup.kind == "terms":
+        # Let every term match corroborate a frame, independent of page size.
+        result = await transcript_matches(request, user, db, lookup, all_terms=True)
+    else:
+        result = await transcript_matches(request, user, db, lookup)
     # Do not preview the lexical side of an unsatisfied conjunction, an
     # inferred answer, a filtered-out channel or an aggregate.
     if (
@@ -468,6 +491,7 @@ async def media_matches(
             ):
                 raise HTTPException(409)
             if len(ordered) > body.limit:
+                result["coverage"]["more_cues"] = True
                 result["coverage"]["complete_for_indexed_scope"] = False
                 result["state"] = "partial"
             by_id = {c["id"]: c for c in result["citations"]}
@@ -495,8 +519,10 @@ async def media_matches(
         capture=capture,
         use_reranker=body.rerank,
         for_review=for_review,
+        pageable=not for_review,
     )
     if lookup.kind == "terms" and len(result["items"]) > body.limit:
+        result["coverage"]["more_cues"] = True
         for field in ("items", "citations"):
             result[field] = result[field][: body.limit]
         result["coverage"]["complete_for_indexed_scope"] = False
@@ -576,7 +602,7 @@ async def _approved_hits(db, user, statement, generation):
                     yield row
 
 
-async def transcript_matches(body, user, db, lookup):
+async def transcript_matches(body, user, db, lookup, *, all_terms=False):
     generation = await snapshot(db, user)
     if lookup.kind == "unsupported":
         return {
@@ -670,7 +696,7 @@ async def transcript_matches(body, user, db, lookup):
     async with aclosing(_approved_hits(db, user, ordered, generation)) as hits:
         async for row in hits:
             count += 1
-            if not lookup.visual and count > body.limit:
+            if not lookup.visual and not all_terms and count > body.limit:
                 partial = True
                 if not exhaustive:
                     break
@@ -744,6 +770,7 @@ async def transcript_matches(body, user, db, lookup):
         "next_cursor": None,
         "coverage": {
             "complete_for_indexed_scope": not partial,
+            "more_cues": partial,
             **({"matching_cues": count} if exhaustive else {}),
         },
     }

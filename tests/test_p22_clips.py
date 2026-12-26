@@ -188,6 +188,22 @@ async def test_bounded_clip_scores_keep_revision_and_model_scope(monkeypatch):
             db, actor, None, video, "gemma", matrix[1] + matrix[2], matrix[0]
         )
         assert [h.start for h in together] == [2000, 0]
+        extended, _, _ = await search.candidates(
+            db, actor, None, video, "gemma", matrix[1] + matrix[2], matrix[0], depth=3
+        )
+        assert [h.start for h in extended] == [2000, 0, 4000]
+        query = search.FrameQuery(query="demo")
+        first, cursor = search.review_page(query, actor, None, extended)
+        assert first == together and cursor
+        second, done = search.review_page(
+            query.model_copy(update={"cursor": cursor}), actor, None, extended
+        )
+        assert not done and second == extended[2:]
+        with pytest.raises(HTTPException) as stale:
+            search.review_page(
+                query.model_copy(update={"cursor": cursor}), actor, None, extended[1:]
+            )
+        assert stale.value.status_code == 409
         assert await search.candidates(db, actor, None, video, "qwen", matrix[1]) == ([], 0, 1)
         other = {**actor, "library_id": identity("Workshop")}
         assert await search.candidates(db, other, None, video, "gemma", matrix[1]) == ([], 0, 1)

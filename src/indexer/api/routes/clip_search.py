@@ -16,9 +16,11 @@ from indexer.db.session import engine, settings
 from indexer.providers import clips
 from indexer.providers.grounding import AGENT_LOCK
 from indexer.providers.local import enabled, image_space, unpack
+from indexer.search import explain
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.timeline import timelines
 
+from . import search_pages as pages
 from .agent import renew
 from .review import playback_path
 from .similar import FrameQuery, question_vector, reviewed
@@ -40,8 +42,9 @@ def order(row):
     return -row.similarity, row.video, row.start
 
 
-def shortlist(rows):
+def shortlist(rows, depth=None):
     """Keep the best window per event, then backfill unused review slots."""
+    depth = depth or LIMIT
     seen = set()
     leaders, repeats = [], []
     for hit in sorted(rows, key=order):
@@ -50,12 +53,13 @@ def shortlist(rows):
         else:
             leaders.append(hit)
             seen.add(hit.scene)
-            if len(leaders) == LIMIT:
+            if len(leaders) == depth:
                 break
-    return (leaders + repeats)[:LIMIT]
+    return (leaders + repeats)[:depth]
 
 
-async def candidates(db, user, generation, video, key, vector, frame_vector=None):
+async def candidates(db, user, generation, video, key, vector, frame_vector=None, *, depth=None):
+    depth = depth or LIMIT
     r, s, b = t.revisions.c, t.sources.c, t.frame_batches.c
     statement = (
         select(r.id, r.video_id, r.duration_ms, s.title)
@@ -115,7 +119,7 @@ async def candidates(db, user, generation, video, key, vector, frame_vector=None
                     elif row.id not in frames or order(hit) < order(frames[row.id]):
                         frames[row.id] = hit
                 if clip:
-                    selected = shortlist(selected)
+                    selected = shortlist(selected, depth)
         for rev, count in counted.items():
             if not count:
                 missing += 1
@@ -139,13 +143,33 @@ async def candidates(db, user, generation, video, key, vector, frame_vector=None
                 if best_frame is None or order(frame) < order(best_frame):
                     best_frame = frame._replace(start=offset * clips.STRIDE)
     if best_frame and not any(
-        row.revision == best_frame.revision and row.start == best_frame.start for row in selected
+        row.revision == best_frame.revision and row.start == best_frame.start
+        for row in selected[:LIMIT]
     ):
-        selected = selected[: LIMIT - 1] + [best_frame]
-    return selected, total, missing
+        # Reserve the same first-page slot as the window grows. Keep the
+        # displaced candidate for later review and skip the promoted duplicate.
+        selected = [
+            hit
+            for hit in selected
+            if (hit.revision, hit.start) != (best_frame.revision, best_frame.start)
+        ]
+        selected.insert(LIMIT - 1, best_frame)
+    return selected[:depth], total, missing
 
 
-def accepted(rows, scores):
+def review_page(body, user, generation, rows):
+    start = pages.offset(body)
+    end = start + LIMIT
+    keys = [
+        {"revision_id": hit.revision, "start_ms": hit.start, "title": hit.title} for hit in rows
+    ]
+    cursor = pages.continuation(
+        body, user, {"snapshot": generation}, [keys], start, LIMIT, len(rows) > end
+    )
+    return rows[start:end], cursor
+
+
+def accepted(rows, scores, start=0):
     """The reranker compares yes vs no over the full query and ordered clip."""
     clips.validate_scores(scores, len(rows))
     items: list[dict] = []
@@ -154,7 +178,7 @@ def accepted(rows, scores):
     # Cosines from different encoders are not on a common scale.
     ranked = [
         (row, 0.90 * value + 0.10 / math.sqrt(rank))
-        for rank, (row, value) in enumerate(zip(rows, scores, strict=True), 1)
+        for rank, (row, value) in enumerate(zip(rows, scores, strict=True), start + 1)
         if value > 0.5
     ]
     # Join overlapping positive windows in source order before ranking. Skipping
@@ -177,6 +201,8 @@ def accepted(rows, scores):
                 "score": round(value, 6),
             }
         )
+    for item in items:
+        item["explanation"] = explain.similarity(item, "clip")
     return sorted(items, key=lambda item: -item["score"])
 
 
@@ -202,7 +228,7 @@ def evidence(media, row):
     return images
 
 
-async def verify(rows, query, request, user, generation):
+async def verify(rows, query, request, user, generation, start=0):
     scores = []
     async with aclosing(clips.Encoder("rerank")) as model:
         for batch in batched(rows, clips.BATCH):
@@ -215,7 +241,7 @@ async def verify(rows, query, request, user, generation):
             if len(result["scores"]) != len(batch):
                 raise ValueError("Missing clip verdict")
             scores.extend(result["scores"])
-    return accepted(rows, scores)
+    return accepted(rows, scores, start)
 
 
 async def run(body, request, user, db, key):
@@ -237,15 +263,24 @@ async def run(body, request, user, db, key):
     async with engine.begin() as fresh:
         await renew(fresh, request, user, generation)
         rows, count, missing = await candidates(
-            fresh, user, generation, body.video_id, key, vector, frame_vector
+            fresh,
+            user,
+            generation,
+            body.video_id,
+            key,
+            vector,
+            frame_vector,
+            depth=pages.offset(body) + LIMIT + 1,
         )
-    items = await verify(rows, query, request, user, generation)
+    rows, cursor = review_page(body, user, generation, rows)
+    items = await verify(rows, query, request, user, generation, pages.offset(body))
     async with engine.begin() as fresh:
         await recheck(fresh, request, user, generation, rows)
     return {
         "items": items,
         "clip_count": count,
         "checked": len(rows),
+        "next_cursor": cursor,
         "unindexed_video_count": missing,
         "model": clips.manifest()[key]["model"],
     }

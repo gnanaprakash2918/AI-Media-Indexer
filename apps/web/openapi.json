@@ -526,6 +526,10 @@
             "title": "Confidence",
             "type": "integer"
           },
+          "match_score": {
+            "title": "Match Score",
+            "type": "number"
+          },
           "metric": {
             "enum": [
               "fusion",
@@ -656,6 +660,18 @@
       "FrameQuery": {
         "additionalProperties": false,
         "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,8}\\.[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
           "query": {
             "maxLength": 160,
             "minLength": 1,
@@ -1192,6 +1208,18 @@
       "Related": {
         "additionalProperties": false,
         "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,8}\\.[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
           "language": {
             "anyOf": [
               {
@@ -1423,6 +1451,18 @@
       "Search": {
         "additionalProperties": false,
         "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,8}\\.[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
           "filters": {
             "$ref": "#/components/schemas/Filters",
             "default": {

@@ -1390,6 +1390,8 @@ export interface components {
         Explanation: {
             /** Confidence */
             confidence: number;
+            /** Match Score */
+            match_score?: number;
             /**
              * Metric
              * @enum {string}
@@ -1434,6 +1436,8 @@ export interface components {
         };
         /** FrameQuery */
         FrameQuery: {
+            /** Cursor */
+            cursor?: string | null;
             /** Query */
             query: string;
             /** Video Id */
@@ -1657,6 +1661,8 @@ export interface components {
         };
         /** Related */
         Related: {
+            /** Cursor */
+            cursor?: string | null;
             /** Language */
             language?: string | null;
             /** Query */
@@ -1745,6 +1751,8 @@ export interface components {
         };
         /** Search */
         Search: {
+            /** Cursor */
+            cursor?: string | null;
             /**
              * @default {
              *       "channels": [],

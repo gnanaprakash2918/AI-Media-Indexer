@@ -33,6 +33,7 @@ class Rerank(TypedDict):
 
 
 class Explanation(TypedDict):
+    match_score: NotRequired[float]
     rerank: NotRequired[Rerank]
     metric: Literal["fusion", "similarity", "filter", "sequence"]
     score: float
@@ -66,6 +67,7 @@ def similarity(row, channel="frame") -> Explanation:
     value = row["score"]
     return {
         "metric": "similarity",
+        "match_score": min(1.0, max(0.0, value)),
         "score": value,
         "confidence": 1 if value > 0 else 0,
         "reason": "similar" if value > 0 else "weak",
@@ -175,6 +177,8 @@ def merge(rows, votes, score, *, retry=False) -> Explanation:
         "confidence": min(best["confidence"], 1 if only_retry else 2),
     }
     for part in parts:
+        if "match_score" in part:
+            merged["match_score"] = part["match_score"]
         if "rerank" in part:
             merged["rerank"] = part["rerank"]
             break

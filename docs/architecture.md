@@ -342,7 +342,7 @@ Accurate visual search uses the same retrieval channels with or without the rera
 
 The [hybrid retrieval comparison](hybrid-retrieval.md) explains how Accurate and clip search use the corrected timeline. Accurate retains the leading Fast frame and allocates later review slots using multimodal ranks, event peaks and keyframe means. Motion checks stay inside known event bounds. The clip endpoint uses event membership to prioritize different windows before verifying the original frame sequences.
 
-Combined search bounds auxiliary lookups to 100 matching intervals per kind and shortens long semantic descriptions to 160 characters. Inspect `state`, `coverage.complete_for_indexed_scope`, `missing`, `limited_channels` and unindexed counts where present. The accepted `exhaustive` mode field alone provides no guarantee that every channel was scanned. Zero matches describe the searched evidence only.
+Follow `next_cursor` with the same query, filters, mode and page size to continue ranked search, frame search or clip review. Each continuation reruns the permitted query and checks the returned prefix. Restart on HTTP 409. Paged All media includes eligible auxiliary intervals beyond the first 100 per kind. Bounded agent review and model input lengths still limit coverage. Inspect `state`, `coverage.complete_for_indexed_scope`, `missing`, `limited_channels` and unindexed counts where present. The accepted `exhaustive` mode field alone provides no guarantee that every channel was scanned. Zero matches describe the searched evidence only. See [score interpretation and paging costs](search-relevance.md).
 
 ### Ask, graph and saved context
 

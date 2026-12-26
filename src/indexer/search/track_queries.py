@@ -454,6 +454,7 @@ async def matches(
     limit=24,
     offset=0,
     spans=None,
+    full_rows=False,
 ):
     generation = await snapshot(db, user)
     if not generation:
@@ -476,7 +477,7 @@ async def matches(
     async with aclosing(approved_pages(db, user, sources, kind)) as pages:
         async for page in pages:
             query = fragment_query(user, generation, kind, criteria, page, words, language, spans)
-            if limit is None:
+            if limit is None and not full_rows:
                 # The visual ranker only needs the scoped interval and label.
                 # Avoid one box and caption lookup per fragment for long tracks.
                 intervals = query.with_only_columns(
@@ -498,26 +499,28 @@ async def matches(
                 if count <= offset:
                     offset -= count
                     continue
-            rows = await db.execute(query.offset(offset).limit(limit + 1 - len(items)))
+            if limit is not None:
+                query = query.offset(offset).limit(limit + 1 - len(items))
             offset = 0
-            for row in rows.mappings():
-                if len(items) == limit:
-                    return {"items": items, "more": True}
-                info = explain.direct(
-                    "overlap"
-                    if spans is not None
-                    else "screen"
-                    if kind == "ocr" and selector
-                    else "group_id"
-                    if isinstance(selector, TrackRef) and selector.group
-                    else "track_id"
-                    if isinstance(selector, TrackRef)
-                    else "number"
-                    if isinstance(selector, int) and kind in ("voice", "face")
-                    else "track",
-                    detector=row["confidence"],
-                    at=row["start_ms"],
-                    channel=kind,
-                )
-                items.append(dict(row, explanation=info))
+            async with db.stream(query.execution_options(yield_per=256)) as rows:
+                async for row in rows.mappings():
+                    if len(items) == limit:
+                        return {"items": items, "more": True}
+                    info = explain.direct(
+                        "overlap"
+                        if spans is not None
+                        else "screen"
+                        if kind == "ocr" and selector
+                        else "group_id"
+                        if isinstance(selector, TrackRef) and selector.group
+                        else "track_id"
+                        if isinstance(selector, TrackRef)
+                        else "number"
+                        if isinstance(selector, int) and kind in ("voice", "face")
+                        else "track",
+                        detector=row["confidence"],
+                        at=row["start_ms"],
+                        channel=kind,
+                    )
+                    items.append(dict(row, explanation=info))
     return {"items": items, "more": False}

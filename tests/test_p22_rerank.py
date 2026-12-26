@@ -375,6 +375,7 @@ async def test_fast_search_routes_mixed_clauses_and_preserves_lexical_scope(monk
         request, {"library_id": uuid4(), "tenant_id": uuid4(), "epoch": 1}, db
     )
     assert lexical.await_args.args[-1].text == request.query
+    assert lexical.await_args.kwargs["all_terms"] is True
     frame.assert_awaited_once_with("holding a cup")
     assert text.await_args.args[0] == ["trains"]
     assert predict.await_args.args[0]["query"] == "trains"

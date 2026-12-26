@@ -31,6 +31,7 @@ from indexer.search.track_queries import face_names, matches, paired_faces
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
+from . import search_pages as pages
 from .review import playback_path
 from .search import window
 
@@ -144,6 +145,7 @@ async def question_vector(query):
 
 
 class FrameQuery(Contract):
+    cursor: str | None = Field(default=None, pattern=pages.CURSOR_PATTERN)
     video_id: UUID | None = None
     query: str = Field(min_length=1, max_length=160)
 
@@ -167,10 +169,10 @@ def sampled_frame(video, title, duration, ms, score):
     }
 
 
-def frame_candidates(video, title, duration, hits):
+def frame_candidates(video, title, duration, hits, limit=VISUAL_LIMIT):
     """Keep visually distinct times independent of transcript segmentation."""
     valid = (hit for hit in hits if 0 <= hit[0] < duration)
-    for ms, score in islice(distinct_frames(valid), VISUAL_LIMIT):
+    for ms, score in islice(distinct_frames(valid), limit):
         yield sampled_frame(video, title, duration, ms, score)
 
 
@@ -395,6 +397,7 @@ async def multimodal(
     capture=None,
     use_reranker=True,
     for_review=False,
+    pageable=False,
 ):
     def report(stage):
         if progress is not None:
@@ -410,11 +413,17 @@ async def multimodal(
     truncated = []
     person = None
     plan = MediaIntent(visual_prompt or body.query, body.query, body.query)
+    channel_limit = None if pageable else 100
     if not channels and not require_overlap and subject and subject.pair:
         report("face")
         person = subject
         events, more = await paired_faces(
-            db, user, subject.pair, video_ids, body.language, limit=None if subject.visual else 100
+            db,
+            user,
+            subject.pair,
+            video_ids,
+            body.language,
+            limit=None if subject.visual else channel_limit,
         )
         if more:
             truncated.append("face")
@@ -429,7 +438,8 @@ async def multimodal(
             "ocr",
             selector=unicodedata.normalize("NFKC", plan.screen.strip()),
             video_ids=video_ids,
-            limit=100,
+            limit=channel_limit,
+            full_rows=pageable,
         )
         terms = label_terms(body.query)
         names = [body.query.strip().lower()]
@@ -451,7 +461,11 @@ async def multimodal(
                 video_ids=video_ids,
                 language=body.language,
                 event_terms=selectors,
-                limit=None if subject and subject.visual and kind in subject.required else 100,
+                limit=None
+                if subject and subject.visual and kind in subject.required
+                else channel_limit,
+                full_rows=pageable
+                and not (subject and subject.visual and kind in subject.required),
             )
             events.extend(page["items"])
             if page["more"]:
@@ -498,7 +512,7 @@ async def multimodal(
         text_requested = bool(person.topic) and not person.quoted
         plan = MediaIntent(person.visual, person.topic, "")
     sparse = (
-        CaptionBM25(sparse_query)
+        CaptionBM25(sparse_query, limit=channel_limit)
         if sparse_query and text_requested and not person and not require_overlap
         else None
     )
@@ -550,7 +564,7 @@ async def multimodal(
         )
         .join(t.sources, t.revisions.c.video_id == t.sources.c.id)
         .where(latest_revision(user), t.sources.c.state == "published")
-        .order_by(t.sources.c.created_at.desc())
+        .order_by(t.sources.c.created_at.desc(), t.sources.c.id)
     )
     if video_ids:
         candidates = candidates.where(t.sources.c.id.in_(video_ids))
@@ -596,7 +610,15 @@ async def multimodal(
             frame_count += len(hits)
             video_count += 1
             if not require_overlap and not person:
-                visual_results.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
+                visual_results.extend(
+                    frame_candidates(
+                        row.video,
+                        row.title,
+                        row.duration_ms,
+                        hits,
+                        limit + 1 if pageable else VISUAL_LIMIT,
+                    )
+                )
         if sparse:
             sparse.add(row.video, row.title, row.duration_ms, cues)
         if hits or texts or row.video in signal_videos:
@@ -624,7 +646,7 @@ async def multimodal(
         missing.add("visual")
     ranked = combine(
         sources,
-        limit=max(limit + 1, rerank.window_size()),
+        limit=None if pageable else max(limit + 1, rerank.window_size()),
         literal=literal,
         require_overlap=require_overlap,
         screen=screen["items"],
@@ -638,7 +660,12 @@ async def multimodal(
     if use_reranker and not require_overlap and (not channels or "subtitle" in channels):
         if ranked:
             report("rerank")
-        ranked = await rerank.rerank(plan.speech, ranked, language=body.language, limit=limit)
+        ranked = await rerank.rerank(
+            plan.speech,
+            ranked,
+            language=body.language,
+            limit=rerank.window_size() if pageable else limit,
+        )
         await check()
     fusion_summary(
         ranked[:limit],
@@ -653,6 +680,9 @@ async def multimodal(
     # portions outside the joint clip. Reserve space for each available kind.
     groups = [[e for e in events if e["kind"] == kind] for kind in ("face", "voice", "mask")]
     tracks = [event for batch in zip_longest(*groups) for event in batch if event]
+    track_limit = limit if pageable else 18
+    visual_limit = limit if pageable else VISUAL_LIMIT
+    frames = explained_frames(visual_results, visual_limit + 1)
     return {
         "items": ranked[:limit],
         **({"_review": review_index(sources, outlines)} if outlines else {}),
@@ -672,15 +702,16 @@ async def multimodal(
         "named_clips": None
         if person and person.required
         else {
-            "items": tracks[:18],
-            "more": bool(set(truncated) & {"face", "voice", "mask"}) or len(tracks) > 18,
+            "items": tracks[:track_limit],
+            "more": bool(set(truncated) & {"face", "voice", "mask"}) or len(tracks) > track_limit,
         },
         "missing": sorted(missing),
         "visual": {
             "frame_count": frame_count,
             "video_count": video_count,
             "unindexed_video_count": unindexed,
-            "items": explained_frames(visual_results),
+            "items": frames[:visual_limit],
+            "has_more": len(frames) > visual_limit,
         }
         if visual is not None and not person
         else None,
@@ -692,6 +723,8 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
     if not enabled() or not body.query.strip():
         raise HTTPException(422)
     query = await question_vector(body.query)
+    start = pages.offset(body)
+    end = start + VISUAL_LIMIT
     candidates = (
         select(
             t.revisions.c.id,
@@ -710,15 +743,18 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
         candidates = candidates.where(t.sources.c.id == body.video_id)
     items = []
     count = 0
+    candidates = candidates.order_by(t.sources.c.id)
     async for row, hits, _, _ in scored_sources(db, user, candidates, query):
         count += len(hits)
-        items.extend(frame_candidates(row.video, row.title, row.duration_ms, hits))
-    return {"items": explained_frames(items), "frame_count": count}
+        items.extend(frame_candidates(row.video, row.title, row.duration_ms, hits, end + 1))
+    frames = explained_frames(items, end + 1)
+    cursor = pages.continuation(body, user, {}, [frames], start, VISUAL_LIMIT, len(frames) > end)
+    return {"items": frames[start:end], "frame_count": count, "next_cursor": cursor}
 
 
-def explained_frames(items):
+def explained_frames(items, limit=VISUAL_LIMIT):
     best = sorted((item for item in items if item["score"] > 0), key=lambda item: -item["score"])[
-        :VISUAL_LIMIT
+        :limit
     ]
     return [dict(item, explanation=explain.similarity(item)) for item in best]
 

@@ -2,6 +2,16 @@
 
 26 December 2026 · baseline `1e91615` · search changes through `b2f2e3d`
 
+## Continuation and evidence scores
+
+Compared with `04741e4`, a generated recording with 137 caption occurrences returned all 137 with aligned citations over eight pages of 19 or fewer. Previously only the first 19 were reachable with that request. The [regression suite](../tests/test_p22_pages.py) also checks a changed scope, edited evidence, uncited alternatives and distinct frame retrieval. Each page reruns authorization and ranking. A stale prefix fails with HTTP 409. Start a fresh search in that case.
+
+For five controlled sets with 100 repeated semantic distractors and a distinct correct cue in position 101, the correct cue moved from 101st to first in all five sets. The inputs hold the initial semantic scores equal. The installed MiniLM model compared English passages and the Tamil case used deterministic signals. Warm time for the five reranking calls together increased from about 29 ms to 73 ms on this machine. The separate installed-model checks kept the expected caption first on 22/22 requests and the expected visual result first on 24/24 scene versus speech requests. These are generated controls with known targets. Production recall and calibration remain unmeasured.
+
+`explanation.match_score` runs from 0 to 1. It reports match strength using the applicable filter grade, detector or similarity score, content-word and phrase coverage, identifier agreement and independent corroboration. A comparable caption model can contribute 30% of the displayed score. A rejected match scores zero. The separate `confidence` tier indicates the evidence basis and takes priority in ordering. Raw model outputs remain visible for inspection. A high match score alone cannot verify an answer or estimate the probability it is correct.
+
+Fast caption search still limits neural work to the leading window. Exhaustive transcript search processes every matching cue in batches. All media considers the full set of matching candidates before paging, including later passages that can replace weak ones in the neural window. This uses more memory on broad queries. Deep continuations repeat work. Accurate review has a bounded inference budget and keeps alternatives separate from citations. Clip review checks eight candidates per request and joins overlapping positives within that batch.
+
 ## Caption retrieval
 
 The [first set of 22 requests](../tests/test_p22_relevance.py) exposed errors that informed the implementation. The [second set](../tests/test_p34_relevance.py) uses 16 different requests written after the search changes were committed. Both sets are synthetic. Each has a designated current observation ID, an earlier distractor, 135 repeated distractor cues and an edited cue. We compared the same test harness against both revisions on local PostgreSQL 17. A returned excerpt only earns credit if its ID is correct and it has the corresponding citation.
