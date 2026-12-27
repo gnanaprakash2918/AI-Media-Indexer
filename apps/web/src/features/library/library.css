@@ -1,5 +1,48 @@
 .dash-heading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  min-height: clamp(180px, 15vw, 238px);
+  padding: 26px clamp(22px, 3vw, 46px);
+  border-radius: 18px;
+  background: #14152b;
+  color: white;
+}
+.dash-heading:has(+ .summary) {
+  border-radius: 18px 18px 0 0;
+}
+/* Anchor the sun, 29% in from the right edge, as the panorama crops. */
+.dash-heading .studio-scene {
+  position: absolute;
+  z-index: -2;
+  width: auto;
+  min-width: 100%;
+  right: 27%;
+  translate: 29% 0;
+}
+.dash-heading::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #14152b 7%,
+    #14152ba6 32%,
+    transparent 62%
+  );
+}
+.dash-heading h1 {
+  font-size: clamp(36px, 3.1vw, 48px);
+  line-height: 1.15;
+  letter-spacing: -0.045em;
   margin-bottom: 22px;
+  font-weight: 770;
+}
+.dash-heading .row {
   gap: 10px;
 }
 .dash-heading a {
@@ -9,43 +52,67 @@
   gap: 8px;
   min-height: 44px;
   padding-inline: 16px;
-  border-radius: var(--r-control);
+  border-radius: 11px;
 }
-.dash-heading .find-moments {
-  margin-inline-start: auto;
-  border: 1px solid var(--outline);
-  background: var(--panel);
+.dash-heading .primary {
+  background: #c3bdff;
+  color: #14142e;
+}
+.dash-heading .primary:hover {
+  background: #dbd7ff;
+}
+.dash-heading .find-moments,
+.dash-heading .replay-scene {
+  border: 1px solid #ffffff50;
+  color: white;
+  background: #191a37ba;
   font-weight: 550;
   transition:
-    border-color 120ms,
-    color 120ms;
+    background-color 120ms,
+    border-color 120ms;
 }
-.find-moments:hover {
-  border-color: var(--accent);
+.dash-heading .replay-scene {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  border-radius: 50%;
+  padding: 0;
+  width: 40px;
+  min-height: 40px;
+}
+.dash-heading .find-moments:hover,
+.dash-heading .replay-scene:hover {
+  background: #383660;
+  border-color: #ccc8ff;
+}
+.dash-heading :focus-visible {
+  outline-color: white;
+}
+@media (prefers-reduced-motion: reduce) {
+  .replay-scene {
+    display: none;
+  }
 }
 .summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 32px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 18px 18px;
+  padding-block: 17px;
+  margin-bottom: 28px;
 }
 .summary > div {
   --tone: var(--accent);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  align-content: center;
-  gap: 6px;
-  padding: 20px clamp(16px, 1.65vw, 26px);
-  background:
-    linear-gradient(
-      110deg,
-      transparent 30%,
-      color-mix(in srgb, var(--tone) 8%, transparent)
-    ),
-    var(--panel);
-  border-radius: var(--r-card);
-  border: 1px solid var(--line);
+  gap: 1px clamp(12px, 1.35vw, 21px);
+  padding: 0 clamp(16px, 2vw, 36px);
+}
+.summary > div + div {
+  border-inline-start: 1px solid var(--line);
 }
 .summary > div:nth-child(2) {
   --tone: var(--rose);
@@ -54,12 +121,12 @@
   --tone: var(--mint);
 }
 .summary svg {
-  grid-area: 1/2/3;
-  width: clamp(54px, 5.3vw, 84px);
+  grid-area: 1/1/3/2;
+  width: clamp(46px, 4vw, 64px);
   color: var(--tone);
   fill: color-mix(in srgb, var(--tone) 13%, var(--panel));
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 2.1;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -69,8 +136,8 @@
   text-wrap: balance;
 }
 .summary b {
-  font-size: clamp(22px, 2vw, 30px);
-  font-weight: 660;
+  font-size: clamp(21px, 1.7vw, 26px);
+  font-weight: 640;
   line-height: 1.25;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
@@ -298,6 +365,14 @@
 .recording-actions .reindex-video:enabled:hover {
   color: var(--accent);
 }
+.recording-actions .reindex-video svg {
+  transition: transform 320ms var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reindex-video:enabled:is(:hover, :focus-visible) svg {
+    transform: rotate(90deg);
+  }
+}
 .recording-recovery {
   width: 100%;
   min-width: 0;
@@ -366,18 +441,26 @@
   opacity: 1;
   transform: rotate(32deg);
 }
+.recording .preview[data-audio] {
+  --poster-ink: var(--rose);
+}
 .recording .preview:has(canvas[data-ready="false"]) {
+  color: var(--poster-ink, var(--accent));
   background:
-    repeating-linear-gradient(
-      -45deg,
-      transparent 0 7px,
-      color-mix(in srgb, var(--accent) 5%, transparent) 7px 8px
-    ),
-    var(--raised);
+    radial-gradient(
+        color-mix(in srgb, currentColor 22%, transparent) 1px,
+        transparent 1px
+      )
+      center / 7px 7px,
+    linear-gradient(
+      125deg,
+      color-mix(in srgb, currentColor 16%, var(--raised)),
+      var(--stage)
+    );
 }
 .recording .preview canvas[data-ready="false"] ~ svg {
   background: var(--panel);
-  color: var(--muted);
+  color: inherit;
 }
 .recordings.cards {
   margin-top: 0;
@@ -385,6 +468,9 @@
 .cards .recording-entry {
   flex-direction: column;
   align-items: stretch;
+}
+.cards .recording-slot:has(.recording:is(:hover, :focus-visible)) {
+  border-color: var(--accent);
 }
 .cards .recording {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -413,11 +499,50 @@
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding: clamp(36px, 8vh, 88px) 20px;
+  padding: clamp(24px, 5vh, 60px) 20px;
   text-align: center;
-  border: 1px dashed var(--outline);
+  border: 1px solid var(--line);
   background: var(--panel);
   border-radius: var(--r-card);
+}
+.empty-library h2 {
+  font-size: 21px;
+  margin-bottom: 0;
+}
+.empty-library .primary {
+  margin-top: 10px;
+  min-height: 44px;
+}
+.media-fan {
+  display: grid;
+  place-items: center;
+  padding-block: 8px;
+  margin-bottom: 6px;
+}
+.media-fan svg {
+  grid-area: 1/1;
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 48%, transparent);
+  box-shadow: 0 4px 10px #100f2426;
+  background: color-mix(in srgb, currentColor 12%, var(--panel));
+  color: var(--accent);
+  transform: translate(var(--spread, 0px), var(--lift, -4px))
+    rotate(var(--tilt, 0deg));
+  transition: transform 260ms var(--ease-out);
+}
+.media-fan svg:first-child {
+  --spread: -36px;
+  --tilt: -14deg;
+  --lift: 2px;
+  color: var(--rose);
+}
+.media-fan svg:nth-child(2) {
+  --spread: 36px;
+  --tilt: 14deg;
+  --lift: 2px;
+  color: var(--mint);
 }
 .empty-library p {
   margin: 0;
@@ -432,12 +557,6 @@
   border-radius: 50%;
 }
 @media (max-width: 1130px) {
-  .summary {
-    gap: 10px;
-  }
-  .summary svg {
-    width: 48px;
-  }
   .rows .recording {
     grid-template-columns: 80px minmax(0, 1fr) 78px;
     padding: 12px;
@@ -455,17 +574,26 @@
 }
 @media (max-width: 760px) {
   .dash-heading {
-    margin-bottom: 16px;
+    padding-inline: 18px;
+    min-height: 168px;
+  }
+  .dash-heading .studio-scene {
+    right: 22%;
+  }
+  .dash-heading .replay-scene {
+    width: 44px;
+    min-height: 44px;
   }
   .summary {
     margin-bottom: 20px;
+    padding-block: 13px;
   }
   .summary > div {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
     text-align: center;
-    align-content: space-between;
-    padding: 14px;
+    gap: 5px;
+    padding: 0 6px;
   }
   .summary svg {
     grid-area: 1/1;
@@ -475,6 +603,8 @@
   }
   .summary small {
     font-size: 12px;
+    line-height: 1.35;
+    align-self: end;
   }
   .summary b {
     font-size: clamp(16px, 3.5vw, 22px);
@@ -518,44 +648,40 @@
 }
 @media (max-width: 580px) {
   .dash-heading {
-    gap: 6px;
+    padding: 20px 14px 14px;
+    min-height: 176px;
+    align-content: space-between;
+  }
+  .dash-heading .studio-scene {
+    right: 28%;
+    top: -9px;
+    height: calc(100% + 9px);
+  }
+  .dash-heading::before {
+    background:
+      linear-gradient(90deg, #14152bef, #14152b99 32%, transparent 63%),
+      linear-gradient(transparent 50%, #14152bcc);
+  }
+  .dash-heading h1 {
+    font-size: clamp(25px, 7vw, 32px);
+  }
+  .dash-heading .row {
+    gap: 7px;
+    padding-right: 50px;
+  }
+  .dash-heading .replay-scene {
+    right: 10px;
   }
   .dash-heading a {
-    padding-inline: 10px;
+    padding-inline: 11px;
     font-size: 13px;
-  }
-  .dash-heading .find-moments {
-    width: 44px;
-  }
-  .find-moments span {
-    display: none;
+    gap: 6px;
   }
   .summary {
-    gap: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--r-card);
-    background: var(--panel);
     grid-template-columns: 1fr 1.18fr 1fr;
-    padding: 12px 0;
-  }
-  .summary > div {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    padding: 0 6px;
-    text-align: center;
-    gap: 5px;
-  }
-  .summary > div + div {
-    border-inline-start: 1px solid var(--line);
   }
   .summary svg {
     width: 31px;
-  }
-  .summary small {
-    color: var(--tone);
-    line-height: 1.35;
-    align-self: end;
   }
   .summary b {
     font-size: clamp(14px, 4vw, 18px);
@@ -620,7 +746,13 @@
     padding-inline: 2px;
     font-size: 12px;
   }
-  .dash-heading .primary svg {
+}
+@media (max-width: 379px) {
+  .dash-heading a {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .dash-heading a svg {
     display: none;
   }
 }

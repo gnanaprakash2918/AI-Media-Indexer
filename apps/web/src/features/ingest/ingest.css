@@ -135,6 +135,22 @@
   cursor: pointer;
   overflow-wrap: anywhere;
   background: var(--bg);
+  transition:
+    border-color 140ms,
+    background-color 140ms;
+}
+.file-field:has(.media-fan) {
+  padding-block: 18px;
+  background:
+    radial-gradient(
+        color-mix(in srgb, var(--accent) 16%, transparent) 1px,
+        transparent 1.2px
+      )
+      center top / 16px 16px,
+    var(--bg);
+}
+.file-field:has(.media-fan):is(:hover, :focus-within) {
+  background-color: color-mix(in srgb, var(--soft) 45%, var(--bg));
 }
 .file-field:last-child {
   margin-bottom: 0;
@@ -152,7 +168,7 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.file-field svg,
+.file-field > svg,
 .file-field b {
   color: var(--accent);
 }
@@ -163,6 +179,7 @@
 .file-field.attached {
   border-style: solid;
   border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 5%, var(--bg));
 }
 .file-field.attached svg {
   color: var(--mint);

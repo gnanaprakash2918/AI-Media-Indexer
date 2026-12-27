@@ -39,6 +39,12 @@ type Item = {
   frame_count?: number;
   cue_count?: number;
 };
+function recordingDetails(item: Item) {
+  const id = item.id.slice(0, 6);
+  return item.duration_ms == null
+    ? id
+    : formatElapsed(item.duration_ms).slice(0, -4) + " · " + id;
+}
 export const RecordingAccess = createContext({
   generation: null as string | null,
   read: false,
@@ -181,7 +187,7 @@ export function RecordingShelf({
                   key={v.id}
                   style={{ left: `calc(var(--step) * ${range.first + i})` }}
                   aria-label={
-                    "Open recording " + v.title + " · " + v.id.slice(0, 6)
+                    "Open recording " + v.title + " " + recordingDetails(v)
                   }
                   title={v.title}
                   aria-current={v.id === source}
@@ -196,12 +202,7 @@ export function RecordingShelf({
                   />
                   <span>
                     <strong dir="auto">{v.title}</strong>
-                    <small>
-                      {v.duration_ms != null &&
-                        formatElapsed(v.duration_ms).slice(0, -4)}
-                      {v.duration_ms != null && " · "}
-                      {v.id.slice(0, 6)}
-                    </small>
+                    <small>{recordingDetails(v)}</small>
                   </span>
                 </Link>
               ))}

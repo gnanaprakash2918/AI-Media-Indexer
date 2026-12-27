@@ -6,7 +6,10 @@ import {
   useState,
   type ComponentType,
 } from "react";
-import { Film, Play } from "lucide-react";
+import { Play } from "lucide-react";
+import AudioWave01Icon from "@hugeicons/core-free-icons/AudioWave01Icon";
+import Film01Icon from "@hugeicons/core-free-icons/Film01Icon";
+import { Icon } from "../../app/Icon";
 import { useParams } from "react-router-dom";
 import type { Client } from "../../api/client";
 
@@ -24,6 +27,7 @@ export function Preview({
   video,
   at,
   asset,
+  audioFile = false,
   box,
   crop = false,
 }: {
@@ -32,6 +36,7 @@ export function Preview({
   at: number;
   // Missing on older servers and search hits. Null rules out a video preview.
   asset?: string | null;
+  audioFile?: boolean;
   box?: number[];
   crop?: boolean;
 }) {
@@ -150,7 +155,11 @@ export function Preview({
     };
   }, [api, video, at, id, box, crop, asset]);
   return (
-    <div className="preview" aria-hidden="true">
+    <div
+      className="preview"
+      data-audio={audioFile || undefined}
+      aria-hidden="true"
+    >
       <canvas
         key={asset ?? video}
         ref={ref}
@@ -164,7 +173,7 @@ export function Preview({
       {ready ? (
         !crop && <Play size={16} fill="currentColor" />
       ) : (
-        <Film size={19} />
+        <Icon icon={audioFile ? AudioWave01Icon : Film01Icon} size={20} />
       )}
     </div>
   );

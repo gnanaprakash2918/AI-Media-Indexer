@@ -2,7 +2,9 @@
 
 [System architecture](architecture.md) · [Studio guide](ui.md) · [Animated logo](motion/mark.svg) · [Download the demo](https://github.com/gnanaprakash2918/AI-Media-Indexer/raw/refs/heads/main/docs/motion/studio.mp4)
 
-The dashboard uses motion to draw attention to newly loaded totals. Search uses it to show which type you selected. A separate status area reports what the server is doing during a search.
+The illustration on the dashboard and sign-in screen is a short animated sunrise. The viewfinder settles around the sun as the birds cross the lake. The artwork uses local SVG paths and never reads a recording. Use **Replay landscape animation** on the dashboard to run it again. The recording list, filters, counts and keyboard focus stay in place.
+
+The file picker shows the kinds of media you can import. The three icons spread apart on hover or keyboard focus. Once you choose a file, a checkmark and the filename replace them. The upload controls report transfer progress separately.
 
 [![Three paths from a library response, a selected search type and a search request through React to browser feedback. Reduced motion preserves all three states.](motion/architecture.svg)](motion/architecture.svg)
 
@@ -16,6 +18,9 @@ The dashboard uses motion to draw attention to newly loaded totals. Search uses 
 
 | Interaction | What moves | Where to change it |
 | --- | --- | --- |
+| Open the dashboard or sign in | The scene settles in four seconds. Reduced motion shows the still composition and hides the replay button. | [Landscape](../apps/web/src/app/StudioScene.tsx) and [layer timing](../apps/web/src/app/scene.css) |
+| Navigate or change theme | The sidebar resizes over 220 ms. The selected icon settles in 320 ms. | [Workspace](../apps/web/src/app/workspace.css) |
+| Choose a recording | Audio, video and subtitle icons spread over 260 ms. The checkmark settles in 300 ms. | [File picker](../apps/web/src/features/library/library-motion.css) |
 | Library loads | Three illustrations start at 0, 140 and 320 ms. The last finishes at 1,180 ms. | [Library motion](../apps/web/src/features/library/library-motion.css) |
 | Switch list or grid | The collection enters as one surface over 160 ms. The view indicator slides for 180 ms. | [Library layout](../apps/web/src/features/library/library.css) |
 | Choose a search type | Wave bars rise in sequence over 703 ms in total. The desktop underline expands for 180 ms. | [Signal](../apps/web/src/features/search/signal.css) and [search controls](../apps/web/src/features/search/search.css) |
@@ -25,12 +30,12 @@ Decorative SVGs are hidden from assistive technology. The UI never waits for an 
 
 ## Preview and verification
 
-The 15-second silent video opens with the logo, switches the library to grid view, enters a transcript query and enlarges three search symbols. Its three recordings, thumbnails and query are synthetic. The camera moves and time ruler belong to the video. The [README](../README.md) uses a short, single-play preview and a still fallback.
+The earlier 15-second silent video predates the landscape. It opens with the logo, switches the library to grid view, enters a transcript query and enlarges three search symbols. Its three recordings, thumbnails and query are synthetic. The camera moves and time ruler belong to the video. The [README](../README.md) uses a short, single-play preview and a still fallback.
 
 After [local setup](../README.md#setup), leave ports 18000 and 15173 free and run the browser checks from the repository root.
 
 ```sh
-npm --prefix apps/web run e2e -- p24 p26
+npm --prefix apps/web run e2e -- p05 p24 p26
 uv run python -m tools.verify P39
 ```
 

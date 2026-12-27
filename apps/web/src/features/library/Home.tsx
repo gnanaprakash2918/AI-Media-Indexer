@@ -9,23 +9,25 @@ import { useReindex } from "./useReindex";
 import { useRecordingLabel } from "./useRecordingLabel";
 import { Preview } from "./Preview";
 import { LibrarySummary } from "./LibrarySummary";
+import { StudioScene } from "../../app/StudioScene";
+import { MediaFan } from "./MediaFan";
+import ReplayIcon from "@hugeicons/core-free-icons/ReplayIcon";
 import "./library.css";
 import { formatElapsed } from "../review/clock";
-import {
-  Film,
-  LayoutGrid,
-  List,
-  ChevronLeft,
-  ChevronRight,
-  UploadCloud,
-  Search,
-  Captions,
-  ArrowDownWideNarrow,
-  CirclePlay,
-  X,
-  ScanSearch,
-  RefreshCw,
-} from "lucide-react";
+import GridViewIcon from "@hugeicons/core-free-icons/GridViewIcon";
+import ListViewIcon from "@hugeicons/core-free-icons/ListViewIcon";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import CloudUploadIcon from "@hugeicons/core-free-icons/CloudUploadIcon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import SubtitleIcon from "@hugeicons/core-free-icons/SubtitleIcon";
+import SortByDown01Icon from "@hugeicons/core-free-icons/SortByDown01Icon";
+import PlayCircleIcon from "@hugeicons/core-free-icons/PlayCircleIcon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import ScanSearchIcon from "@hugeicons/core-free-icons/ScanSearchIcon";
+import RefreshCwIcon from "@hugeicons/core-free-icons/RefreshCwIcon";
+import { Icon } from "../../app/Icon";
+
 type Video = components["schemas"]["CatalogVideo"];
 
 const pageSize = 36;
@@ -53,25 +55,47 @@ type LibraryProps = {
 export function Home(props: LibraryProps) {
   return (
     <>
-      <div className="row dash-heading">
-        <h1>Dashboard</h1>
+      <DashboardHeader root={props.root} canImport={props.canImport} />
+      <Recordings {...props} />
+    </>
+  );
+}
+
+function DashboardHeader({
+  root,
+  canImport,
+}: Pick<LibraryProps, "root" | "canImport">) {
+  const [take, replay] = useState(0);
+  return (
+    <div className="dash-heading">
+      <StudioScene key={take} />
+      <h1>Dashboard</h1>
+      <div className="row">
+        {canImport && (
+          <Link className="primary" to={root + "/import"}>
+            <Icon icon={CloudUploadIcon} size={19} /> Ingest media
+          </Link>
+        )}
         <Link
-          className="find-moments end"
-          to={props.root + "/search"}
+          className="find-moments"
+          to={root + "/search"}
           aria-label="Find moments"
           title="Find moments"
         >
-          <Search size={17} aria-hidden />
+          <Icon icon={Search01Icon} size={17} />
           <span>Find moments</span>
         </Link>
-        {props.canImport && (
-          <Link className="primary" to={props.root + "/import"}>
-            <UploadCloud size={18} /> Ingest media
-          </Link>
-        )}
       </div>
-      <Recordings {...props} />
-    </>
+      <button
+        type="button"
+        className="replay-scene"
+        aria-label="Replay landscape animation"
+        title="Replay landscape animation"
+        onClick={() => replay((n) => n + 1)}
+      >
+        <Icon icon={ReplayIcon} size={18} />
+      </button>
+    </div>
   );
 }
 
@@ -191,14 +215,14 @@ export function Recordings({
         disabled={!current}
         onClick={() => turn(current - 1)}
       >
-        <ChevronLeft size={17} />
+        <Icon icon={ArrowLeft01Icon} size={17} />
       </button>
       <button
         aria-label="Next page"
         disabled={current + 1 === pages}
         onClick={() => turn(current + 1)}
       >
-        <ChevronRight size={17} />
+        <Icon icon={ArrowRight01Icon} size={17} />
       </button>
     </div>
   );
@@ -229,7 +253,7 @@ export function Recordings({
         )}
         <div className="catalog-controls end">
           <label className="filter">
-            <Search size={17} aria-hidden />
+            <Icon icon={Search01Icon} size={17} />
             <input
               ref={filterInput}
               type="search"
@@ -257,7 +281,7 @@ export function Recordings({
             <option value="transcript">Transcript</option>
           </select>
           <label className="recording-sort">
-            <ArrowDownWideNarrow size={17} aria-hidden />
+            <Icon icon={SortByDown01Icon} size={17} />
             <select
               aria-label="Sort recordings"
               value={sort}
@@ -279,7 +303,7 @@ export function Recordings({
               aria-pressed={!list}
               onClick={() => chooseLayout(false)}
             >
-              <LayoutGrid size={17} />
+              <Icon icon={GridViewIcon} size={17} />
             </button>
             <button
               aria-label="List view"
@@ -287,7 +311,7 @@ export function Recordings({
               aria-pressed={list}
               onClick={() => chooseLayout(true)}
             >
-              <List size={17} />
+              <Icon icon={ListViewIcon} size={17} />
             </button>
           </div>
         </div>
@@ -296,7 +320,7 @@ export function Recordings({
         <div className="filter-feedback">
           <span role="status">{countLabel(count, "recording")} shown</span>
           <button onClick={clearFilters}>
-            <X size={15} aria-hidden /> Clear filter
+            <Icon icon={Cancel01Icon} size={15} /> Clear filter
           </button>
         </div>
       )}
@@ -309,11 +333,7 @@ export function Recordings({
         <p role="status">Loading recordings…</p>
       ) : ordered.length === 0 ? (
         <div className="empty-library">
-          {filtering ? (
-            <ScanSearch size={36} aria-hidden />
-          ) : (
-            <Film size={36} aria-hidden />
-          )}
+          {filtering ? <Icon icon={ScanSearchIcon} size={36} /> : <MediaFan />}
           <h2>{filtering ? "No matching recordings" : "No recordings yet"}</h2>
           {filtering ? (
             <p>Try a shorter filename or choose another evidence type.</p>
@@ -321,10 +341,13 @@ export function Recordings({
             ingest ? (
               <p>Choose an audio or video file above to get started.</p>
             ) : (
-              <p>
-                Add audio or video to start building your library. You can
-                include subtitles with each recording.
-              </p>
+              <>
+                <p>Upload audio or video with optional subtitles.</p>
+                <Link to={root + "/import"} className="primary">
+                  <Icon icon={CloudUploadIcon} size={18} /> Add your first
+                  recording
+                </Link>
+              </>
             )
           ) : (
             <p>Reviewed recordings will appear here.</p>
@@ -346,6 +369,7 @@ export function Recordings({
                     <Preview
                       api={api}
                       video={v.id}
+                      audioFile={/\.(wav|mp3|m4a)$/i.test(v.title)}
                       asset={v.preview_asset_id}
                       at={Math.floor((v.duration_ms ?? 0) / 2)}
                     />
@@ -360,25 +384,27 @@ export function Recordings({
                       </small>
                     </div>
                     <small className="timecode">
-                      {v.duration_ms == null ? "Unknown duration" : formatElapsed(v.duration_ms).slice(0, -4)}
+                      {v.duration_ms == null
+                        ? "Unknown duration"
+                        : formatElapsed(v.duration_ms).slice(0, -4)}
                     </small>
                   </Link>
                   <div className="indexed" id={"evidence-" + v.id}>
                     {!!(v.frame_count || v.clip_count) && (
                       <span className="visual-label">
-                        <ScanSearch size={14} aria-hidden />
+                        <Icon icon={ScanSearchIcon} size={14} />
                         Visual search
                       </span>
                     )}
                     {!!v.cue_count && (
                       <span className="transcript-label">
-                        <Captions size={14} aria-hidden />
+                        <Icon icon={SubtitleIcon} size={14} />
                         Transcript
                       </span>
                     )}
                     {!v.frame_count && !v.clip_count && !v.cue_count && (
                       <span>
-                        <CirclePlay size={14} aria-hidden />
+                        <Icon icon={PlayCircleIcon} size={14} />
                         Playback
                       </span>
                     )}
@@ -394,7 +420,7 @@ export function Recordings({
                           disabled={!!busy}
                           onClick={() => start(v.id, "all")}
                         >
-                          <RefreshCw size={16} aria-hidden />
+                          <Icon icon={RefreshCwIcon} size={16} />
                           <span>{busy === v.id ? "Starting…" : "Reindex"}</span>
                         </button>
                       )}

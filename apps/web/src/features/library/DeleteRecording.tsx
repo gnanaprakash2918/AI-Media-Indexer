@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import { Icon } from "../../app/Icon";
 import { RequestError, type Client } from "../../api/client";
 import "./delete.css";
 
@@ -42,7 +43,7 @@ export function DeleteRecording({
         aria-label={"Delete " + label}
         onClick={() => dialog.current?.showModal()}
       >
-        <Trash2 size={17} />
+        <Icon icon={Delete02Icon} size={17} />
       </button>
       <dialog
         ref={dialog}
