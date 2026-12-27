@@ -72,7 +72,7 @@ def test_search_never_loads_vision_for_text_queries(monkeypatch, tmp_path):
 
     loaded = []
     monkeypatch.setattr(onnx, "session", lambda path: loaded.append(path.name))
-    monkeypatch.setattr(onnx, "tokens", lambda *args: {"input_ids": [[1]]})
+    monkeypatch.setattr(onnx, "tokens", lambda *args: {"input_ids": [[1]], "owners": [0]})
     model = onnx.Siglip(tmp_path)
     model.question_encoder = (None, SimpleNamespace(run=lambda *_: [np.ones((1, 768))]))
     assert model.questions(["synthetic"]).shape == (1, 768)

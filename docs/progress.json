@@ -398,14 +398,15 @@
             "tests/test_p12_clips.py"
           ],
           "exit": 0,
-          "seconds": 4.046
+          "seconds": 4.61
         }
       ],
       "blocked_by": [
         "Small and low-contrast events, long recordings, live clip retrieval accuracy, open-vocabulary audio, multichannel preservation and calibration remain open.",
-        "Existing long-cue vectors need a reviewed embedding rebuild to benefit. The generated checks do not qualify multilingual accuracy, token-level offsets or the quality of pooling very long cues."
+        "Existing long-cue vectors need a reviewed embedding rebuild to benefit. The generated checks do not qualify multilingual accuracy, token-level offsets or the quality of pooling very long cues.",
+        "Overflow handling recovers input coverage. Independent multilingual relevance and real query throughput with long inputs remain open."
       ],
-      "revision_or_diff_id": "8fa195f10c1783091d17def8fd53d610c21eb500298c230eac455349e65e1f5e",
+      "revision_or_diff_id": "d45d301dd36fa1a2c979633be1d5c270cdf10f26ae62efa7c00f2653256d80f9",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {

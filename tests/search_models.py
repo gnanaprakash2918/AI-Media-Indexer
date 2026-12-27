@@ -55,6 +55,27 @@ async def test_installed_encoder_reads_past_caption_prefix():
     assert ranks == list(range(4))
 
 
+@pytest.mark.parametrize(
+    "channel,text_value",
+    [("image", "1234567890" * 15), ("subtitle", "㌀" * 340)],
+    ids=["visual-numbers", "unicode-expansion"],
+)
+async def test_installed_encoders_do_not_drop_token_dense_input(channel, text_value):
+    import numpy as np
+
+    from indexer.api.routes.similar import question_vector
+
+    async def check():
+        return None
+
+    if channel == "image":
+        rows = [await question_vector(text_value)]
+    else:
+        raw = await text.encode([text_value, "a red bicycle"], check)
+        rows = local.unpack(b"".join(raw), 2, 1024)
+    assert np.allclose(np.linalg.norm(rows, axis=1), 1, atol=0.002)
+
+
 async def test_rapid_returning_subjects(search_catalog, tmp_path):
     """Each shape returns three times, all inside the previous suppression radius."""
     from statistics import median
