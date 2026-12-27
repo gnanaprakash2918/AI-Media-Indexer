@@ -59,3 +59,53 @@ def test_scattered_noise_does_not_spend_early_slots():
     delta[::6, ::6] = 100
     assert not local_change(delta)
     assert local_change(delta, accumulated=True)
+
+
+@pytest.mark.parametrize(
+    "filters,target",
+    [
+        # A second, independent flash inside the 180 ms motion interval.
+        (
+            (
+                "drawbox=x=30:y=40:w=36:h=36:t=fill:color=red:enable='eq(n,2)',"
+                "drawbox=x=220:y=90:w=36:h=36:t=fill:color=white:enable='eq(n,4)'"
+            ),
+            160,
+        ),
+        # A bright detail smaller than the ordinary motion threshold.
+        ("drawbox=x=100:y=50:w=10:h=10:t=fill:color=white:enable='eq(n,12)'", 480),
+        # Repeated cuts spend the normal budget before a novel late scene.
+        (
+            (
+                "drawbox=color=blue:t=fill:enable='mod(n,2)',"
+                "drawbox=color=red:t=fill:enable='eq(n,23)'"
+            ),
+            920,
+        ),
+    ],
+)
+def test_novel_flash_after_motion_or_repeated_cuts(tmp_path, filters, target):
+    path = tmp_path / "burst.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=320x180:r=25:d=1," + filters,
+            "-threads",
+            "1",
+            "-c:v",
+            "libx264",
+            path,
+        ],
+        check=True,
+    )
+    ticks = [ms for ms, _, _ in samples(path, 1000)]
+    assert ticks == sorted(set(ticks)) and ticks[0] == 0 and len(ticks) <= 5
+    if target == 160:
+        assert 80 in ticks
+    assert target in ticks

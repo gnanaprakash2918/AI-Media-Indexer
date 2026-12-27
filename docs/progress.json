@@ -323,14 +323,15 @@
             "tests/test_p09_sampler.py"
           ],
           "exit": 0,
-          "seconds": 3.234
+          "seconds": 4.047
         }
       ],
       "blocked_by": [
         "Flash, VFR, audio triggers, retained observations, sampling miss evaluation",
-        "This measures sampling, not model recognition. The local dense sampler still has a finite budget. Real footage, variable cadence, contrast thresholds and the base profile remain unqualified."
+        "This measures sampling, not model recognition. The local dense sampler still has a finite budget. Real footage, variable cadence, contrast thresholds and the base profile remain unqualified.",
+        "Sampling remains bounded. More than five distinct appearances in one second, sub-grid details and real recordings still require separate coverage assessment."
       ],
-      "revision_or_diff_id": "43e8307f1a2bd1f2a4fc229d3a5565806ae177472af27a423d933b4a61faf34c",
+      "revision_or_diff_id": "f7791a993c59410437199b4692e8e7e69facd9707a01bf42dcaa16a018505eb3",
       "receipt": "docs/receipts/P09.md"
     },
     "P10": {
