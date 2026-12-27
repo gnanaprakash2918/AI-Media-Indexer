@@ -34,6 +34,27 @@ async def test_installed_caption_reranker(search_catalog):
         assert neural, "No caption received a local reranker score"
 
 
+async def test_installed_encoder_reads_past_caption_prefix():
+    assert local.enabled("text_index")
+
+    async def check():
+        return None
+
+    shared = "The meeting continued with a review of the budget and expenses. " * 6
+    endings = [
+        "A veterinarian vaccinated a litter of puppies.",
+        "A violinist rehearsed a concerto with the orchestra.",
+        "A rocket carried a satellite into orbit.",
+        "The bakery sold fresh loaves of sourdough.",
+    ]
+    cues = [shared + ending * 3 for ending in endings]
+    rows = await text.encode([*cues, *endings], check)
+    matrix = local.unpack(b"".join(rows), len(rows), 1024)
+    ranks = (matrix[4:] @ matrix[:4].T).argmax(axis=1).tolist()
+    print("Long cue selections", ranks)
+    assert ranks == list(range(4))
+
+
 async def test_scene_and_speech_disagree(search_catalog, tmp_path):
     """Offset the text by two shots so every mention points to the wrong color."""
     assert local.enabled() and local.enabled("text_index")

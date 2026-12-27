@@ -397,13 +397,14 @@
             "tests/test_p12_clips.py"
           ],
           "exit": 0,
-          "seconds": 4.625
+          "seconds": 4.046
         }
       ],
       "blocked_by": [
-        "Small and low-contrast events, long recordings, live clip retrieval accuracy, open-vocabulary audio, multichannel preservation and calibration remain open."
+        "Small and low-contrast events, long recordings, live clip retrieval accuracy, open-vocabulary audio, multichannel preservation and calibration remain open.",
+        "Existing long-cue vectors need a reviewed embedding rebuild to benefit. The generated checks do not qualify multilingual accuracy, token-level offsets or the quality of pooling very long cues."
       ],
-      "revision_or_diff_id": "6c8f942a91e3ab1e5f5ac38154d1480b0f592a2343d79e75de7029c7943ade1a",
+      "revision_or_diff_id": "8fa195f10c1783091d17def8fd53d610c21eb500298c230eac455349e65e1f5e",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
