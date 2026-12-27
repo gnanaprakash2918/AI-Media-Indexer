@@ -824,7 +824,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 8.0
+          "seconds": 5.422
         },
         {
           "command": [
@@ -837,7 +837,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 110.125
+          "seconds": 117.453
         }
       ],
       "blocked_by": [
@@ -847,9 +847,10 @@
         "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open.",
         "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open.",
         "The new rapid-event browser check used controlled responses. Real operator review, large result rendering and end-to-end model quality still need qualification.",
-        "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified."
+        "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified.",
+        "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility."
       ],
-      "revision_or_diff_id": "9da8093d53b49b05991e85504ac08c940927f5d0ee056aaf213dadb39613f956",
+      "revision_or_diff_id": "b08ce88f90f31ce66e143e0612a6ef20b6b2ae5930880af43a7f79d104c9cdc0",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

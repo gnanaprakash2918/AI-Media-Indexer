@@ -401,6 +401,59 @@ test("Fast search leads with fused results and explains query weights", async ({
   await expect(page.getByText("Frame and caption")).toHaveCount(0);
 });
 
+test("an exit preview starts on the scene and keeps the later face time separate", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first()
+    .getAttribute("value");
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "partial",
+        items: [],
+        citations: [],
+        nearby: [
+          {
+            video_id,
+            title: "Station",
+            start_ms: 4300,
+            frame_ms: 5200,
+            end_ms: 8800,
+            observations: [{ label: "River Park", at: 7800 }],
+          },
+        ],
+        retrieval: { missing: [], items: [], has_more: false },
+      },
+    }),
+  );
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
+  await query.fill("River walking out of the station");
+  await query.press("Enter");
+  const scene = page.getByRole("region", { name: "Nearby scenes to review" });
+  await expect(scene).toContainText("Possible exit");
+  await expect(scene).not.toContainText("both people");
+  const link = scene.getByRole("link");
+  await expect(link).toContainText("Play from 00:00:04.300");
+  await expect(link).toContainText("00:00:05.200");
+  await expect(link).toContainText("River Park at 00:00:07.800");
+  await expect(link).toHaveAttribute("href", /review\?at=5200$/);
+  await link.click();
+  const dialog = page.getByRole("dialog", { name: "Clip preview" });
+  await dialog.getByRole("button", { name: "Pause clip" }).click();
+  const slider = dialog.getByRole("slider", { name: "Clip position" });
+  expect(Number(await slider.inputValue())).toBeGreaterThanOrEqual(4300);
+  expect(Number(await slider.inputValue())).toBeLessThan(5200);
+  await expect(slider).toHaveAttribute("min", "0");
+  await dialog.getByRole("button", { name: "Jump to match" }).click();
+  await expect(slider).toHaveValue("5200");
+});
+
 test("two face labels are required and scene similarity stays a suggestion", async ({
   page,
 }) => {

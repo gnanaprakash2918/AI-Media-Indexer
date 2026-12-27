@@ -63,7 +63,12 @@ type Hit = Timing & {
   excerpt?: string;
 };
 type Channel = "visual" | "transcript" | "combined" | "tracks";
-type Props = { api: Client; hit: Hit; channel?: Channel };
+type Props = {
+  api: Client;
+  hit: Hit;
+  channel?: Channel;
+  startAtScene?: boolean;
+};
 // Push only an opaque key. Back closes the dialog without reloading search or
 // putting the query, media identifiers or excerpts in browser history.
 function usePreview(props: Props, destination?: LinkProps["to"]) {
@@ -103,12 +108,13 @@ export function ClipLink({
   api,
   hit,
   channel,
+  startAtScene,
   onClick,
   to,
   children,
   ...link
 }: Props & LinkProps) {
-  const { open, player } = usePreview({ api, hit, channel }, to);
+  const { open, player } = usePreview({ api, hit, channel, startAtScene }, to);
   const playable = hit.end_ms > (hit.clip_start_ms ?? hit.start_ms);
   return (
     <>
@@ -179,6 +185,7 @@ function Player({
   api,
   hit,
   channel = "combined",
+  startAtScene = false,
   close,
   destination,
 }: Props & { close: () => void; destination?: LinkProps["to"] }) {
@@ -256,8 +263,11 @@ function Player({
           );
           const window = clipBounds(timing, context, duration);
           if (!window) return fail(true);
-          node.currentTime = window.start / 1000;
-          seek(window.start);
+          // Exit suggestions already include the lead-in. Keep the user's
+          // extra context seekable without starting in a preceding scene.
+          const initial = startAtScene ? from : window.start;
+          node.currentTime = initial / 1000;
+          seek(initial);
           setDuration(duration);
           setBounds(window);
         };
@@ -275,7 +285,7 @@ function Player({
       modal.close();
       log("DEBUG", "preview.close");
     };
-  }, [api, id, hit.video_id, from, to, context, first, last]);
+  }, [api, id, hit.video_id, from, to, context, first, last, startAtScene]);
 
   useLayoutEffect(() => {
     if (!bounds || start === end) return;
@@ -547,7 +557,7 @@ function Player({
   );
 }
 
-function Rating({ api, hit, channel }: Required<Props>) {
+function Rating({ api, hit, channel }: Props & { channel: Channel }) {
   const [key] = useState(() => crypto.randomUUID());
   const [pending, wait] = useState(false);
   const [counts, set] = useState<{ useful: number; miss: number }>();
