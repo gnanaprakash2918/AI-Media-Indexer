@@ -75,7 +75,7 @@ SUITES = {
     "P11": ["tests/test_p11_speech.py"],
     "P12": ["tests/test_p12_spaces.py", "tests/test_p12_local.py", "tests/test_p12_clips.py"],
     "P13": ["tests/test_p13_perception.py"],
-    "P14": ["tests/test_p14_segments.py"],
+    "P14": ["tests/test_p14_segments.py", "tests/test_p14_summary.py"],
     "P15": ["tests/test_p15_refine.py"],
     "P06": ["tests/test_p06_upload.py", "tests/test_p06_links.py"],
     "P07": ["tests/test_p07_subtitles.py"],

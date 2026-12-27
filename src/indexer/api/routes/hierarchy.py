@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from indexer.api.deps import latest_revision, library, require, scope, transaction, within
 from indexer.db import tables as t
@@ -29,12 +29,9 @@ def edit_edges(chapter, edges, action, at):
     raise HTTPException(422, "Choose an interior point to split or an existing boundary to merge")
 
 
-@library.get("/videos/{video_id}/hierarchy")
-async def hierarchy(
-    video_id: UUID, at_ms: int = 0, user=Depends(require("read")), db=Depends(transaction)
-):
+async def visible_source(video_id, user, db):
     generation = await snapshot(db, user)
-    r, v, s = t.revisions.c, t.sources.c, t.segments.c
+    r, v = t.revisions.c, t.sources.c
     source = (
         await db.execute(
             select(r.id, r.duration_ms)
@@ -55,6 +52,66 @@ async def hierarchy(
         )
     ):
         raise HTTPException(404)
+    return source, generation
+
+
+@library.get("/videos/{video_id}/summary")
+async def summary(video_id: UUID, user=Depends(require("read")), db=Depends(transaction)):
+    """Pick one informative corrected quote per time band. Preserve exact citations."""
+    source, generation = await visible_source(video_id, user, db)
+    o = t.observations.c
+    cues = (
+        active_cues(user, source.id)
+        .order_by(None)
+        .add_columns(o.start_ms, o.end_ms, o.language)
+        .where(o.start_ms >= 0, o.end_ms > o.start_ms, o.end_ms <= source.duration_ms)
+        .subquery()
+    )
+    c = cues.c
+    band = c.start_ms // max(1, (source.duration_ms + 7) // 8)
+    rank = func.row_number().over(
+        partition_by=band, order_by=(func.length(c.text).desc(), c.start_ms, c.id)
+    )
+    picks = (
+        select(
+            c.id,
+            c.version,
+            c.start_ms,
+            c.end_ms,
+            c.language,
+            func.left(c.text, 240).label("text"),
+            rank.label("priority"),
+        )
+        .where(func.btrim(c.text) != "")
+        .subquery()
+    )
+    p = picks.c
+    citations = (
+        (
+            await db.execute(
+                select(p.id, p.version, p.start_ms, p.end_ms, p.language, p.text)
+                .where(p.priority == 1)
+                .order_by(p.start_ms, p.id)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        "method": "transcript_extract",
+        "generation": generation,
+        "revision_id": source.id,
+        "summary": " … ".join(row.text for row in citations) or None,
+        "citations": citations,
+    }
+
+
+@library.get("/videos/{video_id}/hierarchy")
+async def hierarchy(
+    video_id: UUID, at_ms: int = 0, user=Depends(require("read")), db=Depends(transaction)
+):
+    source, generation = await visible_source(video_id, user, db)
+    s = t.segments.c
     if not 0 <= at_ms < source.duration_ms:
         raise HTTPException(422, "Select a time in the recording")
     base = select(s.id, s.start_ms, s.end_ms).where(

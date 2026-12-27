@@ -8147,6 +8147,55 @@
         "summary": "Sprite Sheet"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/summary": {
+      "get": {
+        "description": "Pick one informative corrected quote per time band. Preserve exact citations.",
+        "operationId": "summary_api_v1_libraries__library_id__videos__video_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Summary"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/timeline": {
       "get": {
         "operationId": "timeline_api_v1_libraries__library_id__videos__video_id__timeline_get",

@@ -435,17 +435,19 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p14_segments.py"
+            "tests/test_p14_segments.py",
+            "tests/test_p14_summary.py"
           ],
           "exit": 0,
-          "seconds": 16.594
+          "seconds": 5.453
         }
       ],
       "blocked_by": [
         "Real world cut calibration, source PTS hierarchy, semantic chapter summaries, late audio and OCR boundaries and long worker restarts remain open.",
-        "Publication races, lost vector acknowledgments and partition repair still need proof."
+        "Publication races, lost vector acknowledgments and partition repair still need proof.",
+        "The summary is extractive. No generative or visual summary is inferred from gaps. Independent long-media quality remains open."
       ],
-      "revision_or_diff_id": "ca21412b65e7c16eee01b46a886a3d2b838fa19da58a788476705d2460507897",
+      "revision_or_diff_id": "d953e02949d31d247e93ef1a4df5e09e7bbce752868e697c3153de7b2b846659",
       "receipt": "docs/receipts/P14.md"
     },
     "P15": {
