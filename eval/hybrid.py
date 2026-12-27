@@ -20,7 +20,7 @@ from indexer.media.boundaries import hierarchy
 from indexer.providers import local
 from indexer.search import explain
 from indexer.search.hybrid import review_index
-from indexer.search.moments import combine
+from indexer.search.moments import combine, visual_breaks
 from indexer.search.timeline import project
 from indexer.worker.stages import vision
 from tools.clip_bench import controls
@@ -29,18 +29,28 @@ from tools.clip_bench import controls
 def measure(ticks, spans):
     """An indexed tick can cover its own occurrence once. Preview padding gets no credit."""
 
-    def contains(at):
-        return {i for i, (a, b) in enumerate(spans) if a <= at < b}
+    first = bool(ticks and any(a <= ticks[0] < b for a, b in spans))
+    # Match each unique tick to the earliest-ending available interval.
+    # This leaves later-ending spans available for later observations.
+    remaining = sorted(spans, key=lambda span: span[1])
+    for at in sorted(set(ticks)):
+        for i, (a, b) in enumerate(remaining):
+            if a <= at < b:
+                remaining.pop(i)
+                break
+    return first, len(spans) - len(remaining)
 
-    return bool(ticks and contains(ticks[0])), len(set().union(*(contains(t) for t in ticks)))
 
-
-def candidates(video, duration, frames, timeline):
+def candidates(video, duration, frames, timeline, *, review=True):
     sources = [(video, "Control", duration, [], frames, [])]
-    ranked = combine(sources)
+    # The ablation uses the same measured scores with fixed spacing alone.
+    edges = visual_breaks(frames, timeline) if timeline is not None else []
+    ranked = combine(sources, divisions={video: edges}, limit=None)
+    if not review:
+        return [hit["matches"]["frame"]["at"] for hit in ranked[: settings.visual_review_budget]]
     for hit in ranked:
         hit["explanation"] = explain.combined(hit)
-    raw = list(frame_candidates(video, "Control", duration, frames))
+    raw = list(frame_candidates(video, "Control", duration, frames, edges=edges))
     result = {"items": ranked, "visual": {"items": explained_frames(raw)}}
     if timeline is not None:
         result["_review"] = review_index(sources, {video: timeline})
@@ -131,20 +141,21 @@ async def run():
                 "queries": len(prompts),
             }
             leaders = []
-            for method, outline in (("prior", None), ("hybrid", timeline)):
+            for method, outline in (("prior", None), ("fast", timeline), ("hybrid", timeline)):
+                review = method == "hybrid"
                 elapsed = []
                 first_ticks = []
                 correct = found = 0
                 for values, spans in zip(scores, truth, strict=True):
                     frames = sorted(zip(times, values, strict=True), key=lambda pair: -pair[1])
-                    ticks = candidates(video, duration, frames, outline)
+                    ticks = candidates(video, duration, frames, outline, review=review)
                     first_ticks.append(ticks[:1])
                     first, distinct = measure(ticks, spans)
                     correct += first
                     found += distinct
                     for _ in range(10):
                         start = perf_counter()
-                        replay = candidates(video, duration, frames, outline)
+                        replay = candidates(video, duration, frames, outline, review=review)
                         elapsed.append((perf_counter() - start) * 1000)
                         if replay != ticks:
                             raise RuntimeError("Non-repeatable selection")
@@ -154,7 +165,7 @@ async def run():
                     "median_selection_ms": round(median(elapsed), 3),
                 }
                 leaders.append(first_ticks)
-            result["identical_leaders"] = leaders[0] == leaders[1]
+            result["identical_leaders"] = leaders[0] == leaders[1] == leaders[2]
             report["cases"][name] = result
     return report
 

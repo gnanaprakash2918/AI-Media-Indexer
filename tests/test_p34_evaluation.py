@@ -11,6 +11,23 @@ def test_review_budget_measures_distinct_exact_occurrences_at_sample_ticks():
     assert measure([500, 1000, 1200], spans) == (False, 1)
     assert measure([499, 1000], spans) == (True, 2)
     assert measure([], spans) == (False, 0)
+    assert measure([300, 300], [(0, 500), (100, 450)]) == (True, 1)
+    assert measure([499, 300, 300], [(0, 500), (100, 450)]) == (True, 2)
+
+
+def test_fast_replay_uses_the_actual_event_boundaries_without_verifier(monkeypatch):
+    from uuid import uuid4
+
+    from eval.hybrid import candidates
+    from indexer.db.session import settings
+    from indexer.search.timeline import Scene, Timeline
+
+    video, chapter = uuid4(), uuid4()
+    monkeypatch.setattr(settings, "visual_review_budget", 3)
+    timeline = Timeline([Scene(chapter, uuid4(), a, a + 200, (a,)) for a in (0, 200, 400)])
+    frames = [(200, 0.32), (400, 0.31), (0, 0.30)]
+    assert candidates(video, 600, frames, None, review=False) == [200]
+    assert candidates(video, 600, frames, timeline, review=False) == [200, 400, 0]
 
 
 def test_hybrid_benchmark_uses_the_identical_first_pass_for_both_modes(monkeypatch):

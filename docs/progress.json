@@ -1069,7 +1069,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 14.235
+          "seconds": 6.828
         }
       ],
       "blocked_by": [
@@ -1078,9 +1078,10 @@
         "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open.",
         "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified.",
         "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff.",
-        "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified."
+        "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified.",
+        "Independent interval precision, motion, occlusion and boundary errors on real recordings remain unmeasured."
       ],
-      "revision_or_diff_id": "092ceae963f004d69ac4772bd7d6816dbd5788816315767261837621c67c3cf7",
+      "revision_or_diff_id": "67d2a3e636a616ad83147650ffba835b2b198922b35b7f1d3afc603f537eb7f8",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
