@@ -134,3 +134,29 @@ def test_new_local_studio_enables_installed_encoders_unless_explicitly_disabled(
     assert not Settings(_env_file=None, profile="fixture", auth_mode="fixture").local_retrieval
     monkeypatch.setenv("LOCAL_RETRIEVAL", "false")
     assert not Settings(_env_file=None, profile="fixture", auth_mode="local").local_retrieval
+
+
+def test_offline_audit_checks_resumed_long_media_without_claiming_live_coverage():
+    from tools.provider_checks import coverage
+
+    result = coverage(432_000_000)
+    assert result == {
+        "duration_ms": 432_000_000,
+        "cores": 720,
+        "clip_windows": 215999,
+        "resume_points": 721,
+        "max_read_ms": 610000,
+    }
+    tail = coverage(600_001)
+    assert tail["cores"] == 2 and tail["clip_windows"] == 300
+    with pytest.raises(ValueError):
+        coverage(0)
+
+
+def test_offline_audit_fails_closed_on_unavailable_or_failed_adapters(tmp_path):
+    import sys
+
+    from tools.provider_checks import check
+
+    assert check(tmp_path / "missing", "tools.absent", 2)["state"] == "unavailable"
+    assert check(sys.executable, "tools.missing_adapter", 10)["state"] == "failed"

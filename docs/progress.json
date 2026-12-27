@@ -347,15 +347,16 @@
             "tests/test_p10_councils.py"
           ],
           "exit": 0,
-          "seconds": 17.485
+          "seconds": 11.578
         }
       ],
       "blocked_by": [
         "Deployment licensing, separate production manifests and multi-device capacity checks remain open.",
         "Cold model loading and throughput across representative hardware, production media accuracy and deployments beyond the tested Windows NTFS host remain unqualified.",
-        "Comparison settings are process-local. Ballots use supplied candidate indices. Arbitrary inference, remote providers and release qualification remain disabled."
+        "Comparison settings are process-local. Ballots use supplied candidate indices. Arbitrary inference, remote providers and release qualification remain disabled.",
+        "These are synthetic measurements. Distributed execution, enrichment channels including emotion, depth and lyrics, live approvals and continuous real 120-hour validation remain unavailable. See docs/provider-checks.md."
       ],
-      "revision_or_diff_id": "892554917fa7898fb1884cb8318828cac2e82b7f3f99f8a0efb745c01ba0a879",
+      "revision_or_diff_id": "3da2f1dbe1c7fbeacde94bf39661f150082d3ebedd8c6ac800fae616fe16b039",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {
