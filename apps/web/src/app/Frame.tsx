@@ -1,26 +1,25 @@
 import { CaptionButton } from "../features/review/Captions";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import {
-  GalleryVerticalEnd,
-  LayoutDashboard,
-  MessagesSquare,
-  MonitorPlay,
-  Settings2,
-  ListChecks,
-  LogOut,
-  Menu,
-  Moon,
-  PanelLeft,
-  Search,
-  ShieldCheck,
-  Sun,
-  UploadCloud,
-  Workflow,
-  ScanFace,
-  ScanLine,
-  X,
-} from "lucide-react";
+import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01Icon";
+import AiChat02Icon from "@hugeicons/core-free-icons/AiChat02Icon";
+import PlaySquareIcon from "@hugeicons/core-free-icons/PlaySquareIcon";
+import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
+import Task01Icon from "@hugeicons/core-free-icons/Task01Icon";
+import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
+import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
+import Moon02Icon from "@hugeicons/core-free-icons/Moon02Icon";
+import SidebarLeft01Icon from "@hugeicons/core-free-icons/SidebarLeft01Icon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
+import CloudUploadIcon from "@hugeicons/core-free-icons/CloudUploadIcon";
+import WorkflowCircle03Icon from "@hugeicons/core-free-icons/WorkflowCircle03Icon";
+import FaceIdIcon from "@hugeicons/core-free-icons/FaceIdIcon";
+import FocusIcon from "@hugeicons/core-free-icons/FocusIcon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import { Icon } from "./Icon";
 import { Health } from "../Health";
 import type { Library } from "../api/client";
 import "./workspace.css";
@@ -64,7 +63,7 @@ function Appearance() {
   const name = light ? "Switch to dark mode" : "Switch to light mode";
   return (
     <button
-      className="icon-button"
+      className="icon-button appearance"
       title={name}
       aria-label={name}
       onClick={() => {
@@ -81,7 +80,7 @@ function Appearance() {
         }
       }}
     >
-      {light ? <Moon size={19} /> : <Sun size={19} />}
+      <Icon key={name} icon={light ? Moon02Icon : Sun03Icon} />
     </button>
   );
 }
@@ -115,14 +114,14 @@ function Navigation({
             onClick={close}
             aria-label="Close navigation"
           >
-            <X size={19} />
+            <Icon icon={Cancel01Icon} size={19} />
           </button>
         )}
       </div>
       <nav id="library-navigation" aria-label="Library navigation">
         <strong>Explore</strong>
         <NavLink end to={root} title="Dashboard" aria-label="Dashboard">
-          <LayoutDashboard />
+          <Icon icon={DashboardSquare01Icon} />
           <span>Dashboard</span>
         </NavLink>
         {readable && (
@@ -132,7 +131,7 @@ function Navigation({
               title="Search"
               aria-label="Search"
             >
-              <Search />
+              <Icon icon={Search01Icon} />
               <span>Search</span>
             </NavLink>
             {library.actions.includes("review") && (
@@ -141,7 +140,7 @@ function Navigation({
                 title="Faces & voices"
                 aria-label="Faces & voices"
               >
-                <ScanFace />
+                <Icon icon={FaceIdIcon} />
                 <span>Faces &amp; voices</span>
               </NavLink>
             )}
@@ -151,7 +150,7 @@ function Navigation({
                 title="Tracking & masks"
                 aria-label="Tracking & masks"
               >
-                <ScanLine />
+                <Icon icon={FocusIcon} />
                 <span>Tracking &amp; masks</span>
               </NavLink>
             )}
@@ -160,7 +159,7 @@ function Navigation({
               title="Graph"
               aria-label="Graph"
             >
-              <Workflow />
+              <Icon icon={WorkflowCircle03Icon} />
               <span>Graph</span>
             </NavLink>
             <NavLink
@@ -168,7 +167,7 @@ function Navigation({
               title="Ask AI"
               aria-label="Ask AI"
             >
-              <MessagesSquare />
+              <Icon icon={AiChat02Icon} />
               <span>Ask AI</span>
             </NavLink>
             <NavLink
@@ -176,7 +175,7 @@ function Navigation({
               title="Player & transcript"
               aria-label="Player & transcript"
             >
-              <MonitorPlay />
+              <Icon icon={PlaySquareIcon} />
               <span>Player &amp; transcript</span>
             </NavLink>
           </>
@@ -189,18 +188,18 @@ function Navigation({
               title="Ingest media"
               aria-label="Ingest media"
             >
-              <UploadCloud />
+              <Icon icon={CloudUploadIcon} />
               <span>Ingest media</span>
             </NavLink>
             <NavLink to={root + "/jobs" + scope} title="Jobs" aria-label="Jobs">
-              <ListChecks />
+              <Icon icon={Task01Icon} />
               <span>Jobs</span>
             </NavLink>
           </>
         )}
         {readable && (
           <NavLink to={root + "/privacy"} title="Privacy" aria-label="Privacy">
-            <ShieldCheck />
+            <Icon icon={ShieldCheckIcon} />
             <span>Privacy</span>
           </NavLink>
         )}
@@ -210,7 +209,7 @@ function Navigation({
             title="Settings"
             aria-label="Settings"
           >
-            <Settings2 />
+            <Icon icon={Settings01Icon} />
             <span>Settings</span>
           </NavLink>
         )}
@@ -303,10 +302,14 @@ export function Frame({ children, library, libraries, signOut }: Props) {
                   mobile ? dialog.current?.showModal() : setCompact(!compact)
                 }
               >
-                {mobile ? <Menu size={20} /> : <PanelLeft size={19} />}
+                {mobile ? (
+                  <Icon icon={Menu01Icon} size={20} />
+                ) : (
+                  <Icon icon={SidebarLeft01Icon} size={19} />
+                )}
               </button>
               <label className="library-switch">
-                <GalleryVerticalEnd size={18} aria-hidden />
+                <Icon icon={Layers01Icon} size={18} />
                 <select
                   aria-label="Library"
                   value={library.id}
@@ -334,7 +337,7 @@ export function Frame({ children, library, libraries, signOut }: Props) {
                 aria-label="Sign out"
                 title="Sign out"
               >
-                <LogOut size={16} />
+                <Icon icon={Logout01Icon} size={16} />
                 <span>Sign out</span>
               </button>
             )}

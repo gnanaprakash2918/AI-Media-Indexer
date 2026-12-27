@@ -5,16 +5,15 @@ import { Recordings } from "../library/Home";
 import { Recovery, type Recoverable } from "../jobs/Recovery";
 import { Link, useNavigate } from "react-router-dom";
 import { post, RequestError, type Client } from "../../api/client";
-import {
-  Captions,
-  CheckCircle2,
-  FileVideo,
-  Link2,
-  Library,
-  Settings2,
-  ShieldCheck,
-  UploadCloud,
-} from "lucide-react";
+import SubtitleIcon from "@hugeicons/core-free-icons/SubtitleIcon";
+import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+import FileVideoIcon from "@hugeicons/core-free-icons/FileVideoIcon";
+import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
+import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+import Setting06Icon from "@hugeicons/core-free-icons/Setting06Icon";
+import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+import { Icon } from "../../app/Icon";
+import { MediaFan } from "../library/MediaFan";
 import {
   checkResumeStorage,
   readTransfer,
@@ -596,7 +595,7 @@ export function ImportWizard({
             disabled={active || libraryCount == null}
             onClick={() => showList(library.current)}
           >
-            <Library size={17} /> View library
+            <Icon icon={Layers01Icon} size={17} /> View library
             {libraryCount != null && " (" + libraryCount + ")"}
           </button>
         )}
@@ -634,7 +633,7 @@ export function ImportWizard({
               disabled={locked}
               onClick={() => switchSource(false)}
             >
-              <FileVideo size={17} />
+              <Icon icon={FileVideoIcon} size={17} />
               Files
             </button>
             <button
@@ -642,7 +641,7 @@ export function ImportWizard({
               disabled={locked || hasTransfer(key)}
               onClick={() => switchSource(true)}
             >
-              <Link2 size={17} />
+              <Icon icon={Link01Icon} size={17} />
               Video link
             </button>
           </div>
@@ -681,7 +680,7 @@ export function ImportWizard({
         <section className="panel card">
           {reopened ? (
             <h2>
-              <FileVideo size={19} />
+              <Icon icon={FileVideoIcon} size={19} />
               {reopened.title}
             </h2>
           ) : linkMode ? (
@@ -699,11 +698,15 @@ export function ImportWizard({
           ) : (
             <>
               <h2>
-                <FileVideo size={19} />
+                <Icon icon={FileVideoIcon} size={19} />
                 Media file
               </h2>
               <label className={"file-field" + (media ? " attached" : "")}>
-                {media ? <CheckCircle2 size={27} /> : <UploadCloud size={30} />}
+                {media ? (
+                  <Icon icon={CheckmarkCircle02Icon} size={36} />
+                ) : (
+                  <MediaFan />
+                )}
                 <b>{media?.name ?? "Choose or drop a recording"}</b>
                 <small>
                   {media
@@ -740,14 +743,18 @@ export function ImportWizard({
           ) : (
             <>
               <h2>
-                <Captions size={19} />
+                <Icon icon={SubtitleIcon} size={19} />
                 Subtitles · Optional
               </h2>
               <label
                 key={subtitle ? "attached-srt" : "empty-srt"}
                 className={"file-field" + (subtitle ? " attached" : "")}
               >
-                {subtitle ? <CheckCircle2 size={27} /> : <Captions size={28} />}
+                {subtitle ? (
+                  <Icon icon={CheckmarkCircle02Icon} size={27} />
+                ) : (
+                  <Icon icon={SubtitleIcon} size={28} />
+                )}
                 <b>{subtitle?.name ?? "Choose or drop an SRT file"}</b>
                 <small>
                   {linkMode
@@ -790,7 +797,7 @@ export function ImportWizard({
         </section>
         <section className="panel card">
           <h2>
-            <Settings2 size={19} />
+            <Icon icon={Setting06Icon} size={19} />
             Local indexing
           </h2>
           <p>{transcriptPlan()}</p>
@@ -825,7 +832,7 @@ export function ImportWizard({
           )}
           <hr />
           <h2>
-            <ShieldCheck size={19} />
+            <Icon icon={ShieldCheckIcon} size={19} />
             Permissions
           </h2>
           <p>

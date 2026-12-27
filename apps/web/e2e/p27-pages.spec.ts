@@ -64,7 +64,7 @@ for (const framesOnly of [true, false]) {
       );
       const field = framesOnly
         ? page.getByLabel("Describe a scene")
-        : page.getByRole("searchbox");
+        : page.getByRole("textbox", { name: /Search subtitles/ });
       await field.fill("a blue lantern");
       await field.press("Enter");
       const links = page.getByRole("link", { name: /One continuous shot/ });
@@ -152,7 +152,7 @@ test("continuations retain earlier matches, use submitted scope and discard stal
       },
     });
   });
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill("lantern");
   await box.press("Enter");
   const more = page.getByRole("button", { name: "Load more matches" });
@@ -377,7 +377,7 @@ test("Accurate separates uncited clips and opens the full Fast ranking", async (
     });
   });
   await page.getByLabel("Mode", { exact: true }).selectOption("accurate");
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill("When is the blue lamp mentioned?");
   await box.press("Enter");
   await expect(

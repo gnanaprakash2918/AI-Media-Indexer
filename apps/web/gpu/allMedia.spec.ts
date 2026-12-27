@@ -31,7 +31,7 @@ test("All media completes cold and warm searches on a stable generated catalog",
   expect(frozen.items.every((item: {frame_count: number}) => item.frame_count > 0)).toBe(true);
   await page.getByRole("link", { name: "Search", exact: true }).click();
   const query = "private-probe-term-774";
-  await page.getByRole("searchbox").fill(query);
+  await page.getByRole("textbox", { name: /Search subtitles/ }).fill(query);
   for (const run of ["cold", "warm"]) {
     const start = Date.now();
     const received = page.waitForResponse(

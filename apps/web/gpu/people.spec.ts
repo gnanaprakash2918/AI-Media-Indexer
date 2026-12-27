@@ -117,7 +117,7 @@ test("locate separate face appearances and returning voices, play clips, remove 
     await identity
       .getByRole("button", { name: "Find clips", exact: true })
       .click();
-    const box = page.getByRole("searchbox", { name: "Search subtitles" });
+    const box = page.getByRole("textbox", { name: "Search subtitles" });
     await expect(box).toHaveValue("Voice ID " + voiceID);
     await expect(page.getByLabel("Recording", { exact: true })).toHaveValue(
       video,

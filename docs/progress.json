@@ -191,7 +191,7 @@
             "typecheck"
           ],
           "exit": 0,
-          "seconds": 11.312
+          "seconds": 10.031
         },
         {
           "command": [
@@ -204,13 +204,13 @@
             "p05"
           ],
           "exit": 0,
-          "seconds": 36.172
+          "seconds": 40.313
         }
       ],
       "blocked_by": [
         "Full route and locale accessibility review, production identity and offline recovery qualification remain open."
       ],
-      "revision_or_diff_id": "b27ae56d3cf870801cf70ae4b61631bb49fa08784deaf1b7d530258a00191921",
+      "revision_or_diff_id": "0516bf0020335a596445b0832afbf8781612626d0138299511ffa7b905b1f71a",
       "receipt": "docs/receipts/P05.md"
     },
     "P06": {
@@ -723,7 +723,7 @@
             "tests/test_p24_library.py"
           ],
           "exit": 0,
-          "seconds": 14.032
+          "seconds": 13.656
         },
         {
           "command": [
@@ -736,7 +736,7 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 64.64
+          "seconds": 62.25
         }
       ],
       "blocked_by": [
@@ -744,7 +744,7 @@
         "All catalog views still return every authorized recording. Server paging, backend filter parity and large-library latency remain open.",
         "Large real poster decoding, assistive technology and remote catalog latency are still unverified."
       ],
-      "revision_or_diff_id": "f091398da1fe6e26d29f86f1488b89548d88d05a52fb4de26ec8a47df7afdf63",
+      "revision_or_diff_id": "876f88978f205c7adadcafe1d1ec2f84bfac3b8ece701a5374131ccdbce494dd",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {
@@ -799,7 +799,7 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 37.953
+          "seconds": 42.125
         }
       ],
       "blocked_by": [
@@ -807,7 +807,7 @@
         "Full scans are limited to matching transcript cues. Exhaustive retrieval across all media still requires P22 qualification. Live provider and physical device checks remain open.",
         "First-render keyboard coverage uses Chromium. Other browser engines and live accessibility qualification remain open."
       ],
-      "revision_or_diff_id": "91d00b178e40c36ce6d4a4da2c0ba156af101c42032045b60b7eddf11ca31989",
+      "revision_or_diff_id": "1edc9d130e6e316a45a23cb5d7108ddf1e9f833eff9c7c1aeebdc4701d0a6a63",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {

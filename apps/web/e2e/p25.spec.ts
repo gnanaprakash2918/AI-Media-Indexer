@@ -175,7 +175,7 @@ test("ingestion updates keep search results and the clip player mounted until ac
   await simulateStream(page);
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   let searches = 0;
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/search"))

@@ -37,6 +37,7 @@ select {
 }
 h1,
 h2 {
+  font-family: var(--display);
   margin: 0;
   line-height: 1.25;
   text-wrap: balance;
@@ -55,7 +56,7 @@ h2 {
   font-size: 16px;
   letter-spacing: -0.02em;
   margin-block: 4px;
-  font-weight: 650;
+  font-weight: 730;
 }
 small,
 p {
@@ -269,12 +270,25 @@ hr {
   justify-content: space-between;
 }
 .signin {
-  margin: clamp(42px, 16vh, 200px) auto 30px;
+  margin: clamp(24px, 12vh, 150px) auto 30px;
   text-align: center;
+  max-width: 454px;
+  overflow: hidden;
+  padding-bottom: 32px;
+  border-radius: 20px;
 }
-.signin {
-  max-width: 460px;
-  padding: 32px;
+.signin .studio-scene {
+  height: clamp(118px, 37vw, 172px);
+}
+.signin h1 {
+  font-size: clamp(22px, 5vw, 28px);
+  margin: 26px 20px 20px;
+}
+.signin .primary {
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 40px);
+  min-height: 44px;
 }
 @media (max-width: 600px) {
   .end {

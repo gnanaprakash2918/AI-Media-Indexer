@@ -1,0 +1,83 @@
+.studio-scene {
+  width: 100%;
+  height: 100%;
+  display: block;
+  color: #fff;
+  background: #242557;
+  pointer-events: none;
+}
+
+/* One camera move. The SVG's own geometry is also the still composition. */
+@media (prefers-reduced-motion: no-preference) {
+  .scene-sun {
+    animation: scene-rise 2.4s cubic-bezier(0.22, 0.64, 0.21, 1);
+  }
+  .scene-clouds {
+    animation: scene-drift 4s ease-out;
+  }
+  .scene-ridges,
+  .scene-woods {
+    transform-origin: 710px 159px;
+    animation: scene-push 3.2s var(--ease-out);
+  }
+  .scene-woods {
+    --scale: 1.13;
+  }
+  .scene-glints {
+    transform-origin: 710px 159px;
+    animation: scene-light 3.8s ease-out;
+  }
+  .scene-birds {
+    animation: scene-flight 4s ease-out;
+  }
+  .scene-focus {
+    transform-origin: 710px 99px;
+    animation: scene-lock 1.1s var(--ease-out) 0.72s backwards;
+  }
+}
+@keyframes scene-rise {
+  from {
+    transform: translateY(54px);
+  }
+}
+@keyframes scene-drift {
+  from {
+    transform: translateX(-45px);
+  }
+}
+@keyframes scene-push {
+  from {
+    transform: scale(var(--scale, 1.05));
+  }
+}
+@keyframes scene-light {
+  from {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  36%,
+  74% {
+    opacity: 1;
+  }
+  54%,
+  88% {
+    opacity: 0.56;
+  }
+}
+@keyframes scene-flight {
+  from {
+    transform: translate(-115px, 22px);
+  }
+  55% {
+    transform: translate(-33px, -4px);
+  }
+}
+@keyframes scene-lock {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  60% {
+    transform: scale(0.93);
+  }
+}

@@ -10,10 +10,19 @@ test("search is reachable above the fold and its coverage link is distinguishabl
   const inspect = page.getByRole("link", { name: "Inspect index" });
   await expect(inspect).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  // Hold the returning sidebar at its first frame so a fast fade cannot hide a contrast failure.
+  await page.addStyleTag({
+    content:
+      ".side nav a span, .side .brand span { animation-play-state: paused }",
+  });
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: width === 375 ? 667 : 840 });
+    if (width === 1280) {
+      const label = page.getByTitle("Search", { exact: true }).locator("span");
+      await expect(label).toHaveCSS("opacity", "1");
+    }
     await expect
-      .soft(page.getByRole("searchbox", { name: "Search subtitles" }))
+      .soft(page.getByRole("textbox", { name: "Search subtitles" }))
       .toBeInViewport({ ratio: 1, timeout: 2000 });
     const scan = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -104,7 +113,7 @@ test("diagnostic level survives reload and search logs match the API request ID"
   const query = "private-probe-term-774";
   // Exercise the real search stream without depending on optional video models.
   await page.getByRole("button", { name: "Transcript", exact: true }).click();
-  await page.getByRole("searchbox").fill(query);
+  await page.getByRole("textbox", { name: /Search subtitles/ }).fill(query);
   const request = page.waitForResponse(
     (r) => r.url().endsWith("/search") && r.request().method() === "POST",
   );

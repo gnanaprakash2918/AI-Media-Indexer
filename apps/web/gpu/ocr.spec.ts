@@ -73,7 +73,7 @@ test("read lettering in silent footage and delete the search evidence", async ({
       expect(observed[0].box.source_polygon).toHaveLength(4);
       await page.getByRole("link", { name: "Search", exact: true }).click();
       await page.getByLabel("Recording", { exact: true }).selectOption(video);
-      const field = page.getByRole("searchbox");
+      const field = page.getByRole("textbox", { name: /Search subtitles/ });
       await field.fill("orbit");
       await expect(field).toHaveValue("orbit");
       await expect(button("Find moments")).toBeEnabled();

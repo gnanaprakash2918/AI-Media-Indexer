@@ -64,9 +64,7 @@ test("upload video alone, transcribe speech on CUDA, search and play audio", asy
       timeout: 90000,
     });
     await page.getByRole("link", { name: "Search", exact: true }).click();
-    await page
-      .getByRole("searchbox", { name: "Search subtitles" })
-      .fill("train");
+    await page.getByRole("textbox", { name: "Search subtitles" }).fill("train");
     const semantic = page.waitForResponse((r) => r.url().endsWith("/search"), {
       timeout: 90000,
     });

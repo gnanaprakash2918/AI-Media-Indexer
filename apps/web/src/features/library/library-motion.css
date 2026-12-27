@@ -97,3 +97,34 @@
     transform: scale(1.16) rotate(-12deg);
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .media-fan svg {
+    animation: spread-files 460ms var(--ease-out);
+  }
+  .file-field:is(:hover, :focus-within) .media-fan svg {
+    transform: translate(calc(var(--spread, 0px) * 1.3), var(--lift, -10px))
+      rotate(calc(var(--tilt, 0deg) * 1.35));
+  }
+  .file-field.attached > svg {
+    animation: file-selected 300ms var(--ease-out);
+  }
+  .replay-scene svg {
+    transition: transform 280ms var(--ease-out);
+  }
+  .replay-scene:is(:hover, :focus-visible) svg {
+    transform: rotate(24deg);
+  }
+}
+@keyframes spread-files {
+  from {
+    transform: translateY(4px) scale(0.86);
+  }
+}
+@keyframes file-selected {
+  from {
+    transform: scale(0.62);
+  }
+  65% {
+    transform: scale(1.15);
+  }
+}

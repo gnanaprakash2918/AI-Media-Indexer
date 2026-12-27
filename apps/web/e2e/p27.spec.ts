@@ -125,7 +125,7 @@ test("All media orders by evidence level across result types and breaks ties by 
       },
     }),
   );
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill("sort these moments");
   await box.press("Enter");
   const badges = page.locator(".search-page .evidence-level");
@@ -212,7 +212,7 @@ test("one scene plays continuously around the actual frame and can continue to t
       },
     }),
   );
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill("lantern");
   await query.press("Enter");
   const play = page.getByRole("button", { name: /Play clip/ });
@@ -365,7 +365,7 @@ test("Fast search leads with fused results and explains query weights", async ({
     },
     { initial, final },
   );
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill("holding a cup");
   await query.press("Enter");
   const comparing = page.getByText(/Qwen3-VL is comparing/);
@@ -497,7 +497,7 @@ test("two face labels are required and scene similarity stays a suggestion", asy
       },
     });
   });
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   const rank = page.getByRole("switch", { name: "Reranker" });
   await expect(rank).toBeChecked();
   await rank.uncheck();
@@ -575,7 +575,7 @@ test("an older API rejecting Accurate explains the update and keeps the query", 
   await page
     .getByRole("combobox", { name: "Mode", exact: true })
     .selectOption("accurate");
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   const words = "River and Sam performing a dance";
   const modes: string[] = [];
   await page.route("**/search", (route) => {
@@ -600,7 +600,7 @@ test("Accurate runs inside All media and never broadens a missing face pair", as
   const mode = page.getByRole("combobox", { name: "Mode", exact: true });
   await mode.selectOption("accurate");
   await expect(page.getByText(/retry once/i)).toBeVisible();
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill("River and Sam performing rituals");
   const request = page.waitForRequest("**/search");
   await query.press("Enter");
@@ -640,7 +640,7 @@ test("Accurate separates verified scenes, unchecked suggestions and declined cli
     .getByRole("combobox", { name: "Mode", exact: true })
     .selectOption("accurate");
   const words = "women walking under an umbrella";
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   let verified = false;
   let declinedOnly = false;
   const clips = (times: number[], offset: number, reason: string) =>
@@ -797,7 +797,7 @@ test("Accurate separates an unverified action from missing people and offers sco
   await page.getByLabel("Subtitle language").selectOption("en");
   await mode.selectOption("accurate");
   await page.getByRole("switch", { name: "Reranker" }).uncheck();
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   const words = "River and Sam kissing each other";
   const requests: unknown[] = [];
   await page.route("**/search", (route) => {
@@ -866,7 +866,7 @@ test("Accurate plays the cited scene directly on Search and saves the preset", a
   await page
     .getByRole("combobox", { name: "Recording", exact: true })
     .selectOption(video_id);
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   const scene = "Find a blue screen";
   await query.fill(scene);
   await page.route("**/search", (route) =>
@@ -975,7 +975,7 @@ test("Accurate animates real stage events and stays interruptible", async ({
       );
     };
   });
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill("River and Sam performing a dance");
   await query.press("Enter");
   const activity = page.getByLabel("Search activity", { exact: true });
@@ -1041,9 +1041,7 @@ test("pair verification submits the original scope and explains correction", asy
       },
     }),
   );
-  await page
-    .getByRole("searchbox", { name: "Search subtitles" })
-    .fill(question);
+  await page.getByRole("textbox", { name: "Search subtitles" }).fill(question);
   await page.getByRole("button", { name: "Find moments" }).click();
   const sent = page.waitForRequest("**/agent/query");
   await page.getByRole("link", { name: "Verify scene with Ask AI" }).click();
@@ -1109,7 +1107,7 @@ test("All media distinguishes shared labels from a required face and voice overl
       },
     });
   });
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill("Alex Rivera");
   await query.press("Enter");
   await expect(
@@ -1132,7 +1130,7 @@ test("Present results, explanations and grounded answers", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await page
-    .getByRole("searchbox", { name: "Search subtitles" })
+    .getByRole("textbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   // The decoder starts on intersection, even with a tall catalog header.
@@ -1150,7 +1148,7 @@ test("Present results, explanations and grounded answers", async ({ page }) => {
 test("answer only questions supported by authorized cues", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill('When do the subtitles mention "Blue Lantern"?');
   await box.press("Enter");
   const answer = page.getByRole("region", { name: "Subtitle evidence" });
@@ -1178,7 +1176,7 @@ test("saved definitions reload and rerun under the current account", async ({
 }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill('"Blue Lantern"');
   const recording = page.getByLabel("Recording", { exact: true });
   await expect(recording).toBeVisible();
@@ -1245,7 +1243,7 @@ test("preview face boxes and speaker turns toggle independently and clear across
   );
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await page
-    .getByRole("searchbox", { name: "Search subtitles" })
+    .getByRole("textbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   const poster = page.locator(".match-card .preview").first();
@@ -1320,7 +1318,7 @@ test("Play and replay a bounded cue without losing the search", async ({
   );
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   const result = page.getByRole("link", { name: /Play moment in/ }).first();
@@ -1456,7 +1454,7 @@ test("Clip settings persist independent context, clamp to the recording and rese
   await expect(after).toHaveValue("0");
   async function preview() {
     await page.getByRole("link", { name: "Search", exact: true }).click();
-    const box = page.getByRole("searchbox", { name: "Search subtitles" });
+    const box = page.getByRole("textbox", { name: "Search subtitles" });
     await box.fill('"Blue Lantern"');
     await box.press("Enter");
     await page
@@ -1507,7 +1505,7 @@ test("rate a clip once without storing a search string in the feedback request",
     (await (await page.request.get(base + "/stats")).json()).transcript.useful;
   const before = await stats();
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill('"Blue Lantern"');
   await box.press("Enter");
   await page
@@ -1661,7 +1659,9 @@ test("Search hands Ask the submitted scope and a new library clears recent quest
   await option.waitFor({ state: "attached" });
   const video = await option.getAttribute("value");
   await recording.selectOption(video!);
-  await page.getByRole("searchbox").fill('"Blue Lantern"');
+  await page
+    .getByRole("textbox", { name: /Search subtitles/ })
+    .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   await page
     .getByRole("link", { name: "Review this search with Ask AI" })
@@ -1696,7 +1696,7 @@ test("Measure all indexed intervals before paging and play the evidence", async 
     .first();
   await item.waitFor({ state: "attached" });
   await recording.selectOption((await item.getAttribute("value"))!);
-  const box = page.getByRole("searchbox");
+  const box = page.getByRole("textbox", { name: /Search subtitles/ });
   async function run(q: string) {
     await box.fill(q);
     const result = page.waitForResponse(

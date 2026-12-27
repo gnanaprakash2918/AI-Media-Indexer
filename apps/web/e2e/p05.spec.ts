@@ -7,6 +7,54 @@ test.beforeAll(() => {
   indexFixture();
 });
 
+test("the sign-in landscape settles without loading media and stays still with reduced motion", async ({
+  page,
+}) => {
+  const media: string[] = [];
+  page.on("request", (r) => {
+    if (r.resourceType() === "media" || r.url().includes("/libraries/"))
+      media.push(r.url());
+  });
+  await page.route("**/auth/config", (r) =>
+    r.fulfill({ json: { mode: "oidc" } }),
+  );
+  await page.route("**/api/v1/session", (r) => r.fulfill({ status: 401 }));
+  await page.addInitScript(() => {
+    document.addEventListener("animationstart", (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest(".studio-scene")
+      )
+        document.documentElement.dataset.scene = event.animationName;
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const scene = page.locator(".studio-scene");
+  await expect(scene).toHaveAttribute("aria-hidden", "true");
+  const login = page.getByRole("link", {
+    name: "Sign in with your organization",
+  });
+  await expect(login).toHaveAttribute("href", "/api/v1/auth/login");
+  await expect(page.locator("html")).toHaveAttribute("data-scene", /.+/);
+  await expect
+    .poll(
+      () => scene.evaluate((el) => el.getAnimations({ subtree: true }).length),
+      { intervals: [250], timeout: 6000 },
+    )
+    .toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.reload();
+  await expect(scene).toBeVisible();
+  await expect(login).toBeInViewport();
+  await expect(page.locator("html")).not.toHaveAttribute("data-scene", /.+/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  expect(media).toEqual([]);
+});
+
 test("skip navigation focuses the workspace without changing history", async ({
   page,
 }) => {
@@ -75,7 +123,7 @@ test("workspace motion follows navigation, native focus and reduced motion", asy
   await expect(root).toHaveAttribute("data-effects", /mark-scan/);
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await expect(
-    page.getByRole("searchbox", { name: "Search subtitles" }),
+    page.getByRole("textbox", { name: "Search subtitles" }),
   ).toBeVisible();
   await expect(root).toHaveAttribute("data-effects", /surface-enter/);
   await page.setViewportSize({ width: 375, height: 750 });
@@ -201,7 +249,7 @@ test("full player Back restores the exact results and scroll without replaying a
       },
     });
   });
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill("browse the results");
   await query.press("Enter");
   const hits = page.getByRole("link", { name: /Play moment in/ });
@@ -412,7 +460,7 @@ test("Back and Forward restore each view after session validation, never across 
   await page.getByRole("button", { name: "Grid view" }).click();
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await page.getByRole("button", { name: "Transcript", exact: true }).click();
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill('"Blue Lantern"');
   await query.press("Enter");
   await expect(page.locator(".match-card").first()).toBeVisible();

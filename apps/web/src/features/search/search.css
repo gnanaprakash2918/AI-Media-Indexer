@@ -69,10 +69,11 @@
   min-width: 0;
 }
 .composer:not(.sequence) {
+  position: relative;
   background: var(--panel);
   border: 1px solid var(--outline);
-  padding: 14px 18px;
-  border-radius: var(--r-card);
+  padding: 18px 20px 15px;
+  border-radius: 16px;
   transition:
     border-color 120ms,
     box-shadow 120ms;
@@ -81,11 +82,49 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--soft);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .composer:not(.sequence):has(
+      .search-field :is(input, textarea):focus
+    )::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    top: -2px;
+    left: 5%;
+    width: 30%;
+    height: 3px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--rose),
+      var(--accent),
+      var(--mint),
+      transparent
+    );
+    animation: composer-scan 820ms ease-in-out;
+    opacity: 0;
+  }
+}
+@keyframes composer-scan {
+  from {
+    transform: translateX(0);
+  }
+  25%,
+  68% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(200%);
+  }
+}
 .search-field {
   display: flex;
   align-items: center;
   gap: 12px;
   color: var(--muted);
+}
+.search-field:focus-within > svg {
+  color: var(--accent);
 }
 .composer:has(.paired) .search-field:focus-within {
   outline: 2px solid var(--accent);
@@ -320,13 +359,18 @@
   font-weight: 560;
 }
 .examples svg {
-  color: var(--blue);
+  --tone: var(--blue);
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  padding: 7px;
+  box-sizing: content-box;
+  border-radius: 10px;
 }
 .examples > div:nth-of-type(2) svg {
-  color: var(--rose);
+  --tone: var(--rose);
 }
 .examples > div:nth-of-type(3) svg {
-  color: var(--mint);
+  --tone: var(--mint);
 }
 .examples > div > div {
   display: flex;
@@ -339,8 +383,10 @@
   color: var(--muted);
   font-size: 13px;
   font-weight: 510;
+  border-radius: 18px;
+  border-color: var(--line);
 }
-.examples button:hover {
+.examples button:is(:hover, :focus-visible) {
   color: var(--ink);
 }
 .matches {
@@ -447,6 +493,7 @@
   }
 }
 .search-modes {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -459,6 +506,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 7px;
+  flex-wrap: nowrap;
   padding: 10px 12px;
   min-height: 44px;
   font-size: 13px;
@@ -468,7 +517,7 @@
   position: relative;
   background: transparent;
   border: 0;
-  border-radius: 7px 7px 0 0;
+  border-radius: 10px 10px 0 0;
 }
 .search-modes button[aria-pressed="true"] {
   background: var(--soft);
@@ -483,6 +532,17 @@
   background: var(--accent);
   animation: mode-underline 180ms var(--ease-out);
 }
+.search-modes button[aria-pressed="true"] svg {
+  animation: mode-select 360ms var(--ease-out);
+}
+@keyframes mode-select {
+  from {
+    transform: translateY(3px) scale(0.76);
+  }
+  60% {
+    transform: translateY(-2px) scale(1.12);
+  }
+}
 @keyframes mode-underline {
   from {
     transform: scaleX(0.15);
@@ -494,6 +554,19 @@
 }
 .search-modes .track-link {
   margin-inline-start: auto;
+}
+@container (max-width: 1030px) {
+  .search-modes button,
+  .search-modes .track-link {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+}
+@container (max-width: 902px) {
+  .search-modes button {
+    flex-direction: column;
+    gap: 4px;
+  }
 }
 .search-field input {
   flex: 1;
@@ -537,10 +610,6 @@
 @media (max-width: 1190px) {
   .search-modes {
     gap: 2px;
-  }
-  .search-modes button,
-  .search-modes .track-link {
-    padding-inline: 6px;
   }
   .examples > div > div {
     flex: 1 1 380px;

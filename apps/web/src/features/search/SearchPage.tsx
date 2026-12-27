@@ -1,5 +1,10 @@
 import { SearchExamples } from "./SearchExamples";
-import { SearchSignal } from "./SearchSignal";
+import {
+  SearchSignal,
+  searchIcons,
+  searchTypes,
+  type SearchType,
+} from "./SearchSignal";
 import { NearbyScenes, type ReviewScene } from "./NearbyScenes";
 import {
   RecordingAccess,
@@ -34,17 +39,16 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Search,
-  X,
-  Library,
-  Captions,
-  ArrowUpRight,
-  Play,
-  ArrowRight,
-  Bookmark,
-  Trash2,
-} from "lucide-react";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+import SubtitleIcon from "@hugeicons/core-free-icons/SubtitleIcon";
+import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
+import PlayCircleIcon from "@hugeicons/core-free-icons/PlayCircleIcon";
+import ArrowRight02Icon from "@hugeicons/core-free-icons/ArrowRight02Icon";
+import Bookmark02Icon from "@hugeicons/core-free-icons/Bookmark02Icon";
+import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import { Icon } from "../../app/Icon";
 import {
   RequestError,
   post,
@@ -161,16 +165,7 @@ export function SearchPage({
     requested ?? submittedSearch?.video_id ?? "",
   );
   const pair = parsePair(submittedSearch?.query ?? "");
-  const tabs = [
-    "All media",
-    "Transcript",
-    "Voices",
-    "Video frames",
-    "Video clips",
-    "Scene + speech",
-    "Sequence",
-  ] as const;
-  const [selectedTab, selectTab] = useViewState<(typeof tabs)[number]>(
+  const [selectedTab, selectTab] = useViewState<SearchType>(
     "SearchPage.tab",
     location.state?.voices
       ? "Voices"
@@ -652,7 +647,7 @@ export function SearchPage({
             {evidence && items.includes(evidence) && (
               <section className="answer" aria-label="Subtitle evidence">
                 <h2 className="row">
-                  <Captions size={20} />
+                  <Icon icon={SubtitleIcon} size={20} />
                   Subtitle evidence
                 </h2>
                 <p>
@@ -667,7 +662,7 @@ export function SearchPage({
                   className="citation"
                   to={link(evidence)}
                 >
-                  <Play size={15} /> {evidence.title}{" "}
+                  <Icon icon={PlayCircleIcon} size={15} /> {evidence.title}{" "}
                   <time className="timecode">
                     {formatElapsed(evidence.start_ms)}
                   </time>
@@ -711,7 +706,7 @@ export function SearchPage({
                   >
                     <Preview api={api} video={hit.video_id} at={hit.start_ms} />
                     <div className="row">
-                      <Captions size={17} />
+                      <Icon icon={SubtitleIcon} size={17} />
                       <h2 dir="auto">{hit.title}</h2>
                     </div>
                     <time className="timecode">
@@ -805,7 +800,7 @@ export function SearchPage({
         </div>
         {(!!index?.items.length || !!video) && (
           <label className="recording-filter">
-            <Library size={17} aria-hidden />
+            <Icon icon={Layers01Icon} size={17} />
             <select
               aria-label="Recording"
               value={video}
@@ -837,7 +832,7 @@ export function SearchPage({
       </div>
       {specialist && shelf}
       <div className="search-modes" role="group" aria-label="Search type">
-        {tabs.map((t) => (
+        {searchTypes.map((t) => (
           <button
             key={t}
             aria-pressed={t === tab}
@@ -850,12 +845,13 @@ export function SearchPage({
               selectTab(t);
             }}
           >
+            <Icon icon={searchIcons[t]} size={18} />
             {t}
           </button>
         ))}
         {review && (
           <Link className="track-link" to={root + "/people" + scoped}>
-            Faces &amp; voices <ArrowUpRight size={15} />
+            Faces &amp; voices <Icon icon={ArrowUpRight01Icon} size={15} />
           </Link>
         )}
       </div>
@@ -877,6 +873,8 @@ export function SearchPage({
         <>
           <form
             className="composer"
+            role="search"
+            aria-label="Find moments"
             onChange={reset}
             onSubmit={(e) => {
               e.preventDefault();
@@ -886,7 +884,7 @@ export function SearchPage({
             {combined && (
               <>
                 <div className="search-field paired">
-                  <Search size={21} />
+                  <Icon icon={Search01Icon} size={21} />
                   <input
                     dir="auto"
                     aria-label="Scene description"
@@ -903,13 +901,12 @@ export function SearchPage({
               </>
             )}
             <div className="search-field">
-              <Search size={21} />
+              <Icon icon={Search01Icon} size={21} />
               <textarea
                 ref={searchBox}
                 aria-keyshortcuts="/"
                 autoComplete="off"
                 dir="auto"
-                role="searchbox"
                 aria-label={
                   combined
                     ? "Spoken words"
@@ -952,7 +949,7 @@ export function SearchPage({
                     searchBox.current?.focus();
                   }}
                 >
-                  <X size={18} aria-hidden />
+                  <Icon icon={Cancel01Icon} size={18} />
                 </button>
               ) : (
                 <kbd aria-hidden="true">/</kbd>
@@ -964,7 +961,7 @@ export function SearchPage({
                 disabled={(pending && !provisional) || incomplete}
               >
                 <span>Find moments</span>
-                <ArrowRight size={18} aria-hidden />
+                <Icon icon={ArrowRight02Icon} size={18} />
               </button>
             </div>
             {tooLong && (
@@ -1038,7 +1035,7 @@ export function SearchPage({
                 disabled={saving || incomplete}
                 onClick={() => changeSaved()}
               >
-                <Bookmark size={16} />
+                <Icon icon={Bookmark02Icon} size={16} />
                 {saving ? "Saving…" : "Save search"}
               </button>
             </div>
@@ -1113,7 +1110,7 @@ export function SearchPage({
                     aria-label={"Delete saved search " + item.query}
                     onClick={() => changeSaved(item.id)}
                   >
-                    <Trash2 size={16} />
+                    <Icon icon={Delete02Icon} size={16} />
                   </button>
                 </div>
               ))}
@@ -1167,7 +1164,7 @@ export function SearchPage({
                   );
                 }}
               >
-                <Search size={15} />{" "}
+                <Icon icon={Search01Icon} size={15} />{" "}
                 {verifyPair
                   ? "Verify scene with Ask AI"
                   : "Review this search with Ask AI"}
@@ -1199,7 +1196,7 @@ export function SearchPage({
               className="early-matches"
             >
               <h2>
-                <Captions size={17} />
+                <Icon icon={SubtitleIcon} size={17} />
                 Transcript matches so far
               </h2>
               <small>
@@ -1255,7 +1252,8 @@ export function SearchPage({
                           : "")
                   }
                 >
-                  Browse and index tracks <ArrowUpRight size={16} />
+                  Browse and index tracks{" "}
+                  <Icon icon={ArrowUpRight01Icon} size={16} />
                 </Link>
               </div>
               <small>

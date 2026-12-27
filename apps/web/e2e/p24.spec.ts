@@ -3,6 +3,72 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("replaying the dashboard scene keeps filters, counts and recording requests intact", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/videos", (r) => {
+    reads++;
+    return r.fulfill({ json: { items: [] } });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  const scene = page.locator(".dash-heading .studio-scene");
+  const replay = page.getByRole("button", {
+    name: "Replay landscape animation",
+  });
+  const filter = page.getByLabel("Filter recordings");
+  const add = page.getByRole("link", { name: "Add your first recording" });
+  await expect(add).toBeVisible();
+  await expect(scene).toHaveAttribute("aria-hidden", "true");
+  const first = await scene.elementHandle();
+  await filter.fill("sunrise");
+  await expect(page.getByText("No matching recordings")).toBeVisible();
+  await expect(add).toHaveCount(0);
+  expect(await first!.evaluate((el) => el.isConnected)).toBe(true);
+  await replay.press("Enter");
+  await expect(replay).toBeFocused();
+  expect(await first!.evaluate((el) => el.isConnected)).toBe(false);
+  await expect
+    .poll(() =>
+      scene.evaluate((el) => el.getAnimations({ subtree: true }).length),
+    )
+    .toBeGreaterThan(0);
+  await expect(filter).toHaveValue("sunrise");
+  await expect(page.locator(".summary b")).toHaveText(["0", "00:00:00", "0"]);
+  expect(reads).toBe(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 760 });
+  await expect(replay).toBeHidden();
+  await expect(scene).toBeVisible();
+  expect(
+    await scene.evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await add.press("Enter");
+  await expect(page.getByLabel("Media file", { exact: true })).toBeAttached();
+  const files = page.locator(".file-field .media-fan");
+  await expect(files).toBeVisible();
+  expect(
+    await files.evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByLabel("Media file", { exact: true }).focus();
+  await expect(files.locator("svg").first()).toHaveCSS(
+    "transition-property",
+    /transform/,
+  );
+  await page.getByLabel("Media file", { exact: true }).setInputFiles({
+    name: "example.wav",
+    mimeType: "audio/wav",
+    buffer: Buffer.from("example"),
+  });
+  await expect(files).toHaveCount(0);
+  await expect(page.locator(".file-field.attached")).toContainText(
+    "example.wav",
+  );
+});
+
 test("library graphics settle, preserve totals and respect motion preferences", async ({
   page,
 }) => {
@@ -90,7 +156,7 @@ test("sort the catalog, clear active filters and keep evidence visible on a phon
     .getByRole("link", { name: "Find moments" })
     .click();
   await expect(
-    page.getByRole("searchbox", { name: "Search subtitles" }),
+    page.getByRole("textbox", { name: "Search subtitles" }),
   ).toBeVisible();
   await page.goBack();
   await expect(order).toHaveValue("longest");
@@ -311,6 +377,9 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
   const selected = rail.locator('a[aria-current="true"]');
   const choose = page.getByRole("combobox", { name: "Recording", exact: true });
   await expect(previews.first()).toBeVisible();
+  await expect(
+    rail.getByRole("link", { name: /Open recording Interview 0\.mp4/ }),
+  ).toHaveAccessibleName(/00:00:30/);
   expect(await previews.count()).toBeLessThan(20);
   await choose.selectOption(items[999].id);
   await expect(selected).toContainText(items[999].title);
@@ -723,7 +792,7 @@ test("dashboard defers heavy tools until opened", async ({ page }) => {
     .getByRole("link", { name: "Search", exact: true })
     .click();
   await expect(
-    page.getByRole("searchbox", { name: "Search subtitles" }),
+    page.getByRole("textbox", { name: "Search subtitles" }),
   ).toBeVisible();
   expect(loaded).toContain("/src/features/search/SearchPage.tsx");
   expect(loaded).not.toContain("/src/features/graph/Explorer.tsx");
