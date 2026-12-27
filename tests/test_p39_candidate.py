@@ -95,7 +95,7 @@ def test_architecture_http_inventory():
             continue
         scope = row.split("|")[1].strip()
         if scope in prefixes:
-            for method, suffix in re.findall(r"`(GET|POST|PUT|DELETE) (/[^\s`]+)`", row):
+            for method, suffix in re.findall(r"`(GET|POST|PUT|PATCH|DELETE) (/[^\s`]+)`", row):
                 documented.add((method.lower(), prefixes[scope] + suffix))
     assert documented == {(method, path) for path, methods in paths.items() for method in methods}
 

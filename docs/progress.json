@@ -1058,17 +1058,17 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 8.281
+          "seconds": 11.641
         }
       ],
       "blocked_by": [
-        "Static coverage leaves 34 open signatures, 87 partial mappings and three out of the local profile. Runtime parity, independent action labels, locked human labels and live qualification remain open.",
+        "Static review found 4 open signatures, 93 partial workflows and 4 exclusions. Runtime parity, independent labels and live qualification remain open.",
         "Dense overlap still materializes candidate pairs. Real ground truth and multilingual acceptance are outstanding.",
         "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open.",
         "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified.",
         "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff."
       ],
-      "revision_or_diff_id": "ac63369017c5d882ca71d743154be1ea6cdb53349fb9967f502548c58b9392d7",
+      "revision_or_diff_id": "a79609652a94e0fbfcfa24b79856a4f2cb531d8ea3bd2bc8c0541012ee7c86ba",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
@@ -1222,15 +1222,16 @@
             "tests/test_p39_start.py"
           ],
           "exit": 0,
-          "seconds": 7.281
+          "seconds": 6.062
         }
       ],
       "blocked_by": [
         "P03 and downstream acceptance gates, independent operator reproduction, labeled multilingual and long/live tests, cross-store purge and restore, signed images and rollback approval remain open.",
         "Deployment timings, current-revision image provenance and recovery with real access policy need independent verification.",
-        "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open."
+        "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open.",
+        "Outstanding branch differences #32, #33 and #34. All-media search returned 409 with local models (#39). The separate streamed transcript check passed. Hosted PR checks and independent live evidence are separate from this receipt."
       ],
-      "revision_or_diff_id": "d48053d3ef6f38b1ff6513ece38089c19b3ca2b22b5c5a599c6998588e0cf52e",
+      "revision_or_diff_id": "a79609652a94e0fbfcfa24b79856a4f2cb531d8ea3bd2bc8c0541012ee7c86ba",
       "receipt": "docs/receipts/P39.md"
     }
   },
