@@ -77,7 +77,7 @@ def vars_for_event(event):
     return {"id": event.id, "start_ms": event.start_ms, "end_ms": event.end_ms}
 
 
-async def timelines(db, user, revisions):
+async def timelines(db, user, revisions, *, include_keys=True):
     """Call only with the authorized revision IDs from one reviewed page."""
     if not revisions:
         return {}
@@ -100,7 +100,7 @@ async def timelines(db, user, revisions):
             within(t.segments, user),
             s.revision_id.in_(revisions),
             s.segmentation_version.startswith(VERSION + "/"),
-            s.level.in_(LEVELS),
+            s.level.in_(LEVELS if include_keys else ("chapter", "event")),
         )
         .order_by(s.revision_id)
     )

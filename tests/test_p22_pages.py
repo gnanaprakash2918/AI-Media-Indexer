@@ -11,6 +11,96 @@ from indexer.db import tables as t
 from indexer.search import explain, rerank
 
 
+async def test_missing_vectors_budget_counts_distinct_inputs_not_occurrences(
+    search_catalog, monkeypatch
+):
+    import numpy as np
+
+    db, user, _, generation, _, revisions = search_catalog
+    lines = ["repeated"] * 140 + ["late arrival", "repeated"]
+    ids = await publish_captions(
+        search_catalog, [(i * 20, i * 20 + 19, line) for i, line in enumerate(lines)], "en"
+    )
+    vector = np.eye(1, 1024, dtype="<f4")[0]
+    missing = set()
+
+    async def encode(texts, check):
+        assert texts == ["repeated", "late arrival"]
+        return [(-vector).tobytes(), vector.tobytes()]
+
+    monkeypatch.setattr(similar.captions, "encode", encode)
+    _, scores = await similar.score_cues(
+        db, user, [revisions[0]], generation, "en", vector, None, missing
+    )
+    assert not missing
+    assert [item[2] for item in scores[revisions[0]]] == ids
+    assert max(scores[revisions[0]], key=lambda row: row[1])[2] == ids[-2]
+
+
+async def test_same_caption_does_not_disqualify_later_stronger_frame(monkeypatch):
+    monkeypatch.setattr(rerank.local, "enabled", lambda *_: False)
+    rows = [semantic(i, "Background chatter", 0.1) for i in range(1, 102)]
+    for i, row in enumerate(rows):
+        row["matches"]["frame"] = {
+            "at": i,
+            "rank": 1 if i == 100 else i + 2,
+            "score": 0.92 if i == 100 else 0.09,
+        }
+        row["explanation"] = explain.combined(row)
+    ranked = await rerank.rerank("holding a cup", rows)
+    assert ranked[0]["id"] == "101"
+    assert len({h["id"] for h in ranked}) == 101
+
+
+async def test_distinct_event_samples_survive_fast_and_frame_paging(search_catalog, monkeypatch):
+    import numpy as np
+
+    from indexer.media.boundaries import hierarchy
+    from indexer.worker.stages import vision
+
+    db, user, scope, _, videos, revisions = search_catalog
+    monkeypatch.setattr(similar.settings, "hybrid_retrieval", True)
+    monkeypatch.setattr(similar, "enabled", lambda channel="image": channel == "image")
+    monkeypatch.setattr(similar, "image_space", lambda: "fixture")
+    query = np.eye(1, 768, dtype="<f4")[0]
+    monkeypatch.setattr(similar, "question_vector", AsyncMock(return_value=query))
+    ticks = [(20 + 100 * i, 0.30 - i * 0.0001) for i in range(36)]
+    matrix = np.eye(36, 768, k=1, dtype="<f4")
+    matrix[:, 0] = [score for _, score in ticks]
+    matrix[:, 1:] *= np.sqrt(1 - matrix[:, :1] ** 2)
+    batches = [
+        ([ms for ms, _ in ticks[i : i + 12]], matrix[i : i + 12].tobytes())
+        for i in range(0, 36, 12)
+    ]
+    await vision.save(db, user, batches, space="fixture", revision_id=revisions[0])
+    outline = hierarchy(revisions[0], 4000, batches, [], "fixture")
+    await db.execute(t.segments.insert(), [scope | part for part in outline])
+    body = search.Search(
+        query="cup",
+        limit=9,
+        rerank=False,
+        filters=search.Filters(channels=("frame",), video_ids=(videos[0],)),
+    )
+    seen = []
+    for _ in range(5):
+        result = await search.search(body, user, db)
+        fused = result["retrieval"]["items"]
+        frames = result["retrieval"]["visual"]["items"]
+        assert [h["start_ms"] for h in fused] == [h["start_ms"] for h in frames]
+        seen.extend(h["start_ms"] for h in frames)
+        if not result["next_cursor"]:
+            break
+        body = body.model_copy(update={"cursor": result["next_cursor"]})
+    assert seen == [ms for ms, _ in ticks]
+    one = similar.FrameQuery(query="cup", video_id=videos[0])
+    first = await similar.find_frames(one, user, db)
+    second = await similar.find_frames(
+        one.model_copy(update={"cursor": first["next_cursor"]}), user, db
+    )
+    assert not second["next_cursor"]
+    assert [h["start_ms"] for h in first["items"] + second["items"]] == seen
+
+
 @pytest.fixture
 async def series(search_catalog, monkeypatch):
     db, user, scope, _, videos, _ = search_catalog

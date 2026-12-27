@@ -500,7 +500,7 @@ async def media_matches(
         request = body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
     elif not text_only and lookup.kind == "terms" and for_review:
         request = body.model_copy(update={"limit": 100})
-    if lookup.kind != "unsupported":
+    if lookup.kind != "unsupported" and (not filters.channels or "subtitle" in filters.channels):
         report("subtitles")
     if not text_only and not for_review and lookup.kind == "terms":
         # Let every term match corroborate a frame, independent of page size.
@@ -640,6 +640,19 @@ async def transcript_matches(body, user, db, lookup, *, all_terms=False):
             "answer": {"state": "insufficient", "claims": [], "limitations": ["subtitle_only"]},
         }
     query = lookup.text
+    if body.filters.channels and "subtitle" not in body.filters.channels:
+        return {
+            "items": [],
+            "citations": [],
+            "run_id": uuid4(),
+            "mode": body.mode,
+            "state": "complete",
+            "snapshot": generation,
+            "epoch": str(user["epoch"]),
+            "coverage": {"complete_for_indexed_scope": True},
+            "next_cursor": None,
+            "answer": None,
+        }
     quoted = lookup.kind in ("exact", "question")
     edits = latest_edits(user)
     excerpt = func.coalesce(edits.c.text, o.text)

@@ -1,6 +1,6 @@
 """Fuse independent rankings only at overlapping times in the same recording."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from heapq import heappop, heappush
 
@@ -10,22 +10,61 @@ from indexer.search.fuse import rrf, vote_weight
 from indexer.search.parse import FRAGMENT
 
 
-def distinct_frames(ranked, spacing=4000):
-    """Suppress nearby samples in score order, independent of clock boundaries."""
-    selected: dict[int, int] = {}
+def visual_breaks(frames, timeline=None):
+    """Separate indexed scenes and recover pronounced dips inside a scene.
+
+    A drop alone is insufficient. Wait for recovery on the other side before
+    separating two peaks. These divisions group samples, never assert duration.
+    """
+    edges = []
+    starts = timeline.starts if timeline else ()
+    previous = None
+    high = low = 0.0
+    trough = 0
+    for at, score in sorted(frames):
+        scene = bisect_right(starts, at)
+        if previous != scene:
+            if previous is not None:
+                edges.append(at)
+            previous = scene
+            high = low = score
+            trough = at
+            continue
+        if score <= low:
+            low, trough = score, at
+            continue
+        # Require both absolute and relative prominence. Small changes from
+        # quantization or steady motion should not fragment a plateau.
+        weaker = min(high, score)
+        if weaker > 0 and weaker - low >= max(0.035, 0.15 * weaker):
+            edges.append(trough + 1)
+            high = low = score
+            trough = at
+        elif score >= high:
+            high = low = score
+            trough = at
+    return edges
+
+
+def distinct_frames(ranked, spacing=4000, *, edges=()):
+    """Suppress nearby samples only within the same visual event."""
+    selected: dict[tuple[int, int], int] = {}
     for at, score in ranked:
         if score <= 0:
             break
         slot = at // spacing
+        region = bisect_right(edges, at)
         if any(
-            abs(at - selected[i]) < spacing for i in (slot - 1, slot, slot + 1) if i in selected
+            abs(at - selected[region, i]) < spacing
+            for i in (slot - 1, slot, slot + 1)
+            if (region, i) in selected
         ):
             continue
-        selected[slot] = at
+        selected[region, slot] = at
         yield at, score
 
 
-def moments(cues, frames, texts, keywords, duration, screen):
+def moments(cues, frames, texts, keywords, duration, screen, *, edges=(), paired=False):
     """Retain each cue's identity, including simultaneous translated captions."""
     by_id = {getattr(c, "id", c.start_ms): c for c in cues}
     spans = {}
@@ -60,18 +99,35 @@ def moments(cues, frames, texts, keywords, duration, screen):
         if not 0 <= start < end:
             continue
         left, right = bisect_left(times, start), bisect_left(times, end)
+        if paired:
+            # Every peak has to pass the original half-open cue constraint.
+            # Do not credit the same words to any other visual occurrence.
+            ranked = sorted(ordered[left:right], key=lambda pair: -pair[1])
+            for tick, score in distinct_frames(ranked, edges=edges):
+                signals = {k: dict(v) for k, v in matches.items()}
+                signals["frame"] = {"at": tick, "score": score}
+                yield f"cue/{key}/frame/{tick}", start, end, excerpt, signals
+            continue
         at = start
         if left < right:
             # Endpoints are exclusive. A nearby scene is never evidence for this cue.
             at, value = max(ordered[left:right], key=lambda pair: pair[1])
             matches["frame"] = {"at": at, "score": value}
-            used[left:right] = bytes([1]) * (right - left)
+            # One long caption is one vote. Leave other scenes and distant
+            # samples discoverable as independent visual evidence.
+            region = bisect_right(edges, at)
+            lo = max(at - 3999, edges[region - 1] if region else start)
+            hi = min(at + 4000, edges[region] if region < len(edges) else end)
+            a, b = bisect_left(times, lo, left, right), bisect_left(times, hi, left, right)
+            used[a:b] = bytes([1]) * (b - a)
         if at in signs:
             hit = signs[at]
             matches["ocr"] = {"at": at, "score": hit["confidence"], "text": hit["label"]}
             joined.add(hit["fragment_id"])
         yield f"cue/{key}", start, end, excerpt, matches
 
+    if paired:
+        return
     # Only a sampled observation at the same tick can corroborate screen text.
     for hit in screen:
         if hit["fragment_id"] in joined:
@@ -86,7 +142,7 @@ def moments(cues, frames, texts, keywords, duration, screen):
 
     # Preserve silent footage and gaps independently, bounding preview duration.
     remaining = (row for i, row in enumerate(ordered) if not used[i] and 0 <= row[0] < duration)
-    for at, value in distinct_frames(sorted(remaining, key=lambda row: -row[1])):
+    for at, value in distinct_frames(sorted(remaining, key=lambda row: -row[1]), edges=edges):
         yield (
             f"frame/{at}",
             max(0, at - 2000),
@@ -168,17 +224,19 @@ def add_signal(matches, event):
         }
 
 
-def named_peaks(frames, observed, start, end):
+def named_peaks(frames, observed, start, end, edges=()):
     """Restrict to measured joint samples for pairs before suppressing neighbors."""
     eligible = (row for row in frames if observed is None or row[0] in observed)
-    peaks = sorted(distinct_frames(sorted(eligible, key=lambda row: -row[1]), spacing=3000))
+    peaks = sorted(
+        distinct_frames(sorted(eligible, key=lambda row: -row[1]), spacing=3000, edges=edges)
+    )
     for i, (at, value) in enumerate(peaks):
-        left = (peaks[i - 1][0] + at) // 2 if i else start
-        right = (at + peaks[i + 1][0]) // 2 if i + 1 < len(peaks) else end
+        left = (peaks[i - 1][0] + at + 1) // 2 if i else start
+        right = (at + peaks[i + 1][0] + 1) // 2 if i + 1 < len(peaks) else end
         yield left, right, at, value
 
 
-def named_moments(person, events, frames, cues, texts):
+def named_moments(person, events, frames, cues, texts, edges=()):
     ordered = sorted(frames)
     times = [at for at, _ in ordered]
     dense = {key: value for _, value, key in texts}
@@ -216,7 +274,7 @@ def named_moments(person, events, frames, cues, texts):
             # label or word matches should not become a vote for the earliest.
             for kind in (people.ROLES | {"keyword"}).intersection(matches):
                 matches[kind]["weight"] = 0.0
-            for a, b, tick, score in named_peaks(ordered[left:right], observed, start, end):
+            for a, b, tick, score in named_peaks(ordered[left:right], observed, start, end, edges):
                 signals = {key: dict(value) for key, value in matches.items()}
                 signals["frame"] = {"at": tick, "score": score}
                 if faces:
@@ -248,6 +306,7 @@ def combine(
     focus=frozenset(),
     weights=None,
     person=None,
+    divisions=None,
 ):
     groups: dict[str, dict] = {}
     ranks: dict[str, list] = defaultdict(list)
@@ -262,14 +321,24 @@ def combine(
         for event in events:
             tracks[event["video_id"]].append(event)
     for video, title, duration, cues, frames, texts in sources:
+        edges = divisions[video] if divisions and video in divisions else visual_breaks(frames)
         languages = {str(getattr(c, "id", c.start_ms)): getattr(c, "language", None) for c in cues}
         for hit in keywords[video]:
             if hit.get("language"):
                 languages[str(hit.get("id", hit["start_ms"]))] = hit["language"]
         if person:
-            rows = named_moments(person, tracks[video], frames, cues, texts)
+            rows = named_moments(person, tracks[video], frames, cues, texts, edges)
         else:
-            base = moments(cues, frames, texts, keywords[video], duration, visible[video])
+            base = moments(
+                cues,
+                frames,
+                texts,
+                keywords[video],
+                duration,
+                visible[video],
+                edges=edges,
+                paired=require_overlap,
+            )
             rows = supported(base, tracks[video], frames)
         for uid, start, end, excerpt, matches in rows:
             # Keep signed observations available for auditing a real match,
@@ -291,6 +360,8 @@ def combine(
                 "id": key,
                 "alignment": "overlap" if aligned else "single",
             }
+            if "frame" in matches:
+                groups[key]["visual_group"] = bisect_right(edges, matches["frame"]["at"])
             if uid.startswith("frame/"):
                 # Preserve the default preview for older players. The observation
                 # itself is a single sample, even when a track supports it.

@@ -651,7 +651,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 49.657
+          "seconds": 65.156
         },
         {
           "command": [
@@ -661,7 +661,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.781
+          "seconds": 0.891
         }
       ],
       "blocked_by": [
@@ -677,9 +677,10 @@
         "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open.",
         "The legacy protocol subset has no remote OAuth, arbitrary identity edits or durable task cache. Retrieval and live acceptance remain open.",
         "The original 409 was not reproduced on a stable catalog. Its precise cause is unknown. Repeated inference remains slow. Real catalog, throughput and model accuracy qualification remain open.",
-        "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency."
+        "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency.",
+        "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording."
       ],
-      "revision_or_diff_id": "79af194fff2bfd965392619caadec4b428203da3f3a9170cb864260ca3dbe6a0",
+      "revision_or_diff_id": "a6123c76d87cdf8a1bef798e0d9c3dc44ad78387dd276e1f865d8350b7627b00",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

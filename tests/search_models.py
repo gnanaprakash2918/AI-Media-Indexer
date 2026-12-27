@@ -55,6 +55,55 @@ async def test_installed_encoder_reads_past_caption_prefix():
     assert ranks == list(range(4))
 
 
+async def test_rapid_returning_subjects(search_catalog, tmp_path):
+    """Each shape returns three times, all inside the previous suppression radius."""
+    from statistics import median
+    from time import perf_counter
+
+    from eval.hybrid import measure
+    from indexer.media.boundaries import hierarchy
+
+    db, user, scope, _, videos, revisions = search_catalog
+    prompts, images = zip(*controls(), strict=True)
+    path = tmp_path / "rapid.mp4"
+    duration, truth = write_control(
+        path,
+        [base64.b64decode(group[0]) for group in images],
+        [(i, 1) for i in (0, 1, 2, 3, 1, 3, 0, 2, 3, 2, 1, 0)],
+    )
+
+    async def check():
+        return None
+
+    cuts = set()
+    batches = await vision.encode(path, duration, check, cuts)
+    await vision.save(db, user, batches, revision_id=revisions[0])
+    outline = hierarchy(revisions[0], 4000, batches, [], local.image_space(), cuts)
+    await db.execute(t.segments.insert(), [scope | part for part in outline])
+    times = []
+    correct = covered = 0
+    for query, spans in zip(prompts, truth, strict=True):
+        request = search.Search(
+            query=query,
+            limit=3,
+            filters=search.Filters(video_ids=(videos[0],), channels=("frame",)),
+        )
+        for trial in range(3):
+            start = perf_counter()
+            result = await search.search(request, user, db)
+            if trial:
+                times.append((perf_counter() - start) * 1000)
+        hits = result["retrieval"]["items"]
+        ticks = [hit["matches"]["frame"]["at"] for hit in hits]
+        first, found = measure(ticks, spans)
+        correct += first
+        covered += found
+    print(
+        "First", correct, "of 4, covered", covered, "of 12, warm median ms", round(median(times), 2)
+    )
+    assert correct == 4 and covered == 12
+
+
 async def test_scene_and_speech_disagree(search_catalog, tmp_path):
     """Offset the text by two shots so every mention points to the wrong color."""
     assert local.enabled() and local.enabled("text_index")

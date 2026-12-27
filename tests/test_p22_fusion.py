@@ -7,6 +7,44 @@ from indexer.search.fuse import rrf, score, top
 from indexer.search.moments import combine
 
 
+@pytest.mark.parametrize("kind", ["silent", "caption", "paired", "named"])
+def test_repeated_visual_peaks_survive_a_single_long_interval(kind):
+    from indexer.search.people import parse
+
+    frames = [
+        (100, 0.33),
+        (240, 0.329),
+        (500, 0.08),
+        (800, 0.32),
+        (1000, 0.319),
+        (1400, -0.1),
+        (1700, 0.31),
+        (1800, 0.309),
+    ]
+    cue = {"video_id": "v", "id": 1, "start_ms": 0, "end_ms": 2000, "score": 1, "excerpt": "text"}
+    event = dict(cue, kind="face", fragment_id="f", label="Alex")
+    rows = combine(
+        [("v", "Film", 2000, [], frames, [])],
+        literal=[cue] if kind in ("caption", "paired") else [],
+        require_overlap=kind == "paired",
+        person=parse("Alex waving") if kind == "named" else None,
+        events=[event] if kind == "named" else [],
+    )
+    assert [r["matches"]["frame"]["at"] for r in rows] == [100, 800, 1700]
+    assert len({r["id"] for r in rows}) == 3
+    if kind == "caption":
+        assert [r["cue_id"] for r in rows] == ["1", None, None]
+    if kind == "paired":
+        assert all(r["cue_id"] == "1" and r["alignment"] == "overlap" for r in rows)
+    if kind == "named":
+        assert all(r["start_ms"] <= r["matches"]["frame"]["at"] < r["end_ms"] for r in rows)
+
+
+def test_no_extra_peaks_on_plateaus_or_small_fluctuations():
+    frames = [(i * 100, 0.23 + (i % 3) / 1000) for i in range(30)]
+    assert len(combine([("v", "Film", 3000, [], frames, [])])) == 1
+
+
 def test_confidence_precedes_channel_rank_and_source_diversity_at_the_cutoff():
     cue = SimpleNamespace(start_ms=0, end_ms=500, text="related")
     sources = [
@@ -98,6 +136,49 @@ def test_joint_ranking_requires_positive_clauses_and_clips_to_intersection():
     assert item["explanation"]["confidence"] == 1
     assert item["rank_score"] == pytest.approx(2 / 61)
     assert item["matches"]["voice"]["text"] == "River"
+
+
+def test_joint_ranking_preserves_repeated_actions_and_overlapping_distinct_cues():
+    from indexer.api.routes.compound import ranked
+
+    source = SimpleNamespace(video_id="video", title="Sample")
+    span = SimpleNamespace(
+        id="one",
+        version=1,
+        appearance="a",
+        turn="v",
+        face="A",
+        voice="B",
+        excerpt="topic",
+        start_ms=0,
+        end_ms=2700,
+    )
+    other = SimpleNamespace(**{**vars(span), "id": "two", "start_ms": 2400, "end_ms": 3500})
+    rows = [
+        (source, 100, span, [0.32]),
+        (source, 200, span, [0.31]),
+        (source, 400, span, [-0.05]),
+        (source, 900, span, [0.30]),
+        (source, 2600, other, [0.29]),
+    ]
+    result = ranked(rows, [("action", "waving")], 10)
+    assert [h["frame_ms"] for h in result] == [100, 900, 2600]
+
+
+async def test_frame_only_request_skips_caption_projection(monkeypatch, search_catalog):
+    from indexer.api.routes import search, similar
+
+    db, user, _, _, videos, _ = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda *_: False)
+    monkeypatch.setattr(search, "latest_edits", lambda _: pytest.fail("read excluded captions"))
+    result = await search.search(
+        search.Search(
+            query="lantern", filters=search.Filters(video_ids=(videos[0],), channels=("frame",))
+        ),
+        user,
+        db,
+    )
+    assert not result["items"] and result["retrieval"]["missing"] == ["visual"]
 
 
 async def test_joint_filters_before_fetching_vectors():

@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from bisect import bisect_right
 from collections import defaultdict
 from contextlib import closing
 from dataclasses import replace
@@ -23,7 +24,7 @@ from indexer.search import explain, people, rerank
 from indexer.search.cues import latest_edits
 from indexer.search.hybrid import review_index
 from indexer.search.intent import MediaIntent, media_intent
-from indexer.search.moments import combine, distinct_frames
+from indexer.search.moments import combine, distinct_frames, visual_breaks
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.sparse import CaptionBM25
 from indexer.search.timeline import timelines
@@ -169,11 +170,13 @@ def sampled_frame(video, title, duration, ms, score):
     }
 
 
-def frame_candidates(video, title, duration, hits, limit=VISUAL_LIMIT):
+def frame_candidates(video, title, duration, hits, limit=VISUAL_LIMIT, *, edges=()):
     """Keep visually distinct times independent of transcript segmentation."""
     valid = (hit for hit in hits if 0 <= hit[0] < duration)
-    for ms, score in islice(distinct_frames(valid), limit):
-        yield sampled_frame(video, title, duration, ms, score)
+    for ms, score in islice(distinct_frames(valid, edges=edges), limit):
+        yield dict(
+            sampled_frame(video, title, duration, ms, score), visual_group=bisect_right(edges, ms)
+        )
 
 
 def text_scores(cues, vectors, query):
@@ -225,7 +228,7 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
         query = await sparse.prefilter(db, query)
     cues: dict = defaultdict(list)
     scores: dict = defaultdict(list)
-    pending: dict = defaultdict(list)
+    pending: dict = defaultdict(dict)
     async with db.stream(query) as stream:
         async for page in stream.partitions(128):
             ready = []
@@ -247,17 +250,25 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
                 if row.encoded == row.version and row.embedding is not None:
                     ready.append(cue)
                     vectors[cue.id, cue.version] = row.embedding
-                elif len(pending[cue.revision_id]) < 128:
-                    pending[cue.revision_id].append(cue)
                 else:
-                    missing.add("unindexed transcript cues")
+                    # Spend the inference budget on distinct current inputs.
+                    # Repeated captions still have independent evidence IDs.
+                    todo = pending[cue.revision_id]
+                    if cue.text in todo or len(todo) < 128:
+                        todo.setdefault(cue.text, []).append(cue)
+                    else:
+                        missing.add("unindexed transcript cues")
             for cue, hit in zip(ready, text_scores(ready, vectors, question), strict=True):
                 scores[cue.revision_id].append(hit)
     for revision, fallback in pending.items():
         try:
-            data = await captions.encode([c.text for c in fallback], check)
-            vectors = {(c.id, c.version): v for c, v in zip(fallback, data, strict=True)}
-            scores[revision].extend(text_scores(fallback, vectors, question))
+            data = await captions.encode(list(fallback), check)
+            unique = [occurrences[0] for occurrences in fallback.values()]
+            vectors = {(c.id, c.version): v for c, v in zip(unique, data, strict=True)}
+            for occurrences, (_, value, _) in zip(
+                fallback.values(), text_scores(unique, vectors, question), strict=True
+            ):
+                scores[revision].extend((c.start_ms, value, c.id) for c in occurrences)
             scores[revision].sort(key=lambda h: (h[0], h[2]))
         except (RuntimeError, ValueError, OSError, KeyError, TypeError):
             missing.add("multilingual")
@@ -279,6 +290,7 @@ async def scored_sources(
     user,
     statement,
     visual,
+    divisions=None,
     *,
     text=None,
     language=None,
@@ -294,8 +306,18 @@ async def scored_sources(
     async for page in reviewed_pages(db, user, statement, generation):
         ids = [row.id for row in page]
         frames = await visual_batch(db, user, ids, visual) if visual is not None else {}
-        if outlines is not None and frames:
-            page_timelines = await timelines(db, user, [rev for rev in ids if frames.get(rev)])
+        page_timelines = {}
+        if frames and (
+            outlines is not None or (divisions is not None and settings.hybrid_retrieval)
+        ):
+            eligible = [
+                rev for rev in ids if len(frames.get(rev, ())) > (0 if outlines is not None else 1)
+            ]
+            if eligible:
+                page_timelines = await timelines(
+                    db, user, eligible, include_keys=outlines is not None
+                )
+        if outlines is not None:
             outlines.update(
                 {row.video: page_timelines[row.id] for row in page if row.id in page_timelines}
             )
@@ -308,6 +330,8 @@ async def scored_sources(
         )
         for row in page:
             hits = frames.get(row.id, [])
+            if divisions is not None and hits:
+                divisions[row.video] = visual_breaks(hits, page_timelines.get(row.id))
             hits.sort(key=lambda h: -h[1])
             yield row, hits, cues.get(row.id, []), scores.get(row.id, [])
 
@@ -591,11 +615,13 @@ async def multimodal(
         if for_review and settings.hybrid_retrieval and not require_overlap and not person
         else None
     )
+    divisions: dict = {}
     async for row, hits, cues, texts in scored_sources(
         db,
         user,
         candidates.add_columns(has_video),
         visual,
+        divisions=divisions,
         text=text_query,
         language=body.language,
         check=check,
@@ -617,6 +643,7 @@ async def multimodal(
                         row.duration_ms,
                         hits,
                         limit + 1 if pageable else VISUAL_LIMIT,
+                        edges=divisions.get(row.video, ()),
                     )
                 )
         if sparse:
@@ -654,6 +681,7 @@ async def multimodal(
         focus=plan.focus,
         weights=plan.channel_weights(),
         person=person,
+        divisions=divisions,
     )
     for hit in ranked:
         hit["explanation"] = explain.combined(hit, require_overlap)
@@ -744,9 +772,19 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
     items = []
     count = 0
     candidates = candidates.order_by(t.sources.c.id)
-    async for row, hits, _, _ in scored_sources(db, user, candidates, query):
+    divisions: dict = {}
+    async for row, hits, _, _ in scored_sources(db, user, candidates, query, divisions):
         count += len(hits)
-        items.extend(frame_candidates(row.video, row.title, row.duration_ms, hits, end + 1))
+        items.extend(
+            frame_candidates(
+                row.video,
+                row.title,
+                row.duration_ms,
+                hits,
+                end + 1,
+                edges=divisions.pop(row.video, ()),
+            )
+        )
     frames = explained_frames(items, end + 1)
     cursor = pages.continuation(body, user, {}, [frames], start, VISUAL_LIMIT, len(frames) > end)
     return {"items": frames[start:end], "frame_count": count, "next_cursor": cursor}
