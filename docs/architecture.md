@@ -418,6 +418,8 @@ An epoch change affects the entire library. A previous generation, outstanding e
 
 Job cancellation keeps its history. Removing a recording through `DELETE /jobs/{job_id}` also removes its other jobs, derived evidence and media. This local-owner operation requires a stopped job, its matching `video_id`, the current job revision as `expected_revision` and explicit `confirm=remove_recording_and_history` in the query. It reuses recording deletion, including checks for active jobs and the object cleanup queue. A stale job revision or ambiguous recording revision blocks deletion. Use the dashboard to review the recording before removing it. There is no background age-based deletion of recordings.
 
+Local reviewers can prune their private evaluation examples with `DELETE /eval-queries?older_than_days=30&confirm=delete_my_older_labels`. This example removes labels older than 30 days in the selected library, including labels hidden by a later withdrawal. It preserves saved searches, aggregate feedback and every other reviewer's labels.
+
 The [OpenAPI snapshot](../apps/web/openapi.json) defines the request models. [Generated TypeScript](../apps/web/src/api/generated.ts) and [the HTTP client](../apps/web/src/api/client.ts) connect them to the UI. Many responses are assembled in route handlers. Consult the handler for field semantics and the associated tests for denial and conflict cases.
 
 Read each operation relative to the scope in the first column. **Root** uses the path as written. **Library** adds `/api/v1/libraries/{library_id}`. **Video** adds `/api/v1/libraries/{library_id}/videos/{video_id}`. The [handoff test](../tests/test_p39_candidate.py) checks the method and path pairs against every operation in the default snapshot.
@@ -430,7 +432,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Library | Local model comparison | `GET /councils` · `PUT /councils/mode` · `GET /councils/{council_name}` · `GET /councils/{council_name}/enabled` |
 | Library | Manage voters and compare submitted choices | `POST /councils/{council_name}/models` · `PATCH /councils/{council_name}/models/{model_name}` · `POST /councils/{council_name}/vote` |
 | Library | Read-only tools and synchronous agent tasks | `POST /mcp` · `GET /.well-known/agent.json` · `POST /a2a/tasks` · `GET /a2a/tasks/{task_id}` |
-| Library | Private evaluation examples | `GET /eval-queries` · `POST /eval-queries` · `DELETE /eval-queries/{key}` |
+| Library | Private evaluation examples | `GET /eval-queries` · `POST /eval-queries` · `DELETE /eval-queries/{key}` · `DELETE /eval-queries` |
 | Library | Index and job metrics | `GET /metrics/otel` · `GET /system/telemetry` |
 | Library | Versioned event review | `PATCH /events/{event_id}` |
 | Video | Transcript excerpts and playback previews | `GET /summary` · `GET /sprites.vtt` · `GET /sprites/{sheet_name}` |

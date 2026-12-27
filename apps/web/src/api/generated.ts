@@ -306,7 +306,11 @@ export interface paths {
         put?: never;
         /** Promote */
         post: operations["promote_api_v1_libraries__library_id__eval_queries_post"];
-        delete?: never;
+        /**
+         * Prune Labels
+         * @description Forget only this reviewer's expired examples, including hidden or unreadable ones.
+         */
+        delete: operations["prune_labels_api_v1_libraries__library_id__eval_queries_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3761,6 +3765,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prune_labels_api_v1_libraries__library_id__eval_queries_delete: {
+        parameters: {
+            query: {
+                older_than_days: number;
+                confirm: "delete_my_older_labels";
+            };
+            header?: never;
+            path: {
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
                 };
             };
             /** @description Validation Error */

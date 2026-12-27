@@ -58,8 +58,18 @@ The scanner reads Python syntax and matches patterns in other source files. It s
 
 ## Follow-up and recovery
 
+The totals above describe the pinned snapshot. Later work on the same issues is recorded separately.
+
+| Area | Current behavior and evidence |
+| --- | --- |
+| Providers | [Installed processor checks](provider-checks.md) cover generated media, scheduler controls, staged processing and timeline arithmetic. Unavailable processors and real long recordings require separate evidence. |
+| Edits | [Reviewed exports](architecture.md) support silent static rectangles, including cosmetic blur. A changed policy epoch or deleted recording invalidates the preview. An annotation cannot link people across recordings. |
+| Jobs and settings | Cancellation retains job history. An owner may explicitly delete a recording through a stopped job with the matching revision. Local settings cover library names, approved model choices and council modes. No general host configuration editor, cluster retention job or filesystem browser is enabled. |
+| Evaluation and operations | A local reviewer may explicitly prune their old labels in one library. Votes retain the channel and outcome only. Scoped JSON and Prometheus gauges exclude other owners' jobs. The [caption probes](../tests/test_p34_relevance.py) check 16 expected and eight absent examples. The [sequence tests](../tests/test_p21_sequence.py) check two ordered steps in one recording. Longer plans and production quality remain unverified. |
+| Streaming | [Search recovery](search-recovery.md) covers a single concurrent publication and the repeatable browser check. Two stable GPU searches completed, though the original conflict's cause remains uncertain. See the [P22 receipt](receipts/P22.md) for timings. |
+
 - [Provider and ingestion differences](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/32) include unapproved model weights, alternate pipelines and long-media validation. See also [Tamil ASR](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/3) and [provider selection](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/24).
 - [Editing, identity and monitoring](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/33) require separate privacy and product decisions. The local profile prohibits guessing a person's identity. A model vote or a user annotation grants no authority.
-- [Operations, evaluation and jobs](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/34) include scale, distributed processing and independent quality measurements. [All-media search](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/39) returned HTTP 409 in a local model-backed browser run. The passing streamed transcript test does not resolve that failure.
+- [Operations, evaluation and jobs](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/34) and [all-media search](https://github.com/gnanaprakash2918/AI-Media-Indexer/issues/39) track the original differences and search failure.
 - See [phase receipts](receipts/) for the local checks and [progress](progress.json) for outstanding evidence. P03 is the first open acceptance gate. The integration remains for local development. Production purge, restore, latency and multilingual quality are unverified.
 - Before removing a superseded branch, check its tip against the snapshot or merged PR, retain divergent commits under dated archive tags and preserve local worktrees. Local-only review revisions stay private. To inspect an old version use `git show <revision>`. To resume work use `git switch -c <new-name> <revision>`. Roll back application code to the baseline with current policy and retained volumes, after removing test evaluation labels. Do not reset the data stores.

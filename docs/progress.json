@@ -1065,7 +1065,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 11.641
+          "seconds": 14.235
         }
       ],
       "blocked_by": [
@@ -1073,9 +1073,10 @@
         "Dense overlap still materializes candidate pairs. Real ground truth and multilingual acceptance are outstanding.",
         "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open.",
         "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified.",
-        "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff."
+        "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff.",
+        "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified."
       ],
-      "revision_or_diff_id": "a79609652a94e0fbfcfa24b79856a4f2cb531d8ea3bd2bc8c0541012ee7c86ba",
+      "revision_or_diff_id": "092ceae963f004d69ac4772bd7d6816dbd5788816315767261837621c67c3cf7",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
