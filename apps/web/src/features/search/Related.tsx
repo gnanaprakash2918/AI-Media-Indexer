@@ -184,19 +184,25 @@ export function relatedSections({
         ordered,
         (s) => !!s.matches.frame && Object.keys(s.matches).length === 1,
       );
-  // A fused result already plays its caption and the frames inside it.
-  // Keep other recordings and separate cues (including translations).
+  // A long caption may cover several independent visual events. Only its
+  // measured anchor duplicates a frame result from the current API.
+  const presented = new Set<string>();
+  for (const item of candidates) {
+    if (item.matches.frame)
+      presented.add(item.video_id + "/" + item.matches.frame.at);
+  }
   const separate = ranked(frames?.items ?? []).filter(
     (hit) =>
-      !candidates.some(
-        (s) =>
-          s.video_id === hit.video_id &&
-          s.matches.frame &&
-          (s.matches.frame.at === hit.start_ms ||
-            (!individualFrames &&
-              hit.start_ms >= s.start_ms &&
-              hit.start_ms < matchEnd(s))),
-      ),
+      !presented.has(hit.video_id + "/" + hit.start_ms) &&
+      (individualFrames ||
+        hit.visual_group != null ||
+        !candidates.some(
+          (s) =>
+            s.video_id === hit.video_id &&
+            s.matches.frame &&
+            hit.start_ms >= s.start_ms &&
+            hit.start_ms < matchEnd(s),
+        )),
   );
   const visual = individualFrames ? separate : groupFrames(separate);
   const hasEvents = scenes.some((s) => eventTypes.some((k) => s.matches[k]));

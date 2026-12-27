@@ -21,6 +21,7 @@ export interface VisualResult {
     clip_start_ms: number;
     end_ms: number;
     video_id: string;
+    visual_group?: number;
     score: number;
     explanation?: Explanation;
   }[];

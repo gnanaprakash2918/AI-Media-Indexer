@@ -587,12 +587,18 @@ export function SearchPage({
       });
       sections.push(...related.sections);
       // Keep an answer's primary citation and direct transcript-only results.
+      const scenesByCue = new Map<string, typeof related.scenes>();
+      for (const scene of related.scenes) {
+        if (!scene.cue_id) continue;
+        const matches = scenesByCue.get(scene.cue_id);
+        if (matches) matches.push(scene);
+        else scenesByCue.set(scene.cue_id, [scene]);
+      }
       transcripts = response.items.filter(
         (hit) =>
           hit === evidence ||
-          !related.scenes.some(
+          !scenesByCue.get(hit.id)?.some(
             (scene) =>
-              scene.cue_id === hit.id &&
               scene.video_id === hit.video_id &&
               scene.excerpt === hit.excerpt &&
               scene.start_ms === hit.start_ms &&

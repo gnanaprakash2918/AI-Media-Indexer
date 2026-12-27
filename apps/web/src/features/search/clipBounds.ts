@@ -31,6 +31,7 @@ export type Timing = {
   end_ms: number;
   match_end_ms?: number;
   frame_ms?: number;
+  visual_group?: number;
   samples?: { first: number; last: number };
   clip_start_ms?: number;
   then?: { at: number };
@@ -63,22 +64,29 @@ export function groupFrames<T extends Timing & { video_id: string }>(
   isFrame: (row: T) => boolean = () => true,
 ): T[] {
   const groups: T[] = [];
+  // Each bucket can contain only one retained anchor per visual event.
+  // Check both neighbors and keep the first ranked qualifying group.
+  const anchors = new Map<string, number>();
   for (const row of rows) {
     const at = row.start_ms;
-    const group =
-      isFrame(row) &&
-      at === matchEnd(row) &&
-      groups.find(
-        (g) =>
-          g.video_id === row.video_id &&
-          isFrame(g) &&
-          g.start_ms === matchEnd(g) &&
-          Math.abs(g.start_ms - at) <= 5000,
-      );
-    if (!group) {
+    if (!isFrame(row) || at !== matchEnd(row)) {
       groups.push({ ...row });
       continue;
     }
+    const key = row.video_id + "/" + (row.visual_group ?? "legacy") + "/";
+    const bucket = Math.floor(at / 5001);
+    let first = groups.length;
+    for (const i of [bucket - 1, bucket, bucket + 1]) {
+      const rank = anchors.get(key + i);
+      if (rank != null && Math.abs(groups[rank].start_ms - at) <= 5000)
+        first = Math.min(first, rank);
+    }
+    if (first === groups.length) {
+      anchors.set(key + bucket, first);
+      groups.push({ ...row });
+      continue;
+    }
+    const group = groups[first];
     group.samples = {
       first: Math.min(group.samples?.first ?? group.start_ms, at),
       last: Math.max(group.samples?.last ?? group.start_ms, at),

@@ -183,6 +183,49 @@ test("frame continuations preserve grouped samples for individual review", async
   await expect(page.getByText("Lantern frame")).toHaveCount(2);
 });
 
+test("rapid returns keep separate playable timestamps across frame pages", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Video frames", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  await page.route("**/search/frames", (route) => {
+    const last = Boolean(route.request().postDataJSON().cursor);
+    return route.fulfill({
+      json: {
+        frame_count: 3,
+        items: (last ? [1700] : [100, 800]).map((at) => ({
+          video_id,
+          start_ms: at,
+          visual_group: at,
+          match_end_ms: at,
+          clip_start_ms: 0,
+          end_ms: 4000,
+          title: "Returning subject",
+          score: 0.5,
+        })),
+        next_cursor: last ? null : "more",
+      },
+    });
+  });
+  const field = page.getByLabel("Describe a scene");
+  await field.fill("a red circle");
+  await field.press("Enter");
+  await page.getByRole("button", { name: "Load more frames" }).click();
+  const links = page.getByRole("link", { name: /Returning subject/ });
+  await expect(links).toHaveCount(3);
+  for (const [i, at] of [100, 800, 1700].entries())
+    await expect(links.nth(i)).toHaveAttribute(
+      "href",
+      new RegExp("review\\?at=" + at + "$"),
+    );
+});
+
 test("Accurate separates uncited clips and opens the full Fast ranking", async ({
   page,
 }) => {
