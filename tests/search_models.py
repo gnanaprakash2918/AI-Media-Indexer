@@ -1,6 +1,5 @@
 """Opt-in GPU comparison. Run explicitly on a local migrated fixture with installed weights."""
 
-import asyncio
 import base64
 
 import pytest
@@ -22,8 +21,7 @@ async def local_only():
     try:
         yield
     finally:
-        local.stop()
-        await asyncio.sleep(0.3)
+        await local.shutdown()
 
 
 async def test_installed_caption_reranker(search_catalog):

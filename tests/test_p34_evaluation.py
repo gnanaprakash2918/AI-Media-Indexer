@@ -30,6 +30,25 @@ def test_fast_replay_uses_the_actual_event_boundaries_without_verifier(monkeypat
     assert candidates(video, 600, frames, timeline, review=False) == [200, 400, 0]
 
 
+def test_fast_candidates_can_reach_fourth_occurrence_without_increasing_verifier_budget(
+    monkeypatch,
+):
+    from uuid import uuid4
+
+    from eval.hybrid import candidates
+    from indexer.db.session import settings
+    from indexer.search.timeline import Scene, Timeline
+
+    video, chapter = uuid4(), uuid4()
+    monkeypatch.setattr(settings, "visual_review_budget", 3)
+    ticks = [0, 250, 500, 750]
+    timeline = Timeline([Scene(chapter, uuid4(), at, at + 250, (at,)) for at in ticks])
+    frames = [(at, 0.3) for at in ticks]
+    assert candidates(video, 1000, frames, timeline, review=False) == ticks[:3]
+    assert candidates(video, 1000, frames, timeline, review=False, depth=4) == ticks
+    assert settings.visual_review_budget == 3
+
+
 def test_hybrid_benchmark_uses_the_identical_first_pass_for_both_modes(monkeypatch):
     from uuid import uuid4
 

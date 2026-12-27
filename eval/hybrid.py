@@ -41,13 +41,14 @@ def measure(ticks, spans):
     return first, len(spans) - len(remaining)
 
 
-def candidates(video, duration, frames, timeline, *, review=True):
+def candidates(video, duration, frames, timeline, *, review=True, depth=None):
     sources = [(video, "Control", duration, [], frames, [])]
     # The ablation uses the same measured scores with fixed spacing alone.
     edges = visual_breaks(frames, timeline) if timeline is not None else []
     ranked = combine(sources, divisions={video: edges}, limit=None)
     if not review:
-        return [hit["matches"]["frame"]["at"] for hit in ranked[: settings.visual_review_budget]]
+        width = settings.visual_review_budget if depth is None else depth
+        return [hit["matches"]["frame"]["at"] for hit in ranked[:width]]
     for hit in ranked:
         hit["explanation"] = explain.combined(hit)
     raw = list(frame_candidates(video, "Control", duration, frames, edges=edges))
@@ -146,6 +147,7 @@ async def run():
                 elapsed = []
                 first_ticks = []
                 correct = found = 0
+                expanded = {4: 0, 10: 0}
                 for values, spans in zip(scores, truth, strict=True):
                     frames = sorted(zip(times, values, strict=True), key=lambda pair: -pair[1])
                     ticks = candidates(video, duration, frames, outline, review=review)
@@ -153,6 +155,12 @@ async def run():
                     first, distinct = measure(ticks, spans)
                     correct += first
                     found += distinct
+                    if method == "fast":
+                        # Measure deeper results from the same scored samples.
+                        # Do not increase the optional verifier's call budget.
+                        more = candidates(video, duration, frames, outline, review=False, depth=10)
+                        for depth in expanded:
+                            expanded[depth] += measure(more[:depth], spans)[1]
                     for _ in range(10):
                         start = perf_counter()
                         replay = candidates(video, duration, frames, outline, review=review)
@@ -164,6 +172,8 @@ async def run():
                     "distinct_found": found,
                     "median_selection_ms": round(median(elapsed), 3),
                 }
+                if method == "fast":
+                    result[method]["distinct_by_depth"] = expanded
                 leaders.append(first_ticks)
             result["identical_leaders"] = leaders[0] == leaders[1] == leaders[2]
             report["cases"][name] = result

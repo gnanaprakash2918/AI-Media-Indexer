@@ -49,6 +49,31 @@ When all events in a recording have a representative, the frame selector can sto
 
 A separate test uses the actual search handler and a rolled-back fixture database. Run `uv run python -m pytest -q -s tests/search_models.py` with local retrieval and the installed models in an isolated fixture setup. The rapid clip lasts 2.4 seconds and contains 12 appearances. Against code at `67514a7`, Fast frame search found 4/12 within three results per query. At `3caf4b8` and after reranking ties it found 12/12. Each version found the right first result 4/4 times. Median warm handler times were 54.94, 36.49 and 34.22 ms respectively, excluding the first call per query. Eight measurements per version on a small local fixture cannot predict library latency or throughput. The caption and speech-versus-picture controls also passed.
 
+## Follow-up checks for missing samples and results
+
+The three-slot experiment measures a shortlist. It cannot tell whether later results are reachable. The `fast.distinct_by_depth` fields in `uv run python -m eval.hybrid` now measure four and ten results on those same scored frames. The default Accurate review budget stays at three. First-pass Fast rankings on the generated controls yielded the following counts.
+
+| Results inspected per query | Four recordings with at most three appearances | Shuffled recording with four appearances | Total |
+| --- | ---: | ---: | ---: |
+| 3 | 40/40 | 12/16 | 52/56 |
+| 4 | 40/40 | 16/16 | 56/56 |
+| 10 | 40/40 | 16/16 | 56/56 |
+
+Each of the four missing appearances ranked fourth. Increasing the number inspected changes the metric. It does not improve accuracy at three. These scores measure recall only. A returned list can contain unrelated frames, particularly when a subject appears fewer times than the number of results requested.
+
+Additional controls cover independent failure modes.
+
+- The sampler now retains two separate brief flashes 80 ms apart, a 10 by 10 pixel white patch on a 320 by 180 black frame, and a new scene late in a second of repeated cuts. For the last case it replaces a repeated image. The budget can still lose distinct events on busier material.
+- The installed image and subtitle encoders both failed on token-dense inputs within the character limit. Both now complete using overlapping tokenizer windows. The regression checks normalization and separation of inputs. It cannot establish translation quality.
+- Quoted searches now evaluate all eligible phrases before slicing the combined ranking. A two-caption test produced the same strongest corroborated result for page sizes one and ten. Long search descriptions are encoded in batches of at most eight clauses. An optional reranker with a shorter query limit is skipped for oversized requests.
+- A database control has 36 observed times in one scene, of which two have nonpositive scores. Default grouping shows one representative. Individual inspection returns all 36 across pages, with the last two marked as weak. The test uses an artificial sampling density to stress the continuation logic.
+
+## How to see every indexed frame
+
+In **Video frames**, run a search, enable **Show individual frames**, then choose **Load all frames** if another page is available. In **All media** with **Fast** selected, use the same checkbox and **Load all matches**. Expand weaker suggestions when shown. Switching the checkbox reruns the submitted search in its original scope. The displayed count tracks loaded observations, including those already linked from another result.
+
+Individual inspection includes weak similarities for manual review. It does not add votes to the normal ranking or bypass quoted overlap, person or review constraints. These controls apply to searchable frames in the current encoder space. Loading every sample from long recordings can be expensive. Select one recording to narrow the work.
+
 ## Applying and validating
 
 Reload the API, worker and web app for the new search, indexing and display code. Retrieval can use existing compatible vectors and stored timelines. Keep `HYBRID_RETRIEVAL=true` to use stored scene boundaries in Fast search. Score valleys still work without the timeline. Choose **Reindex video** on affected recordings to refresh frames and transcript embeddings while preserving corrections. Reindexing costs additional work, especially for long cues. No schema migration or deletion of existing indexes is required for these changes.

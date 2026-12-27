@@ -1073,7 +1073,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 6.828
+          "seconds": 10.125
         }
       ],
       "blocked_by": [
@@ -1083,9 +1083,10 @@
         "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified.",
         "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff.",
         "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified.",
-        "Independent interval precision, motion, occlusion and boundary errors on real recordings remain unmeasured."
+        "Independent interval precision, motion, occlusion and boundary errors on real recordings remain unmeasured.",
+        "The expanded rank comparison uses generated subjects. Reviewed real-world precision, recall, boundary timing and long-session costs remain unmeasured."
       ],
-      "revision_or_diff_id": "67d2a3e636a616ad83147650ffba835b2b198922b35b7f1d3afc603f537eb7f8",
+      "revision_or_diff_id": "9d55f1f537e8944c44899674cf89a17d7ce25a65ecdd4bfa4bb7732a025951fd",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
