@@ -52,16 +52,26 @@ def term_match(excerpt, query):
 
 def active_ids(actor, revision):
     o, pub, lib = t.observations.c, t.publications.c, t.libraries.c
+    # The revision is constant for this read. Check once in the same statement
+    # instead of joining the revision history once per observation.
+    current = (
+        select(t.revisions.c.id)
+        .where(t.revisions.c.id == revision, latest_revision(actor))
+        .exists()
+    )
+    generation = (
+        select(lib.active_generation_id)
+        .where(lib.id == actor["library_id"], lib.tenant_id == actor["tenant_id"])
+        .scalar_subquery()
+    )
     return (
         select(o.id)
         .join(t.publications, pub.partition_id == o.partition_id)
-        .join(t.libraries, lib.active_generation_id == pub.generation_id)
-        .join(t.revisions, t.revisions.c.id == o.revision_id)
         .where(
             within(t.observations, actor),
             within(t.publications, actor),
-            latest_revision(actor),
-            lib.id == o.library_id,
+            current,
+            pub.generation_id == generation,
             o.revision_id == revision,
             o.channel == "subtitle",
         )
@@ -115,8 +125,12 @@ def projected_revision():
 async def subtitle_rows(db, actor, generation, revisions):
     """Stream the current text of published cues for a page of approved revisions."""
     o, pub = t.observations.c, t.publications.c
+    # Most cues have no edits. The uncorrelated membership test can be hashed
+    # once per page. Fetch the latest text only for targets that have edits.
+    edited = select(t.corrections.c.target_ref).where(within(t.corrections, actor))
+    text = case((o.id.in_(edited), projected_text()), else_=o.text)
     statement = (
-        select(o.revision_id, o.start_ms, o.end_ms, projected_text().label("text"))
+        select(o.revision_id, o.start_ms, o.end_ms, text.label("text"))
         .join(t.publications, pub.partition_id == o.partition_id)
         .where(
             within(t.observations, actor),
@@ -130,5 +144,6 @@ async def subtitle_rows(db, actor, generation, revisions):
         .execution_options(yield_per=512)
     )
     async with db.stream(statement) as stream:
-        async for row in stream:
-            yield row
+        async for batch in stream.partitions(512):
+            for row in batch:
+                yield row

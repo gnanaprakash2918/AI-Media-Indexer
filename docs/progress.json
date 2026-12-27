@@ -123,11 +123,11 @@
             "tests/test_p02_storage.py"
           ],
           "exit": 0,
-          "seconds": 7.609
+          "seconds": 10.469
         }
       ],
       "blocked_by": [],
-      "revision_or_diff_id": "a94716c508513eaea3da8ad2afe00ef858595908bee87928fcf504eae72ce256",
+      "revision_or_diff_id": "136ab513de303af56bdc47d33f03da6fb06b3ec5115005bd4ad1c41979e1ac6b",
       "receipt": "docs/receipts/P02.md"
     },
     "P03": {
@@ -1107,7 +1107,7 @@
             "tests/test_p35_pipeline.py"
           ],
           "exit": 0,
-          "seconds": 13.734
+          "seconds": 20.344
         },
         {
           "command": [
@@ -1121,7 +1121,7 @@
             "resultOrder"
           ],
           "exit": 0,
-          "seconds": 2.735
+          "seconds": 4.453
         }
       ],
       "blocked_by": [
@@ -1132,7 +1132,7 @@
         "The base benchmark requires an approved speech manifest. Cold model setup remains expensive. The generated GPU and SQL controls leave sustained mixed workloads and the locked quality gate open.",
         "Near-tie precision, false promotions on similar distractors, full indexing cost and production latency still require independent recording-disjoint data."
       ],
-      "revision_or_diff_id": "aea29e020fc68c98c58be5d82fbc72725caa1ee20b07b27fb3a419c9bfe2ea7a",
+      "revision_or_diff_id": "136ab513de303af56bdc47d33f03da6fb06b3ec5115005bd4ad1c41979e1ac6b",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

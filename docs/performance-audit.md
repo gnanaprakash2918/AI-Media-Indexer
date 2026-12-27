@@ -1,5 +1,28 @@
 # Media indexer performance audit
 
+## Local upload, indexing and sequence search
+
+27 December 2026 · Windows · Local PostgreSQL and fixture storage · Baseline `588425f`
+
+Local assembly now writes validated chunks straight to the reserved staging file. Inspection and preview generation read the immutable source in place, check its SHA-256 and verify the file version before accepting the result. Together these operations avoid three full-length temporary writes per upload. The durable original and playback copy remain separate. Remote objects still use a version-checked download.
+
+| Operation | Median ms before / after | Runs/s before / after | Peak Python KiB before / after | Temporary source writes before / after |
+|---|---:|---:|---:|---:|
+| Assemble 16 local chunks | 337.57 / 241.79 | 2.96 / 4.14 | 8,211.7 / 8,212.4 | 64 MiB / 0 |
+| Inspect audio with ffprobe | 230.42 / 163.49 | 4.34 / 6.12 | 8,212.2 / 266.3 | 64 MiB / 0 |
+| Prepare preview with supplied subtitles | 1,162.83 / 1,104.19 | 0.86 / 0.91 | 8,212.7 / 272.2 | 64 MiB / 0 |
+| Read current text and versions for rebuild | 703.79 / 240.73 | 1.42 / 4.15 | 4,174.1 / 4,184.8 | 0 / 0 |
+| Read subtitles for sequence search | 450.12 / 253.93 | 2.22 / 3.94 | 2,211.8 / 2,282.8 | 0 / 0 |
+| Count searchable evidence for one revision | 571.98 / 149.73 | 1.75 / 6.68 | 80.7 / 92.4 | 0 / 0 |
+
+Each pair alternated order on the same inputs. One warmup preceded seven timed calls per implementation and a separate traced call. The upload used 16 generated 4 MiB chunks. Inspection and preview used a WAV with 64 MiB of stereo PCM and one generated subtitle. Preview timing includes hashing the output and excludes publication. Source and preview bytes, stream metadata, cues, ordered results, edit versions and counts matched. No private media or model inference was involved.
+
+The database comparison used the `search_catalog` fixture and `add_cues` from [the pipeline tests](../tests/test_p35_pipeline.py) in one rolled-back transaction. One recording had 12,000 cues with two successive edits on every hundredth cue. Checking the current revision once per statement and reading text and version from the same indexed correction reduced rebuild work. Sequence search checks which targets have edits before looking up the latest text. A trial joining all latest edits caused PostgreSQL to sort them 12,000 times on this fixture, so that approach was discarded.
+
+These are individual operations. The sequence measurement excludes matching and ranking. The small increases in Python memory for database reads include a bounded 512-row streaming batch. Process memory, database memory, large correction histories, concurrent work, GPU workloads and sustained 6-hour and 120-hour runs remain unmeasured. Recheck correctness with `uv run python -m tools.verify P35`.
+
+## Earlier ranking and vector measurements
+
 26 December 2026 · Local fixture profile · Baseline `3ff1359` · Python candidate `92c1330`
 
 For 100 face turns, 100 voice turns and 100 matching captions, the ranking step fell from **15.94 ms to 2.47 ms**. Fetching and scoring 6,000 frame vectors from PostgreSQL still took **226 ms**. The largest gains came from stress tests that repeatedly compared disjoint intervals or reassigned duplicate predictions. These tests exercise different stages and their speedups cannot be added together.
