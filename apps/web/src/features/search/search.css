@@ -269,8 +269,9 @@
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
 }
-.exit-scenes .nearby-scene {
+.scene-window .nearby-scene {
   width: min(100%, 24rem);
+  max-width: 100%;
 }
 .nearby-scene b {
   white-space: nowrap;
