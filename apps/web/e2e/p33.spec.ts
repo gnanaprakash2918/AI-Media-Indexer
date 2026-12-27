@@ -84,6 +84,7 @@ test("approve one corrected transcript, reject stale grants and replay, view aud
   );
   expect((await approve((await used).url())).status()).toBe(404);
   await page.getByText("Edit a silent clip").click();
+  await page.getByLabel("Fill method").selectOption("blur");
   await page.getByRole("button", { name: "Render preview" }).click();
   await expect(page.getByLabel("Silent edit preview")).toHaveJSProperty(
     "videoWidth",
@@ -98,8 +99,14 @@ test("approve one corrected transcript, reject stale grants and replay, view aud
   );
   await save.click();
   expect((await delivery).status()).toBe(200);
-  expect((await clip).suggestedFilename()).toBe("redact-silent.mp4");
+  expect((await clip).suggestedFilename()).toBe("blur-silent.mp4");
   const sent = (await delivery).request();
+  const pending = await page.request.post(api + "/regions", {
+    headers,
+    data: sent.postDataJSON().region,
+  });
+  expect(pending.status()).toBe(201);
+  const pendingId = (await pending.json()).id;
   expect(
     (
       await page.request.post(sent.url(), {
@@ -112,5 +119,10 @@ test("approve one corrected transcript, reject stale grants and replay, view aud
   await page.getByRole("button", { name: "View export history" }).click();
   await expect(page.getByText(/Download approved/).first()).toBeVisible();
   expect((await page.request.delete(api, { headers })).ok()).toBeTruthy();
+  const removed = await page.request.post(
+    api + "/regions/" + pendingId + "/download",
+    { headers, data: sent.postDataJSON() },
+  );
+  expect(removed.status()).toBe(404);
   expect(duplicateKeys).toBe(0);
 });

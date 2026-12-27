@@ -450,7 +450,12 @@ export function SearchPage({
             },
           }),
           onProgress: (step) => {
-            if (!controller.signal.aborted) activity.progress(step);
+            if (controller.signal.aborted) return;
+            if (step.stage === "restart") {
+              preview([]);
+              setProvisional(undefined);
+            }
+            activity.progress(step);
           },
           onCaptions: (items) => {
             if (!cursor && !controller.signal.aborted) preview(items);

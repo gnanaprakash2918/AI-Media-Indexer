@@ -2657,7 +2657,8 @@
           "operation": {
             "enum": [
               "redact",
-              "inpaint"
+              "inpaint",
+              "blur"
             ],
             "title": "Operation",
             "type": "string"
@@ -5003,6 +5004,70 @@
       }
     },
     "/api/v1/libraries/{library_id}/eval-queries": {
+      "delete": {
+        "description": "Forget only this reviewer's expired examples, including hidden or unreadable ones.",
+        "operationId": "prune_labels_api_v1_libraries__library_id__eval_queries_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "older_than_days",
+            "required": true,
+            "schema": {
+              "maximum": 36500,
+              "minimum": 1,
+              "title": "Older Than Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm",
+            "required": true,
+            "schema": {
+              "const": "delete_my_older_labels",
+              "title": "Confirm",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Prune Labels Api V1 Libraries  Library Id  Eval Queries Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prune Labels"
+      },
       "get": {
         "operationId": "labels_api_v1_libraries__library_id__eval_queries_get",
         "parameters": [
@@ -5409,6 +5474,77 @@
       }
     },
     "/api/v1/libraries/{library_id}/jobs/{job_id}": {
+      "delete": {
+        "description": "Remove the owned source and all related jobs, never just a scheduler row.",
+        "operationId": "remove_job_recording_api_v1_libraries__library_id__jobs__job_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_revision",
+            "required": true,
+            "schema": {
+              "title": "Expected Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm",
+            "required": true,
+            "schema": {
+              "const": "remove_recording_and_history",
+              "title": "Confirm",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Job Recording"
+      },
       "get": {
         "operationId": "job_info_api_v1_libraries__library_id__jobs__job_id__get",
         "parameters": [

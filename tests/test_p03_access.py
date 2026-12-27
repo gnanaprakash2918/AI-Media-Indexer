@@ -17,6 +17,74 @@ from tools.seed import identity, seed
 pytestmark = pytest.mark.usefixtures("fixture_accounts")
 
 
+async def test_only_local_browser_origins_can_start_or_reuse_a_local_session(monkeypatch):
+    monkeypatch.setattr(settings, "auth_mode", "local")
+    await seed()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1/api/v1/"
+    ) as client:
+        client.headers["X-Indexer"] = "1"
+        for origin in (
+            "null",
+            "https://example.invalid",
+            "http://localhost.invalid:5173",
+            "http://[bad",
+            "http://user@localhost",
+            "http://localhost:bad",
+        ):
+            response = await client.post("local/session", headers={"Origin": origin})
+            assert response.status_code == 404 and "set-cookie" not in response.headers
+        login = await client.post("local/session", headers={"Origin": "http://localhost:5173"})
+        client.headers["X-CSRF"] = login.raise_for_status().json()["csrf"]
+        assert (
+            await client.get("session", headers={"Origin": "https://example.invalid"})
+        ).status_code == 401
+        assert (
+            await client.get("session", headers={"Origin": "http://[::1]:5173"})
+        ).status_code == 200
+        (await client.post("session/logout")).raise_for_status()
+
+
+async def test_agent_dispatch_requires_session_csrf_membership_and_a_read_only_tool(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import transports
+
+    await seed()
+    invoke = AsyncMock()
+    monkeypatch.setattr(transports, "invoke", invoke)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1/api/v1/"
+    ) as client:
+        base = f"libraries/{identity('Studio')}/"
+        task = {"question": "fixture"}
+        rpc = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "write", "arguments": {}},
+        }
+        for method, path, data in (
+            ("GET", ".well-known/agent.json", None),
+            ("GET", f"a2a/tasks/{uuid4()}", None),
+            ("POST", "a2a/tasks", task),
+            ("POST", "mcp", rpc),
+        ):
+            assert (await client.request(method, base + path, json=data)).status_code == 401
+        login = await client.post(
+            "fixture/session", headers={"X-Indexer": "1"}, json={"alias": "viewer"}
+        )
+        for path, data in (("a2a/tasks", task), ("mcp", rpc)):
+            assert (await client.post(base + path, json=data)).status_code == 403
+        client.headers["X-CSRF"] = login.raise_for_status().json()["csrf"]
+        other = f"libraries/{identity('Workshop')}/"
+        assert (await client.post(other + "a2a/tasks", json=task)).status_code == 404
+        assert "error" in (await client.post(base + "mcp", json=rpc)).json()
+        (await client.post("session/logout")).raise_for_status()
+        assert (await client.post(base + "a2a/tasks", json=task)).status_code == 401
+        invoke.assert_not_awaited()
+
+
 async def test_local_library_management_is_private_and_never_grants_identity(monkeypatch):
     await seed()
     api = create_app()

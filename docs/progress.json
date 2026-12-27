@@ -144,15 +144,16 @@
             "tests/test_p03_oidc.py"
           ],
           "exit": 0,
-          "seconds": 14.734
+          "seconds": 14.766
         }
       ],
       "blocked_by": [
         "Live identity broker, provisioning, tenant row security, interval-level consent, expiry and complete withdrawal qualification remain open.",
         "External sinks, transitive dependency closure, restore after a real denial and independent timing verification remain open.",
-        "Library management is local only. Multi-user provisioning and live access tests remain open."
+        "Library management is local only. Multi-user provisioning and live access tests remain open.",
+        "Local processes are trusted by the local development profile. Live OIDC, deployment and browser integration remain separate gates."
       ],
-      "revision_or_diff_id": "74dd38b18c4b0a7e7bd7682852363f28f59dd191306c6e2f80ec3deba906ea22",
+      "revision_or_diff_id": "2d9ea7b3425f768e03f5cba868ffdcccdc30737ab5563bfa4d205d17fc264b00",
       "receipt": "docs/receipts/P03.md"
     },
     "P04": {
@@ -346,15 +347,16 @@
             "tests/test_p10_councils.py"
           ],
           "exit": 0,
-          "seconds": 17.485
+          "seconds": 11.578
         }
       ],
       "blocked_by": [
         "Deployment licensing, separate production manifests and multi-device capacity checks remain open.",
         "Cold model loading and throughput across representative hardware, production media accuracy and deployments beyond the tested Windows NTFS host remain unqualified.",
-        "Comparison settings are process-local. Ballots use supplied candidate indices. Arbitrary inference, remote providers and release qualification remain disabled."
+        "Comparison settings are process-local. Ballots use supplied candidate indices. Arbitrary inference, remote providers and release qualification remain disabled.",
+        "These are synthetic measurements. Distributed execution, enrichment channels including emotion, depth and lyrics, live approvals and continuous real 120-hour validation remain unavailable. See docs/provider-checks.md."
       ],
-      "revision_or_diff_id": "892554917fa7898fb1884cb8318828cac2e82b7f3f99f8a0efb745c01ba0a879",
+      "revision_or_diff_id": "3da2f1dbe1c7fbeacde94bf39661f150082d3ebedd8c6ac800fae616fe16b039",
       "receipt": "docs/receipts/P10.md"
     },
     "P11": {
@@ -647,7 +649,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 62.031
+          "seconds": 49.657
         },
         {
           "command": [
@@ -657,7 +659,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 18.422
+          "seconds": 1.781
         }
       ],
       "blocked_by": [
@@ -672,9 +674,10 @@
         "Sparse ranking scans the approved projection. High concurrency, independent relevance and refusal labels, nuanced conflicts and large end-to-end catalog performance remain open.",
         "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open.",
         "The legacy protocol subset has no remote OAuth, arbitrary identity edits or durable task cache. Retrieval and live acceptance remain open.",
-        "The separate browser 409 (#39) was not reproduced on this restricted synthetic corpus. Unfiltered model-backed search and live qualification are still open."
+        "The original 409 was not reproduced on a stable catalog. Its precise cause is unknown. Repeated inference remains slow. Real catalog, throughput and model accuracy qualification remain open.",
+        "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency."
       ],
-      "revision_or_diff_id": "90e6089d59363052b746044b564c8b9d3a11cc05723b32a6d6c73c79f0c21ce7",
+      "revision_or_diff_id": "79af194fff2bfd965392619caadec4b428203da3f3a9170cb864260ca3dbe6a0",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -749,7 +752,7 @@
             "tests/test_p25_jobs.py"
           ],
           "exit": 0,
-          "seconds": 4.719
+          "seconds": 17.344
         },
         {
           "command": [
@@ -762,14 +765,15 @@
             "p25"
           ],
           "exit": 0,
-          "seconds": 29.875
+          "seconds": 38.187
         }
       ],
       "blocked_by": [
         "Live connectors, lag and retention, stage coverage ranges, extended reconnect replay and cross-device progress remain open.",
-        "Index build duration and write overhead at production scale and extended queue history remain unqualified."
+        "Index build duration and write overhead at production scale and extended queue history remain unqualified.",
+        "Deletion is limited to an owned local recording with one revision. Deployment retention, independent deletion timing and external stores are unqualified."
       ],
-      "revision_or_diff_id": "b6533a41283fb475a921366f7372535a16666d0d64aebefc8b47abf5251e8a8a",
+      "revision_or_diff_id": "a35b662bcb6e8767da9f58755caf8dbf843ccfae19a7dae85263067b8731d26d",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {
@@ -1020,7 +1024,7 @@
             "tests/test_p33_regions.py"
           ],
           "exit": 0,
-          "seconds": 5.594
+          "seconds": 14.454
         },
         {
           "command": [
@@ -1033,14 +1037,15 @@
             "p33"
           ],
           "exit": 0,
-          "seconds": 114.672
+          "seconds": 25.125
         }
       ],
       "blocked_by": [
         "Verify purge, active revocation, redaction, media exports, administration and restored backups.",
-        "Only local reviewed non-personal video with supported fixed frame cadence up to five seconds and 16 MiB is available. Edge fill is interpolation only. Personal media, verified moving masks, per-frame privacy qualification and live revocation remain unavailable."
+        "Only local reviewed non-personal video with supported fixed frame cadence up to five seconds and 16 MiB is available. Edge fill is interpolation only. Personal media, verified moving masks, per-frame privacy qualification and live revocation remain unavailable.",
+        "Cosmetic blur does not establish de-identification. Cross-recording linking, personal exports, automatic identification, monitoring and external enrichment remain unavailable pending separate approval and live validation."
       ],
-      "revision_or_diff_id": "15148b96e74d5a636cd9af03cb876baac5bbb60c95ee4a396b4f2cc6cac60ecc",
+      "revision_or_diff_id": "7b839e1cad6c92e8363c8d3a59c239ff991a9e7182f1707b2f724d6972f492ec",
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {
@@ -1060,7 +1065,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 11.641
+          "seconds": 14.235
         }
       ],
       "blocked_by": [
@@ -1068,9 +1073,10 @@
         "Dense overlap still materializes candidate pairs. Real ground truth and multilingual acceptance are outstanding.",
         "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open.",
         "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified.",
-        "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff."
+        "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff.",
+        "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified."
       ],
-      "revision_or_diff_id": "a79609652a94e0fbfcfa24b79856a4f2cb531d8ea3bd2bc8c0541012ee7c86ba",
+      "revision_or_diff_id": "092ceae963f004d69ac4772bd7d6816dbd5788816315767261837621c67c3cf7",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
@@ -1224,16 +1230,16 @@
             "tests/test_p39_start.py"
           ],
           "exit": 0,
-          "seconds": 6.062
+          "seconds": 4.516
         }
       ],
       "blocked_by": [
         "P03 and downstream acceptance gates, independent operator reproduction, labeled multilingual and long/live tests, cross-store purge and restore, signed images and rollback approval remain open.",
         "Deployment timings, current-revision image provenance and recovery with real access policy need independent verification.",
         "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open.",
-        "Outstanding branch differences #32, #33 and #34. All-media search returned 409 with local models (#39). The separate streamed transcript check passed. Hosted PR checks and independent live evidence are separate from this receipt."
+        "Only local verification is recorded here. Live qualification on an approved runner, operator sign-off and a real long-media rehearsal remain open. P03 is the first outstanding dependency."
       ],
-      "revision_or_diff_id": "a79609652a94e0fbfcfa24b79856a4f2cb531d8ea3bd2bc8c0541012ee7c86ba",
+      "revision_or_diff_id": "06dbf2d661672885f0052b39699d3baa25d66d9c13587e35662f6f2032c60eb9",
       "receipt": "docs/receipts/P39.md"
     }
   },

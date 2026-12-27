@@ -30,6 +30,11 @@ import type { SearchStep } from "../../api/client";
 import "./activity.css";
 
 const stages = {
+  restart: [
+    RefreshCw,
+    "Refreshing results",
+    "The index changed during search. Checking the current recordings again.",
+  ],
   agent_plan: [
     Split,
     "Choosing a search method",

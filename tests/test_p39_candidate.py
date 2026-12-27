@@ -98,6 +98,17 @@ def test_architecture_http_inventory():
             for method, suffix in re.findall(r"`(GET|POST|PUT|PATCH|DELETE) (/[^\s`]+)`", row):
                 documented.add((method.lower(), prefixes[scope] + suffix))
     assert documented == {(method, path) for path, methods in paths.items() for method in methods}
+    operations = [op for methods in paths.values() for op in methods.values()]
+    empty = sum(
+        any(
+            reply.get("content", {}).get("application/json", {}).get("schema") == {}
+            for code, reply in op["responses"].items()
+            if code.startswith("2")
+        )
+        for op in operations
+    )
+    guide = Path("docs/architecture.md").read_text(encoding="utf-8")
+    assert f"{empty} of {len(operations)} operations with an empty JSON success schema" in guide
 
 
 def test_manifest_tracks_the_migration_head(tmp_path):
@@ -170,6 +181,8 @@ def test_archive_covers_the_checkout():
     assert set(release.SYNTHETIC_IMAGES) <= set(files)
     assert {"profiles/ocr.lock", "profiles/rag.json", "docs/branch-heads.json"} <= set(files)
     assert "profiles/clip_models.json" in files
+    assert "SECURITY.md" in files
+    assert not allowed("SECURITY.private.md")
     assert not allowed("profiles/unreviewed.json")
     assert not allowed("profiles/model.safetensors")
     assert not allowed("docs/unreviewed.csv")
@@ -325,3 +338,24 @@ def test_marked_phase_resumes_and_requires_a_new_checkpoint(tmp_path, monkeypatc
     progress = json.loads(path.read_text())
     assert "rerun_required" not in progress["phases"]["P12"]
     assert progress["next"] is None
+
+
+def test_ci_pins_node24_actions_for_both_jobs():
+    import yaml
+
+    jobs = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"]
+    actions = {}
+    for name in ("local", "qualification"):
+        uses = [s for s in jobs[name]["steps"] if "uses" in s]
+        assert uses and uses[0]["uses"].startswith("actions/checkout@")
+        assert uses[0]["with"]["persist-credentials"] is False
+        for step in uses:
+            action, rev = step["uses"].split("@")
+            assert re.fullmatch("[0-9a-f]{40}", rev)
+            if action in actions:
+                assert step == actions[action]
+            actions[action] = step
+    assert actions["actions/setup-node"]["with"]["package-manager-cache"] is False
+    assert actions["actions/setup-node"]["with"]["node-version"] == 24
+    assert actions["astral-sh/setup-uv"]["with"]["version"] == "0.13.10"
+    assert jobs["qualification"]["if"] == "github.event_name == 'workflow_dispatch'"

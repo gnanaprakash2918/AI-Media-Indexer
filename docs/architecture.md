@@ -371,7 +371,11 @@ The [review player](../apps/web/src/features/review/ReviewPage.tsx) uses the cit
 
 ### Transcript delivery
 
-The [export service](../src/indexer/api/routes/exports.py) creates a five-minute preview tied to the reviewer, epoch, recording, format and current cue manifest. It limits exports to 10,000 cues and 8 MiB of source text. Download rechecks authorization, expiry and the manifest, then marks the grant delivered and audits the action. A changed transcript requires a fresh preview. Supported text formats are SRT, WebVTT, CSV, JSON and plain text. Rendered media export and protective redaction remain unavailable.
+The [export service](../src/indexer/api/routes/exports.py) creates a five-minute preview tied to the reviewer, epoch, recording, format and current cue manifest. It limits exports to 10,000 cues and 8 MiB of source text. Download rechecks authorization, expiry and the manifest, then marks the grant delivered and audits the action. A changed transcript requires a fresh preview. Supported text formats are SRT, WebVTT, CSV, JSON and plain text.
+
+The [silent clip editor](../src/indexer/api/routes/regions.py) supports black fill, Gaussian blur and interpolation from the rectangle edges. It limits edits to five seconds of a reviewed, non-personal recording owned by the local reviewer. The rectangle stays fixed. Blur can leave details recognizable and interpolation estimates colors. Neither establishes anonymity. A five-minute, single-use approval covers the exact rendered bytes. Changing the edit, losing access or deleting the source prevents delivery. Previously downloaded files remain outside the service.
+
+Reviewers can edit event times and add caption or OCR notes to a chapter without changing raw evidence. Reviewed names and cross-recording alias confirmation remain subject to track policy. No automatic identity inference, external enrichment, speaker-to-person linkage or camera monitoring is enabled by the clip workflow.
 
 ## Withdrawal and deletion
 
@@ -412,6 +416,10 @@ An epoch change affects the entire library. A previous generation, outstanding e
 
 ## HTTP inventory
 
+Job cancellation keeps its history. Removing a recording through `DELETE /jobs/{job_id}` also removes its other jobs, derived evidence and media. This local-owner operation requires a stopped job, its matching `video_id`, the current job revision as `expected_revision` and explicit `confirm=remove_recording_and_history` in the query. It reuses recording deletion, including checks for active jobs and the object cleanup queue. A stale job revision or ambiguous recording revision blocks deletion. Use the dashboard to review the recording before removing it. There is no background age-based deletion of recordings.
+
+Local reviewers can prune their private evaluation examples with `DELETE /eval-queries?older_than_days=30&confirm=delete_my_older_labels`. This example removes labels older than 30 days in the selected library, including labels hidden by a later withdrawal. It preserves saved searches, aggregate feedback and every other reviewer's labels.
+
 The [OpenAPI snapshot](../apps/web/openapi.json) defines the request models. [Generated TypeScript](../apps/web/src/api/generated.ts) and [the HTTP client](../apps/web/src/api/client.ts) connect them to the UI. Many responses are assembled in route handlers. Consult the handler for field semantics and the associated tests for denial and conflict cases.
 
 Read each operation relative to the scope in the first column. **Root** uses the path as written. **Library** adds `/api/v1/libraries/{library_id}`. **Video** adds `/api/v1/libraries/{library_id}/videos/{video_id}`. The [handoff test](../tests/test_p39_candidate.py) checks the method and path pairs against every operation in the default snapshot.
@@ -424,7 +432,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Library | Local model comparison | `GET /councils` · `PUT /councils/mode` · `GET /councils/{council_name}` · `GET /councils/{council_name}/enabled` |
 | Library | Manage voters and compare submitted choices | `POST /councils/{council_name}/models` · `PATCH /councils/{council_name}/models/{model_name}` · `POST /councils/{council_name}/vote` |
 | Library | Read-only tools and synchronous agent tasks | `POST /mcp` · `GET /.well-known/agent.json` · `POST /a2a/tasks` · `GET /a2a/tasks/{task_id}` |
-| Library | Private evaluation examples | `GET /eval-queries` · `POST /eval-queries` · `DELETE /eval-queries/{key}` |
+| Library | Private evaluation examples | `GET /eval-queries` · `POST /eval-queries` · `DELETE /eval-queries/{key}` · `DELETE /eval-queries` |
 | Library | Index and job metrics | `GET /metrics/otel` · `GET /system/telemetry` |
 | Library | Versioned event review | `PATCH /events/{event_id}` |
 | Video | Transcript excerpts and playback previews | `GET /summary` · `GET /sprites.vtt` · `GET /sprites/{sheet_name}` |
@@ -434,6 +442,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Library | Transfer lifecycle | `POST /uploads` · `GET /uploads/{uid}` · `PUT /uploads/{uid}/parts/{ordinal}` · `POST /uploads/{uid}/complete` · `DELETE /uploads/{uid}` · `POST /uploads/link` |
 | Video | Caption choice and lifecycle | `GET /source-captions` · `POST /review` · `POST /reindex` |
 | Library | Work and notifications | `GET /jobs` · `GET /jobs/{job_id}` · `POST /jobs/{job_id}/actions` · `GET /events` |
+| Library | Explicit removal of a local recording and its history | `DELETE /jobs/{job_id}` |
 | Library | Retrieval | `POST /search` · `POST /search/frames` · `POST /search/related` · `POST /search/clips` · `POST /search/sequence` · `POST /agent/query` |
 | Library | Saved definitions and relevance | `GET /saved-searches` · `POST /saved-searches` · `DELETE /saved-searches/{key}` · `POST /search/feedback` · `GET /search/feedback/stats` |
 | Library | Evidence and media | `GET /graph/evidence` · `GET /tracks/{kind}` · `GET /media/{asset}` · `POST /corrections` |
@@ -503,7 +512,7 @@ Keep the modular monolith and separate worker. The largest measured waits came f
 | Dependency inversion | The worker accepts a database for claims. Lower layers have no static imports from the HTTP layer. A [release test](../tests/test_p39_candidate.py) checks that rule. Keep policy checks shared across every caller. |
 | DRY | Route-to-route Python imports fell from 60 distinct directed pairs at `63c02b2` to 33. Two cycles remain, one across search handlers and another between tracks and automatic grouping. Move shared queries into the search package as those paths change. |
 | KISS | The [recording shelf](../apps/web/src/features/library/RecordingShelf.tsx) renders nearby cards. The picker still receives the full list. Measure payloads before adding server-side filtering. The grouping editor, mapping browser and track groups still import one another. |
-| Interface design | The generated contract leaves 52 of 69 operations with an empty JSON success schema. Add typed responses first for the catalog, jobs and search. Verify field filtering for each role before removing client-side checks. |
+| Interface design | The [generated contract](../apps/web/openapi.json) has 67 of 99 operations with an empty JSON success schema. Run `uv run pytest -q tests/test_p39_candidate.py -k architecture_http_inventory` to recheck the counts. Add typed responses first for the catalog, jobs and search. Verify field filtering for each role before removing client-side checks. |
 
 This SOLID review covers the boundaries above. Import counts include function-local imports and measure coupling. Execution frequency requires runtime profiling.
 

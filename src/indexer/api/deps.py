@@ -1,4 +1,6 @@
+import re
 from secrets import compare_digest
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -30,6 +32,27 @@ async def transaction(request: Request):
         yield db
 
 
+def local_client(request: Request) -> bool:
+    """The development UI and API can use different loopback ports."""
+    if (
+        settings.profile != "fixture"
+        or not request.client
+        or request.client.host not in ("127.0.0.1", "::1")
+    ):
+        return False
+    origins = request.headers.getlist("origin")
+    if not origins:
+        return True  # CLI and same-origin reads can omit Origin.
+    if len(origins) != 1:
+        return False
+    if not re.fullmatch(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", origins[0]):
+        return False
+    try:
+        return urlsplit(origins[0]).port != 0
+    except ValueError:
+        return False
+
+
 async def current(request: Request, db=Depends(transaction)):
     try:
         sid = UUID(request.cookies.get("indexer", ""))
@@ -40,11 +63,7 @@ async def current(request: Request, db=Depends(transaction)):
         .join(t.principals)
         .where(t.sessions.c.id == sid, t.sessions.c.expires_at > func.now())
     )
-    if settings.auth_mode in ("local", "fixture") and (
-        settings.profile != "fixture"
-        or not request.client
-        or request.client.host not in ("127.0.0.1", "::1")
-    ):
+    if settings.auth_mode in ("local", "fixture") and not local_client(request):
         raise HTTPException(401)
     if settings.auth_mode == "local":
         statement = statement.where(t.principals.c.subject_ref == LOCAL_OWNER)

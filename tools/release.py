@@ -56,6 +56,7 @@ ROOT_FILES = {
     "BUILD.md",
     "README.md",
     "RUN.md",
+    "SECURITY.md",
     "start.cmd",
     "start.sh",
     "alembic.ini",

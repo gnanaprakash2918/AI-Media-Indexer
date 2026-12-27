@@ -1,15 +1,18 @@
 """Explicit, reviewer-owned evaluation examples. Ordinary feedback never saves queries."""
 
 import json
+from datetime import timedelta
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from cryptography.fernet import InvalidToken
-from fastapi import Depends, HTTPException, Response
+from fastapi import Depends, HTTPException, Query, Response
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from indexer.api.deps import latest_revision, library, read_access, read_db, scope, within
 from indexer.db import tables as t
+from indexer.db.session import settings
 from indexer.domain.types import Contract
 from indexer.policy.decide import decide_many
 from indexer.search.sources import snapshot
@@ -107,6 +110,24 @@ async def labels(actor=reviewer, db=read_db):
             and label.start_ms < label.end_ms <= row.duration_ms
         ]
     }
+
+
+@library.delete("/eval-queries")
+async def prune_labels(
+    older_than_days: Annotated[int, Query(ge=1, le=36500)],
+    confirm: Literal["delete_my_older_labels"],
+    actor=reviewer,
+    db=read_db,
+) -> dict[str, int]:
+    """Forget only this reviewer's expired examples, including hidden or unreadable ones."""
+    if settings.profile != "fixture" or settings.auth_mode != "local":
+        raise HTTPException(404)
+    result = await db.execute(
+        t.saved_queries.delete().where(
+            *private(actor), q.created_at < func.now() - timedelta(days=older_than_days)
+        )
+    )
+    return {"removed": result.rowcount}
 
 
 @library.delete("/eval-queries/{key}", status_code=204)
