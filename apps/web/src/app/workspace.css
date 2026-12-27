@@ -35,7 +35,7 @@
   border-right: 1px solid var(--line);
   color: var(--ink);
   padding: 0;
-  overflow: auto;
+  overflow: hidden;
   position: sticky;
   top: 0;
   height: 100dvh;
@@ -109,8 +109,9 @@ body:has(.side[open]) {
 .brand {
   gap: 10px;
   color: var(--ink);
+  font-family: var(--display);
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 790;
   letter-spacing: -0.035em;
   white-space: nowrap;
 }
@@ -157,16 +158,16 @@ body:has(.side[open]) {
 }
 .side nav {
   display: grid;
-  padding: 18px 14px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 20px 14px;
+  overflow-x: hidden;
   overflow-y: auto;
   gap: 4px;
   align-content: start;
   flex: 1;
 }
 .side strong {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+  font-size: 12px;
   font-weight: 650;
   color: var(--muted);
   padding: 4px 14px 6px;
@@ -183,7 +184,9 @@ body:has(.side[open]) {
   gap: 13px;
   font-size: 14px;
   line-height: 20px;
-  font-weight: 510;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--ink) 82%, var(--muted));
+  white-space: nowrap;
   padding: 10px 14px;
   min-height: 44px;
   border-radius: var(--r-control);
@@ -192,10 +195,8 @@ body:has(.side[open]) {
     color 120ms;
 }
 .side nav svg {
-  width: 19px;
-  height: 19px;
-  stroke-width: 1.8;
   color: var(--muted);
+  transition: color 120ms;
 }
 .side nav a:is(:hover, [aria-current]) svg {
   color: currentColor;
@@ -206,7 +207,11 @@ body:has(.side[open]) {
 }
 .side nav a[aria-current="page"] {
   color: var(--accent);
-  background: var(--soft);
+  background: linear-gradient(
+    100deg,
+    var(--soft),
+    color-mix(in srgb, var(--soft) 60%, transparent)
+  );
   font-weight: 650;
 }
 .side nav a[aria-current="page"]::before {
@@ -216,6 +221,34 @@ body:has(.side[open]) {
   height: 20px;
   border-inline-start: 3px solid currentColor;
   border-radius: 2px;
+  animation: nav-cue 240ms var(--ease-out);
+}
+.side nav a[aria-current="page"] svg {
+  animation: nav-settle 320ms var(--ease-out);
+}
+.appearance svg {
+  animation: switch-light 360ms var(--ease-out);
+}
+@keyframes nav-cue {
+  from {
+    transform: scaleY(0.12);
+  }
+  60% {
+    transform: scaleY(1.22);
+  }
+}
+@keyframes nav-settle {
+  from {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+}
+@keyframes switch-light {
+  from {
+    transform: rotate(-64deg) scale(0.7);
+  }
 }
 .health {
   color: var(--gold);
@@ -297,14 +330,33 @@ body:has(.side[open]) {
   font-size: 13px;
 }
 @media (min-width: 901px) {
-  .compact .side span,
-  .compact .side strong {
+  .desk {
+    transition: grid-template-columns 220ms var(--ease-out);
+  }
+  .side nav a span,
+  .side .brand span {
+    animation: nav-label 180ms var(--ease-out) 50ms backwards;
+  }
+  @keyframes nav-label {
+    from {
+      opacity: 0;
+      transform: translateX(-6px);
+    }
+  }
+  .compact .side span {
     display: none;
   }
-  .compact .rail-head,
-  .compact .side nav a {
-    justify-content: center;
+  .compact .side strong {
+    color: transparent;
+    overflow: hidden;
+    white-space: nowrap;
     padding-inline: 0;
+  }
+  .compact .side nav a {
+    padding-inline: 14px;
+  }
+  .compact .rail-head {
+    padding-inline: 24px;
   }
 }
 @media (max-width: 900px) {

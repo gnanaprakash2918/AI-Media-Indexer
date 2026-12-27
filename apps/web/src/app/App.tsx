@@ -14,6 +14,7 @@ import {
   useNavigationType,
 } from "react-router-dom";
 import { Frame } from "./Frame";
+import { StudioScene } from "./StudioScene";
 import { client, post, RequestError, type Session } from "../api/client";
 import { Workspace } from "./Workspace";
 import { HistoryScope } from "./ViewHistory";
@@ -165,20 +166,29 @@ export function App() {
       libraries={session?.memberships}
       signOut={mode === "oidc" && session ? logout : undefined}
     >
-      {error ? (
-        <p role="alert" className="row connection">
-          Unable to connect to Media Indexer.
-          <button onClick={refresh}>Retry</button>
-        </p>
+      {error || session === null ? (
+        <section className="signin panel">
+          <StudioScene />
+          {error ? (
+            <>
+              <h1>
+                <span role="alert">Unable to connect to Media Indexer.</span>
+              </h1>
+              <button className="primary" onClick={refresh}>
+                Retry
+              </button>
+            </>
+          ) : (
+            <>
+              <h1>Open your workspace</h1>
+              <a className="primary" href="/api/v1/auth/login">
+                Sign in with your organization
+              </a>
+            </>
+          )}
+        </section>
       ) : session === undefined ? (
         <p role="status">Opening workspace…</p>
-      ) : session === null ? (
-        <section className="signin panel">
-          <h1>Open your workspace</h1>
-          <a className="primary" href="/api/v1/auth/login">
-            Sign in with your organization
-          </a>
-        </section>
       ) : !defaultLibrary ? (
         <p>No library memberships</p>
       ) : library ? (
