@@ -16,6 +16,7 @@ from indexer.api.deps import (
     library,
     read_access,
     read_db,
+    request_engine,
     require,
     transaction,
     within,
@@ -231,12 +232,12 @@ class SearchStream:
 
     def __init__(self):
         self.start = time.monotonic()
-        # At most one notification per stage and one permitted preview.
-        # Leave room for the completion sentinel even if the reader stalls.
-        self.events: asyncio.Queue[str | None] = asyncio.Queue(maxsize=32)
+        # A concurrent publication can require a second pass. Reserve room
+        # for both pairs of previews, a restart and the completion sentinel.
+        self.events: asyncio.Queue[str | None] = asyncio.Queue(maxsize=64)
 
     def report(self, stage):
-        if self.events.qsize() < self.events.maxsize - 2:
+        if self.events.qsize() < self.events.maxsize - 6:
             elapsed = round((time.monotonic() - self.start) * 1000)
             self.events.put_nowait(packet("progress", {"stage": stage, "elapsed_ms": elapsed}))
 
@@ -299,6 +300,25 @@ async def compare_leaders(body, result, request, user, db, preview):
 
 
 async def collected(body, user, db, stream=None, request=None):
+    from . import agent
+
+    try:
+        return await collect_once(body, user, db, stream, request)
+    except agent.NewGeneration:
+        # Only a newer publication under unchanged policy can be retried.
+        # Never replay a cursor, a denied session, or a stale edit.
+        if request is None or body.cursor or body.offset or body.mode != "fast":
+            raise
+    if await request.is_disconnected():
+        raise HTTPException(499)
+    async with request_engine(request).begin() as fresh:
+        await agent.check_actor(fresh, request, user)
+        if stream is not None:
+            stream.report("restart")
+        return await collect_once(body, user, fresh, stream, request)
+
+
+async def collect_once(body, user, db, stream, request):
     nearby = Nearby()
     start = pages.offset(body)
     if start and body.offset:
@@ -324,8 +344,6 @@ async def collected(body, user, db, stream=None, request=None):
         if db.in_transaction():
             suggestions = await nearby.review(db, user)
         elif request is not None:
-            from indexer.api.deps import request_engine
-
             from .agent import renew
 
             async with request_engine(request).begin() as fresh:

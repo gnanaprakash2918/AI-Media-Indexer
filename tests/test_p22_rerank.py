@@ -144,6 +144,42 @@ def test_multimodal_document_protects_labels_and_keeps_channel_boundaries():
     assert "sound" not in context(hit)
 
 
+@pytest.mark.parametrize("scenario", ["stable", "again", "denied", "cancelled", "ordinary"])
+async def test_fresh_search_restarts_once_on_publication_only(monkeypatch, scenario):
+    from indexer.api.routes import agent
+
+    @asynccontextmanager
+    async def fresh():
+        yield "new connection"
+
+    user = {"epoch": 8}
+    request = AsyncMock()
+    request.is_disconnected.return_value = scenario == "cancelled"
+    engine = SimpleNamespace(begin=fresh)
+    monkeypatch.setattr(search, "request_engine", lambda req: engine)
+    authorize = AsyncMock(side_effect=HTTPException(403) if scenario == "denied" else None)
+    monkeypatch.setattr(agent, "check_actor", authorize)
+    first = HTTPException(409) if scenario == "ordinary" else agent.NewGeneration(409)
+    second = (
+        agent.NewGeneration(409) if scenario == "again" else {"snapshot": "current", "items": []}
+    )
+    lookup = AsyncMock(side_effect=[first, second])
+    monkeypatch.setattr(search, "_search", lookup)
+    stream = search.search_events(search.Search(query="blue"), user, AsyncMock(), request)
+    events = [event async for event in stream]
+    retried = scenario in {"stable", "again"}
+    assert lookup.await_count == (2 if retried else 1)
+    if retried:
+        authorize.assert_awaited_once_with("new connection", request, user)
+        assert lookup.await_args.args[2] == "new connection"
+        assert '"stage":"restart"' in events[0]
+    if scenario == "stable":
+        assert "event: result" in events[-1] and '"snapshot":"current"' in events[-1]
+    else:
+        expected = {"cancelled": 499, "denied": 403}.get(scenario, 409)
+        assert "event: error" in events[-1] and str(expected) in events[-1]
+
+
 @pytest.mark.parametrize("scenario", ["success", "timeout", "stale", "denied"])
 async def test_fast_stream_publishes_baseline_then_rechecks_before_final_order(
     monkeypatch, scenario
