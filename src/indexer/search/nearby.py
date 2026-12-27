@@ -2,12 +2,15 @@
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from math import ceil
+from heapq import nsmallest
+from statistics import quantiles
 
 from sqlalchemy import func, select
 
 from indexer.db import tables as t
 from indexer.db.scope import within
+from indexer.providers import clips
+from indexer.providers.prompts.scene_v1 import Intent
 from indexer.search import track_labels
 from indexer.search.track_queries import approved_pages, fragments, recordings
 
@@ -15,10 +18,9 @@ MAX_GAP_MS = 500
 MAX_CONTEXT_MS = 3000
 MAX_SEPARATE_MS = 2000
 REPEAT_MS = 1000
-EXIT_LOOKBACK_MS = 5000
 
 
-def exit_sequences(ticks, frames):
+def leading_sequences(ticks, frames):
     """Find sustained scene matches leading into a repeated face observation.
 
     Work backwards from each new appearance. A high score at an unrelated
@@ -33,7 +35,7 @@ def exit_sequences(ticks, frames):
         if ticks[i + 1] - anchor > REPEAT_MS or (i and anchor - previous <= REPEAT_MS):
             continue
         end = start = bisect_left(times, anchor)
-        lower = max(previous + 1, anchor - EXIT_LOOKBACK_MS)
+        lower = previous + 1
         right = anchor
         while start and times[start - 1] >= max(lower, right - REPEAT_MS):
             start -= 1
@@ -69,23 +71,79 @@ def separate(left, right, at, peaks):
     return before, after
 
 
+def strong_frames(frames):
+    """Keep the upper tail relative to this query and recording, including ties."""
+    positive = [(at, score) for at, score in frames if score > 0]
+    if len(positive) <= 5:
+        return positive
+    low, center, high = quantiles((s for _, s in positive), method="inclusive")
+    cutoff = center + (high - low)
+    return [(at, score) for at, score in positive if score >= cutoff]
+
+
+def scene_samples(times, peak, duration, budget):
+    """Map clip IDs to an ordered set of indexed frames. Always show the peak."""
+
+    def distance(window):
+        return abs(sum(window) - 2 * peak)
+
+    spans = nsmallest(budget, clips.windows(duration), key=distance)
+    if not spans or peak not in times:
+        return []
+    samples: list[tuple[int, int, int]] = []
+    for span in sorted(spans):
+        start, end = span
+        candidates = times[bisect_left(times, start) : bisect_left(times, end)]
+        if not candidates:
+            continue
+        at = peak if span == spans[0] else min(candidates, key=lambda t: abs(sum(span) - 2 * t))
+        if samples and at <= samples[-1][2]:
+            if at != peak:
+                continue
+            samples.pop()
+        samples.append((start, end, at))
+    groups = []
+    for start, end, at in samples:
+        rows = times[bisect_left(times, start) : bisect_left(times, end)]
+        ticks = sorted({rows[len(rows) // 4], at, rows[3 * len(rows) // 4]})
+        groups.append((start, end, ticks))
+    return groups
+
+
 class Nearby:
-    def __init__(self):
+    def __init__(self, decision=None, model=None, subject=None, *, planned=False):
+        self.planned = planned
+        self.subject = subject
+        self.decision = decision
+        self.kind = decision.kind if decision else None
+        self.model = model
+        self.description = ""
         self.frames: dict = {}
+        self.times: dict = {}
         self.names: tuple[str, ...] = ()
         self.generation = None
 
-    def capture(self, generation, person, events, sources):
+    @property
+    def routing(self):
+        """Keep a failed natural-language plan neutral on every retrieval pass."""
+        if self.planned and self.decision is None:
+            return Intent(kind="other")
+        return self.decision
+
+    def __call__(self, generation, person, events, sources):
         """Reuse original frame scores before truncation. Never score a rewritten prompt here."""
         self.frames.clear()
+        self.times.clear()
         self.generation = generation
+        self.description = ("two people " if person.pair else "a person ") + person.visual
         self.names = tuple(name.lower() for name in person.pair or (person.label,))
         shared: dict = defaultdict(set)
         if person.pair:
             for event in events:
                 shared[event["video_id"]].update(event["observed"])
         for video, _, _, _, frames, _ in sources:
-            leaders = frames[: max(5, ceil(len(frames) / 10))]
+            self.times[video] = sorted(at for at, _ in frames)
+            leaders = strong_frames(frames)
             if not person.pair:
                 strong = [(at, score) for at, score in leaders if score > 0]
                 if len(strong) >= 3:
@@ -154,7 +212,7 @@ class Nearby:
                 if len(self.names) == 1:
                     key = source.id, self.names[0]
                     measured = ticks(samples[key])
-                    for start, at, score, anchor in exit_sequences(measured, frames):
+                    for start, at, score, anchor in leading_sequences(measured, frames):
                         if 0 <= start < at < anchor < source.duration_ms:
                             found.append(
                                 {
@@ -205,8 +263,8 @@ class Nearby:
                             found.append(
                                 dict(
                                     hit,
-                                    start_ms=max(0, before - 1000),
-                                    end_ms=min(source.duration_ms, after + 2000),
+                                    start_ms=max(0, before - REPEAT_MS),
+                                    end_ms=min(source.duration_ms, after + MAX_SEPARATE_MS),
                                     observations=[
                                         {"label": one, "at": before},
                                         {"label": two, "at": after},

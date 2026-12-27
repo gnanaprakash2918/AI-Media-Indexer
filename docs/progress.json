@@ -655,7 +655,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 50.281
+          "seconds": 74.0
         },
         {
           "command": [
@@ -665,7 +665,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.062
+          "seconds": 1.109
         }
       ],
       "blocked_by": [
@@ -684,9 +684,9 @@
         "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency.",
         "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording.",
         "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification.",
-        "The exit heuristic needs independent labeled examples covering cuts, brief and occluded exits, sparse sampling and false positives. Single-subject motion verification depends on the detection cadence and has no general accuracy qualification."
+        "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy."
       ],
-      "revision_or_diff_id": "a1f8089d4efa23c3bd0755bffa3472611d66d5aa8e8436ea32aba151ed9a1492",
+      "revision_or_diff_id": "052a5e099bf9e3bf3e6c072cf94eba59046134246e228f25abe366f0c2f152ae",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

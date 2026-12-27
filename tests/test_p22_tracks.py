@@ -55,6 +55,116 @@ def test_named_subject_and_roles(query, label, roles, topic, visual):
     assert (plan.label, plan.required, plan.topic, plan.visual) == (label, roles, topic, visual)
 
 
+@pytest.mark.parametrize(
+    "predicate",
+    [
+        "entering a room",
+        "picking up a book",
+        "picked up a book",
+        "danced",
+        "hugging a friend",
+        "opens the door",
+        "walking into the house",
+        "pouring tea",
+        "unfurls a crimson banner",
+        "pirouette",
+    ],
+)
+async def test_action_vocabulary_is_open(predicate, search_catalog, named_tracks):
+    from indexer.api.routes.similar import reviewed_mentions
+    from indexer.providers.prompts.scene_v1 import Intent
+
+    db, user, _, _, videos, _ = search_catalog
+    masked = await reviewed_mentions(db, user, "Alex " + predicate, (videos[1],))
+    assert masked.text == "PERSON_1 " + predicate
+    subject = masked.subject(Intent(kind="motion", visual=predicate).checked(masked.text))
+    assert subject.resolved_face and subject.visual == predicate
+
+
+async def test_action_participants_are_resolved_in_scope(search_catalog, named_tracks):
+    from indexer.api.routes.similar import reviewed_mentions
+    from indexer.providers.prompts.scene_v1 import Intent
+
+    db, user, _, _, videos, _ = search_catalog
+    await named_tracks(1, "face", "Sam Patel", 800, 1400)
+    masked = await reviewed_mentions(db, user, "Alex hugging Sam", (videos[1],))
+    assert masked.text == "PERSON_1 hugging PERSON_2"
+    sub = masked.subject(Intent(kind="motion", visual="hugging"))
+    assert sub.pair == ("alex rivera", "sam patel") and sub.visual == "hugging"
+    ordinary = await reviewed_mentions(db, user, "Alex hugging a friend", (videos[1],))
+    assert ordinary.names == ("alex rivera",) and ordinary.text == "PERSON_1 hugging a friend"
+
+
+@pytest.mark.parametrize("review", [False, True])
+async def test_action_peaks_use_the_actual_face_clock_before_suppression(
+    search_catalog, named_tracks, monkeypatch, review
+):
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy import select
+
+    from indexer.api.routes import similar
+
+    db, user, scope, _, videos, revisions = search_catalog
+    track = await named_tracks(1, "face", "River Park", 400, 3800)
+    fragment_id = await db.scalar(select(t.fragments.c.id).where(t.fragments.c.track_id == track))
+    await db.execute(
+        t.detections.insert(),
+        [
+            dict(
+                **scope,
+                id=uuid4(),
+                fragment_id=fragment_id,
+                pts=ms * 90,
+                box={"tb": [1, 90000], "xyxy": [0.1, 0.2, 0.3, 0.4]},
+                score=0.9,
+                status="observed",
+                **{"class": "face"},
+            )
+            for ms in [600, 2400, 2600, 2900]
+        ],
+    )
+    # All four samples fall in the same suppression window. The strongest
+    # sample is interpolated, and the runner-up cannot support motion.
+    frames = [(600, 0.94), (800, 0.97), (2600, 0.91), (2900, 0.84)]
+    monkeypatch.setattr(similar, "enabled", lambda *a: True)
+    monkeypatch.setattr(similar, "question_vector", AsyncMock(return_value="scene"))
+    monkeypatch.setattr(similar, "visual_batch", AsyncMock(return_value={revisions[1]: frames}))
+    query = "River dancing"
+    sub = await similar.reviewed_subject(db, user, query, (videos[1],))
+    result = await similar.multimodal(
+        similar.Related(query=query),
+        user,
+        db,
+        subject=sub,
+        video_ids=(videos[1],),
+        limit=1,
+        for_review=review,
+        use_reranker=False,
+    )
+    hit = result["items"][0]
+    assert hit["matches"]["frame"]["at"] == (2600 if review else 600)
+    assert hit["matches"]["frame"]["score"] == (0.91 if review else 0.94)
+
+
+def test_scene_playback_uses_only_model_selected_clip_ids():
+    from indexer.providers.prompts.scene_v1 import Check
+    from indexer.search.nearby import scene_samples
+
+    times = [100, 3200, 3550, 4100, 4400, 4900, 5400, 6300, 8600]
+    windows = scene_samples(times, 4400, 9800, 3)
+    assert all(start <= tick < end for start, end, ticks in windows for tick in ticks)
+    assert any(4400 in ticks for _, _, ticks in windows)
+    assert not scene_samples(times, 3500, 9800, 3)
+    assert Check(observation="motion", supported=True, first=2, last=3).span(windows, 4400) == (
+        2000,
+        8000,
+    )
+    for first, last in [(1, 4), (3, 2), (1, 1)]:
+        with pytest.raises(ValueError):
+            Check(observation="motion", supported=True, first=first, last=last).span(windows, 4400)
+
+
 def test_two_visual_subjects_keep_the_action_separate():
     from indexer.search.people import parse
 
@@ -515,15 +625,15 @@ async def test_reviewed_labels_bound_unfamiliar_predicates_in_scope(search_catal
 
 
 def test_exit_requires_sustained_visual_support_before_a_new_appearance():
-    from indexer.search.nearby import exit_sequences
+    from indexer.search.nearby import leading_sequences
 
     frames = [(600, 0.99), (5300, 0.73), (6000, 0.64), (4900, 0.95), (7100, 0.99)]
-    assert list(exit_sequences([6400, 6600], frames)) == [(4900, 5300, 0.73, 6400)]
-    assert not list(exit_sequences([6400], frames))
-    assert not list(exit_sequences([6400, 7700], frames))
-    assert not list(exit_sequences([4900, 6400, 6600], frames))
-    assert not list(exit_sequences([7100, 7300], frames))
-    assert not list(exit_sequences([6400, 6600], [(1000, 0.9), (1500, 0.8), (1800, 0.7)]))
+    assert list(leading_sequences([6400, 6600], frames)) == [(4900, 5300, 0.73, 6400)]
+    assert not list(leading_sequences([6400], frames))
+    assert not list(leading_sequences([6400, 7700], frames))
+    assert not list(leading_sequences([4900, 6400, 6600], frames))
+    assert not list(leading_sequences([7100, 7300], frames))
+    assert not list(leading_sequences([6400, 6600], [(1000, 0.9), (1500, 0.8), (1800, 0.7)]))
 
 
 async def test_single_action_name_requires_unique_reviewed_label_in_scope(
@@ -619,7 +729,9 @@ async def test_named_exit_recovers_lead_in_without_claiming_face_overlap(
     else:
         assert not result["agent"]["answer"]
         assert result["agent"]["items"][0]["frame_ms"] == 3400
-    assert not (await run("Alex Rivera walking next to the bus")).get("nearby")
+    # The fixture gives both queries exactly the same vector scores. Changing
+    # the verb alone cannot enable a special recovery path.
+    assert (await run("Alex Rivera walking next to the bus"))["nearby"] == [hint]
     assert not (await run(language="fr")).get("nearby")
     frames.remove((1900, 0.93))
     assert not (await run()).get("nearby")

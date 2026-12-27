@@ -258,6 +258,16 @@
               }
             ]
           },
+          "best_scene": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SceneMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "citations": {
             "items": {
               "$ref": "#/components/schemas/CaptionCitation"
@@ -278,6 +288,23 @@
           "epoch": {
             "title": "Epoch",
             "type": "string"
+          },
+          "interpretation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "motion",
+                  "appearance",
+                  "other",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretation"
           },
           "items": {
             "items": {
@@ -1747,6 +1774,25 @@
         "title": "Label",
         "type": "object"
       },
+      "LabelObservation": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "at"
+        ],
+        "title": "LabelObservation",
+        "type": "object"
+      },
       "Library": {
         "properties": {
           "actions": {
@@ -1867,6 +1913,16 @@
               }
             ]
           },
+          "best_scene": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SceneMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "citations": {
             "items": {
               "$ref": "#/components/schemas/CaptionCitation"
@@ -1887,6 +1943,23 @@
           "epoch": {
             "title": "Epoch",
             "type": "string"
+          },
+          "interpretation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "motion",
+                  "appearance",
+                  "other",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretation"
           },
           "items": {
             "items": {
@@ -2075,6 +2148,16 @@
               }
             ]
           },
+          "best_scene": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SceneMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "citations": {
             "items": {
               "$ref": "#/components/schemas/CaptionCitation"
@@ -2095,6 +2178,23 @@
           "epoch": {
             "title": "Epoch",
             "type": "string"
+          },
+          "interpretation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "motion",
+                  "appearance",
+                  "other",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretation"
           },
           "items": {
             "items": {
@@ -3255,6 +3355,56 @@
         "title": "Samples",
         "type": "object"
       },
+      "SceneMatch": {
+        "additionalProperties": false,
+        "description": "A checked visual action. The label observations are separate evidence.",
+        "properties": {
+          "action_supported": {
+            "const": true,
+            "title": "Action Supported",
+            "type": "boolean"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "frame_ms": {
+            "title": "Frame Ms",
+            "type": "integer"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/LabelObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "title",
+          "start_ms",
+          "end_ms",
+          "frame_ms",
+          "action_supported",
+          "observations"
+        ],
+        "title": "SceneMatch",
+        "type": "object"
+      },
       "Search": {
         "additionalProperties": false,
         "properties": {
@@ -3821,6 +3971,16 @@
               }
             ]
           },
+          "best_scene": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SceneMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "citations": {
             "items": {
               "$ref": "#/components/schemas/CaptionCitation"
@@ -3841,6 +4001,23 @@
           "epoch": {
             "title": "Epoch",
             "type": "string"
+          },
+          "interpretation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "motion",
+                  "appearance",
+                  "other",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretation"
           },
           "items": {
             "items": {

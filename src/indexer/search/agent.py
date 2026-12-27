@@ -7,9 +7,9 @@ from typing import Literal, cast
 from indexer.domain.types import Contract
 from indexer.providers.prompts import action_v1, answer_v2
 from indexer.providers.prompts import rag_v1 as tasks
+from indexer.providers.prompts.scene_v1 import Intent
 from indexer.search import explain
 from indexer.search.evidence import WORD, eligible, normalized
-from indexer.search.intent import VISUAL, media_intent
 from indexer.search.parse import parse_subtitles
 from indexer.search.people import Person
 
@@ -276,6 +276,18 @@ class Plan(Contract):
         return self.tool in ("hybrid", "visual", "caption")
 
 
+def interpreted_plan(question: str, decision: Intent | None):
+    if (
+        decision
+        and decision.kind in ("motion", "appearance")
+        and not (decision.sound or decision.speech or decision.screen)
+    ):
+        return Plan(tool="visual", query=decision.visual or question)
+    if decision and decision.speech and not (decision.visual or decision.screen or decision.sound):
+        return Plan(tool="caption", query=decision.speech)
+    return Plan(tool="hybrid", query=question)
+
+
 def plan(question: str, scope: Scope, is_track=False):
     text = question.strip()
     clarify = Plan(tool="clarify", query=text)
@@ -328,14 +340,7 @@ def plan(question: str, scope: Scope, is_track=False):
         return Plan(tool="caption", query=lookup.text) if len(lookup.text) <= 160 else clarify
     # Keep simultaneous visual conditions together through verification.
     # A still image cannot prove a sound, a speaker or temporal ordering.
-    if len(text) <= 420 and (
-        scope == "visual"
-        or (
-            scope == "all"
-            and media_intent(text).focus == VISUAL
-            and not re.match(r"^(?:where|when|what time|what date|how much)\b", text, re.IGNORECASE)
-        )
-    ):
+    if len(text) <= 420 and scope == "visual":
         # Use the same full scene description as Fast. Removing articles and
         # prepositions can change both the visual embedding and the request.
         return Plan(tool="visual", query=text)
@@ -345,17 +350,6 @@ def plan(question: str, scope: Scope, is_track=False):
     focused = subject if 0 < len(subject) <= 160 else text
     if len(focused) > 160:
         return clarify
-    if scope == "all":
-        if re.search(
-            r"\b(what colou?r|screen|visible|looks? like|wearing|see in|shown on screen)\b",
-            text,
-            re.IGNORECASE,
-        ):
-            scope = "visual"
-        elif re.search(
-            r"\b(spoken|subtitles?|transcript|say|said|mention(?:ed)?)\b", text, re.IGNORECASE
-        ):
-            scope = "transcript"
     tool = {"all": "hybrid", "visual": "visual", "transcript": "caption"}[scope]
     return Plan(tool=cast(Literal["hybrid", "visual", "caption"], tool), query=focused)
 

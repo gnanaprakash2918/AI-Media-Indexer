@@ -55,6 +55,14 @@ class Grounder:
         if self.disconnected and await self.disconnected():
             raise ConnectionAbortedError("Client disconnected")
 
+    async def classify(self, scene: str, *, named=False):
+        from indexer.providers.prompts import scene_v1
+        from indexer.search.agent import packet
+
+        task = scene_v1.PARTICIPANTS if named else scene_v1.CLASSIFY
+        result = await self.predict(task, packet(request=scene), [], 160)
+        return scene_v1.Intent.model_validate_json(result).checked(scene)
+
     @tracked
     async def predict(self, system, prompt, evidence, limit=112):
         await self._check_client()

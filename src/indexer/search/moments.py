@@ -253,19 +253,33 @@ def add_signal(matches, event):
         }
 
 
-def named_peaks(frames, observed, start, end, edges=()):
-    """Restrict to measured joint samples for pairs before suppressing neighbors."""
-    eligible = (row for row in frames if observed is None or row[0] in observed)
-    peaks = sorted(
-        distinct_frames(sorted(eligible, key=lambda row: -row[1]), spacing=3000, edges=edges)
+def named_peaks(frames, observed, start, end, edges=(), *, review_motion=False):
+    """Give a checkable peak priority over an isolated frame in its own window."""
+    eligible = [row for row in frames if observed is None or row[0] in observed]
+    ready = set()
+    if review_motion and observed:
+        times = sorted(t for t in observed if start <= t < end)
+        for at, value in eligible:
+            left, right = bisect_left(times, at - 1200), bisect_right(times, at + 1200)
+            if value > 0 and right - left >= 3:
+                ready.add(at)
+    # distinct_frames expects positive scores first, including across tiers.
+    ranked = sorted(
+        (row for row in eligible if row[1] > 0),
+        key=lambda row: (row[0] not in ready, -row[1]),
     )
+    peaks = sorted(distinct_frames(ranked, spacing=3000, edges=edges))
     for i, (at, value) in enumerate(peaks):
         left = (peaks[i - 1][0] + at + 1) // 2 if i else start
         right = (at + peaks[i + 1][0] + 1) // 2 if i + 1 < len(peaks) else end
-        yield left, right, at, value
+        if at in ready:
+            # Neighbor suppression partitions the result list, not the face
+            # observations. Preserve context without extending past the track.
+            left, right = max(start, at - 1200), min(end, at + 1201)
+        yield left, right, at, value, at in ready
 
 
-def named_moments(person, events, frames, cues, texts, edges=()):
+def named_moments(person, events, frames, cues, texts, edges=(), *, review_motion=False):
     ordered = sorted(frames)
     times = [at for at, _ in ordered]
     dense = {key: value for _, value, key in texts}
@@ -303,9 +317,13 @@ def named_moments(person, events, frames, cues, texts, edges=()):
             # label or word matches should not become a vote for the earliest.
             for kind in (people.ROLES | {"keyword"}).intersection(matches):
                 matches[kind]["weight"] = 0.0
-            for a, b, tick, score in named_peaks(ordered[left:right], observed, start, end, edges):
+            for a, b, tick, score, ready in named_peaks(
+                ordered[left:right], observed, start, end, edges, review_motion=review_motion
+            ):
                 signals = {key: dict(value) for key, value in matches.items()}
                 signals["frame"] = {"at": tick, "score": score}
+                if review_motion and ready:
+                    signals["frame"]["_reviewable"] = True
                 if faces:
                     signals["face"].update(at=tick, end_ms=b)
                 else:
@@ -336,6 +354,7 @@ def combine(
     weights=None,
     person=None,
     divisions=None,
+    review_motion=False,
 ):
     groups: dict[str, dict] = {}
     ranks: dict[str, list] = defaultdict(list)
@@ -356,7 +375,9 @@ def combine(
             if hit.get("language"):
                 languages[str(hit.get("id", hit["start_ms"]))] = hit["language"]
         if person:
-            rows = named_moments(person, tracks[video], frames, cues, texts, edges)
+            rows = named_moments(
+                person, tracks[video], frames, cues, texts, edges, review_motion=review_motion
+            )
         else:
             base = moments(
                 cues,

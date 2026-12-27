@@ -12,8 +12,10 @@ from pydantic import ValidationError
 
 from indexer.api.routes import agent
 from indexer.providers.prompts import answer_v2, rag_v1
+from indexer.providers.prompts.scene_v1 import Intent
 from indexer.search import explain
-from indexer.search.agent import evaluate, plan, revise, shortlist
+from indexer.search.agent import evaluate, interpreted_plan, plan, revise, shortlist
+from indexer.search.nearby import Nearby
 
 
 def scripted(*answers):
@@ -21,6 +23,225 @@ def scripted(*answers):
 
 
 LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
+
+
+async def test_model_classifies_unseen_actions_without_assigning_times(monkeypatch):
+    from indexer.providers.grounding import Grounder
+    from indexer.providers.prompts.scene_v1 import CLASSIFY
+    from indexer.search.agent import packet
+
+    scene = "unspooling a ribbon"
+    model = Grounder()
+    predict = AsyncMock(side_effect=['{"kind":"motion"}', '{"kind":"motion","at":100}'])
+    monkeypatch.setattr(model, "predict", predict)
+    assert (await model.classify(scene)).kind == "motion"
+    predict.assert_awaited_once_with(CLASSIFY, packet(request=scene), [], 160)
+    with pytest.raises(ValidationError):
+        await model.classify(scene)
+
+
+def test_model_phrases_are_verbatim_and_clip_numbers_are_bounded():
+    from indexer.providers.prompts.scene_v1 import Check
+    from indexer.search.intent import media_intent
+
+    query = "unfurling a ribbon"
+    assert not media_intent(query).focus
+    assert interpreted_plan(query, None).query == query
+    with pytest.raises(ValueError):
+        Intent(kind="motion", visual="someone jogging").checked(query)
+    verdict = Check.model_validate_json(
+        '{"supported":true,"observation":"motion","first":"1","last":"2"}'
+    )
+    assert verdict.span([(10, 30), (20, 40)], 25) == (10, 40)
+    with pytest.raises(ValueError):
+        verdict.span([(10, 30)], 25)
+    with pytest.raises(ValidationError):
+        Check(observation="motion", supported=True, first=True, last=2)
+
+
+@pytest.mark.parametrize("available", [True, False])
+async def test_search_does_not_guess_when_interpretation_fails(monkeypatch, harness, available):
+    from indexer.api.routes import search, similar
+    from indexer.search.people import Mentions
+
+    query = "a bronze bird unfolding its wings"
+    monkeypatch.setattr(search, "enabled", lambda: True)
+    monkeypatch.setattr(search, "snapshot", AsyncMock(return_value=uuid4()))
+    monkeypatch.setattr(search, "request_engine", lambda _: agent.engine)
+    monkeypatch.setattr(agent.grounding, "available", lambda: available)
+    monkeypatch.setattr(similar, "reviewed_mentions", AsyncMock(return_value=Mentions(query, ())))
+    model = scripted()
+    model.classify = AsyncMock(side_effect=ValueError("invalid output"))
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    ranked = AsyncMock(return_value={"state": "complete"})
+    monkeypatch.setattr(search, "collect_ranked", ranked)
+    result = await search.collect_once(
+        search.Search(query=query),
+        {},
+        harness,
+        None,
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+    assert result == {"state": "partial", "interpretation": "unavailable"}
+    body, *_, context = ranked.await_args.args
+    assert body.query == query and context.planned and context.decision is None
+    assert not context.kind and not context.subject
+    assert model.classify.await_count == int(available)
+
+
+@pytest.mark.parametrize("mode", ["fast", "accurate"])
+@pytest.mark.parametrize("supported", [True, False])
+async def test_model_checked_scene_leads_without_promoting_identity(
+    monkeypatch, harness, mode, supported
+):
+    from indexer.api.routes import search, similar
+    from indexer.policy import tracks
+    from indexer.providers.prompts.scene_v1 import CHECK
+    from indexer.search.people import Mentions
+
+    video, generation = uuid4(), uuid4()
+    model = scripted(
+        '{"observation":"a ribbon unrolls","first":2,"last":3,"supported":'
+        + str(supported).lower()
+        + "}"
+    )
+    model.classify = AsyncMock(return_value=Intent(kind="motion", visual="unspooling a ribbon"))
+    monkeypatch.setattr(search, "enabled", lambda: True)
+    monkeypatch.setattr(search, "snapshot", AsyncMock(return_value=generation))
+    monkeypatch.setattr(search, "request_engine", lambda _: agent.engine)
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    mentions = Mentions("PERSON_1 and PERSON_2 unspooling a ribbon", ("Lee", "Bo"))
+    subject = mentions.subject(model.classify.return_value)
+    monkeypatch.setattr(similar, "reviewed_mentions", AsyncMock(return_value=mentions))
+    monkeypatch.setattr(
+        similar,
+        "reviewed",
+        AsyncMock(return_value=SimpleNamespace(revision_id=uuid4(), duration_ms=9000)),
+    )
+    monkeypatch.setattr(tracks, "permitted", AsyncMock(return_value=True))
+    monkeypatch.setattr(agent, "frame_image", lambda source, ms: str(ms))
+    hit = {
+        "video_id": video,
+        "title": "Workshop",
+        "start_ms": 4000,
+        "frame_ms": 5123,
+        "end_ms": 6500,
+        "observations": [{"label": "Lee", "at": 4500}, {"label": "Bo", "at": 5700}],
+        "score": 0.7,
+    }
+
+    async def review(self, db, user):
+        return [dict(hit)]
+
+    monkeypatch.setattr(Nearby, "review", review)
+    harness.in_transaction = lambda: False
+
+    async def retrieve(body, user, db, stream, request, capture):
+        assert capture.kind == "motion"
+        capture(
+            generation,
+            subject,
+            [{"video_id": video, "observed": {1000}}],
+            [
+                (
+                    video,
+                    "Workshop",
+                    7000,
+                    [],
+                    [(5123, 0.7), (1000, 0.15), (3100, 0.2), (6600, 0.3), (8100, 0.4)],
+                    [],
+                )
+            ],
+        )
+        return {
+            "kind": "agent",
+            "agent": {"items": [], "answer": None},
+            "state": "partial",
+            "items": [],
+        }
+
+    monkeypatch.setattr(search, "_search", retrieve)
+    result = await search.collect_once(
+        search.Search(query="Lee and Bo unspooling a ribbon", mode=mode),
+        {},
+        harness,
+        None,
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+    model.classify.assert_awaited_once_with(mentions.text, named=True)
+    system, prompt, images, _ = model.predict.await_args.args
+    assert system == CHECK and "Lee" not in prompt and "Bo" not in prompt
+    assert sorted({p["id"] for p in images}) == [1, 2, 3]
+    assert "5123" in [p["image"] for p in images]
+    assert not result["agent"]["answer"]
+    assert ("best_scene" in result) == supported
+    if supported:
+        assert (result["best_scene"]["start_ms"], result["best_scene"]["end_ms"]) == (4000, 9000)
+        assert result["best_scene"]["frame_ms"] == 5123 and "score" not in result["best_scene"]
+    assert not result.get("nearby")
+    assert agent.renew.await_count >= 3
+
+
+async def test_named_motion_checks_more_original_clips_on_rejection(monkeypatch, harness):
+    from indexer.api.routes import search, similar
+
+    video = uuid4()
+    monkeypatch.setattr(similar, "face_names", AsyncMock(return_value={"river": {"river park"}}))
+    items = [
+        {
+            "video_id": video,
+            "title": "Motion",
+            "start_ms": 1000 * i,
+            "end_ms": 1000 * i + 900,
+            "matches": {
+                "face": {"fragment_id": uuid4(), "text": "River Park", "weight": 0},
+                "frame": {"at": 1000 * i + 400, "score": 0.9 - 0.01 * i},
+            },
+            "explanation": explain.direct("face_scene"),
+        }
+        for i in range(6)
+    ]
+    retrieval = AsyncMock(return_value={"items": items, "missing": []})
+    monkeypatch.setattr(agent, "multimodal", retrieval)
+    monkeypatch.setattr(agent.settings, "visual_review_budget", 2)
+    agent.hydrate.return_value = {video: "source"}
+    harness.execute = AsyncMock(
+        return_value=[
+            (
+                item["matches"]["face"]["fragment_id"],
+                item["start_ms"] + ms,
+                {"tb": [1, 1000], "xyxy": [0.1, 0.2, 0.3, 0.4]},
+            )
+            for item in items
+            for ms in [100, 400, 700]
+        ]
+    )
+    monkeypatch.setattr(agent, "frame_image", lambda _, ms, box: str(ms))
+    model = scripted(
+        '{"match":false,"description":""}',
+        '{"match":false,"description":""}',
+        '{"match":true,"description":"The person is dancing."}',
+        '{"supported":true}',
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
+    response = await search.collected(
+        search.Search(query="River dancing", mode="accurate", limit=1),
+        {"epoch": 1, "tenant_id": uuid4(), "library_id": uuid4()},
+        harness,
+        None,
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+    result = response["agent"]
+    assert result["answer"] and result["items"][0]["frame_ms"] == 2400
+    assert result["items"][0]["explanation"]["reason"] == "verified_motion"
+    assert retrieval.await_count == 1
+    assert [c.args[2][1]["image"] for c in model.predict.await_args_list] == [
+        "400",
+        "1400",
+        "2400",
+        "2400",
+    ]
+    assert all("river" not in c.args[1].lower() for c in model.predict.await_args_list)
 
 
 async def test_accurate_sound_keeps_indexed_audio_when_fused_with_a_caption(monkeypatch, harness):
@@ -54,6 +275,7 @@ async def test_accurate_sound_keeps_indexed_audio_when_fused_with_a_caption(monk
             harness,
             lambda _: None,
             None,
+            capture=Nearby(Intent(kind="other", sound="applause"), planned=True),
         )
     )["agent"]
     assert ranking.await_args.kwargs["channels"] == ()
@@ -149,6 +371,7 @@ async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
             harness,
             lambda _: None,
             None,
+            capture=Nearby(Intent(kind="motion"), planned=True),
         )
     )["agent"]
     assert model.predict.await_args_list[0].args[2][1]["image"] == "16000"
@@ -221,6 +444,7 @@ async def test_accurate_visual_uses_each_verdict_and_preserves_completed_checks(
             harness,
             lambda _: None,
             None,
+            capture=Nearby(Intent(kind="motion" if motion else "appearance"), planned=True),
         )
     )["agent"]
     verified = result["items"]
@@ -287,6 +511,7 @@ async def test_accurate_retry_keeps_distinct_confirmed_events_and_rechecks_new_t
             harness,
             lambda _: None,
             None,
+            capture=Nearby(Intent(kind="appearance"), planned=True),
         )
     )["agent"]
     assert [h["frame_ms"] for h in result["items"]] == [1000, 4000]
@@ -326,9 +551,11 @@ async def test_accurate_walking_checks_motion_and_retains_original_candidates(
             }
         ], set()
 
-    async def original(search, user, db, lookup, subject, progress, *, for_review):
+    async def original(search, user, db, lookup, subject, progress, *, for_review, capture):
         assert not search.rerank and for_review and not search.filters.channels
-        hits, _ = await retrieve(db, user, search, plan(search.query, "all"), search.query, None)
+        hits, _ = await retrieve(
+            db, user, search, interpreted_plan(search.query, capture.decision), search.query, None
+        )
         return {"retrieval": {"visual": {"items": hits}, "items": [], "missing": []}}
 
     monkeypatch.setattr(agent, "media_matches", original)
@@ -351,6 +578,7 @@ async def test_accurate_walking_checks_motion_and_retains_original_candidates(
             harness,
             lambda _: None,
             None,
+            capture=Nearby(Intent(kind="motion"), planned=True),
         )
     )["agent"]
     assert calls[0] == ("visual", query)
@@ -383,6 +611,9 @@ def test_motion_images_use_real_presentation_times_and_require_the_anchor(monkey
         assert len(agent.motion_images(media, tick)) == 3
     assert not agent.motion_images(media, 4001)
     assert len(agent.motion_images(media, 4000, (4000, 4600))) == 3
+    # A short edited shot can still contain a complete ordered observation.
+    assert len(agent.motion_images(media, 4000, (4000, 4320))) == 3
+    assert len(agent.motion_images(media, 4120, (4000, 4320))) == 3
     assert not agent.motion_images(media, 4000, (3900, 4050))
     assert not agent.motion_images(media, 4000, (0, 4000))
 
@@ -504,7 +735,7 @@ async def test_long_visual_queries_batch_the_tail_and_keep_the_original_constrai
     assert len(queries) == 2 and " ".join(queries) == details
     assert np.allclose(vector, [0.5, 0.5])
     query = "a woman holding a basket while walking past a bakery"
-    assert plan(query, "all").scene(query) == query.removeprefix("a ")
+    assert interpreted_plan(query, Intent(kind="motion", visual=query)).query == query
     assert plan("holding a basket after walking past a bakery", "all").tool == "clarify"
 
 
@@ -698,7 +929,7 @@ def test_source_diversity_never_collapses_other_media_or_modes():
 def harness(monkeypatch):
     @asynccontextmanager
     async def connection():
-        yield object()
+        yield db
 
     db = SimpleNamespace(commit=AsyncMock())
     monkeypatch.setattr(agent, "engine", SimpleNamespace(begin=connection))
@@ -724,7 +955,12 @@ def test_extracted_intent_weights_apply_to_every_shortlist_vote():
         "explanation": explain.direct("terms"),
     }
     for query, expected in (("performing a dance", "frame"), ("talking about a dance", "subtitle")):
-        intent = media_intent(query)
+        intent = media_intent(
+            query,
+            Intent(kind="motion")
+            if expected == "frame"
+            else Intent(kind="other", speech="a dance"),
+        )
         hits = shortlist(
             [[], [text], [frame]],
             origins=("combined", "terms", "frames"),
@@ -736,8 +972,19 @@ def test_extracted_intent_weights_apply_to_every_shortlist_vote():
             assert info["score"] == pytest.approx(
                 sum(v.get("weight", 1) / (60 + v["rank"]) for v in info["votes"])
             )
-    assert media_intent("performing a dance while discussing trains").speech == "trains"
-    assert media_intent("sign reads EXIT").retrieval_weights()["terms"] < 1
+    assert (
+        media_intent(
+            "performing a dance while discussing trains",
+            Intent(kind="motion", visual="performing a dance", speech="trains"),
+        ).speech
+        == "trains"
+    )
+    assert (
+        media_intent("sign reads EXIT", Intent(kind="other", screen="EXIT")).retrieval_weights()[
+            "terms"
+        ]
+        < 1
+    )
 
 
 async def test_accurate_can_check_later_matches_in_one_scoped_read(monkeypatch):

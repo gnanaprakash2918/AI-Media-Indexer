@@ -1674,11 +1674,14 @@ export interface components {
         AgentSearchResult: {
             agent: components["schemas"]["AgentResult"];
             answer: components["schemas"]["ExtractAnswer"] | null;
+            best_scene?: components["schemas"]["SceneMatch"] | null;
             /** Citations */
             citations: components["schemas"]["CaptionCitation"][];
             coverage?: components["schemas"]["SearchCoverage"] | null;
             /** Epoch */
             epoch: string;
+            /** Interpretation */
+            interpretation?: ("motion" | "appearance" | "other" | "unavailable") | null;
             /** Items */
             items: components["schemas"]["CaptionHit"][];
             /**
@@ -2232,6 +2235,13 @@ export interface components {
              */
             video_id: string;
         };
+        /** LabelObservation */
+        LabelObservation: {
+            /** At */
+            at: number;
+            /** Label */
+            label: string;
+        };
         /** Library */
         Library: {
             /** Actions */
@@ -2276,11 +2286,14 @@ export interface components {
         /** MeasuredSearchResult */
         MeasuredSearchResult: {
             answer: components["schemas"]["ExtractAnswer"] | null;
+            best_scene?: components["schemas"]["SceneMatch"] | null;
             /** Citations */
             citations: components["schemas"]["CaptionCitation"][];
             coverage?: components["schemas"]["SearchCoverage"] | null;
             /** Epoch */
             epoch: string;
+            /** Interpretation */
+            interpretation?: ("motion" | "appearance" | "other" | "unavailable") | null;
             /** Items */
             items: components["schemas"]["CaptionHit"][];
             /**
@@ -2338,11 +2351,14 @@ export interface components {
         /** MediaSearchResult */
         MediaSearchResult: {
             answer: components["schemas"]["ExtractAnswer"] | null;
+            best_scene?: components["schemas"]["SceneMatch"] | null;
             /** Citations */
             citations: components["schemas"]["CaptionCitation"][];
             coverage?: components["schemas"]["SearchCoverage"] | null;
             /** Epoch */
             epoch: string;
+            /** Interpretation */
+            interpretation?: ("motion" | "appearance" | "other" | "unavailable") | null;
             /** Items */
             items: components["schemas"]["CaptionHit"][];
             /**
@@ -2799,6 +2815,32 @@ export interface components {
             /** Ids */
             ids: string[];
         };
+        /**
+         * SceneMatch
+         * @description A checked visual action. The label observations are separate evidence.
+         */
+        SceneMatch: {
+            /**
+             * Action Supported
+             * @constant
+             */
+            action_supported: true;
+            /** End Ms */
+            end_ms: number;
+            /** Frame Ms */
+            frame_ms: number;
+            /** Observations */
+            observations: components["schemas"]["LabelObservation"][];
+            /** Start Ms */
+            start_ms: number;
+            /** Title */
+            title: string;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
+        };
         /** Search */
         Search: {
             /**
@@ -3011,11 +3053,14 @@ export interface components {
         /** TrackSearchResult */
         TrackSearchResult: {
             answer: components["schemas"]["ExtractAnswer"] | null;
+            best_scene?: components["schemas"]["SceneMatch"] | null;
             /** Citations */
             citations: components["schemas"]["CaptionCitation"][];
             coverage?: components["schemas"]["SearchCoverage"] | null;
             /** Epoch */
             epoch: string;
+            /** Interpretation */
+            interpretation?: ("motion" | "appearance" | "other" | "unavailable") | null;
             /** Items */
             items: components["schemas"]["CaptionHit"][];
             /**

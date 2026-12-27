@@ -24,13 +24,14 @@ from indexer.api.deps import (
 from indexer.db import tables as t
 from indexer.domain.types import Contract
 from indexer.policy.decide import approved_hits, decide, decide_many
-from indexer.providers import clips
+from indexer.providers import clips, grounding
 from indexer.providers.local import enabled, image_space
+from indexer.providers.prompts import scene_v1
 from indexer.search import explain, rerank
-from indexer.search.agent import plan
+from indexer.search.agent import interpreted_plan, plan
 from indexer.search.aggregate import parse_measure
 from indexer.search.cues import latest_edits, projected_revision, projected_text, term_match
-from indexer.search.nearby import Nearby
+from indexer.search.nearby import Nearby, scene_samples
 from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
@@ -274,7 +275,7 @@ async def search_events(body, user, db, request=None):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def compare_leaders(body, result, request, user, db, preview):
+async def compare_leaders(body, result, request, user, db, preview, capture=None):
     """Compare eligible sampled frames under the same rules in both search modes."""
     retrieval = result.get("retrieval") or {}
     if (
@@ -298,6 +299,7 @@ async def compare_leaders(body, result, request, user, db, preview):
                 user,
                 db,
                 preview,
+                decision=capture.routing if isinstance(capture, Nearby) else None,
             )
 
 
@@ -321,14 +323,85 @@ async def collected(body, user, db, stream=None, request=None):
 
 
 async def collect_once(body, user, db, stream, request):
-    nearby = Nearby()
+    """One local model session for interpretation and review, outside publication locks."""
+    from . import agent
+    from .similar import reviewed_mentions
+    from .tracks import track_query
+
+    filters = body.filters
+    if (
+        request is None
+        or not enabled()
+        or filters.channels
+        or filters.track_id
+        or filters.group_id
+        or body.offset
+        or body.mode == "exhaustive"
+        or len(body.query) > 420
+        or not body.query.strip()
+        or any(mark in body.query for mark in '"\u201c\u201d')
+        or track_query(body.query)
+        or parse_measure(body.query)
+    ):
+        return await collect_ranked(body, user, db, stream, request, Nearby())
+    generation = await snapshot(db, user)
+    if not generation:
+        return await collect_ranked(body, user, db, stream, request, Nearby())
+    mentions = await reviewed_mentions(db, user, body.query, filters.video_ids)
+    if not grounding.available():
+        fallback = Nearby(subject=mentions.subject(None), planned=True)
+        result = await collect_ranked(body, user, db, stream, request, fallback)
+        result["interpretation"] = "unavailable"
+        result["state"] = "partial"
+        return result
+    await db.commit()
+    model = grounding.Grounder(request.is_disconnected)
+    try:
+        if stream:
+            stream.report("agent_plan")
+        try:
+            decision = await model.classify(mentions.text, named=bool(mentions.names))
+        except ConnectionAbortedError:
+            raise HTTPException(499) from None
+        except (ValueError, RuntimeError, OSError, TypeError, KeyError, TimeoutError):
+            await model.close()
+            decision = None
+        if (
+            decision
+            and mentions.names
+            and any(
+                f"PERSON_{i}" in phrase.upper()
+                for i in range(1, len(mentions.names) + 1)
+                for phrase in (decision.visual, decision.speech, decision.screen, decision.sound)
+            )
+        ):
+            decision = None
+        if body.mode == "fast" and (not decision or decision.kind != "motion"):
+            await model.close()
+        async with request_engine(request).begin() as fresh:
+            await agent.renew(fresh, request, user, generation)
+            if mentions.names and mentions != await reviewed_mentions(
+                fresh, user, body.query, filters.video_ids
+            ):
+                raise HTTPException(409)
+            context = Nearby(decision, model, mentions.subject(decision), planned=True)
+            result = await collect_ranked(body, user, fresh, stream, request, context)
+            result["interpretation"] = context.kind or "unavailable"
+            if not decision:
+                result["state"] = "partial"
+            return result
+    finally:
+        await model.close()
+
+
+async def collect_ranked(body, user, db, stream, request, nearby):
     start = pages.offset(body)
     if start and body.offset:
         raise HTTPException(422)
     # Only the response is paginated. Rebuild the ordered prefix against
     # current permissions so old results cannot be replayed after withdrawal.
     window = body.model_copy(update={"limit": start + pages.width(body, start)}) if start else body
-    result = await _search(window, user, db, None if start else stream, request, nearby.capture)
+    result = await _search(window, user, db, None if start else stream, request, nearby)
     result["kind"] = next((key for key in ("agent", "tracks", "measure") if key in result), "media")
     if result["kind"] == "media":
         pages.page(body, user, result, start)
@@ -341,8 +414,13 @@ async def collect_once(body, user, db, stream, request):
             if stream and body.mode == "fast":
                 stream.events.put_nowait(packet("ranking", result))
 
-        await compare_leaders(body, result, request, user, db, preview)
-    if nearby.frames and nearby.generation:
+        await compare_leaders(body, result, request, user, db, preview, nearby)
+    if (
+        not start
+        and nearby.frames
+        and nearby.generation
+        and nearby.kind not in ("appearance", "other")
+    ):
         if db.in_transaction():
             suggestions = await nearby.review(db, user)
         elif request is not None:
@@ -353,6 +431,30 @@ async def collect_once(body, user, db, stream, request):
                 suggestions = await nearby.review(fresh, user)
         else:
             suggestions = []
+        if (
+            suggestions
+            and nearby.kind == "motion"
+            and nearby.model
+            and request is not None
+            and not (result.get("agent") or {}).get("answer")
+        ):
+            if db.in_transaction():
+                await db.commit()
+            suggestions = await check_scene(nearby, suggestions, request, user)
+        if suggestions and suggestions[0].get("action_supported"):
+            best = suggestions.pop(0)
+            result["best_scene"] = {
+                key: best[key]
+                for key in (
+                    "video_id",
+                    "title",
+                    "start_ms",
+                    "end_ms",
+                    "frame_ms",
+                    "action_supported",
+                    "observations",
+                )
+            }
         if suggestions:
             result["nearby"] = suggestions
     pages.annotate(body.query, result)
@@ -367,6 +469,71 @@ async def collect_once(body, user, db, stream, request):
         generation_id=result.get("snapshot"),
     )
     return result
+
+
+async def check_scene(nearby, suggestions, request, user):
+    """Check the action in an occlusion without attributing it to a face."""
+    from indexer.db.session import settings
+    from indexer.policy.tracks import permitted
+    from indexer.search.agent import packet as model_packet
+
+    from .agent import frame_image, renew
+    from .similar import reviewed
+
+    hit = suggestions[0]
+    if "observations" not in hit:
+        return suggestions
+    async with request_engine(request).begin() as fresh:
+        await renew(fresh, request, user, nearby.generation)
+        source = await reviewed(fresh, user, hit["video_id"])
+        if not await permitted(fresh, user, source.revision_id, "face"):
+            raise HTTPException(409)
+        samples = scene_samples(
+            nearby.times[hit["video_id"]],
+            hit["frame_ms"],
+            source.duration_ms,
+            settings.visual_review_budget,
+        )
+        evidence = []
+        try:
+            for number, (_, _, ticks) in enumerate(samples, 1):
+                for at in ticks:
+                    image = await asyncio.to_thread(frame_image, source, at)
+                    if not image:
+                        raise ValueError("Missing sampled frame")
+                    evidence.append({"id": number, "channel": "frame", "image": image})
+        except (OSError, ValueError, RuntimeError):
+            evidence = []
+    span = None
+    rejected = False
+    if evidence and len({t for _, _, ticks in samples for t in ticks}) >= 3:
+        try:
+            raw = await nearby.model.predict(
+                scene_v1.CHECK,
+                model_packet(
+                    scene=nearby.description,
+                    valid_ids=", ".join(str(i) for i in range(1, len(samples) + 1)),
+                ),
+                evidence,
+                110,
+            )
+            verdict = scene_v1.Check.model_validate_json(raw)
+            span = verdict.span(samples, hit["frame_ms"])
+            rejected = not verdict.supported
+        except ConnectionAbortedError:
+            raise HTTPException(499) from None
+        except (ValueError, RuntimeError, OSError, TypeError, KeyError, TimeoutError):
+            pass
+    async with request_engine(request).begin() as fresh:
+        await renew(fresh, request, user, nearby.generation)
+        current = await nearby.review(fresh, user)
+        if not current or current[0] != hit:
+            raise HTTPException(409)
+        if rejected:
+            return current[1:]
+        if span:
+            current[0].update(action_supported=True, start_ms=span[0], end_ms=span[1])
+        return current
 
 
 async def _search(body, user, db, stream=None, request=None, capture=None):
@@ -451,13 +618,20 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
         raise HTTPException(422)
     from .similar import reviewed_subject
 
+    planned = isinstance(capture, Nearby) and capture.planned
     subject = (
-        await reviewed_subject(db, user, body.query, filters.video_ids)
+        capture.subject
+        if planned
+        else await reviewed_subject(db, user, body.query, filters.video_ids)
         if not filters.channels
         else None
     )
     try:
-        lookup = parse_subtitles(body.query)
+        if planned:
+            action = interpreted_plan(body.query, capture.decision)
+            lookup = Lookup("terms", action.query if action.tool == "caption" else body.query)
+        else:
+            lookup = parse_subtitles(body.query)
     except ValueError:
         if not subject or not subject.quoted:
             raise HTTPException(422) from None

@@ -57,13 +57,13 @@ async def check_edits(db, user, result):
             raise HTTPException(409)
 
 
-async def refine(query, result, request, user, db, preview):
+async def refine(query, result, request, user, db, preview, *, decision=None):
     retrieval = result["retrieval"]
     rows = retrieval["items"]
     selected = multimodal.contenders(rows)
     if not selected or not clips.reranker_available() or AGENT_LOCK.locked():
         return
-    plan = media_intent(query)
+    plan = media_intent(query, decision)
     # Pure speech and sound searches do not benefit from visual tie-breaking.
     if plan.focus and not plan.focus & (VISUAL | {"ocr"}):
         return

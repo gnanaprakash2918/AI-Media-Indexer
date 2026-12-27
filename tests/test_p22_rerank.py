@@ -11,9 +11,11 @@ from fastapi import HTTPException
 from indexer.api.routes import multimodal, search, similar, tracks
 from indexer.api.routes.compound import ranked
 from indexer.providers import clips
+from indexer.providers.prompts.scene_v1 import Intent
 from indexer.search import explain, rerank
 from indexer.search.intent import media_intent
 from indexer.search.moments import combine
+from indexer.search.nearby import Nearby
 
 
 async def test_encoder_shutdown_reaps_child_and_cancels_idle_stop(monkeypatch):
@@ -118,7 +120,7 @@ def test_multimodal_pass_needs_competition_and_keeps_confidence_boundaries():
     assert not mm.contenders([hits[0], visual_candidate(2, 0.1)])
     assert not mm.contenders([hits[0], hits[2]])
     assert len(mm.contenders([visual_candidate(i, 0.5) for i in range(1, 12)])) == 4
-    plan = media_intent("visible blue square")
+    plan = media_intent("visible blue square", Intent(kind="appearance"))
     mm.rescore(hits, hits[:2], plan, [0.5, 0.51], [0.55, 0.56])
     assert hits[0]["id"] == "1"
     # The wrong image has a very tempting caption. Judge the pixels separately.
@@ -347,7 +349,9 @@ async def test_query_changes_both_cutoff_and_rerank(monkeypatch, query, winner):
             [(0, 0.8)],
         ),
     ]
-    plan = media_intent(query)
+    plan = media_intent(
+        query, Intent(kind="motion") if winner == "image" else Intent(kind="other", speech="a cup")
+    )
     assert combine(sources, focus=plan.focus, limit=1)[0]["video_id"] == winner
     rows = combine(sources, focus=plan.focus)
     for row in rows:
@@ -375,7 +379,7 @@ def test_a_detected_object_cannot_outrank_the_requested_action_by_itself():
         ("other", "Cup on table", 1000, [], [], []),
         ("image", "Lifting", 1000, [], [(100, 0.32)], []),
     ]
-    intent = media_intent("holding a cup")
+    intent = media_intent("holding a cup", Intent(kind="motion"))
     rows = combine(sources, events=[event], focus=intent.focus, weights=intent.channel_weights())
     assert [row["video_id"] for row in rows] == ["image", "other"]
     assert rows[1]["rank_score"] == pytest.approx(0.55 / 61)
@@ -383,7 +387,10 @@ def test_a_detected_object_cannot_outrank_the_requested_action_by_itself():
 
 
 async def test_all_independent_signals_contribute_only_at_shared_tick(monkeypatch):
-    plan = media_intent("holding a cup while talking about trains and the sign reads EXIT")
+    plan = media_intent(
+        "holding a cup while talking about trains and the sign reads EXIT",
+        Intent(kind="motion", visual="holding a cup", speech="trains", screen="EXIT"),
+    )
     assert (plan.visual, plan.speech, plan.screen) == ("holding a cup", "trains", "EXIT")
     assert {"frame", "transcript", "ocr"} <= plan.focus
     assert not media_intent("rainbow").focus and not media_intent("காலை").focus
@@ -475,8 +482,14 @@ async def test_fast_search_routes_mixed_clauses_and_preserves_lexical_scope(monk
 
     monkeypatch.setattr(similar, "matches", events)
     monkeypatch.setattr(similar, "scored_sources", sources)
-    result = await search.search(
-        request, {"library_id": uuid4(), "tenant_id": uuid4(), "epoch": 1}, db
+    decision = Intent(kind="motion", visual="holding a cup", speech="trains", screen="EXIT")
+    result = await search.collect_ranked(
+        request,
+        {"library_id": uuid4(), "tenant_id": uuid4(), "epoch": 1},
+        db,
+        None,
+        None,
+        Nearby(decision, planned=True),
     )
     assert lexical.await_args.args[-1].text == request.query
     assert lexical.await_args.kwargs["all_terms"] is True
@@ -531,7 +544,14 @@ async def test_fast_visual_match_survives_literal_mention_without_dense_index(mo
         )
 
     monkeypatch.setattr(similar, "scored_sources", sources)
-    result = await search.search(search.Search(query="holding a cup"), user, db)
+    result = await search.collect_ranked(
+        search.Search(query="holding a cup"),
+        user,
+        db,
+        None,
+        None,
+        Nearby(Intent(kind="motion"), planned=True),
+    )
     winner, mention = result["retrieval"]["items"]
     assert winner["title"] == "Silent" and mention["language"] == "es"
     assert (
@@ -557,14 +577,25 @@ async def test_sound_and_object_compete_by_intent_even_without_encoders(monkeypa
         }
         for kind, tick in (("sound", 0), ("object", 1000))
     ]
-    rows = combine(sources, events=events, focus=media_intent(query).focus)
+    rows = combine(
+        sources,
+        events=events,
+        focus=media_intent(
+            query,
+            Intent(kind="other", sound="car") if first == "sound" else Intent(kind="appearance"),
+        ).focus,
+    )
     for row in rows:
         row["explanation"] = explain.combined(row)
     hits = await rerank.rerank(query, rows)
     assert first in hits[0]["matches"]
     assert hits[0]["explanation"]["rerank"]["score"] > hits[1]["explanation"]["rerank"]["score"]
     # No requested index is available. The remaining signals retain their full weight.
-    fallback = combine(sources, events=events, focus=media_intent("says car").focus)
+    fallback = combine(
+        sources,
+        events=events,
+        focus=media_intent("says car", Intent(kind="other", speech="car")).focus,
+    )
     assert all(row["rank_score"] == pytest.approx(1 / 61) for row in fallback)
 
 

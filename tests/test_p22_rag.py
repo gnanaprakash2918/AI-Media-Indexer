@@ -138,7 +138,10 @@ def test_time_and_location_questions_can_use_speech_even_with_an_action_verb():
     question = "Where will the orchestra perform?"
     assert plan(question, "all").tool == "hybrid"
     assert plan(question, "visual").tool == "visual"
-    assert plan("Find the orchestra performing", "all").tool == "visual"
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.agent import interpreted_plan
+
+    assert interpreted_plan("Find the orchestra performing", Intent(kind="motion")).tool == "visual"
 
 
 def test_repeated_captions_do_not_consume_the_verification_budget():

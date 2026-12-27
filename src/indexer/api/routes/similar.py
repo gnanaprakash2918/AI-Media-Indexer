@@ -23,12 +23,13 @@ from indexer.providers.local import enabled, image_space, rank, text_space, unpa
 from indexer.search import explain, people, rerank
 from indexer.search.cues import latest_edits
 from indexer.search.hybrid import review_index
-from indexer.search.intent import MOTION, MediaIntent, media_intent
+from indexer.search.intent import MediaIntent, media_intent
 from indexer.search.moments import combine, distinct_frames, spread_frames, visual_breaks
+from indexer.search.nearby import Nearby
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.sparse import CaptionBM25
 from indexer.search.timeline import timelines
-from indexer.search.track_queries import face_names, matches, paired_faces
+from indexer.search.track_queries import face_names, matches, observed_faces, paired_faces
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
@@ -367,6 +368,15 @@ async def scored_sources(
             yield row, hits, cues.get(row.id, []), scores.get(row.id, [])
 
 
+async def reviewed_mentions(db, user, query, video_ids):
+    words = query.strip().rstrip("?!.,").split()
+    labels = await face_names(db, user, words, video_ids)
+    try:
+        return people.mask_mentions(words, labels) if labels else people.Mentions(query, ())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
 async def reviewed_subject(db, user, query, video_ids):
     """Resolve action subjects against the caller's searchable face labels."""
     if caption := people.caption_scene(query):
@@ -388,17 +398,10 @@ async def reviewed_subject(db, user, query, video_ids):
         return None
     if subject.pair and len(subject.visual) > 420:
         raise HTTPException(422, "Narrow the requested scene")
-    if not subject.pair and subject.required == {"face"} and MOTION.search(subject.visual):
-        # A bare name, voice request, or partial surname must never expand.
-        label = subject.label.lower()
-        head = label.split()[0]
-        choices = (await face_names(db, user, (head,), video_ids)).get(head, set())
-        if label in choices:
-            return replace(subject, resolved_face=True)
-        if label == head and choices:
-            if len(choices) > 1:
-                raise HTTPException(422, "Use the full reviewed face label for this action")
-            return replace(subject, label=next(iter(choices)), resolved_face=True)
+    if not subject.pair and subject.required == {"face"} and subject.visual:
+        scoped = await reviewed_mentions(db, user, subject.label, video_ids)
+        if scoped.text == "PERSON_1" and scoped.names:
+            return replace(subject, label=scoped.names[0], resolved_face=True)
         return subject
     candidate: people.Person | None = subject
     if not subject.pair:
@@ -481,6 +484,7 @@ async def multimodal(
     truncated = []
     person = None
     description = visual_prompt or body.query
+    kind_hint = capture.kind if isinstance(capture, Nearby) else None
     plan = MediaIntent(description, description, description)
     channel_limit = None if pageable else 100
     if not channels and not require_overlap and subject and subject.pair:
@@ -499,7 +503,7 @@ async def multimodal(
     elif not channels and not require_overlap and body.query.strip():
         import unicodedata
 
-        plan = media_intent(visual_prompt or body.query)
+        plan = media_intent(description, capture.routing if isinstance(capture, Nearby) else None)
         report("ocr")
         screen = await matches(
             db,
@@ -580,6 +584,8 @@ async def multimodal(
                 "limited_channels": truncated,
             }
         video_ids = tuple({e["video_id"] for e in named})
+        if person.resolved_face:
+            await observed_faces(db, user, named)
         visual_requested = bool(person.visual)
         # Exact caption constraints are checked on projected cue text.
         text_requested = bool(person.topic) and not person.quoted
@@ -714,7 +720,7 @@ async def multimodal(
     if (
         capture
         and person
-        and (person.pair or person.exit_scene)
+        and (person.pair or person.resolved_face)
         and person.visual
         and not person.topic
         and not body.language
@@ -724,9 +730,10 @@ async def multimodal(
     report("fusion")
     if person and unindexed:
         missing.add("visual")
+    review_motion = bool(for_review and person and person.visual and kind_hint != "appearance")
     ranked = combine(
         sources,
-        limit=None if pageable else max(limit + 1, rerank.window_size()),
+        limit=None if pageable or review_motion else max(limit + 1, rerank.window_size()),
         literal=literal,
         require_overlap=require_overlap,
         screen=screen["items"],
@@ -734,6 +741,7 @@ async def multimodal(
         focus=plan.focus,
         weights=plan.channel_weights(),
         person=person,
+        review_motion=review_motion,
         divisions=divisions,
     )
     for hit in ranked:
@@ -748,6 +756,10 @@ async def multimodal(
             limit=rerank.window_size() if pageable else limit,
         )
         await check()
+    if review_motion:
+        # Isolated observations can still be inspected manually. Keep them
+        # from consuming all review slots ahead of checkable sequences.
+        ranked.sort(key=lambda h: not h["matches"].get("frame", {}).pop("_reviewable", False))
     fusion_summary(
         ranked[:limit],
         missing,

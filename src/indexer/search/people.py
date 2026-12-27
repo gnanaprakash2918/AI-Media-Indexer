@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from indexer.search.compound import tokens
-from indexer.search.intent import EXIT, INTERACTION, media_intent
 from indexer.search.parse import QUOTE, parse_subtitles
 
 ROLES = frozenset({"face", "voice"})
@@ -15,7 +14,7 @@ _EXCLUDED = re.compile(r"\b(?:not|never|without|before|after|then|except)\b", re
 _PREFIX = re.compile(
     r"^(?:(?:can you |could you |please )?(?:show|find|play|get|locate|give)(?: me)? )?"
     r"(?:(?:all |the |a )?(?:clips?|videos?|moments?|scenes?|segments?) (?:of |with |where )?)?"
-    r"(?:(?:when|where|what) )?(?:(?:can i see|do|does|did|is|was|are|were) )?",
+    r"(?:(?:(?:at )?what time|when|where|what) )?(?:(?:can i see|do|does|did|is|was|are|were) )?",
     re.IGNORECASE,
 )
 _VOICE = (
@@ -23,13 +22,8 @@ _VOICE = (
     r"mention(?:s|ed|ing)?|discuss(?:es|ing|ed)?|sing(?:s|ing)?)"
 )
 _VISIBLE = r"(?:on[- ](?:screen|camera)|visible|appear(?:s|ing)?|in (?:the )?frame)"
-_ACTION = (
-    rf"(?:{EXIT}|wear(?:s|ing)|dressed|hold(?:s|ing)|carr(?:ies|ying)|lift(?:s|ing)|"
-    r"walk(?:s|ing)|run(?:s|ning)|play(?:s|ing)|stand(?:s|ing)|sit(?:s|ting)|"
-    r"danc(?:es|ing)|smil(?:es|ing)|bowl(?:s|ing)|hit(?:s|ting)|throw(?:s|ing)|"
-    r"jump(?:s|ing)|driv(?:es|ing)|rid(?:es|ing)|perform(?:s|ing|ed)?|"
-    rf"exchang(?:es|ing)|{INTERACTION}|waving|kneeling|bowing|in a|in an)"
-)
+# Find grammatical boundaries only. The model decides what the predicate means.
+_ACTION = r"(?:(?-i:[a-z]{3,}(?:ing|ed|s))|in a|in an)"
 _PREDICATE = re.compile(
     rf" (?:is |was |are |were )?(?:both )?(?P<phrase>(?:{_VOICE}|{_VISIBLE}|{_ACTION})\b.*)$",
     re.IGNORECASE,
@@ -53,16 +47,79 @@ class Person:
     pair: tuple[str, str] | None = None
     resolved_face: bool = False
 
-    @property
-    def exit_scene(self) -> bool:
-        return self.resolved_face and bool(re.match(rf"{EXIT} \S", self.visual, re.IGNORECASE))
-
     def accepts(self, event):
         if self.pair:
             return event["kind"] == "face" and [
                 face["text"].casefold() for face in event.get("faces", ())
             ] == [name.casefold() for name in self.pair]
         return event["kind"] in ROLES and event["label"].casefold() == self.label.casefold()
+
+
+@dataclass(frozen=True)
+class Mentions:
+    text: str
+    names: tuple[str, ...]
+
+    def subject(self, decision):
+        """Only bind labels discovered under the caller's scope, never model strings."""
+        if not self.names:
+            return None
+        visual = decision.visual if decision else ""
+        topic = decision.speech if decision else ""
+        if len(self.names) == 2:
+            first, second = self.names
+            return Person(
+                f"{first} and {second}",
+                frozenset({"face"}),
+                topic=topic,
+                visual=visual,
+                pair=(first, second),
+            )
+        roles = set()
+        if visual:
+            roles.add("face")
+        if topic:
+            roles.add("voice")
+        return Person(
+            self.names[0],
+            frozenset(roles),
+            topic=topic,
+            visual=visual,
+            resolved_face=bool(visual and not topic),
+        )
+
+
+def mask_mentions(words, labels):
+    """Replace exact scoped labels and unique first words, in any position."""
+    names: list[str] = []
+    masked: list[str] = []
+    i = 0
+    while i < len(words):
+        head = words[i].lower()
+        choices = labels.get(head, set())
+        if not choices:
+            masked.append(words[i])
+            i += 1
+            continue
+        exact = [
+            label
+            for label in choices
+            if " ".join(words[i : i + len(label.split())]).lower() == label
+        ]
+        if exact:
+            name = max(exact, key=len)
+            i += len(name.split())
+        elif len(choices) == 1:
+            name = next(iter(choices))
+            i += 1
+        else:
+            raise ValueError("Use the full reviewed face label for this search")
+        if name not in names:
+            names.append(name)
+        if len(names) > 2:
+            raise ValueError("Search for at most two reviewed labels at a time")
+        masked.append(f"PERSON_{names.index(name) + 1}")
+    return Mentions(" ".join(masked), tuple(names))
 
 
 def visual_pair(name: str, scene: str) -> Person | None:
@@ -97,9 +154,7 @@ def name_list(text: str) -> list[str]:
         re.IGNORECASE,
     ):
         return []
-    if media_intent(text).focus or any(
-        re.match(rf"(?:{_ACTION}|{_VOICE})\b", part, re.IGNORECASE) for part in parts
-    ):
+    if any(re.match(rf"(?:{_ACTION}|{_VOICE})\b .", part, re.IGNORECASE) for part in parts):
         return []
     return parts
 
@@ -166,7 +221,13 @@ def bind_activity(first, tail, found, subject):
         return None
     if subject and subject.pair and subject.visual:
         extra = subject.pair[1].split()[length:]
-        if len(extra) == 1 and not extra[0].endswith("ing"):
+        # A plural object can look like a finite verb. Keep it with the
+        # preceding word instead of treating that word as a surname.
+        if (
+            len(extra) == 1
+            and not extra[0].endswith("ing")
+            and not subject.visual.split()[0].endswith("s")
+        ):
             return None
     return visual_pair(f"{first} and {name}", scene)
 
@@ -198,6 +259,8 @@ def parse(query: str) -> Person | None:
             frozenset("face" if k.lower() == "face" else "voice" for k in role.groups()[1:] if k),
         )
     predicate = _PREDICATE.search(body)
+    if predicate and re.search(r"(?: and| &)$", body[: predicate.start()], re.IGNORECASE):
+        predicate = None
     # Prefer an explicit shared clause over a later, familiar verb. Retain
     # the entire activity, including its objects, attributes and setting.
     activity = _PAIR_ACTIVITY.search(body)

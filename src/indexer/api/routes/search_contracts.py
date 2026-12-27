@@ -163,6 +163,23 @@ class SearchCoverage(Contract):
     matching_cues: int | None = None
 
 
+class LabelObservation(Contract):
+    label: str
+    at: int
+
+
+class SceneMatch(Contract):
+    """A checked visual action. The label observations are separate evidence."""
+
+    video_id: UUID
+    title: str
+    start_ms: int
+    end_ms: int
+    frame_ms: int
+    action_supported: Literal[True]
+    observations: list[LabelObservation]
+
+
 class SearchEnvelope(Contract):
     state: Literal["complete", "partial", "insufficient_evidence", "unavailable"]
     epoch: str
@@ -174,6 +191,8 @@ class SearchEnvelope(Contract):
     snapshot: UUID | None = None
     coverage: SearchCoverage | None = None
     nearby: list[dict] | None = None
+    best_scene: SceneMatch | None = None
+    interpretation: Literal["motion", "appearance", "other", "unavailable"] | None = None
 
 
 class TrackMatches(Contract):
