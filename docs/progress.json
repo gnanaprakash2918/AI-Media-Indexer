@@ -943,7 +943,7 @@
             "tests/test_p31_boundaries.py"
           ],
           "exit": 0,
-          "seconds": 9.75
+          "seconds": 12.031
         },
         {
           "command": [
@@ -956,14 +956,15 @@
             "p31"
           ],
           "exit": 0,
-          "seconds": 12.375
+          "seconds": 21.063
         }
       ],
       "blocked_by": [
         "Manual boundaries affect navigation only. Reprojection of semantic evidence, general turn editing, history review and long-recording conflicts remain open.",
-        "Live recognizer behavior and concurrent cross-device editing remain unqualified."
+        "Live recognizer behavior and concurrent cross-device editing remain unqualified.",
+        "Timing and annotations are local to one chapter. Human notes are not searchable observations. Multi-user review, cross-recording identity and live correction qualification remain open."
       ],
-      "revision_or_diff_id": "baae88eff4f0f34e977b025c0c1fffe859a1defbea4a1186978231f6a67663a6",
+      "revision_or_diff_id": "9660c07ea005bebc5121c55a93218d029b2fa90e5a433f445fca0f08cc091096",
       "receipt": "docs/receipts/P31.md"
     },
     "P32": {

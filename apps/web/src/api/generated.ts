@@ -346,6 +346,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Event */
+        patch: operations["patch_event_api_v1_libraries__library_id__events__event_id__patch"];
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/graph/evidence": {
         parameters: {
             query?: never;
@@ -2009,6 +2026,38 @@ export interface components {
              * @constant
              */
             timing: "estimated";
+        };
+        /** EventEdit */
+        EventEdit: {
+            /** Caption */
+            caption?: string | null;
+            /**
+             * Chapter Id
+             * Format: uuid
+             */
+            chapter_id: string;
+            /** Chapter Start Ms */
+            chapter_start_ms: number;
+            /** End Ms */
+            end_ms?: number | null;
+            /** Epoch */
+            epoch: number;
+            /**
+             * Generation
+             * Format: uuid
+             */
+            generation: string;
+            /** Ocr Text */
+            ocr_text?: string | null;
+            /** Start Ms */
+            start_ms?: number | null;
+            /** Version */
+            version: number;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
         };
         /** Explanation */
         Explanation: {
@@ -3770,6 +3819,42 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_event_api_v1_libraries__library_id__events__event_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                event_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
