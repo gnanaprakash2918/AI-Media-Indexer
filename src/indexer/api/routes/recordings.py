@@ -155,6 +155,51 @@ async def pending(user=Depends(require("review")), db=Depends(transaction)):
     }
 
 
+@library.delete("/jobs/{job_id}", status_code=204)
+async def remove_job_recording(
+    job_id: UUID,
+    video_id: UUID,
+    expected_revision: int,
+    confirm: Literal["remove_recording_and_history"],
+    user=Depends(require("review", exclusive=True)),
+    db=Depends(transaction),
+):
+    """Remove the owned source and all related jobs, never just a scheduler row."""
+    if (
+        settings.profile != "fixture"
+        or settings.auth_mode != "local"
+        or settings.object_backend != "local"
+    ):
+        raise HTTPException(404)
+    j, r, u = t.jobs.c, t.revisions.c, t.uploads.c
+    target = (
+        select(j.state, j.revision)
+        .join(t.revisions, r.id == j.revision_id)
+        .where(
+            within(t.jobs, user),
+            j.id == job_id,
+            j.epoch == user["epoch"],
+            latest_revision(user),
+            r.video_id == video_id,
+            select(u.id)
+            .where(
+                within(t.uploads, user),
+                u.revision_id == r.id,
+                u.kind == "media",
+                u.principal_id == user["principal_id"],
+            )
+            .exists(),
+        )
+        .with_for_update(of=t.jobs)
+    )
+    row = (await db.execute(target)).one_or_none()
+    if row is None:
+        raise HTTPException(404)
+    if row.revision != expected_revision or row.state not in ("committed", "cancelled", "failed"):
+        raise HTTPException(409, "Refresh the job and stop active work before removing a recording")
+    await delete_recording(video_id, user, db)
+
+
 @library.delete("/videos/{video_id}", status_code=204)
 async def delete_recording(
     video_id: UUID, user=Depends(require("review", exclusive=True)), db=Depends(transaction)
@@ -170,11 +215,15 @@ async def delete_recording(
     )
     if epoch != user["epoch"]:
         raise HTTPException(409)
-    rev = await db.scalar(
+    revisions = await db.scalars(
         select(t.revisions.c.id)
         .where(within(t.revisions, user), t.revisions.c.video_id == video_id)
         .with_for_update()
     )
+    candidates = list(revisions)
+    if len(candidates) > 1:
+        raise HTTPException(409, "Multiple revisions require a full source review")
+    rev = next(iter(candidates), None)
     if not rev or not await db.scalar(
         select(t.uploads.c.id).where(
             within(t.uploads, user),

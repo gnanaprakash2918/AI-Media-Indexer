@@ -344,6 +344,7 @@ async def test_reconnect_resets_a_lost_cursor_and_rechecks_role():
     from types import SimpleNamespace
 
     from sqlalchemy import event, func
+    from starlette.datastructures import MutableHeaders
 
     from indexer.api.routes import jobs as routes
 
@@ -382,7 +383,7 @@ async def test_reconnect_resets_a_lost_cursor_and_rechecks_role():
             cookies={"indexer": str(sid)},
             method="GET",
             client=SimpleNamespace(host="127.0.0.1"),
-            headers={"Last-Event-ID": str(uuid4())},
+            headers=MutableHeaders({"Last-Event-ID": str(uuid4())}),
             is_disconnected=connected,
         )
         feed = (await routes.events(request, library)).body_iterator
@@ -432,7 +433,7 @@ async def test_reconnect_resets_a_lost_cursor_and_rechecks_role():
             finally:
                 await feed.aclose()
 
-        request.headers.clear()
+        del request.headers["Last-Event-ID"]
         feed = (await routes.events(request, library)).body_iterator
         await db.execute(
             t.memberships.update()
@@ -515,3 +516,45 @@ async def test_recording_pages_and_stage_details(monkeypatch):
             await job_info(core, other, db)
         assert exc.value.status_code == 404
         await db.rollback()
+
+
+def test_job_cleanup_requires_a_confirmed_matching_recording_and_stopped_job(transfer, tmp_path):
+    from tools.make_fixture import make
+
+    client, root, send = transfer
+    source, subtitles = make(tmp_path)
+    _, parent, finish = send(source.read_bytes())
+    _, side, complete_side = send(subtitles.read_bytes(), parent)
+    complete_side()
+    video = finish(side)["video_id"]
+    approved = (
+        client.post(
+            root + f"/videos/{video}/review",
+            headers={"Idempotency-Key": uuid4().hex},
+            json={"decision": "reviewed_local_nonpersonal", "expected_revision": 0},
+        )
+        .raise_for_status()
+        .json()
+    )
+    url = root + "/jobs/" + approved["job_id"]
+    revision = client.get(url).raise_for_status().json()["revision"]
+    selection = {
+        "video_id": video,
+        "expected_revision": revision,
+        "confirm": "remove_recording_and_history",
+    }
+    assert client.delete(url).status_code == 422
+    assert client.delete(url, params=selection | {"video_id": str(uuid4())}).status_code == 404
+    assert client.delete(url, params=selection).status_code == 409
+    control = (
+        client.post(url + "/actions", json={"action": "cancel", "expected_revision": revision})
+        .raise_for_status()
+        .json()
+    )
+    assert client.delete(url, params=selection).status_code == 409
+    assert client.get(url).raise_for_status().json()["state"] == "cancelled"
+    selection["expected_revision"] = control["revision"]
+    assert client.delete(url, params=selection).status_code == 204
+    assert client.get(url).status_code == 404
+    assert client.delete(url, params=selection).status_code == 404
+    assert client.delete(root + f"/videos/{video}").status_code == 404

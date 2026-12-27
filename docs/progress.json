@@ -752,7 +752,7 @@
             "tests/test_p25_jobs.py"
           ],
           "exit": 0,
-          "seconds": 4.719
+          "seconds": 17.344
         },
         {
           "command": [
@@ -765,14 +765,15 @@
             "p25"
           ],
           "exit": 0,
-          "seconds": 29.875
+          "seconds": 38.187
         }
       ],
       "blocked_by": [
         "Live connectors, lag and retention, stage coverage ranges, extended reconnect replay and cross-device progress remain open.",
-        "Index build duration and write overhead at production scale and extended queue history remain unqualified."
+        "Index build duration and write overhead at production scale and extended queue history remain unqualified.",
+        "Deletion is limited to an owned local recording with one revision. Deployment retention, independent deletion timing and external stores are unqualified."
       ],
-      "revision_or_diff_id": "b6533a41283fb475a921366f7372535a16666d0d64aebefc8b47abf5251e8a8a",
+      "revision_or_diff_id": "a35b662bcb6e8767da9f58755caf8dbf843ccfae19a7dae85263067b8731d26d",
       "receipt": "docs/receipts/P25.md"
     },
     "P26": {

@@ -425,7 +425,11 @@ export interface paths {
         get: operations["job_info_api_v1_libraries__library_id__jobs__job_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove Job Recording
+         * @description Remove the owned source and all related jobs, never just a scheduler row.
+         */
+        delete: operations["remove_job_recording_api_v1_libraries__library_id__jobs__job_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3987,6 +3991,40 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_job_recording_api_v1_libraries__library_id__jobs__job_id__delete: {
+        parameters: {
+            query: {
+                video_id: string;
+                expected_revision: number;
+                confirm: "remove_recording_and_history";
+            };
+            header?: never;
+            path: {
+                job_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

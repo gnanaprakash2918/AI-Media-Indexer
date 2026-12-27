@@ -412,6 +412,8 @@ An epoch change affects the entire library. A previous generation, outstanding e
 
 ## HTTP inventory
 
+Job cancellation keeps its history. Removing a recording through `DELETE /jobs/{job_id}` also removes its other jobs, derived evidence and media. This local-owner operation requires a stopped job, its matching `video_id`, the current job revision as `expected_revision` and explicit `confirm=remove_recording_and_history` in the query. It reuses recording deletion, including checks for active jobs and the object cleanup queue. A stale job revision or ambiguous recording revision blocks deletion. Use the dashboard to review the recording before removing it. There is no background age-based deletion of recordings.
+
 The [OpenAPI snapshot](../apps/web/openapi.json) defines the request models. [Generated TypeScript](../apps/web/src/api/generated.ts) and [the HTTP client](../apps/web/src/api/client.ts) connect them to the UI. Many responses are assembled in route handlers. Consult the handler for field semantics and the associated tests for denial and conflict cases.
 
 Read each operation relative to the scope in the first column. **Root** uses the path as written. **Library** adds `/api/v1/libraries/{library_id}`. **Video** adds `/api/v1/libraries/{library_id}/videos/{video_id}`. The [handoff test](../tests/test_p39_candidate.py) checks the method and path pairs against every operation in the default snapshot.
@@ -434,6 +436,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Library | Transfer lifecycle | `POST /uploads` · `GET /uploads/{uid}` · `PUT /uploads/{uid}/parts/{ordinal}` · `POST /uploads/{uid}/complete` · `DELETE /uploads/{uid}` · `POST /uploads/link` |
 | Video | Caption choice and lifecycle | `GET /source-captions` · `POST /review` · `POST /reindex` |
 | Library | Work and notifications | `GET /jobs` · `GET /jobs/{job_id}` · `POST /jobs/{job_id}/actions` · `GET /events` |
+| Library | Explicit removal of a local recording and its history | `DELETE /jobs/{job_id}` |
 | Library | Retrieval | `POST /search` · `POST /search/frames` · `POST /search/related` · `POST /search/clips` · `POST /search/sequence` · `POST /agent/query` |
 | Library | Saved definitions and relevance | `GET /saved-searches` · `POST /saved-searches` · `DELETE /saved-searches/{key}` · `POST /search/feedback` · `GET /search/feedback/stats` |
 | Library | Evidence and media | `GET /graph/evidence` · `GET /tracks/{kind}` · `GET /media/{asset}` · `POST /corrections` |
