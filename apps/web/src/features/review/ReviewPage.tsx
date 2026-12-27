@@ -26,6 +26,7 @@ import { IndexedFrames } from "./IndexedFrames";
 import { TrackBoxToggle } from "./TrackBox";
 import { PlayerTracks, useTimeline } from "./PlayerTracks";
 import { CueTrack } from "./CueTrack";
+import { VideoInsights } from "./VideoInsights";
 import "./review.css";
 import { Compare } from "./Compare";
 import { useState, useRef, useEffect, useMemo } from "react";
@@ -435,6 +436,20 @@ export function ReviewPage({
                   video={video}
                   root={root}
                   seek={seek}
+                />
+              )}
+              {video && (
+                <VideoInsights
+                  key={epoch + video + data.manifest.asset_id}
+                  api={api}
+                  video={video}
+                  duration={data.manifest.duration_ms}
+                  cues={data.cues}
+                  clock={clock}
+                  seek={(ms) => {
+                    media.current?.pause();
+                    seek(ms);
+                  }}
                 />
               )}
             </section>
