@@ -19,6 +19,7 @@ from indexer.providers import grounding
 from indexer.providers.local import enabled, image_space, rank, unpack
 from indexer.search import compound, explain, rerank, track_labels
 from indexer.search.agent import evaluate, evaluate_action
+from indexer.search.moments import distinct_frames, visual_breaks
 from indexer.search.sources import snapshot
 from indexer.search.track_ids import TrackRef
 from indexer.search.track_queries import published_tracks, recordings
@@ -145,10 +146,14 @@ def ranked(rows, facets, limit, *, use_reranker=True):
     # Label and time restrictions are gates. Each independent visual clause votes
     # once. An uncorroborated visual suggestion never qualifies as a verified hit.
     pool = []
+    curves: dict = defaultdict(list)
     for source, ms, span, values in rows:
+        # A failed facet can separate two otherwise nearby positive actions.
+        binding = (source.video_id, span.id, span.version, span.appearance, span.turn)
+        curves[binding].append((ms, min(values)))
         if not all(score > 0 for score in values):
             continue
-        pool.append((source, ms, span, values))
+        pool.append((source, ms, span, values, binding))
     votes: list[dict[str, dict]] = [{} for _ in pool]
     for i, (name, _) in enumerate(facets):
         order = sorted(range(len(pool)), key=lambda j: (-pool[j][3][i], pool[j][1]))
@@ -161,7 +166,7 @@ def ranked(rows, facets, limit, *, use_reranker=True):
                 last = value
             votes[pos][name] = {"rank": rank, "score": value, "at": pool[pos][1]}
     output = []
-    for (source, ms, span, values), signals in zip(pool, votes, strict=True):
+    for (source, ms, span, values, binding), signals in zip(pool, votes, strict=True):
         score = sum(1 / (60 + item["rank"]) for item in signals.values())
         matches = {
             "voice": {"at": ms, "text": span.voice, "score": 1.0},
@@ -170,6 +175,7 @@ def ranked(rows, facets, limit, *, use_reranker=True):
             "frame": {"at": ms, "score": float(np.mean(values))},
         }
         item = {
+            "_binding": binding,
             "id": f"{span.id}/{span.version}/{span.appearance}/{span.turn}/{ms}",
             "video_id": source.video_id,
             "title": source.title,
@@ -188,19 +194,18 @@ def ranked(rows, facets, limit, *, use_reranker=True):
     output.sort(key=lambda x: (-x["rank_score"], x["frame_ms"], x["id"]))
     if use_reranker:
         rerank.balance(output)
-    result: list[dict] = []
+    # Overlapping playback padding says nothing about whether two measured
+    # actions are the same. Suppress only inside one binding and one peak.
+    by_binding: dict = defaultdict(list)
     for item in output:
-        if any(
-            old["video_id"] == item["video_id"]
-            and old["start_ms"] < item["end_ms"]
-            and item["start_ms"] < old["end_ms"]
-            for old in result
-        ):
-            continue
-        result.append(item)
-        if len(result) > limit:
-            break
-    return result
+        by_binding[item.pop("_binding")].append(item)
+    selected: set[str] = set()
+    for binding, hits in by_binding.items():
+        edges = visual_breaks(curves[binding])
+        ranked_hits = ((hit["frame_ms"], hit["rank_score"]) for hit in hits)
+        ticks = {tick for tick, _ in distinct_frames(ranked_hits, edges=edges)}
+        selected.update(hit["id"] for hit in hits if hit["frame_ms"] in ticks)
+    return [item for item in output if item["id"] in selected][: limit + 1]
 
 
 async def eligible_pages(db, user, candidates):

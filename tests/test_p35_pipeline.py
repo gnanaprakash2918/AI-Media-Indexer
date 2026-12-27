@@ -12,6 +12,57 @@ from indexer.db.session import engine, service_engine
 from indexer.worker.stages import index
 
 
+def test_near_tied_frames_share_slots_across_events_before_page_cutoff():
+    from indexer.api.routes.similar import explained_frames, frame_candidates
+    from indexer.search.moments import combine
+
+    # Three very similar samples of the first scene outrank two returns.
+    frames = [(0, 0.195), (4000, 0.194), (8000, 0.193), (12000, 0.192), (16000, 0.191)]
+    frames += [(20000, 0.175), (24000, 0.102)]
+    edges = [12000, 16000, 20000, 24000]
+    expected = [0, 12000, 16000, 4000, 8000, 20000, 24000]
+    sources = [("v", "Film", 26000, [], frames, [])]
+    fused = combine(sources, divisions={"v": edges}, limit=None)
+    assert [h["matches"]["frame"]["at"] for h in fused] == expected
+    assert [h["matches"]["frame"]["score"] for h in fused] == [dict(frames)[t] for t in expected]
+    for n in range(1, len(frames) + 1):
+        raw = frame_candidates("v", "Film", 26000, frames, limit=n, edges=edges)
+        shown = explained_frames(raw, limit=n)
+        assert [h["start_ms"] for h in shown] == expected[:n]
+        assert [h["explanation"]["score"] for h in shown] == [dict(frames)[t] for t in expected[:n]]
+
+
+def test_small_page_stops_scanning_a_flat_recording_once_every_event_has_a_slot():
+    from indexer.api.routes.similar import frame_candidates
+
+    def long_scene():
+        for at in (0, 1000, 5000, 9000):
+            yield at, 0.2
+        pytest.fail("Scanned beyond the top four even though no new event could appear")
+
+    rows = frame_candidates("v", "Film", 600000, long_scene(), limit=4, edges=[1000])
+    assert [h["start_ms"] for h in rows] == [0, 1000, 5000, 9000]
+
+
+def test_near_tie_margin_is_bounded_and_groups_are_per_recording():
+    from indexer.api.routes.similar import explained_frames, frame_candidates
+    from indexer.search.moments import combine
+
+    for repeat, alternate, order in [
+        (0.9, 0.89, ["a", "a", "b"]),  # absolute cap
+        (0.05, 0.048, ["a", "a", "b"]),  # relative cap
+        (0.2, 0.199, ["a", "b", "a"]),
+        (0.2, 0.2, ["a", "b", "a"]),
+    ]:
+        sources = [
+            ("a", "A", 9000, [], [(0, repeat + 0.01), (5000, repeat)], []),
+            ("b", "B", 9000, [], [(0, alternate)], []),
+        ]
+        raw = [h for v, t, d, _, hits, _ in sources for h in frame_candidates(v, t, d, hits)]
+        assert [h["video_id"] for h in explained_frames(raw)] == order
+        assert [h["video_id"] for h in combine(sources)] == order
+
+
 def test_search_never_loads_vision_for_text_queries(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
@@ -21,7 +72,7 @@ def test_search_never_loads_vision_for_text_queries(monkeypatch, tmp_path):
 
     loaded = []
     monkeypatch.setattr(onnx, "session", lambda path: loaded.append(path.name))
-    monkeypatch.setattr(onnx, "tokens", lambda *args: {"input_ids": [[1]]})
+    monkeypatch.setattr(onnx, "tokens", lambda *args: {"input_ids": [[1]], "owners": [0]})
     model = onnx.Siglip(tmp_path)
     model.question_encoder = (None, SimpleNamespace(run=lambda *_: [np.ones((1, 768))]))
     assert model.questions(["synthetic"]).shape == (1, 768)

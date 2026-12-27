@@ -1,6 +1,5 @@
 """Opt-in GPU comparison. Run explicitly on a local migrated fixture with installed weights."""
 
-import asyncio
 import base64
 
 import pytest
@@ -22,8 +21,7 @@ async def local_only():
     try:
         yield
     finally:
-        local.stop()
-        await asyncio.sleep(0.3)
+        await local.shutdown()
 
 
 async def test_installed_caption_reranker(search_catalog):
@@ -32,6 +30,97 @@ async def test_installed_caption_reranker(search_catalog):
         ranks, neural = await caption_ranks(catalog, CASES)
         print("Caption ranks at five", ranks, "queries using MiniLM", neural)
         assert neural, "No caption received a local reranker score"
+
+
+async def test_installed_encoder_reads_past_caption_prefix():
+    assert local.enabled("text_index")
+
+    async def check():
+        return None
+
+    shared = "The meeting continued with a review of the budget and expenses. " * 6
+    endings = [
+        "A veterinarian vaccinated a litter of puppies.",
+        "A violinist rehearsed a concerto with the orchestra.",
+        "A rocket carried a satellite into orbit.",
+        "The bakery sold fresh loaves of sourdough.",
+    ]
+    cues = [shared + ending * 3 for ending in endings]
+    rows = await text.encode([*cues, *endings], check)
+    matrix = local.unpack(b"".join(rows), len(rows), 1024)
+    ranks = (matrix[4:] @ matrix[:4].T).argmax(axis=1).tolist()
+    print("Long cue selections", ranks)
+    assert ranks == list(range(4))
+
+
+@pytest.mark.parametrize(
+    "channel,text_value",
+    [("image", "1234567890" * 15), ("subtitle", "㌀" * 340)],
+    ids=["visual-numbers", "unicode-expansion"],
+)
+async def test_installed_encoders_do_not_drop_token_dense_input(channel, text_value):
+    import numpy as np
+
+    from indexer.api.routes.similar import question_vector
+
+    async def check():
+        return None
+
+    if channel == "image":
+        rows = [await question_vector(text_value)]
+    else:
+        raw = await text.encode([text_value, "a red bicycle"], check)
+        rows = local.unpack(b"".join(raw), 2, 1024)
+    assert np.allclose(np.linalg.norm(rows, axis=1), 1, atol=0.002)
+
+
+async def test_rapid_returning_subjects(search_catalog, tmp_path):
+    """Each shape returns three times, all inside the previous suppression radius."""
+    from statistics import median
+    from time import perf_counter
+
+    from eval.hybrid import measure
+    from indexer.media.boundaries import hierarchy
+
+    db, user, scope, _, videos, revisions = search_catalog
+    prompts, images = zip(*controls(), strict=True)
+    path = tmp_path / "rapid.mp4"
+    duration, truth = write_control(
+        path,
+        [base64.b64decode(group[0]) for group in images],
+        [(i, 1) for i in (0, 1, 2, 3, 1, 3, 0, 2, 3, 2, 1, 0)],
+    )
+
+    async def check():
+        return None
+
+    cuts = set()
+    batches = await vision.encode(path, duration, check, cuts)
+    await vision.save(db, user, batches, revision_id=revisions[0])
+    outline = hierarchy(revisions[0], 4000, batches, [], local.image_space(), cuts)
+    await db.execute(t.segments.insert(), [scope | part for part in outline])
+    times = []
+    correct = covered = 0
+    for query, spans in zip(prompts, truth, strict=True):
+        request = search.Search(
+            query=query,
+            limit=3,
+            filters=search.Filters(video_ids=(videos[0],), channels=("frame",)),
+        )
+        for trial in range(3):
+            start = perf_counter()
+            result = await search.search(request, user, db)
+            if trial:
+                times.append((perf_counter() - start) * 1000)
+        hits = result["retrieval"]["items"]
+        ticks = [hit["matches"]["frame"]["at"] for hit in hits]
+        first, found = measure(ticks, spans)
+        correct += first
+        covered += found
+    print(
+        "First", correct, "of 4, covered", covered, "of 12, warm median ms", round(median(times), 2)
+    )
+    assert correct == 4 and covered == 12
 
 
 async def test_scene_and_speech_disagree(search_catalog, tmp_path):

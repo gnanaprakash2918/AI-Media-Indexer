@@ -36,19 +36,25 @@ def words(text):
     return [w for w in tokens if w not in STOP] or tokens
 
 
-def lexical(query, text):
-    """Return content coverage, phrase quality and whether the code matches."""
+def query_terms(query):
     terms = words(query)
-    if not terms or not text:
+    return set(terms), " " + " ".join(terms) + " ", identifiers(normalized(query))
+
+
+def lexical(query, text, prepared=None):
+    """Return content coverage, phrase quality and whether the code matches."""
+    if not text:
+        return 0.0, 0.0, True
+    terms, phrase, required = prepared or query_terms(query)
+    if not terms:
         return 0.0, 0.0, True
     tokens = words(text)
-    coverage = len(set(terms).intersection(tokens)) / len(set(terms))
-    phrase = (" " + " ".join(terms) + " ") in (" " + " ".join(tokens) + " ")
-    required = identifiers(normalized(query))
-    return coverage, coverage * (1.0 if phrase else 0.7), required.issubset(tokens)
+    coverage = len(terms.intersection(tokens)) / len(terms)
+    adjacent = phrase in (" " + " ".join(tokens) + " ")
+    return coverage, coverage * (1.0 if adjacent else 0.7), required.issubset(tokens)
 
 
-def evidence_score(query, hit):
+def evidence_score(query, hit, *, prepared=None):
     """Bounded match strength, independent of the number of results on this page."""
     info = hit["explanation"]
     if info.get("confidence") == 0:
@@ -62,7 +68,7 @@ def evidence_score(query, hit):
     signals = hit.get("matches", {})
     if not signals:
         signals = {s["channel"]: {"score": s["value"]} for s in info.get("signals", [])}
-    _, quality, compatible_id = lexical(query, passage(hit))
+    _, quality, compatible_id = lexical(query, passage(hit), prepared)
     text = 0.0
     other = 0.0
     for kind, signal in signals.items():
@@ -87,7 +93,18 @@ def evidence_score(query, hit):
 def passage(hit):
     # Labels, including reviewed names, are separate evidence. Feeding them
     # into the caption scorer would manufacture a second text match.
-    return " ".join((hit.get("excerpt") or "").split())[:1024]
+    return " ".join((hit.get("excerpt") or "").split())
+
+
+def model_passage(text, query, prepared):
+    """Score the entire cue lexically, then send one relevant span to MiniLM."""
+    if len(text) <= 1024:
+        return text
+    # Overlap more than the maximum question length. Preserve context on
+    # both sides when the match falls near the end of a long cue.
+    end = len(text) - 1024
+    spans = (text[min(i, end) : min(i, end) + 1024] for i in range(0, end + 512, 512))
+    return max(spans, key=lambda s: lexical(query, s, prepared)[1])
 
 
 def compatible(text):
@@ -98,6 +115,10 @@ def compatible(text):
 
 async def cross_scores(query, rows, language):
     scores: dict[int, float] = {}
+    if len(query) > 420:
+        # Keep the complete lexical and embedding scores when the optional
+        # cross-encoder cannot consider all of the requested conditions.
+        return scores
     if (language or "und").split("-")[0].lower() not in ("en", "eng", "und") or not compatible(
         query
     ):
@@ -107,8 +128,9 @@ async def cross_scores(query, rows, language):
         emit("provider.fallback", logging.DEBUG, provider="reranker", reason="disabled")
         return scores
     unique: dict[str, list[int]] = {}
+    prepared = query_terms(query)
     for index, row in enumerate(rows):
-        text = passage(row)
+        text = model_passage(passage(row), query, prepared)
         if compatible(text) and (row.get("language") or "und").split("-")[0].lower() in (
             "en",
             "eng",
@@ -121,7 +143,7 @@ async def cross_scores(query, rows, language):
     try:
         async with asyncio.timeout(2):
             values = await local.rank(
-                {"channel": "reranker", "query": query[:420], "passages": list(unique)},
+                {"channel": "reranker", "query": query, "passages": list(unique)},
                 range(len(unique)),
             )
         if len(values) != len(unique) or not all(math.isfinite(v) for v in values):
@@ -244,12 +266,13 @@ async def rerank(query, rows, *, language=None, limit=20):
     # Use every candidate's actual evidence to choose the small model window.
     # Keep original positions for explanations, including late promotions.
     prior = {id(row): i for i, row in enumerate(rows, 1)}
+    prepared = query_terms(query)
     for row in rows:
         row["explanation"].pop("rerank", None)
-        row["explanation"]["match_score"] = round(evidence_score(query, row), 6)
+        row["explanation"]["match_score"] = round(evidence_score(query, row, prepared=prepared), 6)
     if len(rows) > window_size() and any(row.get("matches") for row in rows):
-        # Keep the original shortlist on ties. Only distinct stronger evidence
-        # may displace a passage, never a later copy of the same text.
+        # Repeated text is not a new passage. Its picture or other evidence
+        # can still be the best match anywhere in the recording.
         leading = rows[: window_size()]
         present = {passage(row) for row in leading}
         floor = min(
@@ -262,8 +285,17 @@ async def rerank(query, rows, *, language=None, limit=20):
         )
         challengers = []
         for row in rows[window_size() :]:
+            if row["explanation"]["match_score"] <= floor:
+                continue
             text = passage(row)
-            if row["explanation"]["match_score"] > floor and (not text or text not in present):
+            if (
+                not text
+                or text not in present
+                or any(
+                    k not in CAPTION_CHANNELS and strength(signal) > 0
+                    for k, signal in row.get("matches", {}).items()
+                )
+            ):
                 challengers.append(row)
                 present.add(text)
         if challengers:

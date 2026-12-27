@@ -105,6 +105,23 @@ describe("Clip previews", () => {
     ).toEqual({ start: hour120 - 1001, end: hour120 + 1092 });
   });
 
+  it("keeps rapid returns separate across event boundaries, even on the same page", () => {
+    const frame = (start_ms: number, visual_group: number) => ({
+      video_id: "one",
+      start_ms,
+      end_ms: start_ms,
+      visual_group,
+    });
+    const clips = groupFrames([
+      frame(800, 1),
+      frame(100, 0),
+      frame(1700, 2),
+      frame(820, 1),
+    ]);
+    expect(clips.map((h) => h.start_ms)).toEqual([800, 100, 1700]);
+    expect(clipBounds(clips[0], none, 2000)).toEqual({ start: 800, end: 820 });
+  });
+
   it("does not stack frame padding and can stop on a single frame", () => {
     expect(clipBounds(frame, context, 10000)).toEqual({
       start: 2000,

@@ -323,13 +323,15 @@
             "tests/test_p09_sampler.py"
           ],
           "exit": 0,
-          "seconds": 4.016
+          "seconds": 4.047
         }
       ],
       "blocked_by": [
-        "Flash, VFR, audio triggers, retained observations, sampling miss evaluation"
+        "Flash, VFR, audio triggers, retained observations, sampling miss evaluation",
+        "This measures sampling, not model recognition. The local dense sampler still has a finite budget. Real footage, variable cadence, contrast thresholds and the base profile remain unqualified.",
+        "Sampling remains bounded. More than five distinct appearances in one second, sub-grid details and real recordings still require separate coverage assessment."
       ],
-      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "revision_or_diff_id": "f7791a993c59410437199b4692e8e7e69facd9707a01bf42dcaa16a018505eb3",
       "receipt": "docs/receipts/P09.md"
     },
     "P10": {
@@ -396,13 +398,15 @@
             "tests/test_p12_clips.py"
           ],
           "exit": 0,
-          "seconds": 4.625
+          "seconds": 4.61
         }
       ],
       "blocked_by": [
-        "Small and low-contrast events, long recordings, live clip retrieval accuracy, open-vocabulary audio, multichannel preservation and calibration remain open."
+        "Small and low-contrast events, long recordings, live clip retrieval accuracy, open-vocabulary audio, multichannel preservation and calibration remain open.",
+        "Existing long-cue vectors need a reviewed embedding rebuild to benefit. The generated checks do not qualify multilingual accuracy, token-level offsets or the quality of pooling very long cues.",
+        "Overflow handling recovers input coverage. Independent multilingual relevance and real query throughput with long inputs remain open."
       ],
-      "revision_or_diff_id": "6c8f942a91e3ab1e5f5ac38154d1480b0f592a2343d79e75de7029c7943ade1a",
+      "revision_or_diff_id": "d45d301dd36fa1a2c979633be1d5c270cdf10f26ae62efa7c00f2653256d80f9",
       "receipt": "docs/receipts/P12.md"
     },
     "P13": {
@@ -588,16 +592,18 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p20_graph.py"
+            "tests/test_p20_graph.py",
+            "tests/test_p20_insights.py"
           ],
           "exit": 0,
-          "seconds": 4.5
+          "seconds": 6.891
         }
       ],
       "blocked_by": [
-        "Typed persistence and live NER, consent-filtered API"
+        "Typed persistence and live NER, consent-filtered API",
+        "Review topic and mention quality on an approved multilingual corpus before claiming production quality."
       ],
-      "revision_or_diff_id": "c808bb81d7c9001dc3a02cf63281463a5d00f05155aa565c80aae7216ca5ef3f",
+      "revision_or_diff_id": "f078e5b3182ea4d63b3f0a28fd786deeed3c12a87e4795bec186c8abf1fcfccd",
       "receipt": "docs/receipts/P20.md"
     },
     "P21": {
@@ -649,7 +655,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 49.657
+          "seconds": 70.578
         },
         {
           "command": [
@@ -659,7 +665,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.781
+          "seconds": 2.515
         }
       ],
       "blocked_by": [
@@ -675,9 +681,11 @@
         "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open.",
         "The legacy protocol subset has no remote OAuth, arbitrary identity edits or durable task cache. Retrieval and live acceptance remain open.",
         "The original 409 was not reproduced on a stable catalog. Its precise cause is unknown. Repeated inference remains slow. Real catalog, throughput and model accuracy qualification remain open.",
-        "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency."
+        "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency.",
+        "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording.",
+        "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification."
       ],
-      "revision_or_diff_id": "79af194fff2bfd965392619caadec4b428203da3f3a9170cb864260ca3dbe6a0",
+      "revision_or_diff_id": "cfffe638440857822f0584461d54903fe170d3068d6c4587b78a80aab94410ab",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -815,7 +823,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.938
+          "seconds": 8.0
         },
         {
           "command": [
@@ -828,7 +836,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 87.906
+          "seconds": 110.125
         }
       ],
       "blocked_by": [
@@ -836,9 +844,11 @@
         "Representative usability checks for query priorities and per-channel explanations across real languages and recordings remain open.",
         "Real-library responsiveness, accessibility during a live GPU rerank and user evaluation of changing result order remain open.",
         "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open.",
-        "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open."
+        "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open.",
+        "The new rapid-event browser check used controlled responses. Real operator review, large result rendering and end-to-end model quality still need qualification.",
+        "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified."
       ],
-      "revision_or_diff_id": "b6440dae1cb1b8ec3b88cb6f33e8c37234ec78b98888074112139a59672cd980",
+      "revision_or_diff_id": "9da8093d53b49b05991e85504ac08c940927f5d0ee056aaf213dadb39613f956",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
@@ -892,13 +902,14 @@
             "p29"
           ],
           "exit": 0,
-          "seconds": 22.532
+          "seconds": 19.375
         }
       ],
       "blocked_by": [
-        "Recording-local group suggestions still require review. Comparison covers at most 512 tracks per five-minute window. Identity ground truth, diarization overlap, lane visibility and waveform paging through hour 100 remain open."
+        "Recording-local group suggestions still require review. Comparison covers at most 512 tracks per five-minute window. Identity ground truth, diarization overlap, lane visibility and waveform paging through hour 100 remain open.",
+        "Exercise the insights navigator on approved long recordings with live optional modalities and assistive technology."
       ],
-      "revision_or_diff_id": "b194bbfb9ff47839488f491e812aec79d32b9bb47991d7b9b229d407ee2849e3",
+      "revision_or_diff_id": "a1f57def94d613404a2029c0d467d7a293b8eda178f622f410b0af292f0975a2",
       "receipt": "docs/receipts/P29.md"
     },
     "P30": {
@@ -1024,7 +1035,7 @@
             "tests/test_p33_regions.py"
           ],
           "exit": 0,
-          "seconds": 14.454
+          "seconds": 7.281
         },
         {
           "command": [
@@ -1037,15 +1048,16 @@
             "p33"
           ],
           "exit": 0,
-          "seconds": 25.125
+          "seconds": 26.703
         }
       ],
       "blocked_by": [
         "Verify purge, active revocation, redaction, media exports, administration and restored backups.",
         "Only local reviewed non-personal video with supported fixed frame cadence up to five seconds and 16 MiB is available. Edge fill is interpolation only. Personal media, verified moving masks, per-frame privacy qualification and live revocation remain unavailable.",
-        "Cosmetic blur does not establish de-identification. Cross-recording linking, personal exports, automatic identification, monitoring and external enrichment remain unavailable pending separate approval and live validation."
+        "Cosmetic blur does not establish de-identification. Cross-recording linking, personal exports, automatic identification, monitoring and external enrichment remain unavailable pending separate approval and live validation.",
+        "Video insights exports remain limited to reviewed non-personal local recordings. Real corpus quality, live access changes and distributed revocation still require independent validation."
       ],
-      "revision_or_diff_id": "7b839e1cad6c92e8363c8d3a59c239ff991a9e7182f1707b2f724d6972f492ec",
+      "revision_or_diff_id": "d9cdc993734d15ee5a7a73c83e6df18731a7d9e883fd4297b1a08c705ae5a23d",
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {
@@ -1065,7 +1077,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 14.235
+          "seconds": 10.125
         }
       ],
       "blocked_by": [
@@ -1074,9 +1086,11 @@
         "The synthetic inputs are small, correlated and developer labeled. Independent recording-disjoint labels, multilingual quality, real actions, ambiguous queries, production latency and live policy qualification remain open.",
         "The new sets are synthetic and developer authored. Independent recording-level labels, end-to-end evidence quality and ten-million-document live throughput are unverified.",
         "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff.",
-        "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified."
+        "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified.",
+        "Independent interval precision, motion, occlusion and boundary errors on real recordings remain unmeasured.",
+        "The expanded rank comparison uses generated subjects. Reviewed real-world precision, recall, boundary timing and long-session costs remain unmeasured."
       ],
-      "revision_or_diff_id": "092ceae963f004d69ac4772bd7d6816dbd5788816315767261837621c67c3cf7",
+      "revision_or_diff_id": "9d55f1f537e8944c44899674cf89a17d7ce25a65ecdd4bfa4bb7732a025951fd",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
@@ -1093,7 +1107,7 @@
             "tests/test_p35_pipeline.py"
           ],
           "exit": 0,
-          "seconds": 15.094
+          "seconds": 13.734
         },
         {
           "command": [
@@ -1103,10 +1117,11 @@
             "run",
             "test",
             "--",
-            "Workspace"
+            "Workspace",
+            "resultOrder"
           ],
           "exit": 0,
-          "seconds": 3.89
+          "seconds": 2.735
         }
       ],
       "blocked_by": [
@@ -1114,9 +1129,10 @@
         "Production database concurrency, cold imports, end-to-end video loads and long-session browser memory remain unqualified.",
         "Contention during long processing and streams, production connection limits, cold starts and real-media quality at target load remain unmeasured.",
         "Representative correction histories, sustained 6-hour and 120-hour indexing, labeled multilingual quality, precision comparisons and tenant scheduling still need qualification.",
-        "The base benchmark requires an approved speech manifest. Cold model setup remains expensive. The generated GPU and SQL controls leave sustained mixed workloads and the locked quality gate open."
+        "The base benchmark requires an approved speech manifest. Cold model setup remains expensive. The generated GPU and SQL controls leave sustained mixed workloads and the locked quality gate open.",
+        "Near-tie precision, false promotions on similar distractors, full indexing cost and production latency still require independent recording-disjoint data."
       ],
-      "revision_or_diff_id": "71fb9ea77a5851de84f092e639145c5780683398c7fe78aa6c77ec4c5a9a9790",
+      "revision_or_diff_id": "aea29e020fc68c98c58be5d82fbc72725caa1ee20b07b27fb3a419c9bfe2ea7a",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

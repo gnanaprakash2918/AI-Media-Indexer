@@ -69,6 +69,20 @@ async def test_moment_reranker_drains_both_pipes_on_shutdown(idle):
             await proc.communicate()
 
 
+async def test_reranking_reads_late_evidence_without_feeding_truncated_queries(monkeypatch):
+    end = "The departure is from platform 17"
+    hit = cue(1, "general announcements " * 95 + end)
+    rank = AsyncMock(return_value=[2.0])
+    monkeypatch.setattr(rerank.local, "enabled", lambda *_: True)
+    monkeypatch.setattr(rerank.local, "rank", rank)
+    assert rerank.evidence_score("platform 17", hit) == 1
+    assert await rerank.cross_scores("platform 17", [hit], "en") == {0: 2.0}
+    text = rank.await_args.args[0]["passages"][0]
+    assert end in text and len(text) <= 1024
+    assert not await rerank.cross_scores("travel " * 75 + "platform 17", [hit], "en")
+    rank.assert_awaited_once()
+
+
 def cue(index, text, rank=1):
     return {
         "id": str(index),

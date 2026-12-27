@@ -98,7 +98,9 @@ export function Permissions({
                   <li key={row.id}>
                     {row.action.startsWith("region.")
                       ? "Silent clip"
-                      : "Transcript"}{" "}
+                      : row.action.startsWith("insights.")
+                        ? "Video insights"
+                        : "Transcript"}{" "}
                     ·{" "}
                     {row.action.endsWith(".preview")
                       ? "Preview created"

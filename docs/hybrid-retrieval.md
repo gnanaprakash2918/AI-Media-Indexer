@@ -25,6 +25,8 @@ The repository's earlier `new-revamp` revision `604e39a` used a tool loop in `ap
 
 ## Paired experiment on 24 December 2026
 
+The [27 December follow-up](occurrence-recall.md) adds Fast search to the replay, uses one-to-one matching for overlapping intervals and measures the effect of near-tie ordering. The table below records the earlier experiment.
+
 Run `uv run python -m eval.hybrid` from a local fixture installation with FFmpeg, the installed SigLIP 2 encoder and `LOCAL_RETRIEVAL=true`. The [experiment](../eval/hybrid.py) creates temporary H.264 recordings from the four [shape controls](../tools/clip_bench.py). It decodes, samples, embeds and segments them using the indexing code. Both selectors use identical query and frame vectors. No catalog, private media or external model service is involved.
 
 Each of four prompts runs on each of five recordings. Count a distinct occurrence once if any of the first three proposed ticks falls inside its exact generated interval. A long preview receives no extra credit. The prior path uses the same first-pass fusion and spaced frame suggestions with event selection disabled. Both paths bypass optional reranking and generation. Each timing is the median of ten warm selection replays per prompt, pooled across four prompts per recording. These times exclude decoding, encoding, timeline construction, database reads and model verification.
@@ -45,6 +47,6 @@ These are **development controls**. An initial run missed one mixed-length shot.
 
 ## Configuration and next checks
 
-- `HYBRID_RETRIEVAL=true` enables event selection for Accurate visual review and clip search. Set it to `false` and restart the API to recover the previous selection policy. Existing indexes remain usable. Fast and explicit transcript searches follow their existing paths.
+- `HYBRID_RETRIEVAL=true` enables event selection for Accurate visual review and clip search. Fast visual search also uses these stored event boundaries. Set it to `false` and restart the API to disable timeline use in Fast search. Query-score valleys and near-tie ordering still apply. Existing indexes remain usable. Explicit transcript searches need no visual timeline.
 - `VISUAL_REVIEW_BUDGET=3` is the per-pass image budget. Set it from one to nine within the existing agent shortlist. A larger value raises the potential number of verification calls. Timeouts and unavailable evidence can reduce actual inspections. No query-specific terms, video identifiers or prompt-specific weights are required by this planner.
 - For a real decision, freeze recording-disjoint labels and run the [paired evaluation](evaluation.md) using the same hardware and model versions. Report first correct rank, distinct recall, wrong-video rate, boundary errors, false supported answers and cold and warm latency by query type. Include repeated actions, visually similar distractors, off-screen speech, overlapping speakers, scene edits and negative questions. Compare Fast, Accurate with event selection disabled and Accurate with it enabled. No claim of optimality follows from these controls.

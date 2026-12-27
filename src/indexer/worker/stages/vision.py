@@ -14,6 +14,31 @@ from indexer.providers.local import image_space, rank
 from indexer.telemetry import tracked
 
 
+def local_change(delta, *, accumulated=False):
+    """Require a cluster of changed grid cells, so isolated codec noise is cheap."""
+    magnitude = delta.sum(axis=2, dtype=np.int16)
+    # Preserve the existing distributed-motion trigger at normal cadence.
+    if accumulated and np.count_nonzero(magnitude >= 144) >= 0.02 * magnitude.size:
+        return True
+    changed = magnitude >= 72
+    count = np.count_nonzero(changed)
+    if count < 4:
+        return False
+
+    def blocks(mask):
+        return mask[:-1, :-1] & mask[1:, :-1] & mask[:-1, 1:] & mask[1:, 1:]
+
+    if count >= 12 and np.count_nonzero(blocks(changed)) >= 6:
+        return True
+    # A tiny patch needs much stronger evidence across all four cells.
+    return bool(np.any(blocks(magnitude >= 360)))
+
+
+def novel_grid(grid, selected):
+    """Compare only the bounded grids from this second, never across recordings."""
+    return all(local_change(np.abs(grid - prior), accumulated=True) for prior in selected)
+
+
 def samples(path, duration):
     grid_scaler = VideoReformatter()
     image_scaler = VideoReformatter()
@@ -21,6 +46,7 @@ def samples(path, duration):
     reference = None
     second = -1
     chosen: list[tuple[int, bytes, bool]] = []
+    grids: list[np.ndarray] = []
     for elapsed, frame in frames(path, 0, duration, allowed=(0, duration), scan=True):
         ms = int(elapsed)
         grid = (
@@ -28,27 +54,43 @@ def samples(path, duration):
             .to_ndarray()
             .astype(np.int16)
         )
-        cut = prior is not None and np.abs(grid - prior).mean() > 28
+        jump = np.abs(grid - prior) if prior is not None else None
+        cut = jump is not None and jump.mean() > 28
         prior = grid
         if ms // 1000 != second:
             yield from chosen
             chosen = []
+            grids = []
             second = ms // 1000
         elif cut:
             # Preserve the periodic frame and prioritize cuts over nearby motion.
             if len(chosen) == 5:
                 replace = next((i for i in range(4, 0, -1) if not chosen[i][2]), None)
                 if replace is None:
-                    continue
+                    # A repeating edit can spend every slot before a new shot.
+                    # Preserve the first observation of each distinct image.
+                    if not novel_grid(grid, grids):
+                        continue
+                    replace = next(
+                        (i for i in range(4, 0, -1) if not novel_grid(grids[i], grids[:i])), None
+                    )
+                    if replace is None:
+                        continue
                 chosen.pop(replace)
+                grids.pop(replace)
         else:
-            if len(chosen) == 5 or ms - chosen[-1][0] < 180:
+            if len(chosen) == 5:
                 continue
-            # Local motion can be too small to trigger a full-frame cut. Compare
-            # to the last retained image to capture accumulated movement.
-            assert reference is not None
-            delta = np.abs(grid - reference).sum(axis=2)
-            if np.count_nonzero(delta >= 144) < 0.02 * delta.size:
+            # An abrupt local change can appear and vanish entirely inside
+            # the motion interval. Admit its onset even near a periodic tick,
+            # but keep the normal cadence for camera motion and returns.
+            assert reference is not None and jump is not None
+            if ms - chosen[-1][0] < 180:
+                if not local_change(jump):
+                    continue
+                if len(chosen) > 1 and (jump.mean() > 8 or not novel_grid(grid, grids)):
+                    continue
+            elif not local_change(np.abs(grid - reference), accumulated=True):
                 continue
         reference = grid
         if frame.rotation % 90:
@@ -60,6 +102,7 @@ def samples(path, duration):
             image = np.rot90(image, turns)
         # Retain at most five downscaled images, independent of input FPS.
         chosen.append((ms, image.tobytes(), bool(cut)))
+        grids.append(grid)
     yield from chosen
 
 

@@ -46,6 +46,7 @@ def fingerprint(body, user, result, lists, depth):
                     "cue_id",
                     "start_ms",
                     "end_ms",
+                    "visual_group",
                     "excerpt",
                     "label",
                     "title",

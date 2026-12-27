@@ -1,6 +1,100 @@
 import { test, expect } from "@playwright/test";
 import { enter } from "./studio";
 
+for (const framesOnly of [true, false]) {
+  const label = framesOnly ? "Video frames" : "All media";
+  test(
+    label + " can inspect every sample when only one scene was selected",
+    async ({ page }) => {
+      await enter(page);
+      await page.getByRole("link", { name: "Search", exact: true }).click();
+      if (framesOnly)
+        await page.getByRole("button", { name: label, exact: true }).click();
+      const picker = page.getByRole("combobox", {
+        name: "Recording",
+        exact: true,
+      });
+      const video_id = (await picker
+        .locator("option")
+        .nth(1)
+        .getAttribute("value"))!;
+      await picker.selectOption(video_id);
+      const calls: {
+        individual_frames?: boolean;
+        bulk?: boolean;
+        cursor?: string;
+        query: string;
+        video_id?: string;
+        filters?: { video_ids: string[] };
+      }[] = [];
+      await page.route(
+        framesOnly ? "**/search/frames" : "**/search",
+        (route) => {
+          const request = route.request().postDataJSON();
+          calls.push(request);
+          const expanded = !!request.individual_frames;
+          const next_cursor = expanded && !request.cursor ? "rest" : null;
+          const visual = {
+            frame_count: 3,
+            individual_frames: expanded,
+            items: (request.cursor ? [200, 300] : [100]).map((start_ms) => ({
+              video_id,
+              start_ms,
+              clip_start_ms: 0,
+              end_ms: 4000,
+              match_end_ms: start_ms,
+              title: "One continuous shot",
+              visual_group: 0,
+              score: 0.23,
+            })),
+          };
+          return route.fulfill({
+            json: framesOnly
+              ? { ...visual, next_cursor }
+              : {
+                  next_cursor,
+                  state: "complete",
+                  items: [],
+                  citations: [],
+                  run_id: "scan",
+                  retrieval: { items: [], missing: [], visual },
+                },
+          });
+        },
+      );
+      const field = framesOnly
+        ? page.getByLabel("Describe a scene")
+        : page.getByRole("searchbox");
+      await field.fill("a blue lantern");
+      await field.press("Enter");
+      const links = page.getByRole("link", { name: /One continuous shot/ });
+      await expect(links).toHaveCount(1);
+      const toggle = page.getByLabel("Show individual frames");
+      await toggle.check({ timeout: 4000 });
+      await page
+        .getByRole("button", {
+          name: framesOnly ? "Load all frames" : "Load all matches",
+        })
+        .click({ timeout: 4000 });
+      await expect(links).toHaveCount(3);
+      await expect(links.last()).toHaveAttribute("href", /review\?at=300$/);
+      await toggle.uncheck();
+      await expect(links).toHaveCount(1);
+      expect(calls.map((c) => !!c.individual_frames)).toEqual([
+        false,
+        true,
+        true,
+        false,
+      ]);
+      expect(calls[2].bulk).toBe(true);
+      for (const c of calls) {
+        expect(c.query).toBe("a blue lantern");
+        expect(c.video_id ?? c.filters?.video_ids[0]).toBe(video_id);
+      }
+    },
+  );
+}
+
 test("continuations retain earlier matches, use submitted scope and discard stale evidence", async ({
   page,
 }) => {
@@ -181,6 +275,49 @@ test("frame continuations preserve grouped samples for individual review", async
   await expect(page.getByText("Lantern frame")).toHaveCount(1);
   await page.getByLabel("Show individual frames").check({ timeout: 5000 });
   await expect(page.getByText("Lantern frame")).toHaveCount(2);
+});
+
+test("rapid returns keep separate playable timestamps across frame pages", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Video frames", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  await page.route("**/search/frames", (route) => {
+    const last = Boolean(route.request().postDataJSON().cursor);
+    return route.fulfill({
+      json: {
+        frame_count: 3,
+        items: (last ? [1700] : [100, 800]).map((at) => ({
+          video_id,
+          start_ms: at,
+          visual_group: at,
+          match_end_ms: at,
+          clip_start_ms: 0,
+          end_ms: 4000,
+          title: "Returning subject",
+          score: 0.5,
+        })),
+        next_cursor: last ? null : "more",
+      },
+    });
+  });
+  const field = page.getByLabel("Describe a scene");
+  await field.fill("a red circle");
+  await field.press("Enter");
+  await page.getByRole("button", { name: "Load more frames" }).click();
+  const links = page.getByRole("link", { name: /Returning subject/ });
+  await expect(links).toHaveCount(3);
+  for (const [i, at] of [100, 800, 1700].entries())
+    await expect(links.nth(i)).toHaveAttribute(
+      "href",
+      new RegExp("review\\?at=" + at + "$"),
+    );
 });
 
 test("Accurate separates uncited clips and opens the full Fast ranking", async ({

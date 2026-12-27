@@ -24,6 +24,7 @@ from .routes import (  # noqa: F401 - register library endpoints
     exports,
     feedback,
     hierarchy,
+    insights,
     jobs,
     links,
     masks,

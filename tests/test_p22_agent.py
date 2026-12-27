@@ -471,6 +471,26 @@ async def test_event_edits_during_review_invalidate_old_motion_context(monkeypat
     assert error.value.status_code == 409
 
 
+async def test_full_length_visual_prompt_respects_provider_batch_size(monkeypatch):
+    import numpy as np
+
+    from indexer.api.routes import similar
+
+    seen = []
+
+    async def encode(request, indices):
+        parts = request["queries"]
+        assert 1 <= len(parts) == len(indices) <= 8
+        seen.extend(parts)
+        return np.array([[float("tail" in p), 1.0] for p in parts])
+
+    monkeypatch.setattr(similar, "rank", encode)
+    query = "abc " * 1022 + "tail"
+    pooled = await similar.question_vector(query)
+    assert " ".join(seen) == query
+    assert np.allclose(pooled, [1 / len(seen), 1])
+
+
 async def test_long_visual_queries_batch_the_tail_and_keep_the_original_constraints(monkeypatch):
     import numpy as np
 

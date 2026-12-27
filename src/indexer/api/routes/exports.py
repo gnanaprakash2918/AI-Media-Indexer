@@ -1,9 +1,10 @@
-"""Short-lived local grants for time-coded text. No media bytes or cached artifacts."""
+"""Short-lived local grants for text and insights. No media bytes or cached artifacts."""
 
 import csv
 import html
 import io
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
@@ -20,8 +21,12 @@ from indexer.search.sources import snapshot
 from indexer.search.track_queries import recordings
 from indexer.worker.scheduler import digest
 
-Format = Literal["srt", "vtt", "csv", "json", "txt"]
+from .insights import video_insights
+
+TextFormat = Literal["srt", "vtt", "csv", "json", "txt"]
+Format = Literal[TextFormat, "insights"]
 LIMIT = 10000
+MAX_BYTES = 8 * 1024 * 1024
 
 
 class FormatChoice(Contract):
@@ -47,7 +52,7 @@ def safe_field(text):
     )
 
 
-def render(cues, fmt: Format):
+def render(cues, fmt: TextFormat):
     if fmt == "json":
         return json.dumps(
             {"cues": [dict(c) for c in cues]}, default=str, ensure_ascii=False, indent=2
@@ -80,7 +85,16 @@ def render(cues, fmt: Format):
     return "\n".join(lines) + "\n"
 
 
-async def material(db, user, video_id, fmt):
+@dataclass(frozen=True)
+class Material:
+    manifest: str
+    count: int
+    start_ms: int
+    end_ms: int
+    content: str
+
+
+async def material(db, user, video_id, fmt: Format, *, delivery=False) -> Material:
     generation = await snapshot(db, user)
     source = None
     for kind in ("face", "voice"):
@@ -91,6 +105,16 @@ async def material(db, user, video_id, fmt):
             break
     if not generation or not source or not await permitted(db, user, source.id):
         raise HTTPException(404)
+    if fmt == "insights":
+        report = await video_insights(video_id, user=user, db=db)
+        if report.revision_id != source.id or report.generation != generation:
+            raise HTTPException(409)
+        if not report.observations:
+            raise HTTPException(404)
+        data = report.model_dump_json()
+        if len(data.encode()) > MAX_BYTES:
+            raise HTTPException(413)
+        return Material(report.snapshot, len(report.observations), 0, report.duration_ms, data)
     o, p = t.observations.c, t.publications.c
     cues = (
         (
@@ -120,11 +144,17 @@ async def material(db, user, video_id, fmt):
     )
     if not cues:
         raise HTTPException(404)
-    if len(cues) > LIMIT or sum(len(row.text.encode()) for row in cues) > 8 * 1024 * 1024:
+    if len(cues) > LIMIT or sum(len(row.text.encode()) for row in cues) > MAX_BYTES:
         raise HTTPException(413)
     if any(not 0 <= row.start_ms < row.end_ms <= source.duration_ms for row in cues):
         raise HTTPException(409)
-    return cues, digest([source.id, fmt, user["epoch"], [dict(row) for row in cues]])
+    return Material(
+        digest([source.id, fmt, user["epoch"], [dict(row) for row in cues]]),
+        len(cues),
+        cues[0].start_ms,
+        max(c.end_ms for c in cues),
+        render(cues, fmt) if delivery else "",
+    )
 
 
 async def record(db, user, item, action):
@@ -144,7 +174,7 @@ async def record(db, user, item, action):
 async def preview(
     video_id: UUID, body: FormatChoice, user=Depends(require("review")), db=Depends(transaction)
 ):
-    cues, manifest = await material(db, user, video_id, body.format)
+    data = await material(db, user, video_id, body.format)
     until = datetime.now(UTC) + timedelta(minutes=5)
     item = await db.scalar(
         t.exports.insert()
@@ -154,18 +184,20 @@ async def preview(
             purpose=body.format,
             epoch=user["epoch"],
             state="preview",
-            manifest_ref=manifest,
+            manifest_ref=data.manifest,
             expires_at=until,
         )
         .returning(t.exports.c.id)
     )
-    await record(db, user, item, "transcript.preview")
+    insights = body.format == "insights"
+    await record(db, user, item, "insights.preview" if insights else "transcript.preview")
     return {
         "id": item,
         "expires_at": until,
-        "count": len(cues),
-        "start_ms": cues[0].start_ms,
-        "end_ms": max(c.end_ms for c in cues),
+        "count": data.count,
+        "start_ms": data.start_ms,
+        "end_ms": data.end_ms,
+        **({"snapshot": data.manifest} if insights else {}),
     }
 
 
@@ -194,10 +226,9 @@ async def download(
     ).first()
     if not grant:
         raise HTTPException(404)
-    cues, manifest = await material(db, user, video_id, grant.purpose)
-    if grant.manifest_ref != manifest:
+    data = await material(db, user, video_id, grant.purpose, delivery=True)
+    if grant.manifest_ref != data.manifest:
         raise HTTPException(409)
-    data = render(cues, grant.purpose)
     if not await db.scalar(
         t.exports.update()
         .where(e.id == grant.id, within(t.exports, user), e.expires_at > func.clock_timestamp())
@@ -205,8 +236,10 @@ async def download(
         .returning(e.id)
     ):
         raise HTTPException(404)
-    await record(db, user, grant.id, "transcript.download")
-    return {"filename": f"transcript.{grant.purpose}", "content": data}
+    insights = grant.purpose == "insights"
+    await record(db, user, grant.id, "insights.download" if insights else "transcript.download")
+    filename = "video-insights.json" if insights else f"transcript.{grant.purpose}"
+    return {"filename": filename, "content": data.content}
 
 
 @library.get("/audit-logs")
@@ -218,7 +251,14 @@ async def audit(user=Depends(require("review")), db=Depends(transaction)):
             within(t.audit, user),
             a.actor_ref == str(user["principal_id"]),
             a.action.in_(
-                ("transcript.preview", "transcript.download", "region.preview", "region.download")
+                (
+                    "transcript.preview",
+                    "transcript.download",
+                    "region.preview",
+                    "region.download",
+                    "insights.preview",
+                    "insights.download",
+                )
             ),
         )
         .order_by(a.time.desc(), a.id)

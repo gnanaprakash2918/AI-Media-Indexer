@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from bisect import bisect_right
 from collections import defaultdict
 from contextlib import closing
 from dataclasses import replace
@@ -23,7 +24,7 @@ from indexer.search import explain, people, rerank
 from indexer.search.cues import latest_edits
 from indexer.search.hybrid import review_index
 from indexer.search.intent import MediaIntent, media_intent
-from indexer.search.moments import combine, distinct_frames
+from indexer.search.moments import combine, distinct_frames, spread_frames, visual_breaks
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.sparse import CaptionBM25
 from indexer.search.timeline import timelines
@@ -127,14 +128,25 @@ async def visual_matches(db, user, revision, question):
 async def question_vector(query):
     try:
         if len(query) > 160:
-            # Encode each span in one request. A dot product with the mean
-            # yields the mean similarity without rescanning the frame index.
+            # The local tower accepts eight clauses per call. Weight clauses
+            # equally even when the last batch is shorter than the others.
             chunks = wrap(query, width=160, break_on_hyphens=False)
-            vectors = await rank(
-                {"channel": "image", "operation": "questions", "queries": chunks, "retain": True},
-                range(len(chunks)),
-            )
-            return vectors.mean(axis=0)
+            total = None
+            for group in batched(chunks, 8):
+                vectors = await rank(
+                    {
+                        "channel": "image",
+                        "operation": "questions",
+                        "queries": list(group),
+                        "retain": True,
+                    },
+                    range(len(group)),
+                )
+                part = vectors.sum(axis=0)
+                total = part if total is None else total + part
+            if total is None:
+                raise ValueError("Empty visual query")
+            return total / len(chunks)
         return (
             await rank(
                 {"channel": "image", "operation": "question", "query": query, "retain": True}, [0]
@@ -154,6 +166,12 @@ class Related(FrameQuery):
     language: str | None = None
 
 
+class FrameScan(FrameQuery):
+    query: str = Field(min_length=1, max_length=4096)
+    individual_frames: bool = Field(default=False, strict=True)
+    bulk: bool = Field(default=False, strict=True)
+
+
 VISUAL_LIMIT = 24
 
 
@@ -169,11 +187,27 @@ def sampled_frame(video, title, duration, ms, score):
     }
 
 
-def frame_candidates(video, title, duration, hits, limit=VISUAL_LIMIT):
+def frame_candidates(
+    video, title, duration, hits, limit=VISUAL_LIMIT, *, edges=(), individual=False
+):
     """Keep visually distinct times independent of transcript segmentation."""
     valid = (hit for hit in hits if 0 <= hit[0] < duration)
-    for ms, score in islice(distinct_frames(valid), limit):
-        yield sampled_frame(video, title, duration, ms, score)
+    # Inspection is an explicit request to see every indexed observation,
+    # including nearby or weak samples. It never creates new fusion votes.
+    peaks = valid if individual else distinct_frames(valid, edges=edges)
+    if edges:
+        # Apply the same ordering before both the per-video and global cutoffs.
+        peaks = spread_frames(
+            peaks,
+            similarity=lambda h: round(h[1], 4),
+            event=lambda h: bisect_right(edges, h[0]),
+            event_count=len(edges) + 1,
+            limit=limit,
+        )
+    for ms, score in islice(peaks, limit):
+        yield dict(
+            sampled_frame(video, title, duration, ms, score), visual_group=bisect_right(edges, ms)
+        )
 
 
 def text_scores(cues, vectors, query):
@@ -225,7 +259,7 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
         query = await sparse.prefilter(db, query)
     cues: dict = defaultdict(list)
     scores: dict = defaultdict(list)
-    pending: dict = defaultdict(list)
+    pending: dict = defaultdict(dict)
     async with db.stream(query) as stream:
         async for page in stream.partitions(128):
             ready = []
@@ -247,17 +281,25 @@ async def score_cues(db, user, ids, generation, language, question, check, missi
                 if row.encoded == row.version and row.embedding is not None:
                     ready.append(cue)
                     vectors[cue.id, cue.version] = row.embedding
-                elif len(pending[cue.revision_id]) < 128:
-                    pending[cue.revision_id].append(cue)
                 else:
-                    missing.add("unindexed transcript cues")
+                    # Spend the inference budget on distinct current inputs.
+                    # Repeated captions still have independent evidence IDs.
+                    todo = pending[cue.revision_id]
+                    if cue.text in todo or len(todo) < 128:
+                        todo.setdefault(cue.text, []).append(cue)
+                    else:
+                        missing.add("unindexed transcript cues")
             for cue, hit in zip(ready, text_scores(ready, vectors, question), strict=True):
                 scores[cue.revision_id].append(hit)
     for revision, fallback in pending.items():
         try:
-            data = await captions.encode([c.text for c in fallback], check)
-            vectors = {(c.id, c.version): v for c, v in zip(fallback, data, strict=True)}
-            scores[revision].extend(text_scores(fallback, vectors, question))
+            data = await captions.encode(list(fallback), check)
+            unique = [occurrences[0] for occurrences in fallback.values()]
+            vectors = {(c.id, c.version): v for c, v in zip(unique, data, strict=True)}
+            for occurrences, (_, value, _) in zip(
+                fallback.values(), text_scores(unique, vectors, question), strict=True
+            ):
+                scores[revision].extend((c.start_ms, value, c.id) for c in occurrences)
             scores[revision].sort(key=lambda h: (h[0], h[2]))
         except (RuntimeError, ValueError, OSError, KeyError, TypeError):
             missing.add("multilingual")
@@ -279,6 +321,7 @@ async def scored_sources(
     user,
     statement,
     visual,
+    divisions=None,
     *,
     text=None,
     language=None,
@@ -294,8 +337,18 @@ async def scored_sources(
     async for page in reviewed_pages(db, user, statement, generation):
         ids = [row.id for row in page]
         frames = await visual_batch(db, user, ids, visual) if visual is not None else {}
-        if outlines is not None and frames:
-            page_timelines = await timelines(db, user, [rev for rev in ids if frames.get(rev)])
+        page_timelines = {}
+        if frames and (
+            outlines is not None or (divisions is not None and settings.hybrid_retrieval)
+        ):
+            eligible = [
+                rev for rev in ids if len(frames.get(rev, ())) > (0 if outlines is not None else 1)
+            ]
+            if eligible:
+                page_timelines = await timelines(
+                    db, user, eligible, include_keys=outlines is not None
+                )
+        if outlines is not None:
             outlines.update(
                 {row.video: page_timelines[row.id] for row in page if row.id in page_timelines}
             )
@@ -308,6 +361,8 @@ async def scored_sources(
         )
         for row in page:
             hits = frames.get(row.id, [])
+            if divisions is not None and hits:
+                divisions[row.video] = visual_breaks(hits, page_timelines.get(row.id))
             hits.sort(key=lambda h: -h[1])
             yield row, hits, cues.get(row.id, []), scores.get(row.id, [])
 
@@ -398,6 +453,7 @@ async def multimodal(
     use_reranker=True,
     for_review=False,
     pageable=False,
+    individual_frames=False,
 ):
     def report(stage):
         if progress is not None:
@@ -412,7 +468,8 @@ async def multimodal(
     events: list[dict] = []
     truncated = []
     person = None
-    plan = MediaIntent(visual_prompt or body.query, body.query, body.query)
+    description = visual_prompt or body.query
+    plan = MediaIntent(description, description, description)
     channel_limit = None if pageable else 100
     if not channels and not require_overlap and subject and subject.pair:
         report("face")
@@ -441,7 +498,7 @@ async def multimodal(
             limit=channel_limit,
             full_rows=pageable,
         )
-        terms = label_terms(body.query)
+        terms = label_terms(description)
         names = [body.query.strip().lower()]
         if subject and subject.label.lower() not in names:
             names.append(subject.label.lower())
@@ -591,11 +648,16 @@ async def multimodal(
         if for_review and settings.hybrid_retrieval and not require_overlap and not person
         else None
     )
+    divisions: dict = {}
+    inspect_frames = (
+        individual_frames and pageable and not (require_overlap or person or for_review)
+    )
     async for row, hits, cues, texts in scored_sources(
         db,
         user,
         candidates.add_columns(has_video),
         visual,
+        divisions=divisions,
         text=text_query,
         language=body.language,
         check=check,
@@ -617,6 +679,8 @@ async def multimodal(
                         row.duration_ms,
                         hits,
                         limit + 1 if pageable else VISUAL_LIMIT,
+                        edges=divisions.get(row.video, ()),
+                        individual=inspect_frames,
                     )
                 )
         if sparse:
@@ -654,6 +718,7 @@ async def multimodal(
         focus=plan.focus,
         weights=plan.channel_weights(),
         person=person,
+        divisions=divisions,
     )
     for hit in ranked:
         hit["explanation"] = explain.combined(hit, require_overlap)
@@ -682,7 +747,7 @@ async def multimodal(
     tracks = [event for batch in zip_longest(*groups) for event in batch if event]
     track_limit = limit if pageable else 18
     visual_limit = limit if pageable else VISUAL_LIMIT
-    frames = explained_frames(visual_results, visual_limit + 1)
+    frames = explained_frames(visual_results, visual_limit + 1, individual=inspect_frames)
     return {
         "items": ranked[:limit],
         **({"_review": review_index(sources, outlines)} if outlines else {}),
@@ -708,6 +773,7 @@ async def multimodal(
         "missing": sorted(missing),
         "visual": {
             "frame_count": frame_count,
+            "individual_frames": inspect_frames,
             "video_count": video_count,
             "unindexed_video_count": unindexed,
             "items": frames[:visual_limit],
@@ -719,12 +785,14 @@ async def multimodal(
 
 
 @library.post("/search/frames")
-async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depends(transaction)):
+async def find_frames(body: FrameScan, user=Depends(require("read")), db=Depends(transaction)):
     if not enabled() or not body.query.strip():
         raise HTTPException(422)
     query = await question_vector(body.query)
     start = pages.offset(body)
-    end = start + VISUAL_LIMIT
+    individual = getattr(body, "individual_frames", False)
+    width = 512 if start and getattr(body, "bulk", False) else VISUAL_LIMIT
+    end = start + width
     candidates = (
         select(
             t.revisions.c.id,
@@ -736,27 +804,62 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
         .where(
             latest_revision(user),
             t.sources.c.state == "published",
-            t.revisions.c.id.in_(select(t.frame_batches.c.revision_id)),
+            t.revisions.c.id.in_(
+                select(t.frame_batches.c.revision_id).where(within(t.frame_batches, user))
+            )
+            | select(t.renditions.c.id)
+            .where(
+                within(t.renditions, user),
+                t.renditions.c.revision_id == t.revisions.c.id,
+                t.renditions.c.mime.like("video/%"),
+            )
+            .exists(),
         )
     )
     if body.video_id:
         candidates = candidates.where(t.sources.c.id == body.video_id)
     items = []
     count = 0
+    unindexed = 0
     candidates = candidates.order_by(t.sources.c.id)
-    async for row, hits, _, _ in scored_sources(db, user, candidates, query):
+    divisions: dict = {}
+    async for row, hits, _, _ in scored_sources(db, user, candidates, query, divisions):
+        if not hits:
+            unindexed += 1
+            continue
         count += len(hits)
-        items.extend(frame_candidates(row.video, row.title, row.duration_ms, hits, end + 1))
-    frames = explained_frames(items, end + 1)
-    cursor = pages.continuation(body, user, {}, [frames], start, VISUAL_LIMIT, len(frames) > end)
-    return {"items": frames[start:end], "frame_count": count, "next_cursor": cursor}
+        items.extend(
+            frame_candidates(
+                row.video,
+                row.title,
+                row.duration_ms,
+                hits,
+                end + 1,
+                edges=divisions.pop(row.video, ()),
+                individual=individual,
+            )
+        )
+    frames = explained_frames(items, end + 1, individual=individual)
+    cursor = pages.continuation(body, user, {}, [frames], start, width, len(frames) > end)
+    return {
+        "items": frames[start:end],
+        "frame_count": count,
+        "individual_frames": individual,
+        "unindexed_video_count": unindexed,
+        "next_cursor": cursor,
+    }
 
 
-def explained_frames(items, limit=VISUAL_LIMIT):
-    best = sorted((item for item in items if item["score"] > 0), key=lambda item: -item["score"])[
-        :limit
-    ]
-    return [dict(item, explanation=explain.similarity(item)) for item in best]
+def explained_frames(items, limit=VISUAL_LIMIT, *, individual=False):
+    eligible = items if individual else (item for item in items if item["score"] > 0)
+    ranked = sorted(eligible, key=lambda item: -item["score"])
+    best = spread_frames(
+        ranked,
+        similarity=lambda item: item["score"],
+        event=lambda item: (item["video_id"], item.get("visual_group")),
+        limit=limit,
+    )
+    return [dict(item, explanation=explain.similarity(item)) for item in islice(best, limit)]
 
 
 @library.get("/videos/{video_id}/indexed-frames")

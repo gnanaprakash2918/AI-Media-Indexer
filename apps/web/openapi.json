@@ -1488,7 +1488,8 @@
               "vtt",
               "csv",
               "json",
-              "txt"
+              "txt",
+              "insights"
             ],
             "title": "Format",
             "type": "string"
@@ -1538,6 +1539,100 @@
           "query"
         ],
         "title": "FrameQuery",
+        "type": "object"
+      },
+      "FrameScan": {
+        "additionalProperties": false,
+        "properties": {
+          "bulk": {
+            "default": false,
+            "title": "Bulk",
+            "type": "boolean"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,8}\\.[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "individual_frames": {
+            "default": false,
+            "title": "Individual Frames",
+            "type": "boolean"
+          },
+          "query": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "FrameScan",
+        "type": "object"
+      },
+      "Group": {
+        "additionalProperties": false,
+        "properties": {
+          "covered_ms": {
+            "title": "Covered Ms",
+            "type": "integer"
+          },
+          "instances": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Instances",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "keyword",
+              "phrase",
+              "mention",
+              "language",
+              "ocr",
+              "object",
+              "sound",
+              "face",
+              "voice",
+              "scene"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "instances",
+          "covered_ms"
+        ],
+        "title": "Group",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2359,6 +2454,95 @@
         "title": "NameReview",
         "type": "object"
       },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "subtitle",
+              "ocr",
+              "object",
+              "sound",
+              "face",
+              "voice",
+              "scene"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "start_ms",
+          "end_ms",
+          "text"
+        ],
+        "title": "Observation",
+        "type": "object"
+      },
       "PreviewChoice": {
         "additionalProperties": false,
         "properties": {
@@ -3099,6 +3283,11 @@
               "video_ids": []
             }
           },
+          "individual_frames": {
+            "default": false,
+            "title": "Individual Frames",
+            "type": "boolean"
+          },
           "language": {
             "default": "und",
             "title": "Language",
@@ -3256,6 +3445,43 @@
           "elapsed_ms"
         ],
         "title": "SearchStep",
+        "type": "object"
+      },
+      "Section": {
+        "additionalProperties": false,
+        "properties": {
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "instances": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Instances",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "representative": {
+            "title": "Representative",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "start_ms",
+          "end_ms",
+          "instances",
+          "representative"
+        ],
+        "title": "Section",
         "type": "object"
       },
       "Segment": {
@@ -3883,6 +4109,82 @@
           "url"
         ],
         "title": "VideoLink",
+        "type": "object"
+      },
+      "VideoReport": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "generation": {
+            "format": "uuid",
+            "title": "Generation",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "limited_suggestions": {
+            "title": "Limited Suggestions",
+            "type": "boolean"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/Section"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "snapshot": {
+            "title": "Snapshot",
+            "type": "string"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observations",
+          "groups",
+          "sections",
+          "limited_suggestions",
+          "snapshot",
+          "video_id",
+          "revision_id",
+          "generation",
+          "duration_ms",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "VideoReport",
         "type": "object"
       },
       "Vote": {
@@ -6279,7 +6581,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FrameQuery"
+                "$ref": "#/components/schemas/FrameScan"
               }
             }
           },
@@ -7684,6 +7986,82 @@
           }
         },
         "summary": "Indexed Frames"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/insights": {
+      "get": {
+        "operationId": "video_insights_api_v1_libraries__library_id__videos__video_id__insights_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start_ms",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Start Ms",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_ms",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Ms"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Video Insights"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/masks": {

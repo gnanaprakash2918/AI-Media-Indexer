@@ -371,6 +371,8 @@ The [review player](../apps/web/src/features/review/ReviewPage.tsx) uses the cit
 
 ### Transcript delivery
 
+The [video insights report](video-insights.md) uses the same one-use export flow. A report preview binds the full displayed snapshot, including current authorized track labels and topic citations. The reviewer can download up to 8 MiB of JSON. Changes to visible observations, the recording revision, permission epoch or active generation invalidate the preview.
+
 The [export service](../src/indexer/api/routes/exports.py) creates a five-minute preview tied to the reviewer, epoch, recording, format and current cue manifest. It limits exports to 10,000 cues and 8 MiB of source text. Download rechecks authorization, expiry and the manifest, then marks the grant delivered and audits the action. A changed transcript requires a fresh preview. Supported text formats are SRT, WebVTT, CSV, JSON and plain text.
 
 The [silent clip editor](../src/indexer/api/routes/regions.py) supports black fill, Gaussian blur and interpolation from the rectangle edges. It limits edits to five seconds of a reviewed, non-personal recording owned by the local reviewer. The rectangle stays fixed. Blur can leave details recognizable and interpolation estimates colors. Neither establishes anonymity. A five-minute, single-use approval covers the exact rendered bytes. Changing the edit, losing access or deleting the source prevents delivery. Previously downloaded files remain outside the service.
@@ -436,6 +438,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Library | Index and job metrics | `GET /metrics/otel` · `GET /system/telemetry` |
 | Library | Versioned event review | `PATCH /events/{event_id}` |
 | Video | Transcript excerpts and playback previews | `GET /summary` · `GET /sprites.vtt` · `GET /sprites/{sheet_name}` |
+| Video | [Recording insights](../src/indexer/api/routes/insights.py) from current captions and permitted track intervals | `GET /insights` |
 | Video | Reviewed silent clip edits | `POST /regions` · `POST /regions/{export_id}/download` |
 | Library | Dashboard and catalog | `GET /capabilities` · `GET /stats` · `GET /videos` · `GET /intake` |
 | Library | Local owner model catalog, installation and selection | `GET /models` · `POST /models` |
@@ -453,7 +456,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Video | Detection and grouping | `POST /tracks/{kind}` · `POST /tracks/{kind}/auto-group` · `POST /tracks/{kind}/clusters` · `POST /tracks/{kind}/labels` |
 | Video | Track inspection and changes | `POST /tracks/{kind}/preview` · `POST /tracks/{kind}/samples` · `POST /tracks/{kind}/similar` · `POST /tracks/{kind}/remove` · `POST /tracks/{kind}/remove-member` |
 | Video | Prompted masks | `GET /masks` · `POST /masks` · `GET /masks/{track}` · `DELETE /masks/{track}` |
-| Video | Transcript delivery | `POST /exports` · `POST /exports/{export_id}/download` |
+| Video | Transcript and [video insights](video-insights.md) delivery | `POST /exports` · `POST /exports/{export_id}/download` |
 | Library | Permissions, audit and removal | `GET /me/permissions` · `POST /withdrawals` · `GET /audit-logs` · `DELETE /videos/{video_id}` |
 
 Mode-specific routes live in [session.py](../src/indexer/api/routes/session.py). The test-only `POST /api/v1/fixture/session` is hidden. OIDC registers `GET /api/v1/auth/login` and `GET /api/v1/auth/callback` only when configured.
@@ -512,7 +515,7 @@ Keep the modular monolith and separate worker. The largest measured waits came f
 | Dependency inversion | The worker accepts a database for claims. Lower layers have no static imports from the HTTP layer. A [release test](../tests/test_p39_candidate.py) checks that rule. Keep policy checks shared across every caller. |
 | DRY | Route-to-route Python imports fell from 60 distinct directed pairs at `63c02b2` to 33. Two cycles remain, one across search handlers and another between tracks and automatic grouping. Move shared queries into the search package as those paths change. |
 | KISS | The [recording shelf](../apps/web/src/features/library/RecordingShelf.tsx) renders nearby cards. The picker still receives the full list. Measure payloads before adding server-side filtering. The grouping editor, mapping browser and track groups still import one another. |
-| Interface design | The [generated contract](../apps/web/openapi.json) has 67 of 99 operations with an empty JSON success schema. Run `uv run pytest -q tests/test_p39_candidate.py -k architecture_http_inventory` to recheck the counts. Add typed responses first for the catalog, jobs and search. Verify field filtering for each role before removing client-side checks. |
+| Interface design | The [generated contract](../apps/web/openapi.json) has 67 of 100 operations with an empty JSON success schema. Run `uv run pytest -q tests/test_p39_candidate.py -k architecture_http_inventory` to recheck the counts. Add typed responses first for the catalog, jobs and search. Verify field filtering for each role before removing client-side checks. |
 
 This SOLID review covers the boundaries above. Import counts include function-local imports and measure coupling. Execution frequency requires runtime profiling.
 

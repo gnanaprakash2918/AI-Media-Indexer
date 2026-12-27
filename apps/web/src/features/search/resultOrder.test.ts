@@ -2,6 +2,16 @@ import { expect, it } from "vitest";
 import { ranked } from "./resultOrder";
 import type { Explanation } from "./EvidenceScore";
 
+it("preserves the server's ordering of near-tied visual events across pages", () => {
+  const rows = [
+    { ...hit("leader", 1, 0.195), visual_group: 0 },
+    { ...hit("return", 1, 0.192), visual_group: 1 },
+    { ...hit("repeat", 1, 0.194), visual_group: 0 },
+  ];
+  for (const row of rows) row.explanation.metric = "similarity";
+  expect(ranked(rows).map((h) => h.id)).toEqual(["leader", "return", "repeat"]);
+});
+
 function hit(
   id: string,
   confidence: number,
