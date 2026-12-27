@@ -481,7 +481,7 @@
           },
           "selection": {
             "items": {
-              "$ref": "#/components/schemas/Selection"
+              "$ref": "#/components/schemas/indexer__api__routes__track_clusters__Selection"
             },
             "maxItems": 1000,
             "minItems": 1,
@@ -503,6 +503,28 @@
           "selection"
         ],
         "title": "Arrange",
+        "type": "object"
+      },
+      "Ballot": {
+        "additionalProperties": false,
+        "properties": {
+          "votes": {
+            "maxProperties": 32,
+            "patternProperties": {
+              "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$": {
+                "exclusiveMaximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              }
+            },
+            "title": "Votes",
+            "type": "object"
+          }
+        },
+        "required": [
+          "votes"
+        ],
+        "title": "Ballot",
         "type": "object"
       },
       "BoundaryChange": {
@@ -1046,6 +1068,37 @@
         "title": "CatalogVideo",
         "type": "object"
       },
+      "Change": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "title": "Change",
+        "type": "object"
+      },
       "Claim": {
         "additionalProperties": false,
         "properties": {
@@ -1180,6 +1233,99 @@
           "timing"
         ],
         "title": "EstimatedTiming",
+        "type": "object"
+      },
+      "EventEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "chapter_id": {
+            "format": "uuid",
+            "title": "Chapter Id",
+            "type": "string"
+          },
+          "chapter_start_ms": {
+            "minimum": 0.0,
+            "title": "Chapter Start Ms",
+            "type": "integer"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
+          },
+          "epoch": {
+            "minimum": 0.0,
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "generation": {
+            "format": "uuid",
+            "title": "Generation",
+            "type": "string"
+          },
+          "ocr_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Text"
+          },
+          "start_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
+          "version": {
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generation",
+          "chapter_id",
+          "chapter_start_ms",
+          "epoch",
+          "version",
+          "video_id"
+        ],
+        "title": "EventEdit",
         "type": "object"
       },
       "Explanation": {
@@ -1464,6 +1610,48 @@
         "title": "ImportedVideo",
         "type": "object"
       },
+      "Label": {
+        "additionalProperties": false,
+        "properties": {
+          "end_ms": {
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "language": {
+            "default": "und",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Language",
+            "type": "string"
+          },
+          "query_text": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Query Text",
+            "type": "string"
+          },
+          "start_ms": {
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "video_id": {
+            "format": "uuid",
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_text",
+          "video_id",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "Label",
+        "type": "object"
+      },
       "Library": {
         "properties": {
           "actions": {
@@ -1512,6 +1700,23 @@
           "generation"
         ],
         "title": "Library",
+        "type": "object"
+      },
+      "LibraryName": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LibraryName",
         "type": "object"
       },
       "MeasuredClip": {
@@ -1942,6 +2147,88 @@
         "title": "Member",
         "type": "object"
       },
+      "Message": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "title": "Jsonrpc",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "title": "Message",
+        "type": "object"
+      },
+      "Model": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "model_id": {
+            "maxLength": 120,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_./-]*$",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_type": {
+            "enum": [
+              "oss",
+              "commercial"
+            ],
+            "title": "Model Type",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "model_id",
+          "model_type"
+        ],
+        "title": "Model",
+        "type": "object"
+      },
       "ModelAction": {
         "additionalProperties": false,
         "properties": {
@@ -2354,6 +2641,60 @@
         "title": "RankingEvent",
         "type": "object"
       },
+      "Region": {
+        "additionalProperties": false,
+        "properties": {
+          "end_ms": {
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "height": {
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "operation": {
+            "enum": [
+              "redact",
+              "inpaint"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "start_ms": {
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "width": {
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "type": "integer"
+          },
+          "x": {
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operation",
+          "start_ms",
+          "end_ms",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "Region",
+        "type": "object"
+      },
       "Reindex": {
         "properties": {
           "embeddings_only": {
@@ -2663,6 +3004,52 @@
         "title": "Review",
         "type": "object"
       },
+      "ReviewedRegion": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "const": "reviewed_entire_silent_nonpersonal_clip",
+            "title": "Decision",
+            "type": "string"
+          },
+          "region": {
+            "$ref": "#/components/schemas/Region"
+          }
+        },
+        "required": [
+          "region",
+          "decision"
+        ],
+        "title": "ReviewedRegion",
+        "type": "object"
+      },
+      "Roster": {
+        "additionalProperties": false,
+        "properties": {
+          "councils": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Model"
+              },
+              "type": "array"
+            },
+            "title": "Councils",
+            "type": "object"
+          },
+          "mode": {
+            "default": "oss_only",
+            "enum": [
+              "oss_only",
+              "commercial_only",
+              "combined"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "Roster",
+        "type": "object"
+      },
       "Samples": {
         "additionalProperties": false,
         "properties": {
@@ -2889,49 +3276,6 @@
         "title": "Segment",
         "type": "object"
       },
-      "Selection": {
-        "additionalProperties": false,
-        "properties": {
-          "exclude": {
-            "default": false,
-            "title": "Exclude",
-            "type": "boolean"
-          },
-          "fragments": {
-            "anyOf": [
-              {
-                "items": {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                "maxItems": 1000,
-                "minItems": 1,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fragments"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "revision": {
-            "minimum": 0.0,
-            "title": "Revision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "revision"
-        ],
-        "title": "Selection",
-        "type": "object"
-      },
       "Sequence": {
         "additionalProperties": false,
         "properties": {
@@ -3136,6 +3480,48 @@
           "query"
         ],
         "title": "Step",
+        "type": "object"
+      },
+      "Task": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "haven",
+            "enum": [
+              "vrag",
+              "haven"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "video_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 1,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Ids"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "Task",
         "type": "object"
       },
       "TrackContext": {
@@ -3539,6 +3925,25 @@
         "title": "Vote",
         "type": "object"
       },
+      "indexer__api__routes__councils__Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "oss_only",
+              "commercial_only",
+              "combined"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "Selection",
+        "type": "object"
+      },
       "indexer__api__routes__review__Edit": {
         "additionalProperties": false,
         "properties": {
@@ -3612,6 +4017,49 @@
           "channel"
         ],
         "title": "Comparison",
+        "type": "object"
+      },
+      "indexer__api__routes__track_clusters__Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "exclude": {
+            "default": false,
+            "title": "Exclude",
+            "type": "boolean"
+          },
+          "fragments": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fragments"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "title": "Selection",
         "type": "object"
       },
       "indexer__api__routes__track_labels__Edit": {
@@ -3739,6 +4187,226 @@
           }
         },
         "summary": "Libraries"
+      },
+      "post": {
+        "operationId": "create_library_api_v1_libraries_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Library"
+      }
+    },
+    "/api/v1/libraries/{library_id}": {
+      "patch": {
+        "operationId": "rename_library_api_v1_libraries__library_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Library"
+      }
+    },
+    "/api/v1/libraries/{library_id}/.well-known/agent.json": {
+      "get": {
+        "operationId": "agent_card_api_v1_libraries__library_id___well_known_agent_json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agent Card"
+      }
+    },
+    "/api/v1/libraries/{library_id}/a2a/tasks": {
+      "post": {
+        "operationId": "create_task_api_v1_libraries__library_id__a2a_tasks_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Task"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Task"
+      }
+    },
+    "/api/v1/libraries/{library_id}/a2a/tasks/{task_id}": {
+      "get": {
+        "operationId": "task_status_api_v1_libraries__library_id__a2a_tasks__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Task Status"
       }
     },
     "/api/v1/libraries/{library_id}/agent/query": {
@@ -3935,6 +4603,532 @@
         "summary": "Edit"
       }
     },
+    "/api/v1/libraries/{library_id}/councils": {
+      "get": {
+        "operationId": "configuration_api_v1_libraries__library_id__councils_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Configuration"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/mode": {
+      "put": {
+        "operationId": "select_mode_api_v1_libraries__library_id__councils_mode_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/indexer__api__routes__councils__Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Mode"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}": {
+      "get": {
+        "operationId": "council_api_v1_libraries__library_id__councils__council_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Council"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/enabled": {
+      "get": {
+        "operationId": "enabled_models_api_v1_libraries__library_id__councils__council_name__enabled_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enabled Models"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/models": {
+      "post": {
+        "operationId": "add_model_api_v1_libraries__library_id__councils__council_name__models_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Model"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Model"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/models/{model_name}": {
+      "patch": {
+        "operationId": "update_model_api_v1_libraries__library_id__councils__council_name__models__model_name__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "model_name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$",
+              "title": "Model Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Model"
+      }
+    },
+    "/api/v1/libraries/{library_id}/councils/{council_name}/vote": {
+      "post": {
+        "operationId": "vote_api_v1_libraries__library_id__councils__council_name__vote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "council_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "vlm",
+                "asr",
+                "rerank",
+                "audio_event"
+              ],
+              "title": "Council Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ballot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vote"
+      }
+    },
+    "/api/v1/libraries/{library_id}/eval-queries": {
+      "get": {
+        "operationId": "labels_api_v1_libraries__library_id__eval_queries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Labels"
+      },
+      "post": {
+        "operationId": "promote_api_v1_libraries__library_id__eval_queries_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Label"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Promote"
+      }
+    },
+    "/api/v1/libraries/{library_id}/eval-queries/{key}": {
+      "delete": {
+        "operationId": "remove_label_api_v1_libraries__library_id__eval_queries__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Label"
+      }
+    },
     "/api/v1/libraries/{library_id}/events": {
       "get": {
         "operationId": "events_api_v1_libraries__library_id__events_get",
@@ -3971,6 +5165,69 @@
           }
         },
         "summary": "Events"
+      }
+    },
+    "/api/v1/libraries/{library_id}/events/{event_id}": {
+      "patch": {
+        "operationId": "patch_event_api_v1_libraries__library_id__events__event_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Event"
       }
     },
     "/api/v1/libraries/{library_id}/graph/evidence": {
@@ -4257,6 +5514,54 @@
         "summary": "Action"
       }
     },
+    "/api/v1/libraries/{library_id}/mcp": {
+      "post": {
+        "operationId": "mcp_api_v1_libraries__library_id__mcp_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mcp"
+      }
+    },
     "/api/v1/libraries/{library_id}/me/permissions": {
       "get": {
         "operationId": "permissions_api_v1_libraries__library_id__me_permissions_get",
@@ -4341,6 +5646,58 @@
           }
         },
         "summary": "Media"
+      }
+    },
+    "/api/v1/libraries/{library_id}/metrics/otel": {
+      "get": {
+        "operationId": "metrics_api_v1_libraries__library_id__metrics_otel_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "prometheus"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Metrics"
       }
     },
     "/api/v1/libraries/{library_id}/models": {
@@ -4964,6 +6321,58 @@
           }
         },
         "summary": "Stats"
+      }
+    },
+    "/api/v1/libraries/{library_id}/system/telemetry": {
+      "get": {
+        "operationId": "metrics_api_v1_libraries__library_id__system_telemetry_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "prometheus"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Metrics"
       }
     },
     "/api/v1/libraries/{library_id}/tracks/{kind}": {
@@ -6428,6 +7837,132 @@
         "summary": "Playback"
       }
     },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/regions": {
+      "post": {
+        "operationId": "preview_region_api_v1_libraries__library_id__videos__video_id__regions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Region"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Region"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/regions/{export_id}/download": {
+      "post": {
+        "operationId": "download_region_api_v1_libraries__library_id__videos__video_id__regions__export_id__download_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewedRegion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Region"
+      }
+    },
     "/api/v1/libraries/{library_id}/videos/{video_id}/reindex": {
       "post": {
         "operationId": "reindex_api_v1_libraries__library_id__videos__video_id__reindex_post",
@@ -6671,6 +8206,150 @@
           }
         },
         "summary": "Source Captions"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/sprites.vtt": {
+      "get": {
+        "operationId": "sprite_map_api_v1_libraries__library_id__videos__video_id__sprites_vtt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sprite Map"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/sprites/{sheet_name}": {
+      "get": {
+        "operationId": "sprite_sheet_api_v1_libraries__library_id__videos__video_id__sprites__sheet_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sheet_name",
+            "required": true,
+            "schema": {
+              "title": "Sheet Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sprite Sheet"
+      }
+    },
+    "/api/v1/libraries/{library_id}/videos/{video_id}/summary": {
+      "get": {
+        "description": "Pick one informative corrected quote per time band. Preserve exact citations.",
+        "operationId": "summary_api_v1_libraries__library_id__videos__video_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Library Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Summary"
       }
     },
     "/api/v1/libraries/{library_id}/videos/{video_id}/timeline": {

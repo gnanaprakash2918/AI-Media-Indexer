@@ -7,6 +7,71 @@ from fastapi import HTTPException
 from indexer.api.routes.hierarchy import edit_edges, regroup
 
 
+async def test_event_patch_is_scoped_and_keeps_adjacent_intervals(search_catalog):
+    from indexer.api.routes.hierarchy import VERSION, EventEdit, hierarchy, patch_event
+    from indexer.db import tables as t
+    from indexer.worker.stages.index import span
+
+    db, user, scope, generation, videos, revisions = search_catalog
+    chapter, first, second = uuid4(), uuid4(), uuid4()
+    for key, level, parent, start, end in (
+        (chapter, "chapter", None, 0, 4000),
+        (first, "event", chapter, 0, 1500),
+        (second, "event", chapter, 1500, 4000),
+    ):
+        await db.execute(
+            t.segments.insert().values(
+                **scope,
+                id=key,
+                revision_id=revisions[0],
+                level=level,
+                parent_id=parent,
+                segmentation_version=VERSION + "/test",
+                **span(start, end),
+            )
+        )
+    body = EventEdit(
+        video_id=videos[0],
+        chapter_id=chapter,
+        chapter_start_ms=0,
+        epoch=0,
+        generation=generation,
+        version=0,
+        end_ms=2000,
+        caption="Blue case",
+        ocr_text="Gate 2",
+    )
+    with pytest.raises(HTTPException):
+        await patch_event(first, body.model_copy(update={"end_ms": 4000}), uuid4(), user, db)
+    with pytest.raises(HTTPException) as wrong_recording:
+        await patch_event(first, body.model_copy(update={"video_id": uuid4()}), uuid4(), user, db)
+    assert wrong_recording.value.status_code == 404
+    key = uuid4()
+    await patch_event(first, body, key, user, db)
+    await patch_event(first, body, key, user, db)
+    view = await hierarchy(videos[0], 0, user, db)
+    assert view["version"] == 1
+    a, b = view["events"]
+    assert a["end_ms"] == b["start_ms"] == 2000
+    assert a["review"] == {"caption": "Blue case", "ocr_text": "Gate 2"}
+    assert not b.get("review")
+    with pytest.raises(HTTPException) as conflict:
+        await patch_event(first, body, uuid4(), user, db)
+    assert conflict.value.status_code == 409
+    clear = EventEdit(
+        video_id=videos[0],
+        chapter_id=chapter,
+        chapter_start_ms=0,
+        epoch=0,
+        generation=generation,
+        version=1,
+        caption=None,
+    )
+    await patch_event(a["id"], clear, uuid4(), user, db)
+    updated = await hierarchy(videos[0], 0, user, db)
+    assert updated["events"][0]["review"] == {"ocr_text": "Gate 2"}
+
+
 def test_boundaries_preserve_coverage_and_every_measured_frame():
     chapter = SimpleNamespace(id=uuid4(), start_ms=1000, end_ms=3000)
     source = [

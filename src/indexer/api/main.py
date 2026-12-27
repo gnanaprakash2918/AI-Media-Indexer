@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from indexer.db.session import service_engine, settings
-from indexer.providers import clips
+from indexer.providers import clips, local
 from indexer.providers.capabilities import inspect_profile
 from indexer.storage.s3 import S3
 from indexer.telemetry import configured, emit
@@ -19,41 +19,49 @@ from .deps import library, request_engine, router
 from .routes import (  # noqa: F401 - register library endpoints
     agent,
     clip_search,
+    councils,
+    evaluations,
     exports,
     feedback,
     hierarchy,
     jobs,
     links,
     masks,
+    metrics,
     models,
     name_matches,
     privacy,
     recordings,
+    regions,
     review,
     saved,
     search,
     sequence,
     similar,
+    sprites,
     stats,
     timeline,
     tracks,
+    transports,
     uploads,
 )
 from .routes.search_contracts import register_events
 from .routes.session import configure_oidc
 
+library.include_router(councils.router)
+
 
 @asynccontextmanager
 async def lifespan(app):
     with configured("api", settings):
-        database = service_engine(pool_size=5, max_overflow=10)
-        emit("service.ready", profile=settings.profile, backend=settings.object_backend)
-        try:
+        async with AsyncExitStack() as cleanup:
+            database = service_engine(pool_size=5, max_overflow=10)
+            cleanup.push_async_callback(database.dispose)
+            cleanup.push_async_callback(local.shutdown)
+            cleanup.push_async_callback(clips.moments.shutdown)
+            cleanup.callback(emit, "service.stopping")
+            emit("service.ready", profile=settings.profile, backend=settings.object_backend)
             yield {"database": database}
-        finally:
-            emit("service.stopping")
-            clips.moments.stop()
-            await database.dispose()
 
 
 def create_app() -> FastAPI:

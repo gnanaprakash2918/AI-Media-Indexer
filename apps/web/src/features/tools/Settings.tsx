@@ -1,4 +1,5 @@
 import { useLoad } from "../../api/useLoad";
+import { RequestError, type Library } from "../../api/client";
 import { ModelManager } from "./ModelManager";
 import { useRecordingLabel } from "../library/useRecordingLabel";
 import { setCaptions, useCaptions } from "../review/Captions";
@@ -86,7 +87,94 @@ function ClipSettings() {
   );
 }
 
-export function Settings({ api, root }: ToolProps) {
+type LibraryProps = {
+  library: Library;
+  saveLibrary: (name: string, create: boolean) => Promise<void>;
+};
+
+export function LibrarySettings({ library, saveLibrary }: LibraryProps) {
+  const [create, setCreate] = useState(false);
+  const [name, setName] = useState(library.title);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  return (
+    <form
+      className="panel card clip-settings"
+      aria-label="Manage libraries"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy || !name.trim()) return;
+        setBusy(true);
+        setMessage("");
+        try {
+          await saveLibrary(name.trim(), create);
+          setMessage(
+            create
+              ? "Library created. Select it from the Library menu."
+              : "Library renamed.",
+          );
+          setName(create ? "" : name.trim());
+        } catch (error) {
+          setMessage(
+            error instanceof RequestError && error.status === 409
+              ? "Choose a different name. This one is in use."
+              : "Unable to save. Check the name and try again.",
+          );
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h2>Libraries</h2>
+      <div className="row">
+        <label>
+          Action
+          <select
+            disabled={busy}
+            value={create ? "create" : "rename"}
+            onChange={(e) => {
+              const creating = e.target.value === "create";
+              setCreate(creating);
+              setName(creating ? "" : library.title);
+              setMessage("");
+            }}
+          >
+            <option value="rename">Rename current library</option>
+            <option value="create">Create empty library</option>
+          </select>
+        </label>
+        <label>
+          Library name
+          <input
+            required
+            maxLength={255}
+            disabled={busy}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setMessage("");
+            }}
+          />
+        </label>
+        <button
+          disabled={
+            busy || !name.trim() || (!create && name.trim() === library.title)
+          }
+        >
+          {create ? "Create library" : "Rename library"}
+        </button>
+      </div>
+      <small role="status">{message}</small>
+    </form>
+  );
+}
+
+export function Settings({
+  api,
+  root,
+  library,
+  saveLibrary,
+}: ToolProps & LibraryProps) {
   const captions = useCaptions();
   const { value, error } = useLoad<{
     actions: string[];
@@ -95,11 +183,19 @@ export function Settings({ api, root }: ToolProps) {
     local_retrieval: boolean;
     local_import: boolean;
     manage_models?: boolean;
+    manage_libraries?: boolean;
   }>(api, "/capabilities");
   return (
     <section className="tool">
       <h1>Settings</h1>
       <ClipSettings />
+      {value?.manage_libraries && (
+        <LibrarySettings
+          key={library.id}
+          library={library}
+          saveLibrary={saveLibrary}
+        />
+      )}
       {value?.local_import && value.actions.includes("review") && (
         <IndexCounts api={api} root={root} />
       )}

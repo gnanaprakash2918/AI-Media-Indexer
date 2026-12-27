@@ -420,6 +420,15 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | --- | --- | --- |
 | Root | Process status | `GET /health/live` · `GET /health/ready` |
 | Root | Session and memberships | `GET /api/v1/auth/config` · `POST /api/v1/local/session` · `GET /api/v1/session` · `POST /api/v1/session/logout` · `GET /api/v1/libraries` |
+| Root | Local owner library management | `POST /api/v1/libraries` · `PATCH /api/v1/libraries/{library_id}` |
+| Library | Local model comparison | `GET /councils` · `PUT /councils/mode` · `GET /councils/{council_name}` · `GET /councils/{council_name}/enabled` |
+| Library | Manage voters and compare submitted choices | `POST /councils/{council_name}/models` · `PATCH /councils/{council_name}/models/{model_name}` · `POST /councils/{council_name}/vote` |
+| Library | Read-only tools and synchronous agent tasks | `POST /mcp` · `GET /.well-known/agent.json` · `POST /a2a/tasks` · `GET /a2a/tasks/{task_id}` |
+| Library | Private evaluation examples | `GET /eval-queries` · `POST /eval-queries` · `DELETE /eval-queries/{key}` |
+| Library | Index and job metrics | `GET /metrics/otel` · `GET /system/telemetry` |
+| Library | Versioned event review | `PATCH /events/{event_id}` |
+| Video | Transcript excerpts and playback previews | `GET /summary` · `GET /sprites.vtt` · `GET /sprites/{sheet_name}` |
+| Video | Reviewed silent clip edits | `POST /regions` · `POST /regions/{export_id}/download` |
 | Library | Dashboard and catalog | `GET /capabilities` · `GET /stats` · `GET /videos` · `GET /intake` |
 | Library | Local owner model catalog, installation and selection | `GET /models` · `POST /models` |
 | Library | Transfer lifecycle | `POST /uploads` · `GET /uploads/{uid}` · `PUT /uploads/{uid}/parts/{ordinal}` · `POST /uploads/{uid}/complete` · `DELETE /uploads/{uid}` · `POST /uploads/link` |

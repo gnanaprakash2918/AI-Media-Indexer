@@ -1,14 +1,24 @@
 import { formatElapsed } from "./clock";
 import { Captions } from "lucide-react";
+import { useState } from "react";
+import { SeekPreview } from "./SeekPreview";
 
 interface TrackProps {
+  previews?: string;
   duration: number;
   clock: number;
   cues: { id: string; start_ms: number; end_ms: number }[];
   seek: (ms: number) => void;
 }
 
-export function CueTrack({ duration, clock, cues, seek }: TrackProps) {
+export function CueTrack({
+  duration,
+  clock,
+  cues,
+  seek,
+  previews,
+}: TrackProps) {
+  const [hover, setHover] = useState<number>();
   const percent = (ms: number) =>
     Math.min(100, Math.max(0, (100 * ms) / duration)) + "%";
   return (
@@ -20,16 +30,37 @@ export function CueTrack({ duration, clock, cues, seek }: TrackProps) {
           {cues.length} subtitle {cues.length === 1 ? "cue" : "cues"}
         </small>
       </div>
-      <input
-        type="range"
-        min="0"
-        max={duration - 1}
-        step="1"
-        value={Math.min(duration - 1, clock)}
-        aria-label="Elapsed time"
-        aria-valuetext={formatElapsed(clock)}
-        onChange={(event) => seek(+event.target.value)}
-      />
+      <div className="seek-bar">
+        {previews && hover !== undefined && (
+          <SeekPreview
+            key={previews}
+            base={previews}
+            at={hover}
+            duration={duration}
+          />
+        )}
+        <input
+          type="range"
+          min="0"
+          max={duration - 1}
+          step="1"
+          value={Math.min(duration - 1, clock)}
+          aria-label="Elapsed time"
+          aria-valuetext={formatElapsed(clock)}
+          onPointerMove={(e) => {
+            if (!previews) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ms = Math.floor(
+              ((e.clientX - rect.left) / rect.width) * duration,
+            );
+            setHover(Math.min(duration - 1, Math.max(0, ms)));
+          }}
+          onPointerLeave={() => setHover(undefined)}
+          onPointerCancel={() => setHover(undefined)}
+          onBlur={() => setHover(undefined)}
+          onChange={(event) => seek(+event.target.value)}
+        />
+      </div>
       <div className="rail">
         {cues.map((cue, index) => (
           <button

@@ -248,7 +248,8 @@ export function SearchPage({
   const [individualFrames, setIndividualFrames] = useState(false);
   const compact = !!response || pending || tab === "Voices";
   const page = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // A shortcut on the first visible frame must reach the active field.
+  useLayoutEffect(() => {
     function focusQuery(event: KeyboardEvent) {
       if (
         event.key !== "/" ||

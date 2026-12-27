@@ -80,7 +80,12 @@ async def search_catalog(monkeypatch):
                 for purpose in ("search", "playback", "process")
             ],
         )
-        yield db, user, scope, generation, videos, revisions
+        try:
+            yield db, user, scope, generation, videos, revisions
+        finally:
+            from indexer.providers import local
+
+            await local.shutdown()
 
 
 @pytest.fixture

@@ -19,6 +19,7 @@ PYTHON = Path(".local/encoders/Scripts/python.exe")
 _lock = asyncio.Lock()
 _process: asyncio.subprocess.Process | None = None
 _timer: asyncio.TimerHandle | None = None
+_owner: asyncio.AbstractEventLoop | None = None
 
 
 SPEECH_PYTHON = Path(".local/inference/Scripts/python.exe")
@@ -77,7 +78,10 @@ def validate_result(row, times):
 
 
 def stop():
-    global _process
+    global _process, _timer
+    if _timer:
+        _timer.cancel()
+        _timer = None
     if _process and _process.returncode is None:
         try:
             emit("provider.stop", logging.DEBUG, provider="encoders")
@@ -85,6 +89,20 @@ def stop():
         except ProcessLookupError:
             pass
     _process = None
+
+
+async def shutdown():
+    """Release the encoder while its owning loop can still drain the pipes."""
+    global _owner, _lock
+    if _owner is not None and _owner is not asyncio.get_running_loop():
+        return
+    async with _lock:
+        process = _process
+        stop()
+        if process is not None:
+            await process.communicate()
+        _owner = None
+        _lock = asyncio.Lock()
 
 
 async def rank(request, times):
@@ -117,10 +135,17 @@ async def rank(request, times):
 
 
 async def _rank(request, times):
-    global _process, _timer
+    global _process, _timer, _owner, _lock
     channel = request["channel"]
     if not enabled(channel if channel in ("image", "reranker") else "text_index"):
         raise ValueError
+    loop = asyncio.get_running_loop()
+    if _owner is not None and _owner is not loop:
+        if not _owner.is_closed() and (_process is not None or _lock.locked()):
+            raise RuntimeError("Local encoder is busy on another event loop")
+        stop()
+        _lock = asyncio.Lock()
+    _owner = loop
     async with asyncio.timeout(70), _lock:
         if _timer:
             _timer.cancel()
@@ -161,7 +186,8 @@ async def _rank(request, times):
             stop()
             raise
         finally:
-            _timer = asyncio.get_running_loop().call_later(5, stop)
+            if _process is not None:
+                _timer = loop.call_later(5, stop)
 
 
 def unpack(raw, count, dimension=768):

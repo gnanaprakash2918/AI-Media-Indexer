@@ -161,7 +161,12 @@ def summarize(rows):
         if not routes or "tests" in Path(path).parts or Path(path).name.startswith("test_"):
             continue
         for route in routes.split(" | "):
-            if route.endswith("(router root)"):
+            if Path(path).name == "councils.py":
+                verb, _, suffix = route.partition(" ")
+                route = f"{verb} /councils{suffix.replace('(router root)', '')}"
+            elif route.endswith("(router root)") and path == "src/indexer/api/routes/session.py":
+                route = route.replace("(router root)", "/libraries/{library_id}")
+            elif route.endswith("(router root)"):
                 route += f" [{Path(path).stem}]"
             entries[route][0].update(refs.split(" | "))
             entries[route][1].add(path)
@@ -172,7 +177,7 @@ def summarize(rows):
         )
         for route, (refs, files) in sorted(entries.items()):
             family = family_for(route)
-            review, note = decision(route, family, "complete-revamp" in refs)
+            review, note = decision(route, family, "origin/main" in refs, "complete-revamp" in refs)
             writer.writerow(
                 [
                     safe(route),
@@ -190,10 +195,13 @@ def family_for(route):
     for family, pattern in (
         ("Identity", "/faces|/voices|/identit|/clusters|/entities|/speakers|link-speaker"),
         ("Governance", "/auth|/privacy|/permissions|/session|/withdrawals|audit-logs"),
-        ("Monitoring", "/cctv"),
+        ("Monitoring", "/cctv|/prune$"),
         ("Automation", "/agent|/a2a|/mcp|/ask"),
         ("Providers", "council|council_name|/encode|/grounding"),
-        ("Editing", "/redact|/export|inpaint|/events.*(merge|split)|transcripts|corrections"),
+        (
+            "Editing",
+            "/regions|/redact|/export|inpaint|/events.*(merge|split)|transcripts|corrections",
+        ),
         ("Tracking", "mask|/tracks|/tracking|/people|overlay|/tag-object"),
         ("Relevance", "feedback|eval-queries"),
         ("Links", "graph|/social|/sequence"),

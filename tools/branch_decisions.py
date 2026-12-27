@@ -8,6 +8,78 @@ import re
 # Specific exceptions precede the broader family decisions.
 EXCEPTIONS = (
     (
+        "Workspace",
+        r"^DELETE /library$",
+        "related",
+        "Remove one owned recording by ID on the dashboard. The earlier handler removed one recording by path",
+    ),
+    (
+        "Jobs",
+        r"^DELETE /jobs/",
+        "partial",
+        "Cancel a job or remove its owned recording and associated jobs. A cancelled job retains its history",
+    ),
+    (
+        "Identity",
+        r"^DELETE /identities/",
+        "related",
+        "Remove a reviewed face group label within a recording. Earlier handler cleared a face cluster name",
+    ),
+    (
+        "Player",
+        r"/media/summary$",
+        "related",
+        "Use the recording ID for an extractive summary with corrected transcript citations",
+    ),
+    (
+        "Automation",
+        r"/ask/stream$",
+        "related",
+        "POST search with accurate mode and event-stream progress. No question in the URL",
+    ),
+    (
+        "Retrieval",
+        r"/stream$",
+        "related",
+        "POST search accepts text/event-stream for progress, early captions and final results",
+    ),
+    (
+        "Player",
+        r"/sprites",
+        "related",
+        "Current playback permission gates WebVTT and on-demand four by four JPEG sheets",
+    ),
+    (
+        "Editing",
+        r"/redact|/inpaint",
+        "partial",
+        "Reviewed silent clips up to five seconds. Fixed rectangle with black fill or edge interpolation, no tracking or generative model",
+    ),
+    (
+        "Workspace",
+        r"^PATCH /libraries",
+        "partial",
+        "Local owner can rename a library. Biometric approvals remain separate",
+    ),
+    (
+        "Operations",
+        r"/system/info",
+        "partial",
+        "Library evidence and queue gauges. Host GPU and cluster telemetry remain separate",
+    ),
+    (
+        "Operations",
+        r"/settings|/config/system",
+        "partial",
+        "Local preferences, model setup and health. No arbitrary host configuration writes",
+    ),
+    (
+        "Providers",
+        r"/grounding/trigger",
+        "partial",
+        "Accurate search triggers bounded visual checks. No arbitrary source paths",
+    ),
+    (
         "Automation",
         r"/libraries/[^/]+/agent/query$",
         "related",
@@ -17,7 +89,7 @@ EXCEPTIONS = (
         "Automation",
         r"/agent/status$",
         "partial",
-        "Settings shows provider availability. No general agent tool registry",
+        "Settings shows providers. MCP lists read-only tools. No general agent registry",
     ),
     (
         "Automation",
@@ -38,7 +110,12 @@ EXCEPTIONS = (
         "Split at the playhead or merge adjacent navigation events within one chapter. Original observations are retained",
     ),
     ("Editing", r"/transcripts/", "related", "Correct subtitle and review revision history"),
-    ("Editing", r"/exports", "partial", "Preview and download reviewed text only"),
+    (
+        "Editing",
+        r"/exports",
+        "partial",
+        "Reviewed text export and separate silent region clips. No general project export",
+    ),
     (
         "Identity",
         r"^DELETE /(faces|voices)/cluster/",
@@ -100,12 +177,6 @@ EXCEPTIONS = (
         "Local capabilities, index counts and jobs. No host control panel",
     ),
     ("Operations", r"browse", "partial", "Use a browser file or folder picker"),
-    (
-        "Player",
-        r"sprites|hierarchy|summary|^PATCH ",
-        "open",
-        "Chapter navigation is available. No sprite service, automatic summary or general event editor",
-    ),
     ("Player", r"subtitles", "related", "Timed SRT and VTT through reviewed transcript export"),
     ("Player", r"^DELETE ", "related", "Remove recording from the dashboard"),
     ("Player", r"^POST ", "related", "Use Ingest media for reviewed uploads"),
@@ -121,8 +192,12 @@ EXCEPTIONS = (
         "partial",
         "In-process local encoder workflow. No separate public encoder service",
     ),
-    ("Relevance", r"eval-queries", "open", "Independent evaluation uses offline tests"),
-    ("Retrieval", r"/stream", "open", "No streaming transport for search"),
+    (
+        "Relevance",
+        r"eval-queries",
+        "partial",
+        "Local reviewer examples with encrypted storage and renewed access checks",
+    ),
     (
         "Retrieval",
         r"advanced|granular|explainable",
@@ -138,8 +213,8 @@ EXCEPTIONS = (
 )
 
 DEFAULTS = {
-    "Automation": ("open", "No A2A, MCP or cloud agent endpoints"),
-    "Editing": ("open", "No general split, merge, inpainting or rendered redaction"),
+    "Automation": ("open", "No general cloud agent runtime"),
+    "Editing": ("open", "No general media editor"),
     "Governance": ("partial", "Privacy shows the current reviewer's export activity only"),
     "Identity": (
         "partial",
@@ -152,19 +227,27 @@ DEFAULTS = {
         "excluded",
         "Continuous monitoring and re-identification outside the local review profile",
     ),
-    "Operations": ("open", "No general remote reconfiguration, pruning or metrics service"),
+    "Operations": ("open", "No general remote reconfiguration or pruning"),
     "Player": ("related", "Recording list, playback, previews and bounded clips"),
-    "Providers": ("open", "No council, separate CLAP service or grounding trigger"),
-    "Relevance": ("partial", "Clip ratings by channel. No query retention or automatic learning"),
+    "Providers": ("open", "No separate CLAP encoder service or approved CLAP weights"),
+    "Relevance": (
+        "partial",
+        "Clip ratings by channel and opt-in evaluation labels. No automatic learning",
+    ),
     "Retrieval": ("related", "Search, saved scopes, multimodal ranking and named clips"),
     "Tracking": ("partial", "Player overlays and Tracking & masks support short reviewed clips"),
     "Workspace": ("related", "Dashboard and local library"),
 }
 
 
-def decision(route, family, baseline):
+def decision(route, family, baseline, candidate=False):
     if baseline:
-        return "in baseline", "Present in the pinned checkout"
+        return "in baseline", "Present on origin/main at audit time"
+    if candidate:
+        return (
+            "added",
+            "Present on complete-revamp after integration. See branch-comparison.md for limits",
+        )
     for category, pattern, state, description in EXCEPTIONS:
         if category == family and re.search(pattern, route):
             return state, description

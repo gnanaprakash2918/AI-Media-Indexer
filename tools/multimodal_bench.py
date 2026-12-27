@@ -72,10 +72,7 @@ async def main():
             )
         )
     finally:
-        owner = clips.moments.model.process
-        clips.moments.stop()
-        if owner is not None:
-            await owner.wait()
+        await clips.moments.shutdown()
 
 
 if __name__ == "__main__":

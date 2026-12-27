@@ -17,6 +17,46 @@ from tools.seed import identity, seed
 pytestmark = pytest.mark.usefixtures("fixture_accounts")
 
 
+async def test_local_library_management_is_private_and_never_grants_identity(monkeypatch):
+    await seed()
+    api = create_app()
+    async with engine.connect() as db:
+
+        async def isolated():
+            yield db
+
+        api.dependency_overrides[transaction] = isolated
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=api), base_url="http://127.0.0.1/api/v1/"
+        ) as client:
+            login_headers = {"X-Indexer": "1"}
+            login = await client.post(
+                "fixture/session", headers=login_headers, json={"alias": "reviewer"}
+            )
+            client.headers["X-CSRF"] = login.json()["csrf"]
+            title = {"name": " New library "}
+            assert (await client.post("libraries", json=title)).status_code == 404
+            monkeypatch.setattr(settings, "auth_mode", "local")
+            login = await client.post("local/session", headers=login_headers)
+            assert (await client.post("libraries", json=title)).status_code == 403
+            client.headers["X-CSRF"] = login.json()["csrf"]
+            for invalid in ({"name": "  "}, {"name": "x", "face_id_enabled": True}):
+                assert (await client.post("libraries", json=invalid)).status_code == 422
+            created = await client.post("libraries", json=title)
+            assert created.status_code == 201
+            item = created.json()
+            assert item["title"] == "New library" and item["role"] == "reviewer"
+            assert (await client.post("libraries", json=title)).status_code == 409
+            assert (await client.patch(f"libraries/{uuid4()}", json=title)).status_code == 404
+            url = "libraries/" + item["id"]
+            assert (await client.patch(url, json={"name": "Studio"})).status_code == 409
+            renamed = (await client.patch(url, json={"name": "Private"})).raise_for_status().json()
+            assert renamed == item | {"title": "Private"}
+            assert renamed in (await client.get("session")).json()["memberships"]
+            assert (await client.get(url + "/videos")).json()["items"] == []
+        await db.rollback()
+
+
 @pytest.mark.parametrize("mode", ["local", "fixture"])
 async def test_session_is_usable_as_soon_as_the_cookie_is_sent(monkeypatch, mode):
     await seed()

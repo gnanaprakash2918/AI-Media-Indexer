@@ -101,6 +101,50 @@
 .transcript svg {
   color: var(--blue);
 }
+.region-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  margin: 12px 0;
+}
+.region-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.region-fields input {
+  width: 8rem;
+}
+.seek-bar {
+  position: relative;
+}
+.seek-preview {
+  position: absolute;
+  bottom: 100%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: 6px;
+  text-align: center;
+  background: #10141b;
+  color: white;
+  box-shadow: 0 3px 16px #0005;
+}
+.seek-preview > div {
+  position: relative;
+  width: 160px;
+  height: 90px;
+  overflow: hidden;
+}
+.seek-preview img {
+  position: absolute;
+  max-width: none;
+  width: 640px;
+  height: 360px;
+}
 .cue-track input {
   padding: 0;
   margin: 6px 0 0;

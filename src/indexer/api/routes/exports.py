@@ -217,7 +217,9 @@ async def audit(user=Depends(require("review")), db=Depends(transaction)):
         .where(
             within(t.audit, user),
             a.actor_ref == str(user["principal_id"]),
-            a.action.in_(("transcript.preview", "transcript.download")),
+            a.action.in_(
+                ("transcript.preview", "transcript.download", "region.preview", "region.download")
+            ),
         )
         .order_by(a.time.desc(), a.id)
         .limit(30)

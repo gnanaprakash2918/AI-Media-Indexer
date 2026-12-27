@@ -16,6 +16,59 @@ from indexer.search.intent import media_intent
 from indexer.search.moments import combine
 
 
+async def test_encoder_shutdown_reaps_child_and_cancels_idle_stop(monkeypatch):
+    import sys
+
+    from indexer.providers import local
+
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import sys; sys.stdin.read()", stdin=asyncio.subprocess.PIPE
+    )
+    timer = asyncio.get_running_loop().call_later(60, local.stop)
+    monkeypatch.setattr(local, "_process", proc)
+    monkeypatch.setattr(local, "_owner", asyncio.get_running_loop())
+    monkeypatch.setattr(local, "_timer", timer)
+    try:
+        await local.shutdown()
+        await local.shutdown()
+        assert proc.returncode is not None and timer.cancelled()
+        assert local._process is local._timer is None
+    finally:
+        timer.cancel()
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+
+
+@pytest.mark.parametrize("idle", [True, False])
+async def test_moment_reranker_drains_both_pipes_on_shutdown(idle):
+    import sys
+
+    provider = clips.MomentReranker()
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "import sys; sys.stdin.read()",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+    )
+    provider.model.process = proc
+    timer = provider.timer = asyncio.get_running_loop().call_later(60, provider.stop)
+    try:
+        if idle:
+            provider.stop()
+        await provider.shutdown()
+        await provider.shutdown()
+        assert proc.returncode is not None and timer.cancelled()
+        assert proc.stdout.at_eof() and proc.stdin.is_closing()
+        assert provider.timer is provider.model.process is None
+    finally:
+        timer.cancel()
+        if proc.returncode is None:
+            proc.kill()
+            await proc.communicate()
+
+
 def cue(index, text, rank=1):
     return {
         "id": str(index),
@@ -146,13 +199,14 @@ async def test_fast_stream_publishes_baseline_then_rechecks_before_final_order(
 
 async def test_multimodal_worker_rejects_partial_scores_and_cancels_cleanly(monkeypatch):
     provider = clips.MomentReranker()
-    worker = Mock(returncode=None)
+    worker = Mock(returncode=None, communicate=AsyncMock())
     provider.model.process = worker
     predict = AsyncMock(side_effect=[{"scores": [0.3, 0.6]}, {"scores": [0.7]}])
     monkeypatch.setattr(provider.model, "predict", predict)
     with pytest.raises(ValueError):
         await provider.compare("cup", "cup", ["i", "j"], [{"object": "cup"}, {}])
     worker.kill.assert_called_once()
+    worker.communicate.assert_awaited_once()
     assert provider.model.process is None
     predict.side_effect = asyncio.CancelledError
     with pytest.raises(asyncio.CancelledError):
