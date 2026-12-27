@@ -179,6 +179,7 @@ class MomentReranker:
     def __init__(self):
         self.model = Encoder("rerank")
         self.timer: asyncio.TimerHandle | None = None
+        self._draining: asyncio.Task | None = None
 
     def stop(self):
         if self.timer:
@@ -188,10 +189,24 @@ class MomentReranker:
         if proc and proc.returncode is None:
             with suppress(ProcessLookupError):
                 proc.kill()
+        if proc:
+            # The idle timer is synchronous. Keep the drain task until the
+            # next comparison or shutdown, even if the child already exited.
+            self._draining = asyncio.create_task(proc.communicate())
+
+    async def _drain(self):
+        if self._draining is not None:
+            await asyncio.shield(self._draining)
+            self._draining = None
+
+    async def shutdown(self):
+        self.stop()
+        await self._drain()
 
     async def compare(self, query, visual, images, contexts):
         if self.timer:
             self.timer.cancel()
+        await self._drain()
         try:
             async with asyncio.timeout(60):
                 pixels = await self.model.predict({"queries": [visual], "images": images})
@@ -204,7 +219,7 @@ class MomentReranker:
                     joint = validate_scores(result["scores"], len(images))
         except BaseException:
             # Discard the pipe too. A late result must never reach another search.
-            self.stop()
+            await self.shutdown()
             raise
         self.timer = asyncio.get_running_loop().call_later(30, self.stop)
         return vision, joint

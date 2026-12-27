@@ -299,7 +299,7 @@ async def find_clips(
         raise HTTPException(429, "Clip search is busy")
     try:
         async with AGENT_LOCK, asyncio.timeout(240):
-            clips.moments.stop()
+            await clips.moments.shutdown()
             return await run(body, request, user, db, key)
     except TimeoutError:
         raise HTTPException(504, "Clip comparison timed out") from None

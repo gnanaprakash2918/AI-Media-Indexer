@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -54,15 +54,14 @@ library.include_router(councils.router)
 @asynccontextmanager
 async def lifespan(app):
     with configured("api", settings):
-        database = service_engine(pool_size=5, max_overflow=10)
-        emit("service.ready", profile=settings.profile, backend=settings.object_backend)
-        try:
+        async with AsyncExitStack() as cleanup:
+            database = service_engine(pool_size=5, max_overflow=10)
+            cleanup.push_async_callback(database.dispose)
+            cleanup.push_async_callback(local.shutdown)
+            cleanup.push_async_callback(clips.moments.shutdown)
+            cleanup.callback(emit, "service.stopping")
+            emit("service.ready", profile=settings.profile, backend=settings.object_backend)
             yield {"database": database}
-        finally:
-            emit("service.stopping")
-            clips.moments.stop()
-            await local.shutdown()
-            await database.dispose()
 
 
 def create_app() -> FastAPI:

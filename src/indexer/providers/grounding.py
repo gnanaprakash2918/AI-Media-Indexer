@@ -66,7 +66,7 @@ class Grounder:
             try:
                 from indexer.providers.clips import moments
 
-                moments.stop()
+                await moments.shutdown()
                 emit("provider.start", provider="verifier")
                 self.process = await asyncio.create_subprocess_exec(
                     str(PYTHON.resolve()),

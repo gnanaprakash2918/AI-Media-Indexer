@@ -647,7 +647,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 187.406
+          "seconds": 62.031
         },
         {
           "command": [
@@ -657,7 +657,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 17.344
+          "seconds": 18.422
         }
       ],
       "blocked_by": [
@@ -671,9 +671,10 @@
         "Phrase grading and English visual preferences need independent relevance labels. Common-term queries can cost more. Long-tail latency and language-specific word boundaries remain open.",
         "Sparse ranking scans the approved projection. High concurrency, independent relevance and refusal labels, nuanced conflicts and large end-to-end catalog performance remain open.",
         "Production relevance and score calibration, GPU clip paging on a real catalog, memory and latency over large mixed result sets, and live access checks remain unqualified. Deep pages replay retrieval. P03 is open.",
-        "The legacy protocol subset has no remote OAuth, arbitrary identity edits or durable task cache. Retrieval and live acceptance remain open."
+        "The legacy protocol subset has no remote OAuth, arbitrary identity edits or durable task cache. Retrieval and live acceptance remain open.",
+        "The separate browser 409 (#39) was not reproduced on this restricted synthetic corpus. Unfiltered model-backed search and live qualification are still open."
       ],
-      "revision_or_diff_id": "162fcb94e0e894dd5235fc63c904cc7083b7dc295cc0e9f6ae25eb5690e64888",
+      "revision_or_diff_id": "90e6089d59363052b746044b564c8b9d3a11cc05723b32a6d6c73c79f0c21ce7",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
