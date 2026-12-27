@@ -1,5 +1,6 @@
 import os
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 
 from indexer.telemetry import tracked
@@ -18,15 +19,26 @@ class Local:
     def path(self, key):
         return self.root / validate(key)
 
+    @contextmanager
+    def stage_writer(self, key):
+        """Write a reserved object once. Only complete, synced files can be promoted."""
+        target = self.path(validate(key, "stage"))
+        target.parent.mkdir(exist_ok=True, parents=True)
+        out = target.open("xb")
+        try:
+            with out:
+                yield out
+                out.flush()
+                os.fsync(out.fileno())
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+
     @tracked
     def put_staged(self, stream, *, key=None):
-        key = new_key() if key is None else validate(key, "stage")
-        target = self.path(key)
-        target.parent.mkdir(exist_ok=True, parents=True)
-        with target.open("xb") as out:
+        key = new_key() if key is None else key
+        with self.stage_writer(key) as out:
             shutil.copyfileobj(stream, out, 1024**2)
-            out.flush()
-            os.fsync(out.fileno())
         return key
 
     @tracked

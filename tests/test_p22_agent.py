@@ -762,16 +762,16 @@ async def test_accurate_can_check_later_matches_in_one_scoped_read(monkeypatch):
     monkeypatch.setattr(agent, "frame_image", lambda source, ms, boxes: (ms, boxes))
     inspected = set()
     args = db, {"tenant_id": uuid4(), "library_id": uuid4()}, hits, {1: "clip"}, inspected, True
-    result = await agent.pair_inputs(*args, max_clips=9)
+    result = await agent.marked_inputs(*args, max_clips=9)
     assert [entry["id"] for entry in result] == list(range(1, 10))
     assert result[8]["images"][1] == (25000, ["a8", "b8"])
     db.execute.assert_awaited_once()
-    assert [entry["id"] for entry in await agent.pair_inputs(*args)] == [10]
-    assert await agent.pair_inputs(*args) == []
+    assert [entry["id"] for entry in await agent.marked_inputs(*args)] == [10]
+    assert await agent.marked_inputs(*args) == []
     assert db.execute.await_count == 2
 
 
-async def test_pair_inputs_only_decode_shared_ticks_and_require_motion(monkeypatch):
+async def test_marked_inputs_only_decode_shared_ticks_and_require_motion(monkeypatch):
     hits = [
         {
             "video_id": 1,
@@ -791,13 +791,82 @@ async def test_pair_inputs_only_decode_shared_ticks_and_require_motion(monkeypat
     monkeypatch.setattr(agent, "frame_image", lambda source, ms, boxes: (source, ms, boxes))
     inspected = set()
     args = (db, {"tenant_id": uuid4(), "library_id": uuid4()}, hits, {1: "clip"})
-    (entry,) = await agent.pair_inputs(*args, inspected, True)
+    (entry,) = await agent.marked_inputs(*args, inspected, True)
     assert entry["images"] == [("clip", ms, ["a", "b"]) for ms in (100, 500, 600)]
-    assert await agent.pair_inputs(*args, inspected, True) == []
+    assert await agent.marked_inputs(*args, inspected, True) == []
     hits[0]["end_ms"] = 600
-    assert await agent.pair_inputs(*args, set(), True) == []
+    assert await agent.marked_inputs(*args, set(), True) == []
     hits[0]["frame_ms"] = 400
-    assert await agent.pair_inputs(*args, set(), False) == []
+    assert await agent.marked_inputs(*args, set(), False) == []
+
+
+@pytest.mark.parametrize("supported", [True, False])
+async def test_named_motion_checks_only_the_selected_face_at_three_measured_ticks(
+    monkeypatch, harness, supported
+):
+    from indexer.api.routes import search, similar
+
+    video, fragment = uuid4(), uuid4()
+    monkeypatch.setattr(similar, "face_names", AsyncMock(return_value={"river": {"river park"}}))
+    item = {
+        "video_id": video,
+        "title": "Fixture",
+        "start_ms": 500,
+        "end_ms": 1400,
+        "matches": {
+            "face": {"fragment_id": fragment, "text": "River Park", "weight": 0},
+            "frame": {"at": 800, "score": 0.52},
+        },
+        "explanation": explain.direct("face_scene"),
+    }
+    retrieval = AsyncMock(return_value={"items": [item], "missing": []})
+    monkeypatch.setattr(agent, "multimodal", retrieval)
+    agent.hydrate.return_value = {video: "source"}
+    box = [0.1, 0.2, 0.3, 0.4]
+    harness.execute = AsyncMock(
+        return_value=[
+            (fragment, ms * 90, {"tb": [1, 90000], "xyxy": box})
+            for ms in [300, 500, 800, 1100, 1400]
+        ]
+    )
+
+    def image(source, tick, marker):
+        assert source == "source" and marker == box
+        return str(tick)
+
+    monkeypatch.setattr(agent, "frame_image", image)
+    model = scripted(
+        '{"match":true,"description":"A person steps out of a taxi."}',
+        '{"supported":true}' if supported else '{"supported":false}',
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
+    response = await search.collected(
+        search.Search(
+            query="River stepping out of a taxi",
+            mode="accurate",
+            filters=search.Filters(video_ids=(video,)),
+        ),
+        {"epoch": 1, "tenant_id": uuid4(), "library_id": uuid4()},
+        harness,
+        None,
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+    )
+    result = response["agent"]
+    assert retrieval.await_count == 1
+    assert retrieval.await_args.kwargs["subject"].label == "river park"
+    assert retrieval.await_args.kwargs["video_ids"] == (video,)
+    assert model.predict.await_count == 2
+    for call in model.predict.await_args_list:
+        assert "magenta" in call.args[0] and "stepping out of a taxi" in call.args[1]
+        assert "river" not in call.args[1].lower()
+        assert [f["image"] for f in call.args[2]] == ["500", "800", "1100"]
+    if supported:
+        assert result["answer"]["citation"] == 1
+        assert result["items"][0]["frame_ms"] == 800
+        assert result["items"][0]["explanation"]["reason"] == "verified_motion"
+    else:
+        assert result["answer"] is None and not result["items"]
+        assert result["alternatives"][0]["explanation"]["reason"] == "declined"
 
 
 @pytest.mark.parametrize(
@@ -825,7 +894,7 @@ async def test_accurate_keeps_each_independently_verified_pair(
     entries = [{"id": i, "images": [str(i)] * 3} for i in range(1, 4)]
     monkeypatch.setattr(similar, "face_names", AsyncMock(return_value={}))
     monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=(hits, set())))
-    monkeypatch.setattr(agent, "pair_inputs", AsyncMock(return_value=entries))
+    monkeypatch.setattr(agent, "marked_inputs", AsyncMock(return_value=entries))
     model = scripted(
         '{"match":true,"description":"First scene."}',
         '{"supported":true}',
@@ -911,7 +980,7 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
         return entries
 
     monkeypatch.setattr(agent, "multimodal", related)
-    monkeypatch.setattr(agent, "pair_inputs", evidence)
+    monkeypatch.setattr(agent, "marked_inputs", evidence)
     model = scripted(
         '{"match":false,"description":""}',
         '{"rewrite":"ceremonial gestures","channel":"text"}',

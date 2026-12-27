@@ -11,7 +11,10 @@ export type ReviewScene = {
   start_ms: number;
   end_ms: number;
   frame_ms: number;
-} & ({ shared_ms: number } | { observations: [Observation, Observation] });
+} & (
+  | { shared_ms: number }
+  | { observations: [Observation] | [Observation, Observation] }
+);
 
 const previewCount = 5;
 
@@ -26,14 +29,24 @@ export function NearbyScenes({
 }) {
   const [expanded, setExpanded] = useState(false);
   const extra = hits.length - previewCount;
+  const exits = hits.every(
+    (hit) => "observations" in hit && hit.observations.length === 1,
+  );
   return (
     <section className="nearby-scenes" aria-label="Nearby scenes to review">
-      <h2>Nearby scenes to review</h2>
+      <h2>
+        {exits
+          ? hits.length === 1
+            ? "Possible exit"
+            : "Possible exits"
+          : "Nearby scenes to review"}
+      </h2>
       <p>
-        Ranked by scene similarity. These frames lack a shared face detection.
-        Open a preview to check both people and the action.
+        {exits
+          ? "The scene starts before the face label appears. Play the clip to check who comes out."
+          : "Ranked by scene similarity. These frames lack a shared face detection. Open a preview to check both people and the action."}
       </p>
-      <div className="nearby-grid">
+      <div className={exits ? "nearby-grid exit-scenes" : "nearby-grid"}>
         {(expanded ? hits : hits.slice(0, previewCount)).map((hit) => {
           const observations =
             "observations" in hit
@@ -48,6 +61,7 @@ export function NearbyScenes({
               key={hit.video_id + "/" + hit.frame_ms}
               className="nearby-scene"
               hit={hit}
+              startAtScene={exits}
               api={api}
               channel="visual"
               to={
@@ -56,7 +70,14 @@ export function NearbyScenes({
             >
               <Preview api={api} video={hit.video_id} at={hit.frame_ms} />
               <b dir="auto">{hit.title}</b>
-              <time>{formatElapsed(hit.frame_ms)}</time>
+              {exits ? (
+                <>
+                  <time>Play from {formatElapsed(hit.start_ms)}</time>
+                  <small>Preview frame {formatElapsed(hit.frame_ms)}</small>
+                </>
+              ) : (
+                <time>{formatElapsed(hit.frame_ms)}</time>
+              )}
               <span className="nearby-track" aria-hidden="true">
                 {observations.map((o) => (
                   <i key={o.at} style={position(o.at)} />

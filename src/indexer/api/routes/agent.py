@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
+from types import ModuleType
 from typing import Literal
 from uuid import UUID
 
@@ -22,7 +23,7 @@ from indexer.media.decode import frames
 from indexer.policy.tracks import permitted
 from indexer.providers import grounding
 from indexer.providers.local import image_space
-from indexer.providers.prompts import motion_v1, pair_v1
+from indexer.providers.prompts import action_v1, motion_v1, pair_v1
 from indexer.search import explain
 from indexer.search.agent import (
     Plan,
@@ -425,6 +426,28 @@ async def retrieve(db, user, body, action, query, generation):
     missing: set[str] = set()
     if body.anchor:
         return await neighbor(db, user, generation, body.anchor), missing
+    if action.subject and action.subject.resolved_face:
+        # Only frame hits within a matching appearance can reach verification.
+        # The original scene may independently produce nearby review suggestions.
+        main = isinstance(body, SearchQuestion)
+        result = await multimodal(
+            Related(query=body.question.strip(), language=language),
+            user,
+            db,
+            subject=action.subject,
+            video_ids=ids,
+            limit=max(9, body.limit) if main else 9,
+            progress=progress,
+            capture=body.capture if main else None,
+            use_reranker=not main or body.rerank,
+            for_review=True,
+        )
+        hits = visual_candidates(result)
+        for hit in hits:
+            hit["label"] = next(s["text"] for kind, s in hit["_supports"] if kind == "face")
+            # The exact label is a filter, never a 100% motion score.
+            hit["explanation"].setdefault("match_score", round(hit["score"], 6))
+        return hits, coverage_gaps(result)
     if action.tool == "track":
         parsed = track_query(action.query)
         if not parsed:
@@ -790,8 +813,8 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False, retry=Fals
 
 
 @tracked
-async def pair_inputs(db, user, hits, sources, inspected, motion, *, max_clips=3):
-    """Only use observations of both reviewed fragments in one authorized clip."""
+async def marked_inputs(db, user, hits, sources, inspected, motion, *, max_clips=3, subjects=2):
+    """Use only ticks observed on every requested face track in one authorized clip."""
     from .compound import observation_times
 
     entries: list[dict] = []
@@ -803,7 +826,12 @@ async def pair_inputs(db, user, hits, sources, inspected, motion, *, max_clips=3
             signal["fragment_id"] for kind, signal in hit["_supports"] if kind == "face"
         )
         key = (hit["video_id"], ms, fragments)
-        if ms is None or len(set(fragments)) != 2 or key in inspected:
+        if (
+            ms is None
+            or len(fragments) != subjects
+            or len(set(fragments)) != subjects
+            or key in inspected
+        ):
             continue
         candidates.setdefault(key, (index, hit))
     if not candidates:
@@ -827,12 +855,14 @@ async def pair_inputs(db, user, hits, sources, inspected, motion, *, max_clips=3
             break
         inspected.add(key)
         _, ms, fragments = key
-        first, second = (samples[fragment] for fragment in fragments)
+        tracks = [samples[fragment] for fragment in fragments]
         boxes = {}
-        for pts, num, den in first.keys() & second.keys():
+        common = tracks[0].keys() if subjects == 1 else tracks[0].keys() & tracks[1].keys()
+        for pts, num, den in common:
             tick = pts * num * 1000 // den
             if hit["start_ms"] <= tick < hit["end_ms"] and abs(ms - tick) <= 1200:
-                boxes[tick] = [first[pts, num, den], second[pts, num, den]]
+                markers = [track[pts, num, den] for track in tracks]
+                boxes[tick] = markers[0] if subjects == 1 else markers
         pictures = []
         for tick in observation_times(boxes, ms, motion):
             try:
@@ -967,23 +997,25 @@ async def run_agent(body, request, user, db, model):
             if body.scope == "all"
             else None
         )
-        if subject and subject.pair and not track_query(question):
+        explicit = track_query(question)
+        if subject and subject.pair and not explicit:
             pair_scene = subject.visual
-        action = plan(
-            question, body.scope, bool(track_query(question) or (subject and subject.pair))
-        )
+        action = plan(question, body.scope, bool(explicit or (subject and subject.pair)))
         if subject and subject.pair:
             action = action.model_copy(update={"subject": subject})
+        elif subject and subject.resolved_face and not explicit and action.tool != "clarify":
+            action = Plan(tool="visual", query=subject.visual, subject=subject)
     steps: list[dict[str, str | int]] = [{"tool": "plan", "result": action.tool}]
     if action.tool == "clarify":
         return response(action, steps, {"clarify"}, [])
     generation = await snapshot(db, user)
     if not generation:
         return response(action, steps, {"empty"}, [])
-    scene = pair_scene or action.scene(question)
+    named_motion = bool(action.subject and action.subject.resolved_face)
+    scene = action.query if named_motion else pair_scene or action.scene(question)
     visual_search = isinstance(body, SearchQuestion) and action.tool == "visual"
-    compare_frames = visual_search and body.rerank and bool(scene)
-    if visual_search:
+    compare_frames = visual_search and not named_motion and body.rerank and bool(scene)
+    if visual_search and not named_motion:
         # Always include all indexed channels on the initial pass. Only the
         # optional image comparison depends on the reranker switch.
         hits, missing = await ranked_visual(
@@ -1047,12 +1079,16 @@ async def run_agent(body, request, user, db, model):
     can_generate = grounding.available()
     if not can_generate:
         missing.add("verifier")
+    if named_motion and (not can_generate or not hits):
+        await renew(db, request, user, generation)
+        await hydrate(db, user, generation, hits, body, recheck=True)
+        return response(action, steps, missing, hits)
     if pair_scene and (not can_generate or "labels" in missing or "visual" in missing):
         await renew(db, request, user, generation)
         return response(action, steps, missing, hits)
     quote = None
     verified: list[tuple[int, str]] = []
-    check_individually = bool(pair_scene or (visual_search and scene))
+    check_individually = bool(pair_scene or named_motion or (visual_search and scene))
     visual_motion = bool(action.tool == "visual" and scene and MOTION.search(scene))
     original = {(h["video_id"], h["frame_ms"]): h for h in hits} if visual_search else {}
     hits = hits[:9]
@@ -1068,19 +1104,35 @@ async def run_agent(body, request, user, db, model):
     # Accurate can return several independently checked moments. Ask AI only
     # needs one answer. Both retain the same overall verification deadline.
     max_clips = 9 if isinstance(body, SearchQuestion) else 3
-    entries = (
-        await pair_inputs(db, user, hits, sources, inspected, motion, max_clips=max_clips)
-        if pair_scene
-        else []
-    )
+    entries = []
+    motion_prompts: ModuleType = motion_v1
+    if pair_scene:
+        motion_prompts = pair_v1
+        entries = await marked_inputs(
+            db, user, hits, sources, inspected, motion, max_clips=max_clips
+        )
+    elif named_motion and can_generate:
+        motion_prompts = action_v1
+        entries = await marked_inputs(
+            db,
+            user,
+            hits,
+            sources,
+            inspected,
+            True,
+            max_clips=settings.visual_review_budget,
+            subjects=1,
+        )
+        if hits and not entries:
+            missing.add("motion")
     if not compare_frames:
         await db.commit()
     for attempt in range(2):
-        if not pair_scene:
+        if not (pair_scene or named_motion):
             entries = (
                 await inputs(hits, sources, inspected, motion=visual_motion) if can_generate else []
             )
-        elif hits and not entries and not attempt:
+        elif pair_scene and hits and not entries and not attempt:
             missing.add("shared_samples")
         if can_generate and len(entries) < len(hits) and not attempt:
             missing.add("limited")
@@ -1107,7 +1159,7 @@ async def run_agent(body, request, user, db, model):
                                     scene,
                                     [entry],
                                     declined,
-                                    prompts=pair_v1 if pair_scene else motion_v1,
+                                    prompts=motion_prompts,
                                 )
                             else:
                                 match = await evaluate(
@@ -1170,6 +1222,7 @@ async def run_agent(body, request, user, db, model):
             (not hits and action.tool == "visual" and "visual" in missing)
             or "conflict" in missing
             or quote
+            or named_motion
             or attempt
             or not (action.correctable or pair_scene)
             or (pair_scene and not can_generate)
@@ -1216,7 +1269,7 @@ async def run_agent(body, request, user, db, model):
             hits = shortlist([more, hits], origins=("retry", "original"), weights={"retry": 0.65})
             sources = await hydrate(fresh, user, generation, hits, body)
             if pair_scene:
-                entries = await pair_inputs(
+                entries = await marked_inputs(
                     fresh, user, hits, sources, inspected, motion, max_clips=max_clips
                 )
             steps.append({"tool": "retrieve", "count": len(more)})

@@ -1,12 +1,12 @@
 """Count only evidence that the current generation can actually retrieve."""
 
-from sqlalchemy import func, null, select
+from sqlalchemy import func, null, select, true
 
 from indexer.db import tables as t
 from indexer.db.scope import within
 from indexer.providers import clips
 from indexer.providers.local import automatic_speech, image_space, text_space
-from indexer.search.cues import active_ids, projected_revision, projected_text
+from indexer.search.cues import active_ids
 
 
 def clip_count(actor, revision):
@@ -34,9 +34,22 @@ def clip_count(actor, revision):
 
 def active_cues(actor, revision):
     o = t.observations.c
+    c = t.corrections.c
+    edits = (
+        select(c.new_revision, c.patch["text"].astext.label("text"))
+        .where(within(t.corrections, actor), c.target_ref == o.id)
+        .order_by(c.new_revision.desc())
+        .limit(1)
+        .correlate(t.observations)
+        .lateral()
+    )
     return (
         active_ids(actor, revision)
-        .add_columns(projected_revision().label("version"), projected_text().label("text"))
+        .outerjoin(edits, true())
+        .add_columns(
+            func.coalesce(edits.c.new_revision, 0).label("version"),
+            func.coalesce(edits.c.text, o.text).label("text"),
+        )
         .order_by(o.start_ms, o.id)
     )
 

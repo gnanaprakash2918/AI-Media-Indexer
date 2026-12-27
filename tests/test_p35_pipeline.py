@@ -1,7 +1,9 @@
 """Regression checks for work repeated per encoder batch or subtitle."""
 
 import asyncio
+import hashlib
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -10,6 +12,129 @@ from sqlalchemy import event
 from indexer.db import tables as t
 from indexer.db.session import engine, service_engine
 from indexer.worker.stages import index
+
+
+def test_local_assembly_writes_directly_to_reserved_stage(tmp_path, monkeypatch):
+    from indexer.api.routes import uploads
+    from indexer.storage.base import new_key
+    from indexer.storage.local import Local
+
+    storage = Local(tmp_path)
+    monkeypatch.setattr(uploads, "store", lambda: storage)
+    monkeypatch.setattr(uploads, "TemporaryFile", lambda: pytest.fail("extra scratch copy"))
+    parts = []
+    for data in (b"first", b"second"):
+        key = new_key()
+        storage.path(key).parent.mkdir(exist_ok=True)
+        storage.path(key).write_bytes(data)
+        size, version = storage.stat(key)
+        parts.append(
+            SimpleNamespace(
+                object_ref=key, version=version, size=size, digest=hashlib.sha256(data).hexdigest()
+            )
+        )
+    stage, target = new_key(), new_key("source")
+    key, version, digest = uploads.assemble(parts, 11, stage, target)
+    assert key == target and not storage.exists(stage)
+    assert storage.read_range(key, 0, 11, version) == b"firstsecond"
+    assert digest == hashlib.sha256(b"firstsecond").hexdigest()
+    parts[1].digest = "0" * 64
+    target = new_key("source")
+    with pytest.raises(ValueError, match="Part changed"):
+        uploads.assemble(parts, 11, stage, target)
+    assert not storage.exists(target)
+    assert not storage.exists(stage)
+    assert all(storage.exists(p.object_ref) for p in parts)
+
+
+def test_local_inspection_and_indexing_use_verified_source_in_place(tmp_path, monkeypatch):
+    from indexer.db.session import settings
+    from indexer.media import intake
+    from indexer.storage.local import Local
+
+    monkeypatch.setattr(settings, "object_backend", "local")
+    monkeypatch.setattr(settings, "media_root", tmp_path)
+    store = Local(tmp_path)
+    key = "source/" + uuid4().hex
+    source = store.path(key)
+    source.parent.mkdir()
+    source.write_bytes(b"synthetic")
+    size, version = store.stat(key)
+    rev = SimpleNamespace(
+        size=size,
+        object_version=version,
+        object_ref=key,
+        duration_ms=900,
+        content_digest=hashlib.sha256(b"synthetic").hexdigest(),
+    )
+    seen = []
+
+    def probe(path):
+        seen.append(path)
+        return {"streams": [{"codec_type": "video"}], "duration_ms": 900}
+
+    def preview(path, target, info):
+        seen.append(path)
+        return True, False
+
+    monkeypatch.setattr(intake, "probe", probe)
+    monkeypatch.setattr(index, "preview", preview)
+    assert intake.inspect_upload(rev)["duration_ms"] == 900
+    index.prepare(rev, None, "en", lambda _: None, lambda _: ("key", 1, "version"))
+    assert seen == [source, source, source]
+    seen.clear()
+    digest = rev.content_digest
+    rev.content_digest = "0" * 64
+    with pytest.raises(ValueError, match="Changed media"):
+        intake.inspect_upload(rev)
+    assert not seen
+    rev.content_digest = digest
+
+    def change(path, target, info):
+        source.write_bytes(b"changed during preview")
+        return True, False
+
+    monkeypatch.setattr(index, "preview", change)
+    with pytest.raises(ValueError):
+        index.prepare(rev, None, "en", lambda _: None, lambda _: pytest.fail("published"))
+    with pytest.raises(ValueError):
+        intake.inspect_upload(rev)
+    assert seen == [source]
+
+
+def test_remote_inspection_keeps_versioned_copy_and_digest(monkeypatch):
+    from indexer.media import intake
+
+    data = b"x" * (4 * 1024**2 + 1)
+    rev = SimpleNamespace(
+        size=len(data),
+        object_ref="opaque",
+        object_version="v1",
+        content_digest=hashlib.sha256(data).hexdigest(),
+    )
+    reads = []
+
+    def read(key, start, end, version):
+        assert key == "opaque" and version == "v1"
+        reads.append((start, end))
+        return data[start:end]
+
+    paths = []
+
+    def probe(path):
+        paths.append(path)
+        assert path.read_bytes() == data
+        return {"streams": [{"codec_type": "audio"}], "duration_ms": 3000}
+
+    monkeypatch.setattr(intake, "store", lambda: SimpleNamespace(read_range=read))
+    monkeypatch.setattr(intake, "probe", probe)
+    assert intake.inspect_upload(rev)["duration_ms"] == 3000
+    assert reads == [(0, len(data) - 1), (len(data) - 1, len(data))]
+    assert not paths[0].exists()
+    rev.content_digest = "0" * 64
+    with pytest.raises(ValueError, match="Changed media"):
+        intake.inspect_upload(rev)
+    assert len(paths) == 1
 
 
 def test_near_tied_frames_share_slots_across_events_before_page_cutoff():
@@ -64,8 +189,6 @@ def test_near_tie_margin_is_bounded_and_groups_are_per_recording():
 
 
 def test_search_never_loads_vision_for_text_queries(monkeypatch, tmp_path):
-    from types import SimpleNamespace
-
     import numpy as np
 
     from indexer.providers import onnx
@@ -100,6 +223,13 @@ def test_worker_reuses_connection_but_checks_every_batch(transfer, monkeypatch, 
         denied = False
         event.listen(database.sync_engine, "checkout", lambda conn, *_: checkouts.append(conn))
         job = await worker.claim("batch-test", job_id, database=database)
+        reads = []
+
+        def observe(conn, cursor, statement, *args):
+            if "FROM renditions" in statement:
+                reads.append(statement)
+
+        event.listen(database.sync_engine, "before_cursor_execute", observe)
 
         async def batches(texts, path, duration, progress, cuts, vectors):
             nonlocal denied
@@ -131,6 +261,7 @@ def test_worker_reuses_connection_but_checks_every_batch(transfer, monkeypatch, 
         try:
             await worker.execute(job, database=database)
             assert denied
+            assert not reads  # Initial publication has no previous preview to load.
             assert len(checkouts) == 7 and len(set(checkouts)) == 1
             assert database.pool.checkedout() == 0
         finally:
@@ -192,6 +323,50 @@ async def add_cues(catalog, count):
         ],
     )
     return ids
+
+
+async def test_rebuild_and_sequence_read_current_text_and_version(search_catalog):
+    from indexer.search.coverage import active_cues, coverage
+    from indexer.search.cues import subtitle_rows
+
+    db, user, scope, generation, videos, revisions = search_catalog
+    ids = await add_cues(search_catalog, 257)
+    queries = []
+
+    def observe(conn, cursor, statement, *args):
+        if "FROM observations" in statement:
+            queries.append(statement)
+
+    event.listen(db.sync_connection, "before_cursor_execute", observe)
+    current = list(await db.execute(active_cues(user, revisions[0])))
+    sequence = [row async for row in subtitle_rows(db, user, generation, revisions[:1])]
+    counts = await coverage(db, user, revisions[0])
+    assert counts["cue_count"] == 257 and counts["embedded_cues"] == 0
+    assert [row.id for row in current] == ids
+    assert [row.text for row in current] == [row.text for row in sequence]
+    assert [(row.text, row.version) for row in current[::100]] == [("Revised 100%_done", 2)] * 3
+    assert current[1].version == 0 and current[1].text == "original number 1"
+    assert len(queries) == 3
+    for sql in (queries[0], queries[2]):
+        assert sql.count("FROM corrections") == 1
+        assert "LATERAL" in sql
+    assert "CASE WHEN" in queries[1]
+    # A newer, still unreviewed upload must hide the older transcript.
+    await db.execute(
+        t.revisions.insert().values(
+            **scope,
+            id=uuid4(),
+            video_id=videos[0],
+            version=2,
+            object_ref=uuid4().hex,
+            object_version="2",
+            size=1,
+            content_digest="0" * 64,
+            duration_ms=4000,
+        )
+    )
+    assert not (await db.execute(active_cues(user, revisions[0]))).all()
+    assert (await coverage(db, user, revisions[0]))["cue_count"] == 0
 
 
 async def test_bulk_search_reads_latest_edits_once(search_catalog):

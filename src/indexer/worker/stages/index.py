@@ -15,7 +15,7 @@ from indexer.db.scope import scope, within
 from indexer.db.session import engine, settings
 from indexer.domain.errors import Conflict
 from indexer.media.boundaries import LEVELS, hierarchy
-from indexer.media.intake import materialize
+from indexer.media.intake import verified_source
 from indexer.media.subtitles import parse
 from indexer.policy.decide import decide
 from indexer.providers import clips
@@ -29,7 +29,7 @@ from indexer.providers.local import (
     stop,
 )
 from indexer.search.coverage import active_cues
-from indexer.search.cues import active_edit
+from indexer.search.cues import active_edit, active_ids
 from indexer.storage import discard, store
 from indexer.storage.base import new_key
 from indexer.storage.local import Local
@@ -135,12 +135,11 @@ def recognize(target, language, duration):
 def prepare(rev, side, language, report, save):
     backend = store()
     with TemporaryDirectory() as scratch:
-        path = Path(scratch) / "source"
-        info = materialize(rev, path)
-        if info["duration_ms"] != rev.duration_ms:
-            raise ValueError("Review duration mismatch")
         target = Path(scratch) / "preview.mp4"
-        video, audio = preview(path, target, info)
+        with verified_source(backend, rev) as (path, info):
+            if info["duration_ms"] != rev.duration_ms:
+                raise ValueError("Review duration mismatch")
+            video, audio = preview(path, target, info)
         cues = []
         if side or audio:
             report("job.analyzing")
@@ -294,6 +293,8 @@ async def run_index(job, reservation, database):
 
 
 async def build_index(job, vectors, outline, clip_vectors, reservation, database):
+    rebuilding = reservation is None
+    side = original_language = existing = None
     async with database.begin() as db:
         if not await decide(db, job, job.revision_id, "process", None, job.epoch):
             raise ValueError("Missing review")
@@ -304,30 +305,21 @@ async def build_index(job, vectors, outline, clip_vectors, reservation, database
                 )
             )
         ).one()
-        side = (
-            await db.execute(
-                select(t.uploads).where(
-                    within(t.uploads, job),
-                    t.uploads.c.revision_id == rev.id,
-                    t.uploads.c.kind == "subtitle",
+        uploads = select(t.uploads).where(within(t.uploads, job), t.uploads.c.revision_id == rev.id)
+        if not rebuilding or job.stage == "reindex":
+            side = (await db.execute(uploads.where(t.uploads.c.kind == "subtitle"))).one_or_none()
+        if rebuilding:
+            existing = (
+                await db.execute(
+                    select(t.renditions).where(
+                        within(t.renditions, job), t.renditions.c.revision_id == rev.id
+                    )
                 )
+            ).one_or_none()
+        elif not side:
+            original_language = await db.scalar(
+                uploads.with_only_columns(t.uploads.c.language).where(t.uploads.c.kind == "media")
             )
-        ).one_or_none()
-        original_language = await db.scalar(
-            select(t.uploads.c.language).where(
-                within(t.uploads, job),
-                t.uploads.c.revision_id == rev.id,
-                t.uploads.c.kind == "media",
-            )
-        )
-
-        existing = (
-            await db.execute(
-                select(t.renditions).where(
-                    within(t.renditions, job), t.renditions.c.revision_id == rev.id
-                )
-            )
-        ).one_or_none()
 
     async def progress(topic=None):
         # Reuse the lane's pool, but release locks and recheck lease and
@@ -350,7 +342,6 @@ async def build_index(job, vectors, outline, clip_vectors, reservation, database
 
     await progress("job.preparing")
     backend = store()
-    rebuilding = reservation is None
     projected: list = []
     if rebuilding:
         if (
@@ -371,11 +362,13 @@ async def build_index(job, vectors, outline, clip_vectors, reservation, database
                     raise Conflict
                 projected = list(await db.execute(active_cues(job, rev.id)))
         if job.stage == "reindex":
+            if side:
+                raise ValueError("Preserve existing transcript")
             await progress("job.analyzing")
             language, cues = await asyncio.to_thread(
                 recognize, backend.path(existing.object_ref), language, rev.duration_ms
             )
-            if side or not cues:
+            if not cues:
                 raise ValueError("Preserve existing transcript")
     else:
 
@@ -411,7 +404,11 @@ async def build_index(job, vectors, outline, clip_vectors, reservation, database
                 if not await decide(db, job, rev.id, "process", None, job.epoch):
                     raise Conflict
                 o = t.observations.c
-                current = active_cues(job, rev.id).with_only_columns(o.start_ms, o.end_ms)
+                current = (
+                    active_ids(job, rev.id)
+                    .with_only_columns(o.start_ms, o.end_ms)
+                    .order_by(o.start_ms, o.id)
+                )
                 times = [(a, b) for a, b in await db.execute(current)]
         # Compute outside the write transaction. Fence publication together
         # with the same version of frames and cues, including rebuilds.

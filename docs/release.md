@@ -19,6 +19,12 @@ The archive under `.local/releases` contains committed source, tests, migrations
 
 To preserve an earlier local build, replace `:local` in all three build commands with the same unused tag and run `uv run python -m tools.release --image-tag TAG` using that tag. Local image IDs document the workstation inventory. Verify image provenance independently before promotion. Package installation uses the public dependency registries.
 
+### Image and cache size
+
+Use BuildKit for the three Dockerfiles. The API and worker share the locked Python dependency layer. The installer and source tree are mounted during the build. The installed package runs from `/app/.venv`. The worker keeps FFmpeg and ffprobe. Debian package indexes and the web builder's npm download cache use temporary mounts.
+
+Run `docker system df -v` to distinguish shared layers, unique image bytes, build cache and volumes. Adding the displayed sizes of image tags double-counts shared layers. On Docker Desktop, space released inside the Linux disk can be reused by Docker even when the Windows disk file keeps its previous size. Leave database and object volumes intact.
+
 ## Promotion remains blocked
 
 The release Compose file is a template for isolated qualification with real secrets. Its non-fixture profile will fail readiness without approved providers. Do not expose it or use the development credentials. Have a second operator reproduce P07 and the [rehearsal](release-candidate.md) under the same frozen revisions. Check every BUILD.md gate. Require explicit signed approval including the scopes, devices, languages and baseline.

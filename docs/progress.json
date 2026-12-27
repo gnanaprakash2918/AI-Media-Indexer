@@ -123,11 +123,11 @@
             "tests/test_p02_storage.py"
           ],
           "exit": 0,
-          "seconds": 7.609
+          "seconds": 10.469
         }
       ],
       "blocked_by": [],
-      "revision_or_diff_id": "a94716c508513eaea3da8ad2afe00ef858595908bee87928fcf504eae72ce256",
+      "revision_or_diff_id": "136ab513de303af56bdc47d33f03da6fb06b3ec5115005bd4ad1c41979e1ac6b",
       "receipt": "docs/receipts/P02.md"
     },
     "P03": {
@@ -655,7 +655,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 70.578
+          "seconds": 50.281
         },
         {
           "command": [
@@ -665,7 +665,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 2.515
+          "seconds": 1.062
         }
       ],
       "blocked_by": [
@@ -683,9 +683,10 @@
         "The original 409 was not reproduced on a stable catalog. Its precise cause is unknown. Repeated inference remains slow. Real catalog, throughput and model accuracy qualification remain open.",
         "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency.",
         "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording.",
-        "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification."
+        "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification.",
+        "The exit heuristic needs independent labeled examples covering cuts, brief and occluded exits, sparse sampling and false positives. Single-subject motion verification depends on the detection cadence and has no general accuracy qualification."
       ],
-      "revision_or_diff_id": "cfffe638440857822f0584461d54903fe170d3068d6c4587b78a80aab94410ab",
+      "revision_or_diff_id": "a1f8089d4efa23c3bd0755bffa3472611d66d5aa8e8436ea32aba151ed9a1492",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -823,7 +824,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 8.0
+          "seconds": 5.422
         },
         {
           "command": [
@@ -836,7 +837,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 110.125
+          "seconds": 117.453
         }
       ],
       "blocked_by": [
@@ -846,9 +847,10 @@
         "User review of ambiguous shared labels and role wording on representative multilingual recordings remains open.",
         "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open.",
         "The new rapid-event browser check used controlled responses. Real operator review, large result rendering and end-to-end model quality still need qualification.",
-        "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified."
+        "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified.",
+        "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility."
       ],
-      "revision_or_diff_id": "9da8093d53b49b05991e85504ac08c940927f5d0ee056aaf213dadb39613f956",
+      "revision_or_diff_id": "b08ce88f90f31ce66e143e0612a6ef20b6b2ae5930880af43a7f79d104c9cdc0",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
@@ -1107,7 +1109,7 @@
             "tests/test_p35_pipeline.py"
           ],
           "exit": 0,
-          "seconds": 13.734
+          "seconds": 20.344
         },
         {
           "command": [
@@ -1121,7 +1123,7 @@
             "resultOrder"
           ],
           "exit": 0,
-          "seconds": 2.735
+          "seconds": 4.453
         }
       ],
       "blocked_by": [
@@ -1132,7 +1134,7 @@
         "The base benchmark requires an approved speech manifest. Cold model setup remains expensive. The generated GPU and SQL controls leave sustained mixed workloads and the locked quality gate open.",
         "Near-tie precision, false promotions on similar distractors, full indexing cost and production latency still require independent recording-disjoint data."
       ],
-      "revision_or_diff_id": "aea29e020fc68c98c58be5d82fbc72725caa1ee20b07b27fb3a419c9bfe2ea7a",
+      "revision_or_diff_id": "136ab513de303af56bdc47d33f03da6fb06b3ec5115005bd4ad1c41979e1ac6b",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {
@@ -1173,7 +1175,7 @@
             "tests/test_p37_metrics.py"
           ],
           "exit": 0,
-          "seconds": 9.641
+          "seconds": 15.031
         },
         {
           "command": [
@@ -1186,7 +1188,7 @@
             "telemetry"
           ],
           "exit": 0,
-          "seconds": 3.39
+          "seconds": 2.094
         },
         {
           "command": [
@@ -1199,14 +1201,14 @@
             "p37"
           ],
           "exit": 0,
-          "seconds": 28.266
+          "seconds": 22.688
         }
       ],
       "blocked_by": [
         "Worker drain and rollback under load, production alerts, provider images, migration failure drills and production release qualification remain open.",
         "These gauges cover reviewed local owned recordings only. The all-media conflict in #39, cluster throughput, host counters, real alerting and production load remain unverified."
       ],
-      "revision_or_diff_id": "450961bbe8105ecb59f2463f986da072a1ed81ae13b970e0cad7c651d1e79fee",
+      "revision_or_diff_id": "40a4197c72f4a9d43e94e9eacdf4222f3e4f3ab186886b4caf7d409d023fd38c",
       "receipt": "docs/receipts/P37.md"
     },
     "P38": {

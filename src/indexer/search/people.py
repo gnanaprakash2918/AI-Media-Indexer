@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from indexer.search.compound import tokens
-from indexer.search.intent import INTERACTION, media_intent
+from indexer.search.intent import EXIT, INTERACTION, media_intent
 from indexer.search.parse import QUOTE, parse_subtitles
 
 ROLES = frozenset({"face", "voice"})
@@ -24,7 +24,7 @@ _VOICE = (
 )
 _VISIBLE = r"(?:on[- ](?:screen|camera)|visible|appear(?:s|ing)?|in (?:the )?frame)"
 _ACTION = (
-    r"(?:wear(?:s|ing)|dressed|hold(?:s|ing)|carr(?:ies|ying)|lift(?:s|ing)|"
+    rf"(?:{EXIT}|wear(?:s|ing)|dressed|hold(?:s|ing)|carr(?:ies|ying)|lift(?:s|ing)|"
     r"walk(?:s|ing)|run(?:s|ning)|play(?:s|ing)|stand(?:s|ing)|sit(?:s|ting)|"
     r"danc(?:es|ing)|smil(?:es|ing)|bowl(?:s|ing)|hit(?:s|ting)|throw(?:s|ing)|"
     r"jump(?:s|ing)|driv(?:es|ing)|rid(?:es|ing)|perform(?:s|ing|ed)?|"
@@ -51,6 +51,11 @@ class Person:
     visual: str = ""
     quoted: bool = False
     pair: tuple[str, str] | None = None
+    resolved_face: bool = False
+
+    @property
+    def exit_scene(self) -> bool:
+        return self.resolved_face and bool(re.match(rf"{EXIT} \S", self.visual, re.IGNORECASE))
 
     def accepts(self, event):
         if self.pair:

@@ -44,6 +44,19 @@ jobs:
       - run: docker build -f infra/api.Dockerfile -t indexer-api:ci .
       - run: docker build -f infra/worker.Dockerfile -t indexer-worker:ci .
       - run: docker build -f infra/web.Dockerfile -t indexer-web:ci .
+      - name: Check Python runtime images for build leftovers
+        run: |
+          for service in api worker; do
+            docker run --rm -i --network none --read-only "indexer-$service:ci" python - <<'PY'
+          from pathlib import Path
+          from shutil import which
+          import indexer
+          assert Path(indexer.__file__).is_relative_to("/app/.venv")
+          assert not which("uv")
+          assert not Path("/app/src/indexer").exists()
+          assert not list(Path("/var/lib/apt/lists").glob("*Packages*"))
+          PY
+          done
       - name: Verify offline API startup with synthetic identity settings
         run: >-
           docker run --rm --network none --read-only
@@ -54,7 +67,8 @@ jobs:
           -e SESSION_SECRET=synthetic-isolated-local-check-only
           -e OIDC_CLIENT_ID=synthetic -e OIDC_CLIENT_SECRET=fixture
           indexer-api:ci python -c "from indexer.api.main import app; assert app.state.oidc_issuer == 'https://login.test'"
-      - run: docker run --rm --read-only indexer-worker:ci ffmpeg -version
+      - run: docker run --rm --network none --read-only indexer-worker:ci ffmpeg -version
+      - run: docker run --rm --network none --read-only indexer-worker:ci ffprobe -version
       - run: docker run --rm --read-only --tmpfs /tmp --add-host api:127.0.0.1 indexer-web:ci nginx -t
   qualification:
     if: github.event_name == 'workflow_dispatch'

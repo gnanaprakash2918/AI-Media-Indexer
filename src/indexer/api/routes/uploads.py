@@ -268,7 +268,8 @@ async def put(
 def assemble(parts, size, stage, target):
     backend = store()
     checksum = hashlib.sha256()
-    with TemporaryFile() as output:
+
+    def concatenate(output):
         for part in parts:
             chunk = backend.read_range(part.object_ref, 0, part.size, part.version)
             if hashlib.sha256(chunk).hexdigest() != part.digest:
@@ -277,8 +278,16 @@ def assemble(parts, size, stage, target):
             checksum.update(chunk)
         if output.tell() != size:
             raise ValueError("Missing data")
-        output.seek(0)
-        key = backend.promote(backend.put_staged(output, key=stage), "source", target=target)
+
+    if isinstance(backend, Local):
+        with backend.stage_writer(stage) as output:
+            concatenate(output)
+    else:
+        with TemporaryFile() as output:
+            concatenate(output)
+            output.seek(0)
+            stage = backend.put_staged(output, key=stage)
+    key = backend.promote(stage, "source", target=target)
     actual, version = backend.stat(key)
     if actual != size:
         raise ValueError("Size mismatch")
