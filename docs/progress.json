@@ -323,13 +323,14 @@
             "tests/test_p09_sampler.py"
           ],
           "exit": 0,
-          "seconds": 4.016
+          "seconds": 3.234
         }
       ],
       "blocked_by": [
-        "Flash, VFR, audio triggers, retained observations, sampling miss evaluation"
+        "Flash, VFR, audio triggers, retained observations, sampling miss evaluation",
+        "This measures sampling, not model recognition. The local dense sampler still has a finite budget. Real footage, variable cadence, contrast thresholds and the base profile remain unqualified."
       ],
-      "revision_or_diff_id": "bcbf23a5638b5f5bc646c3b186bb2c0d3267272e4d2a1cc64959835d57bceacf",
+      "revision_or_diff_id": "43e8307f1a2bd1f2a4fc229d3a5565806ae177472af27a423d933b4a61faf34c",
       "receipt": "docs/receipts/P09.md"
     },
     "P10": {

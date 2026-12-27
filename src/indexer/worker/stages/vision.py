@@ -14,6 +14,19 @@ from indexer.providers.local import image_space, rank
 from indexer.telemetry import tracked
 
 
+def local_change(delta, *, accumulated=False):
+    """Require a cluster of changed grid cells, so isolated codec noise is cheap."""
+    magnitude = delta.sum(axis=2, dtype=np.int16)
+    # Preserve the existing distributed-motion trigger at normal cadence.
+    if accumulated and np.count_nonzero(magnitude >= 144) >= 0.02 * magnitude.size:
+        return True
+    changed = magnitude >= 72
+    if np.count_nonzero(changed) < 12:
+        return False
+    blocks = changed[:-1, :-1] & changed[1:, :-1] & changed[:-1, 1:] & changed[1:, 1:]
+    return np.count_nonzero(blocks) >= 6
+
+
 def samples(path, duration):
     grid_scaler = VideoReformatter()
     image_scaler = VideoReformatter()
@@ -28,7 +41,8 @@ def samples(path, duration):
             .to_ndarray()
             .astype(np.int16)
         )
-        cut = prior is not None and np.abs(grid - prior).mean() > 28
+        jump = np.abs(grid - prior) if prior is not None else None
+        cut = jump is not None and jump.mean() > 28
         prior = grid
         if ms // 1000 != second:
             yield from chosen
@@ -42,13 +56,16 @@ def samples(path, duration):
                     continue
                 chosen.pop(replace)
         else:
-            if len(chosen) == 5 or ms - chosen[-1][0] < 180:
+            if len(chosen) == 5:
                 continue
-            # Local motion can be too small to trigger a full-frame cut. Compare
-            # to the last retained image to capture accumulated movement.
-            assert reference is not None
-            delta = np.abs(grid - reference).sum(axis=2)
-            if np.count_nonzero(delta >= 144) < 0.02 * delta.size:
+            # An abrupt local change can appear and vanish entirely inside
+            # the motion interval. Admit its onset even near a periodic tick,
+            # but keep the normal cadence for accumulated motion and returns.
+            assert reference is not None and jump is not None
+            if ms - chosen[-1][0] < 180:
+                if len(chosen) > 1 or not local_change(jump):
+                    continue
+            elif not local_change(np.abs(grid - reference), accumulated=True):
                 continue
         reference = grid
         if frame.rotation % 90:
