@@ -11,7 +11,7 @@ from uuid import UUID
 
 import av
 from fastapi import Depends, HTTPException
-from PIL import Image
+from PIL import Image, ImageFilter
 from pydantic import Field, model_validator
 from sqlalchemy import func, select
 
@@ -30,7 +30,7 @@ reviewer = Depends(read_access("review"))
 
 
 class Region(Contract):
-    operation: Literal["redact", "inpaint"]
+    operation: Literal["redact", "inpaint", "blur"]
     start_ms: int = Field(ge=0, strict=True)
     end_ms: int = Field(gt=0, strict=True)
     x: int = Field(ge=0, strict=True)
@@ -64,6 +64,13 @@ def fill(image, box):
     horizontal.paste(image.crop((r, y, r + 1, b)), (1, 0))
     mode = Image.Resampling.BILINEAR
     image.paste(Image.blend(vertical.resize(size, mode), horizontal.resize(size, mode), 0.5), box)
+
+
+def blur(image, box):
+    """A cosmetic effect. Do not rely on it to hide identifying details."""
+    tile = image.crop(box)
+    radius = min(32, max(2, min(tile.size) / 6))
+    image.paste(tile.filter(ImageFilter.GaussianBlur(radius)), box)
 
 
 def render(path, duration, edit):
@@ -103,6 +110,8 @@ def render(path, duration, edit):
                 raise HTTPException(422)
             if edit.operation == "redact":
                 picture.paste("black", box)
+            elif edit.operation == "blur":
+                blur(picture, box)
             else:
                 fill(picture, box)
             clean = av.VideoFrame.from_image(picture)

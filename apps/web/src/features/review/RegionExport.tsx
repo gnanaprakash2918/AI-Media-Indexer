@@ -60,7 +60,7 @@ export function RegionExport({
         Use a reviewed, non-personal local video. Choose up to five seconds at
         frame boundaries and a fixed rectangle in displayed video pixels. Audio,
         subtitles and metadata are omitted. Review the entire clip before
-        saving.
+        saving. Blur can leave details recognizable.
       </p>
       <form
         onSubmit={async (event) => {
@@ -116,6 +116,7 @@ export function RegionExport({
             Fill method
             <select name="operation">
               <option value="redact">Solid black</option>
+              <option value="blur">Gaussian blur</option>
               <option value="inpaint">Interpolate from edges</option>
             </select>
           </label>

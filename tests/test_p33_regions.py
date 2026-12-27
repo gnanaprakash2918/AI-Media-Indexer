@@ -46,3 +46,32 @@ async def test_region_requires_current_review_and_local_ownership(search_catalog
     with pytest.raises(HTTPException) as denied:
         await regions.material(db, user, videos[0], edit)
     assert denied.value.status_code == 404
+
+
+def test_blur_softens_only_the_selected_pixels():
+    source = Image.new("RGB", (90, 70), "blue")
+    source.paste("red", (0, 0, 45, 70))
+    old = source.copy()
+    box = (12, 10, 78, 60)
+    regions.blur(source, box)
+    red, _, blue = source.getpixel((45, 35))
+    assert red > 70 and blue > 70
+    source.paste(old.crop(box), box)
+    assert source.tobytes() == old.tobytes()
+
+
+async def test_changed_epoch_denies_clip_before_render(search_catalog, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    db, user, _, _, videos, _ = search_catalog
+    edit = regions.Region(start_ms=0, end_ms=200, x=0, y=0, width=60, height=40, operation="blur")
+    data = regions.ReviewedRegion(region=edit, decision="reviewed_entire_silent_nonpersonal_clip")
+    render = AsyncMock(return_value=(b"test", "fixture"))
+    monkeypatch.setattr(regions, "material", render)
+    preview = await regions.preview_region(videos[0], edit, user, db)
+    with pytest.raises(HTTPException) as denied:
+        await regions.download_region(
+            videos[0], preview["id"], data, user | {"epoch": user["epoch"] + 1}, db
+        )
+    assert denied.value.status_code == 404
+    render.assert_awaited_once()

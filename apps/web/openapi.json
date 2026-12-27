@@ -2657,7 +2657,8 @@
           "operation": {
             "enum": [
               "redact",
-              "inpaint"
+              "inpaint",
+              "blur"
             ],
             "title": "Operation",
             "type": "string"

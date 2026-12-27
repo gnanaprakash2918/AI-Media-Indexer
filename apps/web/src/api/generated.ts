@@ -2551,7 +2551,7 @@ export interface components {
              * Operation
              * @enum {string}
              */
-            operation: "redact" | "inpaint";
+            operation: "redact" | "inpaint" | "blur";
             /** Start Ms */
             start_ms: number;
             /** Width */

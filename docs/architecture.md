@@ -371,7 +371,11 @@ The [review player](../apps/web/src/features/review/ReviewPage.tsx) uses the cit
 
 ### Transcript delivery
 
-The [export service](../src/indexer/api/routes/exports.py) creates a five-minute preview tied to the reviewer, epoch, recording, format and current cue manifest. It limits exports to 10,000 cues and 8 MiB of source text. Download rechecks authorization, expiry and the manifest, then marks the grant delivered and audits the action. A changed transcript requires a fresh preview. Supported text formats are SRT, WebVTT, CSV, JSON and plain text. Rendered media export and protective redaction remain unavailable.
+The [export service](../src/indexer/api/routes/exports.py) creates a five-minute preview tied to the reviewer, epoch, recording, format and current cue manifest. It limits exports to 10,000 cues and 8 MiB of source text. Download rechecks authorization, expiry and the manifest, then marks the grant delivered and audits the action. A changed transcript requires a fresh preview. Supported text formats are SRT, WebVTT, CSV, JSON and plain text.
+
+The [silent clip editor](../src/indexer/api/routes/regions.py) supports black fill, Gaussian blur and interpolation from the rectangle edges. It limits edits to five seconds of a reviewed, non-personal recording owned by the local reviewer. The rectangle stays fixed. Blur can leave details recognizable and interpolation estimates colors. Neither establishes anonymity. A five-minute, single-use approval covers the exact rendered bytes. Changing the edit, losing access or deleting the source prevents delivery. Previously downloaded files remain outside the service.
+
+Reviewers can edit event times and add caption or OCR notes to a chapter without changing raw evidence. Reviewed names and cross-recording alias confirmation remain subject to track policy. No automatic identity inference, external enrichment, speaker-to-person linkage or camera monitoring is enabled by the clip workflow.
 
 ## Withdrawal and deletion
 
