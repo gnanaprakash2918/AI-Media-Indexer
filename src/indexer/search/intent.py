@@ -15,8 +15,14 @@ SCREEN = frozenset({"ocr"})
 
 INTERACTION = r"(?:kiss(?:es|ed|ing)?|embrac(?:e|es|ed|ing)|hug(?:s|ged|ging)?)"
 
+EXIT = (
+    r"(?:(?:walk(?:s|ed|ing)?|step(?:s|ped|ping)?|get(?:s|ting)?|got|"
+    r"com(?:e|es|ing)|came|climb(?:s|ed|ing)?|jump(?:s|ed|ing)?|run(?:s|ning)?|ran) out of"
+    r"|exit(?:s|ed|ing)?|emerg(?:e|es|ed|ing) from)"
+)
+
 MOTION = re.compile(
-    r"\b(?:walk(?:s|ing)|running|jump(?:s|ing)|enter(?:s|ing)|lift(?:s|ing)|opening|cutting"
+    rf"\b(?:{EXIT}|walk(?:s|ing)|running|jump(?:s|ing)|enter(?:s|ing)|lift(?:s|ing)|opening|cutting"
     r"|rid(?:e|es|ing)|throw(?:s|ing)|catch(?:es|ing)|climb(?:s|ing)|kick(?:s|ing)"
     r"|push(?:es|ing)|pull(?:s|ing)|pour(?:s|ing)|pick(?:s|ing) up|put(?:s|ting) down"
     rf"|driving|dancing|perform(?:s|ing|ed)?|gestur(?:es|ing)|bowing|exchang(?:es|ing)|{INTERACTION}|waving)\b",

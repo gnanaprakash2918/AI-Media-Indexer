@@ -23,7 +23,7 @@ from indexer.providers.local import enabled, image_space, rank, text_space, unpa
 from indexer.search import explain, people, rerank
 from indexer.search.cues import latest_edits
 from indexer.search.hybrid import review_index
-from indexer.search.intent import MediaIntent, media_intent
+from indexer.search.intent import MOTION, MediaIntent, media_intent
 from indexer.search.moments import combine, distinct_frames, spread_frames, visual_breaks
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.sparse import CaptionBM25
@@ -368,7 +368,7 @@ async def scored_sources(
 
 
 async def reviewed_subject(db, user, query, video_ids):
-    """Disambiguate short conjunctions against the caller's searchable face labels."""
+    """Resolve action subjects against the caller's searchable face labels."""
     if caption := people.caption_scene(query):
         scene, phrase = caption
         subject = await reviewed_subject(db, user, scene, video_ids)
@@ -388,6 +388,18 @@ async def reviewed_subject(db, user, query, video_ids):
         return None
     if subject.pair and len(subject.visual) > 420:
         raise HTTPException(422, "Narrow the requested scene")
+    if not subject.pair and subject.required == {"face"} and MOTION.search(subject.visual):
+        # A bare name, voice request, or partial surname must never expand.
+        label = subject.label.lower()
+        head = label.split()[0]
+        choices = (await face_names(db, user, (head,), video_ids)).get(head, set())
+        if label in choices:
+            return replace(subject, resolved_face=True)
+        if label == head and choices:
+            if len(choices) > 1:
+                raise HTTPException(422, "Use the full reviewed face label for this action")
+            return replace(subject, label=next(iter(choices)), resolved_face=True)
+        return subject
     candidate: people.Person | None = subject
     if not subject.pair:
         if subject.required or len(people.name_list(subject.label)) != 2:
@@ -533,6 +545,10 @@ async def multimodal(
                 if any(candidate.accepts(e) for e in events):
                     person = candidate
                     break
+            if not person and subject.resolved_face:
+                # A language constraint or intervening edit may remove all eligible
+                # intervals. Do not silently retry as an unrestricted scene search.
+                person = subject
     signal_videos = {x["video_id"] for x in [*screen["items"], *events]}
     if not channels and not require_overlap:
         # A lexical match can still participate if its recording has no
@@ -698,7 +714,7 @@ async def multimodal(
     if (
         capture
         and person
-        and person.pair
+        and (person.pair or person.exit_scene)
         and person.visual
         and not person.topic
         and not body.language

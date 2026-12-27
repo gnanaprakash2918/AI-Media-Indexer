@@ -28,6 +28,10 @@ from indexer.search.track_ids import TrackRef
         ("Alex's face and voice", "Alex", {"face", "voice"}, "", ""),
         ("Where can I see Alex?", "Alex", {"face"}, "", ""),
         ("Show Alex wearing a blue shirt", "Alex", {"face"}, "", "wearing a blue shirt"),
+        ("alex walking out of the bus", "alex", {"face"}, "", "walking out of the bus"),
+        ("Alex steps out of a taxi", "Alex", {"face"}, "", "steps out of a taxi"),
+        ("Alex getting out of the car", "Alex", {"face"}, "", "getting out of the car"),
+        ("Alex exited the lift", "Alex", {"face"}, "", "exited the lift"),
         (
             "Alex is holding a cup while talking about trains",
             "Alex",
@@ -508,6 +512,124 @@ async def test_reviewed_labels_bound_unfamiliar_predicates_in_scope(search_catal
     assert scoped.pair == ("alex rivera", "sam lee")
     assert not await reviewed_subject(db, user, "Alex and Sam sing then walk", ())
     assert not (await reviewed_subject(db, user, "rock and roll", ())).pair
+
+
+def test_exit_requires_sustained_visual_support_before_a_new_appearance():
+    from indexer.search.nearby import exit_sequences
+
+    frames = [(600, 0.99), (5300, 0.73), (6000, 0.64), (4900, 0.95), (7100, 0.99)]
+    assert list(exit_sequences([6400, 6600], frames)) == [(4900, 5300, 0.73, 6400)]
+    assert not list(exit_sequences([6400], frames))
+    assert not list(exit_sequences([6400, 7700], frames))
+    assert not list(exit_sequences([4900, 6400, 6600], frames))
+    assert not list(exit_sequences([7100, 7300], frames))
+    assert not list(exit_sequences([6400, 6600], [(1000, 0.9), (1500, 0.8), (1800, 0.7)]))
+
+
+async def test_single_action_name_requires_unique_reviewed_label_in_scope(
+    search_catalog, named_tracks
+):
+    from fastapi import HTTPException
+
+    from indexer.api.routes.similar import reviewed_subject
+
+    db, user, _, _, videos, _ = search_catalog
+    prompt = "alex walking out of the bus"
+    assert (await reviewed_subject(db, user, prompt, ())).label.lower() == "alex rivera"
+    assert (await reviewed_subject(db, user, "Alex", ())).label == "Alex"
+    assert (await reviewed_subject(db, user, prompt, (videos[2],))).label == "alex"
+    await named_tracks(2, "face", "Alex West", 100, 700)
+    with pytest.raises(HTTPException) as conflict:
+        await reviewed_subject(db, user, prompt, ())
+    assert conflict.value.status_code == 422
+    scoped = await reviewed_subject(db, user, prompt, (videos[1],))
+    assert scoped.label.lower() == "alex rivera"
+    await named_tracks(1, "face", "Alex", 2200, 3000)
+    assert (await reviewed_subject(db, user, prompt, ())).label.lower() == "alex"
+
+
+@pytest.mark.parametrize("mode", ["fast", "accurate"])
+async def test_named_exit_recovers_lead_in_without_claiming_face_overlap(
+    search_catalog, named_tracks, monkeypatch, mode
+):
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy import select
+
+    from indexer.api.routes import agent, search, similar
+
+    db, user, scope, _, videos, revisions = search_catalog
+    track = await named_tracks(1, "face", "Alex Rivera", 3200, 3950)
+    fragment_id = await db.scalar(select(t.fragments.c.id).where(t.fragments.c.track_id == track))
+    await db.execute(
+        t.detections.insert(),
+        [
+            dict(
+                **scope,
+                id=uuid4(),
+                fragment_id=fragment_id,
+                pts=ms * 90,
+                box={"tb": [1, 90000], "xyxy": [0.1, 0.2, 0.3, 0.4]},
+                score=0.9,
+                status="observed",
+                **{"class": "face"},
+            )
+            for ms in (3200, 3400, 3600)
+        ],
+    )
+    # A stronger isolated image and a later appearance are both distractors.
+    # This fixture must stay inside its outer rollback even on a routing regression.
+    monkeypatch.setattr(type(db), "commit", AsyncMock(side_effect=AssertionError("fixture commit")))
+    frames = [(100, 0.99), (1300, 0.82), (1900, 0.93), (2600, 0.88), (3400, 0.2)]
+    prompt = AsyncMock(return_value="scene")
+    monkeypatch.setattr(similar, "enabled", lambda *a: True)
+    monkeypatch.setattr(similar, "question_vector", prompt)
+    monkeypatch.setattr(similar, "visual_batch", AsyncMock(return_value={revisions[1]: frames}))
+    monkeypatch.setattr(agent.grounding, "available", lambda: False)
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    monkeypatch.setattr(agent, "hydrate", AsyncMock())
+
+    async def run(query="alex walking out of the bus", language=None):
+        return await search.search(
+            search.Search(
+                query=query,
+                mode=mode,
+                limit=1,
+                rerank=False,
+                filters=search.Filters(video_ids=(videos[1],), language=language),
+            ),
+            user,
+            db,
+            request=SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+        )
+
+    result = await run()
+    prompt.assert_awaited_once_with("walking out of the bus")
+    (hint,) = result["nearby"]
+    assert (hint["start_ms"], hint["frame_ms"], hint["observations"]) == (
+        1300,
+        1900,
+        [{"label": "Alex Rivera", "at": 3200}],
+    )
+    assert hint["video_id"] == videos[1] and 3200 < hint["end_ms"] <= 4000
+    assert "confidence" not in hint and not result["answer"]
+    if mode == "fast":
+        (hit,) = result["retrieval"]["items"]
+        assert hit["matches"]["frame"]["at"] == 3400
+    else:
+        assert not result["agent"]["answer"]
+        assert result["agent"]["items"][0]["frame_ms"] == 3400
+    assert not (await run("Alex Rivera walking next to the bus")).get("nearby")
+    assert not (await run(language="fr")).get("nearby")
+    frames.remove((1900, 0.93))
+    assert not (await run()).get("nearby")
+    frames.append((1900, 0.93))
+    await db.execute(
+        t.detections.delete().where(
+            t.detections.c.fragment_id == fragment_id, t.detections.c.pts > 3200 * 90
+        )
+    )
+    assert not (await run()).get("nearby")
 
 
 @pytest.mark.parametrize("who", ["Alex Rivera", "Alex and Sam"])

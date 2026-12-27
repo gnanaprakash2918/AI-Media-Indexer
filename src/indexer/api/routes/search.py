@@ -472,7 +472,7 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
         # cannot satisfy a request for a specific person or a literal phrase.
         if lookup.visual:
             use_agent = True
-        elif subject and subject.pair:
+        elif subject and (subject.pair or subject.resolved_face):
             use_agent = bool(subject.visual)
         else:
             use_agent = not subject or not await agent.has_named_track(

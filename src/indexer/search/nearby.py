@@ -1,4 +1,4 @@
-"""Keep possible context around a detection gap separate from shared-face evidence."""
+"""Keep possible context around a detection gap separate from direct face evidence."""
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
@@ -15,6 +15,37 @@ MAX_GAP_MS = 500
 MAX_CONTEXT_MS = 3000
 MAX_SEPARATE_MS = 2000
 REPEAT_MS = 1000
+EXIT_LOOKBACK_MS = 5000
+
+
+def exit_sequences(ticks, frames):
+    """Find sustained scene matches leading into a repeated face observation.
+
+    Work backwards from each new appearance. A high score at an unrelated
+    earlier instant cannot bridge a hole in the sequence. Return an interior
+    sample for preview with the first supporting frame as the playback start.
+    """
+    ordered = sorted(frames)
+    times = [at for at, _ in ordered]
+    for i in range(len(ticks) - 1):
+        anchor = ticks[i]
+        previous = ticks[i - 1] if i else -1
+        if ticks[i + 1] - anchor > REPEAT_MS or (i and anchor - previous <= REPEAT_MS):
+            continue
+        end = start = bisect_left(times, anchor)
+        lower = max(previous + 1, anchor - EXIT_LOOKBACK_MS)
+        right = anchor
+        while start and times[start - 1] >= max(lower, right - REPEAT_MS):
+            start -= 1
+            right = times[start]
+        if end - start < 3 or times[end - 1] - right < REPEAT_MS:
+            continue
+        at, score = max(ordered[start + 1 : end - 1], key=lambda row: row[1])
+        yield right, at, score, anchor
+
+
+def ticks(points):
+    return sorted({pts * num * 1000 // den for pts, num, den in points})
 
 
 def bracket(left, right, at):
@@ -48,17 +79,24 @@ class Nearby:
         """Reuse original frame scores before truncation. Never score a rewritten prompt here."""
         self.frames.clear()
         self.generation = generation
-        self.names = tuple(name.lower() for name in person.pair)
+        self.names = tuple(name.lower() for name in person.pair or (person.label,))
         shared: dict = defaultdict(set)
-        for event in events:
-            shared[event["video_id"]].update(event["observed"])
+        if person.pair:
+            for event in events:
+                shared[event["video_id"]].update(event["observed"])
         for video, _, _, _, frames, _ in sources:
+            leaders = frames[: max(5, ceil(len(frames) / 10))]
+            if not person.pair:
+                strong = [(at, score) for at, score in leaders if score > 0]
+                if len(strong) >= 3:
+                    self.frames[video] = strong
+                continue
             times = sorted(shared[video])
             if not times:
                 continue
             # Keep high-ranking frames even where occlusion interrupts joint
             # detections. The second pass checks the two labels independently.
-            for at, score in frames[: max(5, ceil(len(frames) / 10))]:
+            for at, score in leaders:
                 if score <= 0 or at in shared[video]:
                     continue
                 i = bisect_left(times, at)
@@ -112,17 +150,30 @@ class Nearby:
                     samples[key].add((pts, *tb))
                     labels[key] = name
             for source in page:
+                frames = self.frames[source.video_id]
+                if len(self.names) == 1:
+                    key = source.id, self.names[0]
+                    measured = ticks(samples[key])
+                    for start, at, score, anchor in exit_sequences(measured, frames):
+                        if 0 <= start < at < anchor < source.duration_ms:
+                            found.append(
+                                {
+                                    "video_id": source.video_id,
+                                    "title": source.title,
+                                    "start_ms": start,
+                                    "end_ms": min(source.duration_ms, anchor + REPEAT_MS),
+                                    "frame_ms": at,
+                                    "score": score,
+                                    "observations": [{"label": labels[key], "at": anchor}],
+                                }
+                            )
+                    continue
                 a, b = (samples[source.id, name] for name in self.names)
-
-                def ticks(points):
-                    return sorted({pts * num * 1000 // den for pts, num, den in points})
-
                 shared = set(ticks(a & b))
                 if not shared:
                     continue
                 left, right = ticks(a), ticks(b)
                 names = [labels[source.id, name] for name in self.names]
-                frames = self.frames[source.video_id]
                 peaks = sorted({at for at, _, _ in frames if 0 <= at < source.duration_ms})
                 for at, score, anchor in frames:
                     if anchor not in shared or at in shared or not 0 <= at < source.duration_ms:
