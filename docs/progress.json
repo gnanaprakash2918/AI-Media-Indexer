@@ -592,16 +592,18 @@
             "-m",
             "pytest",
             "-q",
-            "tests/test_p20_graph.py"
+            "tests/test_p20_graph.py",
+            "tests/test_p20_insights.py"
           ],
           "exit": 0,
-          "seconds": 4.5
+          "seconds": 6.891
         }
       ],
       "blocked_by": [
-        "Typed persistence and live NER, consent-filtered API"
+        "Typed persistence and live NER, consent-filtered API",
+        "Review topic and mention quality on an approved multilingual corpus before claiming production quality."
       ],
-      "revision_or_diff_id": "c808bb81d7c9001dc3a02cf63281463a5d00f05155aa565c80aae7216ca5ef3f",
+      "revision_or_diff_id": "f078e5b3182ea4d63b3f0a28fd786deeed3c12a87e4795bec186c8abf1fcfccd",
       "receipt": "docs/receipts/P20.md"
     },
     "P21": {

@@ -1024,6 +1024,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{library_id}/videos/{video_id}/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Video Insights */
+        get: operations["video_insights_api_v1_libraries__library_id__videos__video_id__insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{library_id}/videos/{video_id}/masks": {
         parameters: {
             query?: never;
@@ -2155,6 +2172,20 @@ export interface components {
             /** Video Id */
             video_id?: string | null;
         };
+        /** Group */
+        Group: {
+            /** Covered Ms */
+            covered_ms: number;
+            /** Instances */
+            instances: number[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "keyword" | "phrase" | "mention" | "language" | "ocr" | "object" | "sound" | "face" | "voice" | "scene";
+            /** Label */
+            label: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2444,6 +2475,33 @@ export interface components {
             decision: "reviewed_local_nonpersonal";
             /** Groups */
             groups: components["schemas"]["NameGroup"][];
+        };
+        /** Observation */
+        Observation: {
+            /** Confidence */
+            confidence?: number | null;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "subtitle" | "ocr" | "object" | "sound" | "face" | "voice" | "scene";
+            /** Language */
+            language?: string | null;
+            /** Start Ms */
+            start_ms: number;
+            /** Text */
+            text: string;
+            /** Track Id */
+            track_id?: string | null;
+            /** Version */
+            version?: number | null;
         };
         /** PreviewChoice */
         PreviewChoice: {
@@ -2814,6 +2872,19 @@ export interface components {
             /** Stage */
             stage: string;
         };
+        /** Section */
+        Section: {
+            /** End Ms */
+            end_ms: number;
+            /** Instances */
+            instances: number[];
+            /** Label */
+            label: string;
+            /** Representative */
+            representative: number;
+            /** Start Ms */
+            start_ms: number;
+        };
         /** Segment */
         Segment: {
             /** At */
@@ -3041,6 +3112,38 @@ export interface components {
             subtitle?: string | null;
             /** Url */
             url: string;
+        };
+        /** VideoReport */
+        VideoReport: {
+            /** Duration Ms */
+            duration_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Generation
+             * Format: uuid
+             */
+            generation: string;
+            /** Groups */
+            groups: components["schemas"]["Group"][];
+            /** Limited Suggestions */
+            limited_suggestions: boolean;
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Sections */
+            sections: components["schemas"]["Section"][];
+            /** Start Ms */
+            start_ms: number;
+            /**
+             * Video Id
+             * Format: uuid
+             */
+            video_id: string;
         };
         /** Vote */
         Vote: {
@@ -5389,6 +5492,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_insights_api_v1_libraries__library_id__videos__video_id__insights_get: {
+        parameters: {
+            query?: {
+                start_ms?: number;
+                end_ms?: number | null;
+            };
+            header?: never;
+            path: {
+                video_id: string;
+                library_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoReport"];
                 };
             };
             /** @description Validation Error */
