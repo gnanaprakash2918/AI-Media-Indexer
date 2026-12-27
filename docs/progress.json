@@ -787,14 +787,15 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 42.828
+          "seconds": 37.953
         }
       ],
       "blocked_by": [
         "Single operation reporting for frame-only and sequence queries, event coverage on older servers, IME qualification, multilingual filters, clause editing, reference-image search, independent labeled relevance and release qualification remain open.",
-        "Full scans are limited to matching transcript cues. Exhaustive retrieval across all media still requires P22 qualification. Live provider and physical device checks remain open."
+        "Full scans are limited to matching transcript cues. Exhaustive retrieval across all media still requires P22 qualification. Live provider and physical device checks remain open.",
+        "First-render keyboard coverage uses Chromium. Other browser engines and live accessibility qualification remain open."
       ],
-      "revision_or_diff_id": "a851485fbe275f3ffa9a14149062446f084d21c19a8f74969e3d481daec44da9",
+      "revision_or_diff_id": "91d00b178e40c36ce6d4a4da2c0ba156af101c42032045b60b7eddf11ca31989",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {

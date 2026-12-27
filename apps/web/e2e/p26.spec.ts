@@ -47,6 +47,29 @@ test("the search illustration follows the selected type and stops for reduced mo
   );
 });
 
+test("the search shortcut is available as soon as the field appears", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const field = document.querySelector('textarea[role="searchbox"]');
+      if (!field) return;
+      observer.disconnect();
+      const shortcut = new KeyboardEvent("keydown", {
+        key: "/",
+        bubbles: true,
+        cancelable: true,
+      });
+      document.activeElement?.dispatchEvent(shortcut);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: /Search subtitles/ });
+  await expect(field).toBeFocused();
+});
+
 test("focus and clear the active search without changing filters, composing text or submitting", async ({
   page,
 }) => {
