@@ -13,6 +13,7 @@ import { formatElapsed } from "../review/clock";
 export interface VisualResult {
   next_cursor?: string | null;
   frame_count: number;
+  individual_frames?: boolean;
   video_count?: number;
   unindexed_video_count?: number;
   items: {
@@ -81,7 +82,7 @@ export function FrameSearch({
 }) {
   const slot = clips ? "clips" : "frames";
   const [query, setQuery] = useViewState(slot + ".query" + video, () =>
-    initial.replace(/["“”]/g, "").slice(0, 160),
+    initial.replace(/["“”]/g, "").slice(0, clips ? 160 : 4096),
   );
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -93,16 +94,24 @@ export function FrameSearch({
   );
   const activity = useSearchActivity(slot, !!result);
   const [pending, wait] = useState(false);
-  const [individualFrames, setIndividualFrames] = useState(false);
+  const [ungroup, setUngroup] = useState(false);
+  const individualFrames = result?.individual_frames ?? ungroup;
   const [error, warn] = useState("");
-  function reset() {
+  function stop() {
     active.current?.abort();
     activity.clear();
     wait(false);
+  }
+  function reset() {
+    stop();
     warn("");
     setResult(undefined);
   }
-  async function search(cursor?: string | null) {
+  async function search(
+    cursor?: string | null,
+    all = false,
+    individual = !!cursor && !!result?.individual_frames,
+  ) {
     active.current?.abort();
     activity.start(slot);
     const ac = (active.current = new AbortController());
@@ -110,19 +119,30 @@ export function FrameSearch({
     warn("");
     if (!cursor) setResult(undefined);
     try {
-      const data = await api<VisualResult | ClipResult>("/search/" + slot, {
-        ...post({ query, video_id: video || null, cursor }),
-        signal: ac.signal,
-      });
-      if (!ac.signal.aborted) {
-        activity.finish();
-        if (cursor && result) {
-          data.items = result.items.concat(data.items);
-          if ("checked" in result && "checked" in data)
-            data.checked += result.checked;
+      let prior = cursor ? result : undefined;
+      for (;;) {
+        const data = await api<VisualResult | ClipResult>("/search/" + slot, {
+          ...post({
+            query,
+            video_id: video || null,
+            cursor,
+            ...(individual ? { individual_frames: true } : {}),
+            ...(all && cursor ? { bulk: true } : {}),
+          }),
+          signal: ac.signal,
+        });
+        if (ac.signal.aborted) return;
+        if (prior) {
+          data.items = prior.items.concat(data.items);
+          if ("checked" in prior && "checked" in data)
+            data.checked += prior.checked;
         }
         setResult(data);
+        if (!all || !data.next_cursor || data.next_cursor === cursor) break;
+        prior = data;
+        cursor = data.next_cursor;
       }
+      activity.finish();
     } catch (e) {
       if (!ac.signal.aborted) {
         activity.finish();
@@ -170,7 +190,7 @@ export function FrameSearch({
                 ? "Describe an action, like someone pouring tea"
                 : "Describe a scene, object or setting"
             }
-            maxLength={160}
+            maxLength={clips ? 160 : 4096}
             value={query}
             onChange={(e) => {
               reset();
@@ -194,7 +214,7 @@ export function FrameSearch({
         <SearchActivity
           key={activity.run?.started}
           run={activity.run}
-          stop={reset}
+          stop={stop}
           failed={!!error}
         />
         {error && <p role="alert">{error}</p>}
@@ -206,20 +226,42 @@ export function FrameSearch({
           ) : (
             <p role="status">
               {result.frame_count
-                ? result.frame_count + " frames searched · Closest matches"
+                ? result.individual_frames
+                  ? result.items.length +
+                    " of " +
+                    result.frame_count +
+                    " indexed frames loaded, including weak similarities."
+                  : result.frame_count + " frames searched · Closest matches"
                 : "No indexed frames yet. Choose Reindex on the dashboard."}
+              {!!result.unindexed_video_count && (
+                <>
+                  {" "}
+                  {result.unindexed_video_count}{" "}
+                  {result.unindexed_video_count === 1
+                    ? "recording has"
+                    : "recordings have"}{" "}
+                  no compatible frame index.
+                </>
+              )}
             </p>
           )}
-          {!clips && result.items.length > 1 && (
-            <label className="row">
-              <input
-                type="checkbox"
-                checked={individualFrames}
-                onChange={(e) => setIndividualFrames(e.target.checked)}
-              />
-              Show individual frames
-            </label>
-          )}
+          {"frame_count" in result &&
+            (result.items.length > 1 ||
+              (result.individual_frames != null && result.frame_count > 0)) && (
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={individualFrames}
+                  disabled={pending}
+                  onChange={(e) => {
+                    if (result.individual_frames == null)
+                      setUngroup(e.target.checked);
+                    else void search(undefined, false, e.target.checked);
+                  }}
+                />
+                Show individual frames
+              </label>
+            )}
           <div className="cards">
             {(clips || individualFrames
               ? ranked(result.items)
@@ -260,13 +302,24 @@ export function FrameSearch({
             })}
           </div>
           {result.next_cursor && (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => void search(result.next_cursor)}
-            >
-              {clips ? "Check more clips" : "Load more frames"}
-            </button>
+            <nav className="row" aria-label="More visual results">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => void search(result.next_cursor)}
+              >
+                {clips ? "Check more clips" : "Load more frames"}
+              </button>
+              {!clips && result.individual_frames != null && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void search(result.next_cursor, true)}
+                >
+                  {individualFrames ? "Load all frames" : "Load all scenes"}
+                </button>
+              )}
+            </nav>
           )}
         </>
       )}

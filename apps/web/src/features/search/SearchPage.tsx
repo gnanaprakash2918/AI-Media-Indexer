@@ -245,7 +245,9 @@ export function SearchPage({
   const [trackOffset, setTrackOffset] = useState(submittedSearch?.offset ?? 0);
   const activity = useSearchActivity("matches", !!response);
   const [pending, setPending] = useState(false);
-  const [individualFrames, setIndividualFrames] = useState(false);
+  const [ungroup, setUngroup] = useState(false);
+  const frameResults = response?.retrieval?.visual;
+  const individualFrames = frameResults?.individual_frames ?? ungroup;
   const compact = !!response || pending || tab === "Voices";
   const page = useRef<HTMLDivElement>(null);
   // A shortcut on the first visible frame must reach the active field.
@@ -404,6 +406,7 @@ export function SearchPage({
     limit = trackPageSize,
     cursor?: string,
     loadAll = false,
+    inspect = !!cursor && !!finished?.retrieval?.visual?.individual_frames,
   ) {
     if (definition === currentScope && incomplete) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
@@ -439,6 +442,7 @@ export function SearchPage({
             query: submitted,
             cursor,
             ...(loadAll && cursor ? { bulk: true } : {}),
+            ...(inspect ? { individual_frames: true } : {}),
             mode: searchMode,
             rerank: definition.rerank ?? true,
             offset,
@@ -1300,16 +1304,42 @@ export function SearchPage({
               <TrackResults api={api} root={root} page={response.tracks} />
             </section>
           )}
-          {(response?.retrieval?.visual?.items.length ?? 0) > 1 && (
-            <label className="row">
-              <input
-                type="checkbox"
-                checked={individualFrames}
-                onChange={(e) => setIndividualFrames(e.target.checked)}
-              />
-              Show individual frames
-            </label>
-          )}
+          {lookup &&
+            frameResults &&
+            !response?.retrieval?.constrained &&
+            (frameResults.individual_frames == null
+              ? frameResults.items.length > 1
+              : lookup.mode === "fast" && frameResults.frame_count > 0) && (
+              <>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={individualFrames}
+                    disabled={pending}
+                    onChange={(e) => {
+                      if (frameResults.individual_frames == null)
+                        setUngroup(e.target.checked);
+                      else
+                        void submit(
+                          lookup,
+                          0,
+                          submittedSearch?.limit,
+                          undefined,
+                          false,
+                          e.target.checked,
+                        );
+                    }}
+                  />
+                  Show individual frames
+                </label>
+                {frameResults.individual_frames && (
+                  <small role="status">
+                    {frameResults.items.length} of {frameResults.frame_count}{" "}
+                    indexed frames loaded, including weak similarities.
+                  </small>
+                )}
+              </>
+            )}
           {orderedSections(sections, response?.run_id ?? lookup?.query)}
           {lookup && finished?.next_cursor && (
             <nav className="row" aria-label="More search results">
