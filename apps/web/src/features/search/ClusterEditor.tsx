@@ -1,7 +1,7 @@
 import { useViewState } from "../../app/ViewHistory";
 import { Preview } from "../library/Preview";
 import { Clip } from "./Clip";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRightLeft,
   AudioLines,
@@ -117,6 +117,13 @@ export function useClusterEditor(
     return () => ac.abort();
   }, [video, api, kind, ids, previewKey]);
   const editor = useRef<HTMLElement>(null);
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    // Focus on opening, before a reviewer can enter a name. A later frame
+    // would blur the field and dismiss its suggestions.
+    if (open && !wasOpen.current) editor.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
   const all = Array.from(groups.entries());
   const tracks = all.flatMap(([, group]) => group);
   const chosen = tracks.filter((t) => selected.has(t.id));
@@ -234,7 +241,6 @@ export function useClusterEditor(
       }
     }
     set(rows);
-    requestAnimationFrame(() => editor.current?.focus());
   }
   function addTo(id: string) {
     begin();
