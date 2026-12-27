@@ -11,6 +11,77 @@ from indexer.db import tables as t
 from indexer.search import explain, rerank
 
 
+@pytest.fixture
+async def flat_scene(search_catalog, monkeypatch):
+    import numpy as np
+
+    from indexer.worker.stages import vision
+
+    db, user, _, _, videos, revisions = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda channel="image": channel == "image")
+    monkeypatch.setattr(similar, "image_space", lambda: "fixture")
+    query = np.eye(1, 768, dtype="<f4")[0]
+    monkeypatch.setattr(similar, "question_vector", AsyncMock(return_value=query))
+    ticks = [100 * i for i in range(36)]
+    matrix = np.zeros((36, 768), dtype="<f4")
+    matrix[:, 0] = [0.30 - i * 0.0001 for i in range(34)] + [0, -0.1]
+    matrix[:, 1] = np.sqrt(1 - matrix[:, 0] ** 2)
+    batches = [(ticks[i : i + 12], matrix[i : i + 12].tobytes()) for i in range(0, 36, 12)]
+    await vision.save(db, user, batches, space="fixture", revision_id=revisions[0])
+    return db, user, videos[0], ticks
+
+
+async def test_individual_mode_exposes_every_scored_tick_in_both_searches(flat_scene):
+    db, user, video, ticks = flat_scene
+    body = search.Search(
+        query="cup",
+        limit=3,
+        rerank=False,
+        filters=search.Filters(channels=("frame",), video_ids=(video,)),
+    )
+    normal = await search.search(body, user, db)
+    assert len(normal["retrieval"]["visual"]["items"]) == 1
+    expanded = body.model_copy(update={"individual_frames": True})
+    first = await search.search(expanded, user, db)
+    assert first["next_cursor"]
+    tail = await search.search(
+        expanded.model_copy(update={"cursor": first["next_cursor"], "bulk": True}), user, db
+    )
+    assert not tail["next_cursor"]
+    rows = [h for page in (first, tail) for h in page["retrieval"]["visual"]["items"]]
+    assert [h["start_ms"] for h in rows] == ticks
+    assert [h["explanation"]["confidence"] for h in rows[-2:]] == [0, 0]
+    assert first["retrieval"]["items"] == normal["retrieval"]["items"]
+    scan = similar.FrameScan(query="cup", video_id=video, individual_frames=True)
+    start = await similar.find_frames(scan, user, db)
+    assert start["next_cursor"] and len(start["items"]) == similar.VISUAL_LIMIT
+    rest = scan.model_copy(update={"cursor": start["next_cursor"], "bulk": True})
+    end = await similar.find_frames(rest, user, db)
+    assert not end["next_cursor"] and start["items"] + end["items"] == rows
+    for update in ({"individual_frames": False}, {"query": "different"}):
+        with pytest.raises(HTTPException) as err:
+            await similar.find_frames(rest.model_copy(update=update), user, db)
+        assert err.value.status_code == 409
+
+
+async def test_late_quoted_caption_is_considered_before_the_first_page(flat_scene, search_catalog):
+    db, user, video, _ = flat_scene
+    await publish_captions(search_catalog, [(10, 30, "cup"), (1000, 1350, "cup")], "en")
+    body = search.Search(
+        query='"cup"', limit=1, rerank=False, filters=search.Filters(video_ids=(video,))
+    )
+    first = await search.search(body, user, db)
+    bigger = await search.search(body.model_copy(update={"limit": 10}), user, db)
+    assert first["retrieval"]["items"] == bigger["retrieval"]["items"][:1]
+    remaining = await search.search(
+        body.model_copy(update={"cursor": first["next_cursor"], "bulk": True}), user, db
+    )
+    assert (
+        first["retrieval"]["items"] + remaining["retrieval"]["items"]
+        == bigger["retrieval"]["items"]
+    )
+
+
 async def test_missing_vectors_budget_counts_distinct_inputs_not_occurrences(
     search_catalog, monkeypatch
 ):

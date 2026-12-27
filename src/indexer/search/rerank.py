@@ -93,7 +93,18 @@ def evidence_score(query, hit, *, prepared=None):
 def passage(hit):
     # Labels, including reviewed names, are separate evidence. Feeding them
     # into the caption scorer would manufacture a second text match.
-    return " ".join((hit.get("excerpt") or "").split())[:1024]
+    return " ".join((hit.get("excerpt") or "").split())
+
+
+def model_passage(text, query, prepared):
+    """Score the entire cue lexically, then send one relevant span to MiniLM."""
+    if len(text) <= 1024:
+        return text
+    # Overlap more than the maximum question length. Preserve context on
+    # both sides when the match falls near the end of a long cue.
+    end = len(text) - 1024
+    spans = (text[min(i, end) : min(i, end) + 1024] for i in range(0, end + 512, 512))
+    return max(spans, key=lambda s: lexical(query, s, prepared)[1])
 
 
 def compatible(text):
@@ -104,6 +115,10 @@ def compatible(text):
 
 async def cross_scores(query, rows, language):
     scores: dict[int, float] = {}
+    if len(query) > 420:
+        # Keep the complete lexical and embedding scores when the optional
+        # cross-encoder cannot consider all of the requested conditions.
+        return scores
     if (language or "und").split("-")[0].lower() not in ("en", "eng", "und") or not compatible(
         query
     ):
@@ -113,8 +128,9 @@ async def cross_scores(query, rows, language):
         emit("provider.fallback", logging.DEBUG, provider="reranker", reason="disabled")
         return scores
     unique: dict[str, list[int]] = {}
+    prepared = query_terms(query)
     for index, row in enumerate(rows):
-        text = passage(row)
+        text = model_passage(passage(row), query, prepared)
         if compatible(text) and (row.get("language") or "und").split("-")[0].lower() in (
             "en",
             "eng",
@@ -127,7 +143,7 @@ async def cross_scores(query, rows, language):
     try:
         async with asyncio.timeout(2):
             values = await local.rank(
-                {"channel": "reranker", "query": query[:420], "passages": list(unique)},
+                {"channel": "reranker", "query": query, "passages": list(unique)},
                 range(len(unique)),
             )
         if len(values) != len(unique) or not all(math.isfinite(v) for v in values):

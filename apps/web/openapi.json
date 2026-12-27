@@ -1540,6 +1540,56 @@
         "title": "FrameQuery",
         "type": "object"
       },
+      "FrameScan": {
+        "additionalProperties": false,
+        "properties": {
+          "bulk": {
+            "default": false,
+            "title": "Bulk",
+            "type": "boolean"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,8}\\.[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "individual_frames": {
+            "default": false,
+            "title": "Individual Frames",
+            "type": "boolean"
+          },
+          "query": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "FrameScan",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3098,6 +3148,11 @@
               "channels": [],
               "video_ids": []
             }
+          },
+          "individual_frames": {
+            "default": false,
+            "title": "Individual Frames",
+            "type": "boolean"
           },
           "language": {
             "default": "und",
@@ -6279,7 +6334,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FrameQuery"
+                "$ref": "#/components/schemas/FrameScan"
               }
             }
           },

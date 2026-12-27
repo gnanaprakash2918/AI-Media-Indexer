@@ -653,7 +653,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 65.156
+          "seconds": 70.578
         },
         {
           "command": [
@@ -663,7 +663,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 0.891
+          "seconds": 2.515
         }
       ],
       "blocked_by": [
@@ -680,9 +680,10 @@
         "The legacy protocol subset has no remote OAuth, arbitrary identity edits or durable task cache. Retrieval and live acceptance remain open.",
         "The original 409 was not reproduced on a stable catalog. Its precise cause is unknown. Repeated inference remains slow. Real catalog, throughput and model accuracy qualification remain open.",
         "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency.",
-        "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording."
+        "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording.",
+        "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification."
       ],
-      "revision_or_diff_id": "a6123c76d87cdf8a1bef798e0d9c3dc44ad78387dd276e1f865d8350b7627b00",
+      "revision_or_diff_id": "cfffe638440857822f0584461d54903fe170d3068d6c4587b78a80aab94410ab",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

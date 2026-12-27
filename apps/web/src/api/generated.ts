@@ -2136,6 +2136,25 @@ export interface components {
             /** Video Id */
             video_id?: string | null;
         };
+        /** FrameScan */
+        FrameScan: {
+            /**
+             * Bulk
+             * @default false
+             */
+            bulk: boolean;
+            /** Cursor */
+            cursor?: string | null;
+            /**
+             * Individual Frames
+             * @default false
+             */
+            individual_frames: boolean;
+            /** Query */
+            query: string;
+            /** Video Id */
+            video_id?: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2739,6 +2758,11 @@ export interface components {
              *     }
              */
             filters: components["schemas"]["Filters"];
+            /**
+             * Individual Frames
+             * @default false
+             */
+            individual_frames: boolean;
             /**
              * Language
              * @default und
@@ -4558,7 +4582,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FrameQuery"];
+                "application/json": components["schemas"]["FrameScan"];
             };
         };
         responses: {

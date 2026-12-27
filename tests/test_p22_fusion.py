@@ -269,7 +269,7 @@ def test_three_rankings_preserve_channel_times_and_keyword_scope():
         ('When was "train" mentioned?', "train", False),
         ("what is on the table?", "what is on the table?", False),
         ("x" * 190, "x" * 190, False),
-        ("x" * 421, "x" * 160, True),
+        ("x" * 421, "x" * 421, False),
     ],
 )
 async def test_all_media_includes_visual_candidates_without_claims(

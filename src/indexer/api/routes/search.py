@@ -54,6 +54,7 @@ class Search(Contract):
     language: str = "und"
     mode: Literal["fast", "accurate", "exhaustive"] = "fast"
     rerank: bool = Field(default=True, strict=True)
+    individual_frames: bool = Field(default=False, strict=True)
     filters: Filters = Filters()
     offset: int = Field(default=0, ge=0)
     cursor: str | None = Field(default=None, pattern=pages.CURSOR_PATTERN)
@@ -279,6 +280,7 @@ async def compare_leaders(body, result, request, user, db, preview):
     if (
         request is not None
         and body.rerank
+        and len(body.query) <= 420
         and not body.filters.channels
         and result.get("snapshot")
         and retrieval.get("items")
@@ -502,8 +504,9 @@ async def media_matches(
         request = body.model_copy(update={"limit": 100})
     if lookup.kind != "unsupported" and (not filters.channels or "subtitle" in filters.channels):
         report("subtitles")
-    if not text_only and not for_review and lookup.kind == "terms":
-        # Let every term match corroborate a frame, independent of page size.
+    if not text_only and not for_review and lookup.kind in ("terms", "exact", "question"):
+        # A late phrase can be the only one supported by a matching image.
+        # Every page must rank the same authorized set before slicing.
         result = await transcript_matches(request, user, db, lookup, all_terms=True)
     else:
         result = await transcript_matches(request, user, db, lookup)
@@ -548,7 +551,7 @@ async def media_matches(
         Related(query=description[:160], language=filters.language),
         user,
         db,
-        visual_prompt=description if 160 < len(description) <= 420 else None,
+        visual_prompt=description if len(description) > 160 else None,
         video_ids=filters.video_ids,
         channels=("frame",) if exact else filters.channels,
         literal=result["items"],
@@ -561,13 +564,16 @@ async def media_matches(
         use_reranker=body.rerank,
         for_review=for_review,
         pageable=not for_review,
+        individual_frames=body.individual_frames and body.mode == "fast",
     )
-    if lookup.kind == "terms" and len(result["items"]) > body.limit:
+    if not lookup.visual and len(result["items"]) > body.limit:
         result["coverage"]["more_cues"] = True
         for field in ("items", "citations"):
             result[field] = result[field][: body.limit]
         result["coverage"]["complete_for_indexed_scope"] = False
         result["state"] = "partial"
+        if result.get("answer") and "partial" not in result["answer"]["limitations"]:
+            result["answer"]["limitations"].append("partial")
     if subject and subject.quoted and not ranked.get("person"):
         raise HTTPException(422, "Use a reviewed voice label with a quoted phrase")
     if ranked.get("person"):
@@ -592,7 +598,7 @@ async def media_matches(
         if ranked.get("has_more"):
             result["coverage"]["complete_for_indexed_scope"] = False
             result["state"] = "partial"
-    ranked["query_shortened"] = len(description) > 420 and not (subject and subject.pair)
+    ranked["query_shortened"] = False
     preferred = ranked.get("preferred_channels")
     if lookup.kind == "terms" and preferred and "keyword" not in preferred:
         # Keep literal cue cards consistent with their fused equivalents.

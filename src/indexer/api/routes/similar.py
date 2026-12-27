@@ -128,14 +128,25 @@ async def visual_matches(db, user, revision, question):
 async def question_vector(query):
     try:
         if len(query) > 160:
-            # Encode each span in one request. A dot product with the mean
-            # yields the mean similarity without rescanning the frame index.
+            # The local tower accepts eight clauses per call. Weight clauses
+            # equally even when the last batch is shorter than the others.
             chunks = wrap(query, width=160, break_on_hyphens=False)
-            vectors = await rank(
-                {"channel": "image", "operation": "questions", "queries": chunks, "retain": True},
-                range(len(chunks)),
-            )
-            return vectors.mean(axis=0)
+            total = None
+            for group in batched(chunks, 8):
+                vectors = await rank(
+                    {
+                        "channel": "image",
+                        "operation": "questions",
+                        "queries": list(group),
+                        "retain": True,
+                    },
+                    range(len(group)),
+                )
+                part = vectors.sum(axis=0)
+                total = part if total is None else total + part
+            if total is None:
+                raise ValueError("Empty visual query")
+            return total / len(chunks)
         return (
             await rank(
                 {"channel": "image", "operation": "question", "query": query, "retain": True}, [0]
@@ -155,6 +166,12 @@ class Related(FrameQuery):
     language: str | None = None
 
 
+class FrameScan(FrameQuery):
+    query: str = Field(min_length=1, max_length=4096)
+    individual_frames: bool = Field(default=False, strict=True)
+    bulk: bool = Field(default=False, strict=True)
+
+
 VISUAL_LIMIT = 24
 
 
@@ -170,10 +187,14 @@ def sampled_frame(video, title, duration, ms, score):
     }
 
 
-def frame_candidates(video, title, duration, hits, limit=VISUAL_LIMIT, *, edges=()):
+def frame_candidates(
+    video, title, duration, hits, limit=VISUAL_LIMIT, *, edges=(), individual=False
+):
     """Keep visually distinct times independent of transcript segmentation."""
     valid = (hit for hit in hits if 0 <= hit[0] < duration)
-    peaks = distinct_frames(valid, edges=edges)
+    # Inspection is an explicit request to see every indexed observation,
+    # including nearby or weak samples. It never creates new fusion votes.
+    peaks = valid if individual else distinct_frames(valid, edges=edges)
     if edges:
         # Apply the same ordering before both the per-video and global cutoffs.
         peaks = spread_frames(
@@ -432,6 +453,7 @@ async def multimodal(
     use_reranker=True,
     for_review=False,
     pageable=False,
+    individual_frames=False,
 ):
     def report(stage):
         if progress is not None:
@@ -446,7 +468,8 @@ async def multimodal(
     events: list[dict] = []
     truncated = []
     person = None
-    plan = MediaIntent(visual_prompt or body.query, body.query, body.query)
+    description = visual_prompt or body.query
+    plan = MediaIntent(description, description, description)
     channel_limit = None if pageable else 100
     if not channels and not require_overlap and subject and subject.pair:
         report("face")
@@ -475,7 +498,7 @@ async def multimodal(
             limit=channel_limit,
             full_rows=pageable,
         )
-        terms = label_terms(body.query)
+        terms = label_terms(description)
         names = [body.query.strip().lower()]
         if subject and subject.label.lower() not in names:
             names.append(subject.label.lower())
@@ -626,6 +649,9 @@ async def multimodal(
         else None
     )
     divisions: dict = {}
+    inspect_frames = (
+        individual_frames and pageable and not (require_overlap or person or for_review)
+    )
     async for row, hits, cues, texts in scored_sources(
         db,
         user,
@@ -654,6 +680,7 @@ async def multimodal(
                         hits,
                         limit + 1 if pageable else VISUAL_LIMIT,
                         edges=divisions.get(row.video, ()),
+                        individual=inspect_frames,
                     )
                 )
         if sparse:
@@ -720,7 +747,7 @@ async def multimodal(
     tracks = [event for batch in zip_longest(*groups) for event in batch if event]
     track_limit = limit if pageable else 18
     visual_limit = limit if pageable else VISUAL_LIMIT
-    frames = explained_frames(visual_results, visual_limit + 1)
+    frames = explained_frames(visual_results, visual_limit + 1, individual=inspect_frames)
     return {
         "items": ranked[:limit],
         **({"_review": review_index(sources, outlines)} if outlines else {}),
@@ -746,6 +773,7 @@ async def multimodal(
         "missing": sorted(missing),
         "visual": {
             "frame_count": frame_count,
+            "individual_frames": inspect_frames,
             "video_count": video_count,
             "unindexed_video_count": unindexed,
             "items": frames[:visual_limit],
@@ -757,12 +785,14 @@ async def multimodal(
 
 
 @library.post("/search/frames")
-async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depends(transaction)):
+async def find_frames(body: FrameScan, user=Depends(require("read")), db=Depends(transaction)):
     if not enabled() or not body.query.strip():
         raise HTTPException(422)
     query = await question_vector(body.query)
     start = pages.offset(body)
-    end = start + VISUAL_LIMIT
+    individual = getattr(body, "individual_frames", False)
+    width = 512 if start and getattr(body, "bulk", False) else VISUAL_LIMIT
+    end = start + width
     candidates = (
         select(
             t.revisions.c.id,
@@ -774,16 +804,29 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
         .where(
             latest_revision(user),
             t.sources.c.state == "published",
-            t.revisions.c.id.in_(select(t.frame_batches.c.revision_id)),
+            t.revisions.c.id.in_(
+                select(t.frame_batches.c.revision_id).where(within(t.frame_batches, user))
+            )
+            | select(t.renditions.c.id)
+            .where(
+                within(t.renditions, user),
+                t.renditions.c.revision_id == t.revisions.c.id,
+                t.renditions.c.mime.like("video/%"),
+            )
+            .exists(),
         )
     )
     if body.video_id:
         candidates = candidates.where(t.sources.c.id == body.video_id)
     items = []
     count = 0
+    unindexed = 0
     candidates = candidates.order_by(t.sources.c.id)
     divisions: dict = {}
     async for row, hits, _, _ in scored_sources(db, user, candidates, query, divisions):
+        if not hits:
+            unindexed += 1
+            continue
         count += len(hits)
         items.extend(
             frame_candidates(
@@ -793,15 +836,23 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
                 hits,
                 end + 1,
                 edges=divisions.pop(row.video, ()),
+                individual=individual,
             )
         )
-    frames = explained_frames(items, end + 1)
-    cursor = pages.continuation(body, user, {}, [frames], start, VISUAL_LIMIT, len(frames) > end)
-    return {"items": frames[start:end], "frame_count": count, "next_cursor": cursor}
+    frames = explained_frames(items, end + 1, individual=individual)
+    cursor = pages.continuation(body, user, {}, [frames], start, width, len(frames) > end)
+    return {
+        "items": frames[start:end],
+        "frame_count": count,
+        "individual_frames": individual,
+        "unindexed_video_count": unindexed,
+        "next_cursor": cursor,
+    }
 
 
-def explained_frames(items, limit=VISUAL_LIMIT):
-    ranked = sorted((item for item in items if item["score"] > 0), key=lambda item: -item["score"])
+def explained_frames(items, limit=VISUAL_LIMIT, *, individual=False):
+    eligible = items if individual else (item for item in items if item["score"] > 0)
+    ranked = sorted(eligible, key=lambda item: -item["score"])
     best = spread_frames(
         ranked,
         similarity=lambda item: item["score"],
