@@ -512,7 +512,7 @@ Keep the modular monolith and separate worker. The largest measured waits came f
 | Dependency inversion | The worker accepts a database for claims. Lower layers have no static imports from the HTTP layer. A [release test](../tests/test_p39_candidate.py) checks that rule. Keep policy checks shared across every caller. |
 | DRY | Route-to-route Python imports fell from 60 distinct directed pairs at `63c02b2` to 33. Two cycles remain, one across search handlers and another between tracks and automatic grouping. Move shared queries into the search package as those paths change. |
 | KISS | The [recording shelf](../apps/web/src/features/library/RecordingShelf.tsx) renders nearby cards. The picker still receives the full list. Measure payloads before adding server-side filtering. The grouping editor, mapping browser and track groups still import one another. |
-| Interface design | The generated contract leaves 52 of 69 operations with an empty JSON success schema. Add typed responses first for the catalog, jobs and search. Verify field filtering for each role before removing client-side checks. |
+| Interface design | The [generated contract](../apps/web/openapi.json) has 67 of 99 operations with an empty JSON success schema. Run `uv run pytest -q tests/test_p39_candidate.py -k architecture_http_inventory` to recheck the counts. Add typed responses first for the catalog, jobs and search. Verify field filtering for each role before removing client-side checks. |
 
 This SOLID review covers the boundaries above. Import counts include function-local imports and measure coupling. Execution frequency requires runtime profiling.
 

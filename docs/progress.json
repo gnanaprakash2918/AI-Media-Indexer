@@ -1230,16 +1230,16 @@
             "tests/test_p39_start.py"
           ],
           "exit": 0,
-          "seconds": 6.062
+          "seconds": 4.516
         }
       ],
       "blocked_by": [
         "P03 and downstream acceptance gates, independent operator reproduction, labeled multilingual and long/live tests, cross-store purge and restore, signed images and rollback approval remain open.",
         "Deployment timings, current-revision image provenance and recovery with real access policy need independent verification.",
         "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open.",
-        "Outstanding branch differences #32, #33 and #34. All-media search returned 409 with local models (#39). The separate streamed transcript check passed. Hosted PR checks and independent live evidence are separate from this receipt."
+        "Only local verification is recorded here. Live qualification on an approved runner, operator sign-off and a real long-media rehearsal remain open. P03 is the first outstanding dependency."
       ],
-      "revision_or_diff_id": "a79609652a94e0fbfcfa24b79856a4f2cb531d8ea3bd2bc8c0541012ee7c86ba",
+      "revision_or_diff_id": "06dbf2d661672885f0052b39699d3baa25d66d9c13587e35662f6f2032c60eb9",
       "receipt": "docs/receipts/P39.md"
     }
   },
