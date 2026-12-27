@@ -89,7 +89,7 @@ SUITES = {
 EXTRA = {
     "P17": [NPM + ["e2e", "--", "p17"]],
     "P22": [PY + ["mypy", "src/indexer"]],
-    "P35": [NPM + ["test", "--", "Workspace"]],
+    "P35": [NPM + ["test", "--", "Workspace", "resultOrder"]],
     "P37": [NPM + ["test", "--", "telemetry"], NPM + ["e2e", "--", "p37"]],
     **{f"P{i}": [NPM + ["e2e", "--", f"p{i}"]] for i in range(24, 34)},
     "P32": [NPM + ["test", "--", "context"], NPM + ["e2e", "--", "p32"]],

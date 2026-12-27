@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { Explanation } from "./EvidenceScore";
 
-type Match = { explanation?: Explanation };
+type Match = { explanation?: Explanation; visual_group?: number };
 const confidence = (hit: Match) => hit.explanation?.confidence ?? -1;
 
 export function ranked<T extends Match>(items: readonly T[]): T[] {
@@ -10,9 +10,14 @@ export function ranked<T extends Match>(items: readonly T[]): T[] {
   const metrics = new Set(
     items.map((item) => item.explanation?.metric).filter(Boolean),
   );
+  // Similarity is the original observation. The API already breaks near ties
+  // across events before pagination, including when page sizes change.
+  const visualOrder =
+    metrics.has("similarity") &&
+    items.every((item) => item.visual_group != null);
   return [...items].sort((a, b) => {
     const level = confidence(b) - confidence(a);
-    if (level || metrics.size !== 1) return level;
+    if (level || metrics.size !== 1 || visualOrder) return level;
     const x = a.explanation;
     const y = b.explanation;
     if (!x || !y) return 0;

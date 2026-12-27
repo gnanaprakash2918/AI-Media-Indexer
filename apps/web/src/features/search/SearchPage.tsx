@@ -597,15 +597,17 @@ export function SearchPage({
       transcripts = response.items.filter(
         (hit) =>
           hit === evidence ||
-          !scenesByCue.get(hit.id)?.some(
-            (scene) =>
-              scene.video_id === hit.video_id &&
-              scene.excerpt === hit.excerpt &&
-              scene.start_ms === hit.start_ms &&
-              scene.end_ms === hit.end_ms &&
-              (scene.explanation?.confidence ?? -1) >=
-                (hit.explanation?.confidence ?? -1),
-          ),
+          !scenesByCue
+            .get(hit.id)
+            ?.some(
+              (scene) =>
+                scene.video_id === hit.video_id &&
+                scene.excerpt === hit.excerpt &&
+                scene.start_ms === hit.start_ms &&
+                scene.end_ms === hit.end_ms &&
+                (scene.explanation?.confidence ?? -1) >=
+                  (hit.explanation?.confidence ?? -1),
+            ),
       );
     }
     const named = response.named_clips;

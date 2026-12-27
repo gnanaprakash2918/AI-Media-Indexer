@@ -272,9 +272,13 @@ async def rerank(query, rows, *, language=None, limit=20):
             if row["explanation"]["match_score"] <= floor:
                 continue
             text = passage(row)
-            if not text or text not in present or any(
-                k not in CAPTION_CHANNELS and strength(signal) > 0
-                for k, signal in row.get("matches", {}).items()
+            if (
+                not text
+                or text not in present
+                or any(
+                    k not in CAPTION_CHANNELS and strength(signal) > 0
+                    for k, signal in row.get("matches", {}).items()
+                )
             ):
                 challengers.append(row)
                 present.add(text)

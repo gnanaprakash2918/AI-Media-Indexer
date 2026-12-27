@@ -1,7 +1,7 @@
 """Fuse independent rankings only at overlapping times in the same recording."""
 
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import defaultdict, deque
 from heapq import heappop, heappush
 
 from indexer.search import people
@@ -62,6 +62,35 @@ def distinct_frames(ranked, spacing=4000, *, edges=()):
             continue
         selected[region, slot] = at
         yield at, score
+
+
+def spread_frames(ranked, *, similarity, event, event_count=None, limit=None):
+    """Merge event leaders with near-tied repeats in one pass over descending scores.
+
+    Repeats stay in order and retain their original evidence. The discount
+    is monotone, so only the oldest deferred frame needs to be compared.
+    """
+    seen = set()
+    pending: deque = deque()
+    remaining = iter(ranked)
+    for row in remaining:
+        value = similarity(row)
+        while pending and pending[0][0] >= value:
+            yield pending.popleft()[1]
+        region = event(row)
+        if region in seen and value > 0:
+            # Later repeats can never outrank these earlier ones on this page.
+            if limit is None or len(pending) < limit:
+                pending.append((value - min(0.004, 0.02 * value), row))
+        else:
+            seen.add(region)
+            yield row
+            if len(seen) == event_count:
+                # All remaining rows are repeats in their original order.
+                break
+    for _, row in pending:
+        yield row
+    yield from remaining
 
 
 def moments(cues, frames, texts, keywords, duration, screen, *, edges=(), paired=False):
@@ -379,9 +408,17 @@ def combine(
                     # Otherwise chronology alone can push a dual match off the shortlist.
                     value += 1
                 ranks[channel].append((value, key))
-    rankings = {
-        k: [key for _, key in sorted(hits, key=lambda h: -h[0])] for k, hits in ranks.items()
-    }
+    rankings = {}
+    for channel, hits in ranks.items():
+        hits.sort(key=lambda h: -h[0])
+        ordered = hits
+        if channel == "frame":
+            ordered = spread_frames(
+                hits,
+                similarity=lambda h: h[0],
+                event=lambda h: (groups[h[1]]["video_id"], groups[h[1]]["visual_group"]),
+            )
+        rankings[channel] = [key for _, key in ordered]
     # Equal literal scores have no meaningful order. In a constrained query all
     # candidates satisfy the phrase, so rank by visual similarity alone.
     if require_overlap:

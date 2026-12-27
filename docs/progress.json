@@ -1098,7 +1098,7 @@
             "tests/test_p35_pipeline.py"
           ],
           "exit": 0,
-          "seconds": 15.094
+          "seconds": 13.734
         },
         {
           "command": [
@@ -1108,10 +1108,11 @@
             "run",
             "test",
             "--",
-            "Workspace"
+            "Workspace",
+            "resultOrder"
           ],
           "exit": 0,
-          "seconds": 3.89
+          "seconds": 2.735
         }
       ],
       "blocked_by": [
@@ -1119,9 +1120,10 @@
         "Production database concurrency, cold imports, end-to-end video loads and long-session browser memory remain unqualified.",
         "Contention during long processing and streams, production connection limits, cold starts and real-media quality at target load remain unmeasured.",
         "Representative correction histories, sustained 6-hour and 120-hour indexing, labeled multilingual quality, precision comparisons and tenant scheduling still need qualification.",
-        "The base benchmark requires an approved speech manifest. Cold model setup remains expensive. The generated GPU and SQL controls leave sustained mixed workloads and the locked quality gate open."
+        "The base benchmark requires an approved speech manifest. Cold model setup remains expensive. The generated GPU and SQL controls leave sustained mixed workloads and the locked quality gate open.",
+        "Near-tie precision, false promotions on similar distractors, full indexing cost and production latency still require independent recording-disjoint data."
       ],
-      "revision_or_diff_id": "71fb9ea77a5851de84f092e639145c5780683398c7fe78aa6c77ec4c5a9a9790",
+      "revision_or_diff_id": "aea29e020fc68c98c58be5d82fbc72725caa1ee20b07b27fb3a419c9bfe2ea7a",
       "receipt": "docs/receipts/P35.md"
     },
     "P36": {

@@ -24,7 +24,7 @@ from indexer.search import explain, people, rerank
 from indexer.search.cues import latest_edits
 from indexer.search.hybrid import review_index
 from indexer.search.intent import MediaIntent, media_intent
-from indexer.search.moments import combine, distinct_frames, visual_breaks
+from indexer.search.moments import combine, distinct_frames, spread_frames, visual_breaks
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.sparse import CaptionBM25
 from indexer.search.timeline import timelines
@@ -173,7 +173,17 @@ def sampled_frame(video, title, duration, ms, score):
 def frame_candidates(video, title, duration, hits, limit=VISUAL_LIMIT, *, edges=()):
     """Keep visually distinct times independent of transcript segmentation."""
     valid = (hit for hit in hits if 0 <= hit[0] < duration)
-    for ms, score in islice(distinct_frames(valid, edges=edges), limit):
+    peaks = distinct_frames(valid, edges=edges)
+    if edges:
+        # Apply the same ordering before both the per-video and global cutoffs.
+        peaks = spread_frames(
+            peaks,
+            similarity=lambda h: round(h[1], 4),
+            event=lambda h: bisect_right(edges, h[0]),
+            event_count=len(edges) + 1,
+            limit=limit,
+        )
+    for ms, score in islice(peaks, limit):
         yield dict(
             sampled_frame(video, title, duration, ms, score), visual_group=bisect_right(edges, ms)
         )
@@ -791,10 +801,14 @@ async def find_frames(body: FrameQuery, user=Depends(require("read")), db=Depend
 
 
 def explained_frames(items, limit=VISUAL_LIMIT):
-    best = sorted((item for item in items if item["score"] > 0), key=lambda item: -item["score"])[
-        :limit
-    ]
-    return [dict(item, explanation=explain.similarity(item)) for item in best]
+    ranked = sorted((item for item in items if item["score"] > 0), key=lambda item: -item["score"])
+    best = spread_frames(
+        ranked,
+        similarity=lambda item: item["score"],
+        event=lambda item: (item["video_id"], item.get("visual_group")),
+        limit=limit,
+    )
+    return [dict(item, explanation=explain.similarity(item)) for item in islice(best, limit)]
 
 
 @library.get("/videos/{video_id}/indexed-frames")
