@@ -13,6 +13,7 @@ from indexer.api.deps import (
     actions,
     current,
     library,
+    local_client,
     membership_rows,
     require,
     router,
@@ -118,10 +119,8 @@ async def issue(db, request, response, subject):
 @router.post("/local/session")
 async def open_local(request: Request, response: Response, db=issue_transaction) -> Session:
     if (
-        settings.profile != "fixture"
-        or settings.auth_mode != "local"
-        or not request.client
-        or request.client.host not in ("127.0.0.1", "::1")
+        settings.auth_mode != "local"
+        or not local_client(request)
         or request.headers.get("X-Indexer") != "1"
     ):
         raise HTTPException(404)
@@ -135,10 +134,8 @@ async def login(
     actor: Actor, request: Request, response: Response, db=issue_transaction
 ) -> Session:
     if (
-        settings.profile != "fixture"
-        or settings.auth_mode != "fixture"
-        or not request.client
-        or request.client.host not in ("127.0.0.1", "::1")
+        settings.auth_mode != "fixture"
+        or not local_client(request)
         or request.headers.get("X-Indexer") != "1"
     ):
         raise HTTPException(404)
