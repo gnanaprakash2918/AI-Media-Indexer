@@ -70,7 +70,7 @@ test("upload, search and seek a reviewed fixture", async ({ page }) => {
     .toBeGreaterThan(0);
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await page
-    .getByRole("searchbox", { name: "Search subtitles" })
+    .getByRole("textbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   await page

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { enter } from "./studio";
 
 test("the search illustration follows the selected type and stops for reduced motion", async ({
@@ -23,20 +24,43 @@ test("the search illustration follows the selected type and stops for reduced mo
       .getByRole("button", { name, exact: true });
   const symbol = () => signal.locator("svg").innerHTML();
   const all = await symbol();
+  const transcriptIcon = type("Transcript").locator("svg");
+  await expect(transcriptIcon).toHaveAttribute("aria-hidden", "true");
+  await expect(transcriptIcon).toHaveCSS("animation-name", "none");
   await type("Transcript").press("Enter");
   await expect(type("Transcript")).toBeFocused();
+  await expect(transcriptIcon).toHaveCSS("animation-name", "mode-select");
+  await expect.poll(() => transcriptIcon.innerHTML()).toBe(await symbol());
+  const query = page
+    .getByRole("search", { name: "Find moments" })
+    .getByRole("textbox", { name: "Search subtitles" });
+  await query.focus();
+  const focusEffect = () =>
+    page
+      .locator(".composer")
+      .evaluate((form) => getComputedStyle(form, "::before").animationName);
+  await expect.poll(focusEffect).toBe("composer-scan");
+  await query.fill("a quiet room");
+  await expect(query).toHaveValue("a quiet room");
   await expect.poll(symbol).not.toBe(all);
   await expect(signal.locator("svg")).toHaveCSS(
     "animation-name",
     "signal-lock",
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(focusEffect).toBe("none");
+  await expect(transcriptIcon).toHaveCSS("animation-name", "none");
   await expect(signal.locator("line").first()).toHaveCSS(
     "animation-name",
     "none",
   );
   await page.setViewportSize({ width: 320, height: 720 });
   await type("All media").press("Enter");
+  await expect(query).toHaveValue("a quiet room");
+  const scan = await new AxeBuilder({ page })
+    .withRules(["aria-allowed-role", "label-content-name-mismatch"])
+    .analyze();
+  expect(scan.violations.map((v) => v.id)).toEqual([]);
   await expect(signal).toBeVisible();
   expect(await symbol()).toBe(all);
   expect(
@@ -53,7 +77,7 @@ test("the search shortcut is available as soon as the field appears", async ({
   await enter(page);
   await page.evaluate(() => {
     const observer = new MutationObserver(() => {
-      const field = document.querySelector('textarea[role="searchbox"]');
+      const field = document.querySelector('[role="search"] textarea');
       if (!field) return;
       observer.disconnect();
       const shortcut = new KeyboardEvent("keydown", {
@@ -66,7 +90,7 @@ test("the search shortcut is available as soon as the field appears", async ({
     observer.observe(document.body, { childList: true, subtree: true });
   });
   await page.getByRole("link", { name: "Find moments", exact: true }).click();
-  const field = page.getByRole("searchbox", { name: /Search subtitles/ });
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
   await expect(field).toBeFocused();
 });
 
@@ -75,7 +99,7 @@ test("focus and clear the active search without changing filters, composing text
 }) => {
   await enter(page);
   await page.getByRole("link", { name: "Find moments", exact: true }).click();
-  const field = page.getByRole("searchbox", { name: /Search subtitles/ });
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
   await expect(field).toBeVisible();
   const submitted: string[] = [];
   page.on("request", (r) => {
@@ -120,7 +144,7 @@ test("switch search presets from All media without losing the draft or filters",
   const mode = page.getByRole("combobox", { name: "Mode", exact: true });
   const recording = page.getByLabel("Recording", { exact: true });
   const language = page.getByLabel("Subtitle language");
-  const query = page.getByRole("searchbox", { name: /Search subtitles/ });
+  const query = page.getByRole("textbox", { name: /Search subtitles/ });
   const [video] = await recording.selectOption({ label: "lantern.mp4" });
   await language.selectOption("ta");
   await query.fill('"Blue Lantern"');
@@ -190,7 +214,7 @@ test("switch search presets from All media without losing the draft or filters",
 test("Build a multilingual search composer", async ({ page }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const field = page.getByRole("searchbox", { name: "Search subtitles" });
+  const field = page.getByRole("textbox", { name: "Search subtitles" });
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await expect
@@ -211,7 +235,7 @@ test("Search and Ask AI accept track IDs without broadening a missing reference"
 }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   const id = crypto.randomUUID();
   for (const name of ["Face ID 1", "Voice ID 1"]) {
     await page.getByRole("button", { name, exact: true }).click();
@@ -291,7 +315,7 @@ test("track pages retain the submitted track ID and recording", async ({
       },
     });
   });
-  const box = page.getByRole("searchbox", { name: "Search subtitles" });
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
   await box.fill(query);
   await box.press("Enter");
   const clips = page.locator(".track-result");
@@ -346,7 +370,7 @@ test("opening Search never resubmits Accurate, frame, clip or sequence requests"
     if (tab === "All media") {
       await page.getByLabel("Mode", { exact: true }).selectOption("accurate");
       await page
-        .getByRole("searchbox", { name: /Search subtitles/ })
+        .getByRole("textbox", { name: /Search subtitles/ })
         .fill("women walking under an umbrella");
       await page.getByRole("button", { name: "Find moments" }).click();
     } else if (tab === "Sequence") {
@@ -390,7 +414,7 @@ test("one progressive search returns a final result on the same request", async 
     (r) => r.url().endsWith("/search") && r.request().method() === "POST",
   );
   await page
-    .getByRole("searchbox", { name: "Search subtitles" })
+    .getByRole("textbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   const result = await response;
@@ -424,7 +448,7 @@ test("activity follows streamed work, respects reduced motion and stops without 
 }) => {
   await enter(page);
   await page.getByRole("link", { name: "Search", exact: true }).click();
-  const field = page.getByRole("searchbox", { name: "Search subtitles" });
+  const field = page.getByRole("textbox", { name: "Search subtitles" });
   await field.waitFor();
   await page.evaluate(() => {
     const original = window.fetch;
@@ -603,7 +627,7 @@ test("reselecting the current recording preserves the search draft and history e
   const selector = page.getByLabel("Recording", { exact: true });
   await expect(selector).toHaveValue(video);
   await expect(selector.locator("option:checked")).toContainText(/lantern.mp4/);
-  const field = page.getByRole("searchbox", { name: "Search subtitles" });
+  const field = page.getByRole("textbox", { name: "Search subtitles" });
   await field.fill("orbit");
   const before = await page.evaluate(() => history.length);
   await selector.selectOption(video);

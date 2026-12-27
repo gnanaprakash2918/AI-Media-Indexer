@@ -137,7 +137,7 @@ test("full ingest finds a clock and a tone together without a transcript match",
     expect(clocks[0].box.xyxy).toHaveLength(4);
     await page.getByRole("link", { name: "Search", exact: true }).click();
     await page.getByLabel("Recording", { exact: true }).selectOption(video);
-    const search = page.getByRole("searchbox", { name: "Search subtitles" });
+    const search = page.getByRole("textbox", { name: "Search subtitles" });
     await search.fill("clock sine wave");
     const results = page.waitForResponse((r) => r.url().endsWith("/search"), {
       timeout: 90000,

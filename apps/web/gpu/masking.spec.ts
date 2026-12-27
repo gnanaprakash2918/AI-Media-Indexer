@@ -160,7 +160,7 @@ test("segment video, draw on a moving object and follow real SAM masks across fr
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByRole("link", { name: "Search", exact: true }).click();
     await page
-      .getByRole("searchbox", { name: "Search subtitles" })
+      .getByRole("textbox", { name: "Search subtitles" })
       .fill("object named AVATAR");
     await button("Find moments").click();
     let release!: () => void;

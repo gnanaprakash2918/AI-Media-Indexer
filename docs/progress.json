@@ -799,7 +799,7 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 37.953
+          "seconds": 42.125
         }
       ],
       "blocked_by": [
@@ -807,7 +807,7 @@
         "Full scans are limited to matching transcript cues. Exhaustive retrieval across all media still requires P22 qualification. Live provider and physical device checks remain open.",
         "First-render keyboard coverage uses Chromium. Other browser engines and live accessibility qualification remain open."
       ],
-      "revision_or_diff_id": "91d00b178e40c36ce6d4a4da2c0ba156af101c42032045b60b7eddf11ca31989",
+      "revision_or_diff_id": "1edc9d130e6e316a45a23cb5d7108ddf1e9f833eff9c7c1aeebdc4701d0a6a63",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {

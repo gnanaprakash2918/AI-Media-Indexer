@@ -23,7 +23,8 @@ The file picker shows the kinds of media you can import. The three icons spread 
 | Choose a recording | Audio, video and subtitle icons spread over 260 ms. The checkmark settles in 300 ms. | [File picker](../apps/web/src/features/library/library-motion.css) |
 | Library loads | Three illustrations start at 0, 140 and 320 ms. The last finishes at 1,180 ms. | [Library motion](../apps/web/src/features/library/library-motion.css) |
 | Switch list or grid | The collection enters as one surface over 160 ms. The view indicator slides for 180 ms. | [Library layout](../apps/web/src/features/library/library.css) |
-| Choose a search type | Wave bars rise in sequence over 703 ms in total. The desktop underline expands for 180 ms. | [Signal](../apps/web/src/features/search/signal.css) and [search controls](../apps/web/src/features/search/search.css) |
+| Choose a search type | The selected icon settles over 360 ms and matches the symbol in the waveform. The wave bars rise in sequence over 703 ms. | [Signal](../apps/web/src/features/search/signal.css) and [search controls](../apps/web/src/features/search/search.css) |
+| Focus the query field | A single highlight moves across the top border in 820 ms. The focus ring remains until focus moves away. | [Search controls](../apps/web/src/features/search/search.css) |
 | Enable reduced motion | CSS animations and transitions stop. Numbers, icons, focus rings, selected controls and progress text remain available. | [Shared tokens](../apps/web/src/styles/tokens.css) |
 
 Decorative SVGs are hidden from assistive technology. The UI never waits for an animation to finish before accepting input. The [review player](architecture.md#playback-and-corrections) uses the presented frame time for evidence overlays.

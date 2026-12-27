@@ -201,7 +201,7 @@ export function RecordingShelf({
                     at={Math.floor((v.duration_ms ?? 0) / 2)}
                   />
                   <span>
-                    <strong dir="auto">{v.title}</strong>
+                    <strong dir="auto">{v.title}</strong>{" "}
                     <small>{recordingDetails(v)}</small>
                   </span>
                 </Link>

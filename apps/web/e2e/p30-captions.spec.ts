@@ -8,7 +8,7 @@ const button = (page: Page) =>
 async function openClip(page: Page) {
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await page
-    .getByRole("searchbox", { name: "Search subtitles" })
+    .getByRole("textbox", { name: "Search subtitles" })
     .fill('"Blue Lantern"');
   await page.getByRole("button", { name: "Find moments" }).click();
   await page
@@ -104,7 +104,7 @@ test("the clip toggle uses timed cues and works without pausing or clearing sear
   await dialog.getByRole("button", { name: "Close clip" }).click();
   await expect(header(page)).not.toBeChecked();
   await expect(
-    page.getByRole("searchbox", { name: "Search subtitles" }),
+    page.getByRole("textbox", { name: "Search subtitles" }),
   ).toHaveValue('"Blue Lantern"');
 });
 

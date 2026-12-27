@@ -95,7 +95,9 @@ test("silent upload retrieves blue at four seconds without text or audio", async
     await expect(page.locator(".index-summary")).toContainText(
       "indexed video frames",
     );
-    await page.getByRole("searchbox").fill("a solid blue screen");
+    await page
+      .getByRole("textbox", { name: /Search subtitles/ })
+      .fill("a solid blue screen");
     const combined = page.waitForResponse((r) => r.url().endsWith("/search"), {
       timeout: 90000,
     });

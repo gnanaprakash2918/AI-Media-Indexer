@@ -339,7 +339,6 @@ body:has(.side[open]) {
   }
   @keyframes nav-label {
     from {
-      opacity: 0;
       transform: translateX(-6px);
     }
   }

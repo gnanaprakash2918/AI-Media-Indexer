@@ -156,7 +156,7 @@ test("sort the catalog, clear active filters and keep evidence visible on a phon
     .getByRole("link", { name: "Find moments" })
     .click();
   await expect(
-    page.getByRole("searchbox", { name: "Search subtitles" }),
+    page.getByRole("textbox", { name: "Search subtitles" }),
   ).toBeVisible();
   await page.goBack();
   await expect(order).toHaveValue("longest");
@@ -792,7 +792,7 @@ test("dashboard defers heavy tools until opened", async ({ page }) => {
     .getByRole("link", { name: "Search", exact: true })
     .click();
   await expect(
-    page.getByRole("searchbox", { name: "Search subtitles" }),
+    page.getByRole("textbox", { name: "Search subtitles" }),
   ).toBeVisible();
   expect(loaded).toContain("/src/features/search/SearchPage.tsx");
   expect(loaded).not.toContain("/src/features/graph/Explorer.tsx");

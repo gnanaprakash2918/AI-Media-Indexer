@@ -123,7 +123,7 @@ test("workspace motion follows navigation, native focus and reduced motion", asy
   await expect(root).toHaveAttribute("data-effects", /mark-scan/);
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await expect(
-    page.getByRole("searchbox", { name: "Search subtitles" }),
+    page.getByRole("textbox", { name: "Search subtitles" }),
   ).toBeVisible();
   await expect(root).toHaveAttribute("data-effects", /surface-enter/);
   await page.setViewportSize({ width: 375, height: 750 });
@@ -249,7 +249,7 @@ test("full player Back restores the exact results and scroll without replaying a
       },
     });
   });
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill("browse the results");
   await query.press("Enter");
   const hits = page.getByRole("link", { name: /Play moment in/ });
@@ -460,7 +460,7 @@ test("Back and Forward restore each view after session validation, never across 
   await page.getByRole("button", { name: "Grid view" }).click();
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await page.getByRole("button", { name: "Transcript", exact: true }).click();
-  const query = page.getByRole("searchbox", { name: "Search subtitles" });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
   await query.fill('"Blue Lantern"');
   await query.press("Enter");
   await expect(page.locator(".match-card").first()).toBeVisible();
