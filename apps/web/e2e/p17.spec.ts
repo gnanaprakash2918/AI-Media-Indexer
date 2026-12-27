@@ -267,8 +267,25 @@ test("the cluster editor shares voice names across fields and keeps naming avail
     page.getByRole("button", { name, exact: true });
   await page.getByRole("link", { name: "Faces & voices", exact: true }).click();
   await button("Clip details").click();
+  // Simulate a reviewer tabbing into the first field before the next paint.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const field = document.querySelector<HTMLInputElement>(
+        ".cluster-editor [data-name-field]",
+      );
+      if (!field) return;
+      observer.disconnect();
+      field.focus();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await button("Manage clusters").click();
   const first = page.getByLabel("Name cluster Face 1");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+  await expect(first).toBeFocused();
   await first.fill("ale");
   const options = page.getByRole("listbox").getByRole("option");
   await expect(options).toHaveCount(1);
