@@ -1488,7 +1488,8 @@
               "vtt",
               "csv",
               "json",
-              "txt"
+              "txt",
+              "insights"
             ],
             "title": "Format",
             "type": "string"
@@ -4156,6 +4157,10 @@
             "title": "Sections",
             "type": "array"
           },
+          "snapshot": {
+            "title": "Snapshot",
+            "type": "string"
+          },
           "start_ms": {
             "title": "Start Ms",
             "type": "integer"
@@ -4171,6 +4176,7 @@
           "groups",
           "sections",
           "limited_suggestions",
+          "snapshot",
           "video_id",
           "revision_id",
           "generation",

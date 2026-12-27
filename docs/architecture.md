@@ -371,6 +371,8 @@ The [review player](../apps/web/src/features/review/ReviewPage.tsx) uses the cit
 
 ### Transcript delivery
 
+The [video insights report](video-insights.md) uses the same one-use export flow. A report preview binds the full displayed snapshot, including current authorized track labels and topic citations. The reviewer can download up to 8 MiB of JSON. Changes to visible observations, the recording revision, permission epoch or active generation invalidate the preview.
+
 The [export service](../src/indexer/api/routes/exports.py) creates a five-minute preview tied to the reviewer, epoch, recording, format and current cue manifest. It limits exports to 10,000 cues and 8 MiB of source text. Download rechecks authorization, expiry and the manifest, then marks the grant delivered and audits the action. A changed transcript requires a fresh preview. Supported text formats are SRT, WebVTT, CSV, JSON and plain text.
 
 The [silent clip editor](../src/indexer/api/routes/regions.py) supports black fill, Gaussian blur and interpolation from the rectangle edges. It limits edits to five seconds of a reviewed, non-personal recording owned by the local reviewer. The rectangle stays fixed. Blur can leave details recognizable and interpolation estimates colors. Neither establishes anonymity. A five-minute, single-use approval covers the exact rendered bytes. Changing the edit, losing access or deleting the source prevents delivery. Previously downloaded files remain outside the service.
@@ -454,7 +456,7 @@ Read each operation relative to the scope in the first column. **Root** uses the
 | Video | Detection and grouping | `POST /tracks/{kind}` · `POST /tracks/{kind}/auto-group` · `POST /tracks/{kind}/clusters` · `POST /tracks/{kind}/labels` |
 | Video | Track inspection and changes | `POST /tracks/{kind}/preview` · `POST /tracks/{kind}/samples` · `POST /tracks/{kind}/similar` · `POST /tracks/{kind}/remove` · `POST /tracks/{kind}/remove-member` |
 | Video | Prompted masks | `GET /masks` · `POST /masks` · `GET /masks/{track}` · `DELETE /masks/{track}` |
-| Video | Transcript delivery | `POST /exports` · `POST /exports/{export_id}/download` |
+| Video | Transcript and [video insights](video-insights.md) delivery | `POST /exports` · `POST /exports/{export_id}/download` |
 | Library | Permissions, audit and removal | `GET /me/permissions` · `POST /withdrawals` · `GET /audit-logs` · `DELETE /videos/{video_id}` |
 
 Mode-specific routes live in [session.py](../src/indexer/api/routes/session.py). The test-only `POST /api/v1/fixture/session` is hidden. OIDC registers `GET /api/v1/auth/login` and `GET /api/v1/auth/callback` only when configured.

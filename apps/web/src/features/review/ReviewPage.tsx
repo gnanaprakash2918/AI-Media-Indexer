@@ -442,6 +442,7 @@ export function ReviewPage({
                 <VideoInsights
                   key={epoch + video + data.manifest.asset_id}
                   api={api}
+                  editable={editable}
                   video={video}
                   duration={data.manifest.duration_ms}
                   cues={data.cues}

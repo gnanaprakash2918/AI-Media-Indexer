@@ -69,6 +69,8 @@ With `AUTH_MODE=local` the studio opens automatically as the local owner. Keep a
 
 Open **Search → All media** and describe a scene in your own words. **Visual matches** reports the searched frame count and links to individual sampled times. Choose **Video frames** to search by image similarity alone. See the [silent-video test](apps/web/gpu/visual.spec.ts) for a reproducible example.
 
+Open **Video insights** below a recording to jump between keywords, repeated phrases, topic excerpts and track occurrences. The [insights guide](docs/video-insights.md) covers the reviewed JSON download, how intervals are counted and the comparison with Azure AI Video Indexer.
+
 Open **Search**, enter `"Blue Lantern"` including the quotes and press Enter. The result opens the paused video at four seconds. In **Graph**, select a subtitle to inspect linked moments and their recordings. Click a time range to open review. **Back to graph** restores the focus, filter and hop setting. See the [UI checklist](docs/ui.md) for the current scope and remaining work.
 
 Explicitly save a search with **Save search**. The saved definition is encrypted for your account and library. Keep `.local/query.key` private and backed up. Rerunning uses current access checks. The trash icon removes your definition.

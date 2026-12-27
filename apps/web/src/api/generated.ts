@@ -2142,7 +2142,7 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "srt" | "vtt" | "csv" | "json" | "txt";
+            format: "srt" | "vtt" | "csv" | "json" | "txt" | "insights";
         };
         /** FrameQuery */
         FrameQuery: {
@@ -3137,6 +3137,8 @@ export interface components {
             revision_id: string;
             /** Sections */
             sections: components["schemas"]["Section"][];
+            /** Snapshot */
+            snapshot: string;
             /** Start Ms */
             start_ms: number;
             /**

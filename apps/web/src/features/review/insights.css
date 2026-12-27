@@ -108,6 +108,14 @@
   justify-content: center;
   margin-top: 6px;
 }
+.insight-export {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.insight-export .row {
+  justify-content: space-between;
+}
 .insight-pager button,
 .insight-window button {
   min-width: 40px;

@@ -4,6 +4,7 @@ import { type Client, RequestError, post } from "../../api/client";
 import { formatElapsed } from "./clock";
 
 type Preview = {
+  snapshot?: string;
   id: string;
   count: number;
   start_ms: number;
@@ -18,13 +19,37 @@ const formats = {
   json: "Citations (.json)",
 };
 
-export function TranscriptExport({
+type Source = { api: Client; video: string };
+
+export function TranscriptExport(props: Source) {
+  return (
+    <details className="panel card export-text">
+      <summary>
+        <Download size={17} /> Export transcript
+      </summary>
+      <p>
+        Download the current corrected text for this recording. Gaps stay empty.
+        No audio or video is included.
+      </p>
+      <ExportControls {...props} />
+    </details>
+  );
+}
+
+export function InsightsExport(props: Source & { snapshot: string }) {
+  return (
+    <div className="insight-export">
+      <ExportControls {...props} />
+    </div>
+  );
+}
+
+function ExportControls({
   api,
   video,
-}: {
-  api: Client;
-  video: string;
-}) {
+  snapshot,
+}: Source & { snapshot?: string }) {
+  const insights = snapshot !== undefined;
   const [format, choose] = useState("srt");
   const [grant, preview] = useState<Preview>();
   const [error, fail] = useState("");
@@ -37,7 +62,13 @@ export function TranscriptExport({
     done(false);
     try {
       if (!grant) {
-        preview(await api<Preview>(base, post({ format })));
+        const selection = await api<Preview>(
+          base,
+          post({ format: insights ? "insights" : format }),
+        );
+        if (insights && selection.snapshot !== snapshot)
+          throw new RequestError(409);
+        preview(selection);
         return;
       }
       const file = await api<{ content: string; filename: string }>(
@@ -60,9 +91,13 @@ export function TranscriptExport({
       preview(undefined);
       fail(
         e instanceof RequestError && e.status === 413
-          ? "This transcript exceeds the local limit of 10,000 cues or 8 MiB."
+          ? insights
+            ? "This recording exceeds the limit for a full insights download."
+            : "This transcript exceeds the local limit of 10,000 cues or 8 MiB."
           : e instanceof RequestError && e.status === 409
-            ? "The transcript changed. Review the updated selection."
+            ? insights
+              ? "The report changed. Reopen Video insights and review the new report."
+              : "The transcript changed. Review the updated selection."
             : "Export unavailable or expired. Check permissions and preview again.",
       );
     } finally {
@@ -70,48 +105,62 @@ export function TranscriptExport({
     }
   }
   return (
-    <details className="panel card export-text">
-      <summary>
-        <Download size={17} /> Export transcript
-      </summary>
-      <p>
-        Download the current corrected text for this recording. Gaps stay empty.
-        No audio or video is included.
-      </p>
+    <>
       <div className="row">
-        <select
-          aria-label="Transcript format"
-          disabled={busy}
-          value={format}
-          onChange={(e) => {
-            choose(e.target.value);
-            preview(undefined);
-            fail("");
-            done(false);
-          }}
-        >
-          {Object.entries(formats).map(([key, value]) => (
-            <option key={key} value={key}>
-              {value}
-            </option>
-          ))}
-        </select>
+        {insights ? (
+          <small>
+            JSON · Whole recording, including groups outside the current filter
+          </small>
+        ) : (
+          <select
+            aria-label="Transcript format"
+            disabled={busy}
+            value={format}
+            onChange={(e) => {
+              choose(e.target.value);
+              preview(undefined);
+              fail("");
+              done(false);
+            }}
+          >
+            {Object.entries(formats).map(([key, value]) => (
+              <option key={key} value={key}>
+                {value}
+              </option>
+            ))}
+          </select>
+        )}
         {!grant && (
           <button disabled={busy} onClick={run}>
-            Preview export
+            {insights ? (
+              <>
+                <Download size={16} />
+                Preview insights export
+              </>
+            ) : (
+              "Preview export"
+            )}
           </button>
         )}
       </div>
       {grant && (
         <>
           <p>
-            {grant.count} cues · {formatElapsed(grant.start_ms)} –{" "}
-            {formatElapsed(grant.end_ms)} · Expires at{" "}
-            {new Date(grant.expires_at).toLocaleTimeString()}
+            {grant.count}{" "}
+            {insights
+              ? grant.count === 1
+                ? "observation"
+                : "observations"
+              : "cues"}{" "}
+            · {formatElapsed(grant.start_ms)} – {formatElapsed(grant.end_ms)} ·
+            Expires at {new Date(grant.expires_at).toLocaleTimeString()}
           </p>
           <p>
-            Confirm that you reviewed this non-personal transcript and approve a
-            local copy. Downloaded files cannot be recalled.
+            {insights &&
+              "Includes indexed text, track labels, identifiers, timestamps and topic excerpts. "}
+            Confirm that you reviewed this non-personal{" "}
+            {insights ? "report" : "transcript"} and approve a local copy.
+            Downloaded files cannot be recalled.
           </p>
           <div className="row">
             <button disabled={busy} onClick={run} className="primary">
@@ -127,6 +176,6 @@ export function TranscriptExport({
       {ready && (
         <p role="status">Download started. The approval was used once.</p>
       )}
-    </details>
+    </>
   );
 }

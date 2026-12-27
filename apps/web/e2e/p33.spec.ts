@@ -56,6 +56,11 @@ test("approve one corrected transcript, reject stale grants and replay, view aud
     data: { format: "json" },
   });
   expect(stale.status()).toBe(201);
+  const priorReport = await page.request.post(api + "/exports", {
+    headers,
+    data: { format: "insights" },
+  });
+  expect(priorReport.status()).toBe(201);
   const approve = (url: string) =>
     page.request.post(url, {
       headers,
@@ -83,6 +88,45 @@ test("approve one corrected transcript, reject stale grants and replay, view aud
     "Reviewed Blue Lantern",
   );
   expect((await approve((await used).url())).status()).toBe(404);
+  expect(
+    (
+      await approve(
+        api + "/exports/" + (await priorReport.json()).id + "/download",
+      )
+    ).status(),
+  ).toBe(409);
+  // The optional scene job can publish additional observations alongside the cue.
+  const fetched = page.waitForResponse((r) => r.url().endsWith("/insights"));
+  await page.getByRole("button", { name: "Video insights" }).click();
+  const displayed = await (await fetched).json();
+  const count = displayed.observations.length;
+  const panel = page.getByRole("region", { name: "Video insights" });
+  await panel.getByRole("button", { name: "Preview insights export" }).click();
+  await expect(
+    panel.getByText(
+      count + (count === 1 ? " observation ·" : " observations ·"),
+    ),
+  ).toBeVisible();
+  const saving = page.waitForEvent("download");
+  const issued = page.waitForResponse((r) => r.url().endsWith("/download"));
+  await panel.getByRole("button", { name: "Approve and download" }).click();
+  const report = await saving;
+  expect(report.suggestedFilename()).toBe("video-insights.json");
+  const content = JSON.parse(await readFile(await report.path(), "utf8"));
+  expect(content).toEqual(displayed);
+  const cue = content.observations.findIndex(
+    (o: { kind: string }) => o.kind === "subtitle",
+  );
+  expect(content.observations[cue]).toMatchObject({
+    text: "Reviewed Blue Lantern",
+    start_ms: 4000,
+    end_ms: 5300,
+  });
+  expect(
+    content.groups.find((g: { label: string }) => g.label === "Reviewed")
+      .instances,
+  ).toEqual([cue]);
+  expect((await approve((await issued).url())).status()).toBe(404);
   await page.getByText("Edit a silent clip").click();
   await page.getByLabel("Fill method").selectOption("blur");
   await page.getByRole("button", { name: "Render preview" }).click();
@@ -117,6 +161,9 @@ test("approve one corrected transcript, reject stale grants and replay, view aud
   ).toBe(404);
   await page.getByRole("link", { name: "Privacy" }).click();
   await page.getByRole("button", { name: "View export history" }).click();
+  await expect(
+    page.getByText(/Video insights · Download approved/).first(),
+  ).toBeVisible();
   await expect(page.getByText(/Download approved/).first()).toBeVisible();
   expect((await page.request.delete(api, { headers })).ok()).toBeTruthy();
   const removed = await page.request.post(

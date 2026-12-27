@@ -1035,7 +1035,7 @@
             "tests/test_p33_regions.py"
           ],
           "exit": 0,
-          "seconds": 14.454
+          "seconds": 7.281
         },
         {
           "command": [
@@ -1048,15 +1048,16 @@
             "p33"
           ],
           "exit": 0,
-          "seconds": 25.125
+          "seconds": 26.703
         }
       ],
       "blocked_by": [
         "Verify purge, active revocation, redaction, media exports, administration and restored backups.",
         "Only local reviewed non-personal video with supported fixed frame cadence up to five seconds and 16 MiB is available. Edge fill is interpolation only. Personal media, verified moving masks, per-frame privacy qualification and live revocation remain unavailable.",
-        "Cosmetic blur does not establish de-identification. Cross-recording linking, personal exports, automatic identification, monitoring and external enrichment remain unavailable pending separate approval and live validation."
+        "Cosmetic blur does not establish de-identification. Cross-recording linking, personal exports, automatic identification, monitoring and external enrichment remain unavailable pending separate approval and live validation.",
+        "Video insights exports remain limited to reviewed non-personal local recordings. Real corpus quality, live access changes and distributed revocation still require independent validation."
       ],
-      "revision_or_diff_id": "7b839e1cad6c92e8363c8d3a59c239ff991a9e7182f1707b2f724d6972f492ec",
+      "revision_or_diff_id": "d9cdc993734d15ee5a7a73c83e6df18731a7d9e883fd4297b1a08c705ae5a23d",
       "receipt": "docs/receipts/P33.md"
     },
     "P34": {

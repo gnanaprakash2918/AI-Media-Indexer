@@ -12,6 +12,7 @@ from indexer.graph.insights import Observation, Oversized, VideoReport, analyze
 from indexer.policy.tracks import approved_purposes
 from indexer.search.coverage import active_cues
 from indexer.search.track_queries import fragments, recordings
+from indexer.worker.scheduler import digest
 
 from .hierarchy import visible_source
 
@@ -86,20 +87,40 @@ async def video_insights(
     end = source.duration_ms if end_ms is None else end_ms
     if not 0 <= start_ms < end <= source.duration_ms:
         raise HTTPException(422, "Choose a range inside the current recording")
+
+    def build(rows):
+        result = analyze(rows, start_ms, end)
+        # Bind export review to exactly what the player displayed, including
+        # corrections, track visibility, coverage and derived groups.
+        snapshot = digest(
+            [
+                "insights",
+                user["epoch"],
+                video_id,
+                source.id,
+                generation,
+                source.duration_ms,
+                start_ms,
+                end,
+                result.model_dump_json(),
+            ]
+        )
+        return VideoReport(
+            snapshot=snapshot,
+            video_id=video_id,
+            revision_id=source.id,
+            generation=generation,
+            start_ms=start_ms,
+            end_ms=end,
+            duration_ms=source.duration_ms,
+            observations=result.observations,
+            groups=result.groups,
+            sections=result.sections,
+            limited_suggestions=result.limited_suggestions,
+        )
+
     try:
         rows = await collect(db, user, video_id, source, start_ms, end)
-        result = await asyncio.to_thread(analyze, rows, start_ms, end)
+        return await asyncio.to_thread(build, rows)
     except Oversized:
         raise HTTPException(413, "Choose a shorter range for this recording") from None
-    return VideoReport(
-        video_id=video_id,
-        revision_id=source.id,
-        generation=generation,
-        start_ms=start_ms,
-        end_ms=end,
-        duration_ms=source.duration_ms,
-        observations=result.observations,
-        groups=result.groups,
-        sections=result.sections,
-        limited_suggestions=result.limited_suggestions,
-    )

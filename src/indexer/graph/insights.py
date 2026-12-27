@@ -88,6 +88,7 @@ class Report(Contract):
 
 
 class VideoReport(Report):
+    snapshot: str
     video_id: UUID
     revision_id: UUID
     generation: UUID

@@ -9,12 +9,14 @@ import {
 import { type Client, RequestError } from "../../api/client";
 import type { components } from "../../api/generated";
 import { formatElapsed } from "./clock";
+import { InsightsExport } from "./TranscriptExport";
 import "./insights.css";
 
 type Report = components["schemas"]["VideoReport"];
 type Entry = Report["sections"][number] | Report["groups"][number];
 type Playback = { clock: number; seek: (ms: number) => void };
 type Source = {
+  editable: boolean;
   api: Client;
   video: string;
   duration: number;
@@ -68,6 +70,7 @@ export function VideoInsights(props: Source & Playback) {
 
 function WindowedReport({
   api,
+  editable,
   video,
   duration,
   cues,
@@ -146,7 +149,17 @@ function WindowedReport({
         <p role="status">Loading insights…</p>
       ) : current.report ? (
         current.report.observations.length ? (
-          <Browser report={current.report} clock={clock} seek={seek} />
+          <>
+            <Browser report={current.report} clock={clock} seek={seek} />
+            {editable && width === duration && (
+              <InsightsExport
+                key={current.report.snapshot}
+                api={api}
+                video={video}
+                snapshot={current.report.snapshot}
+              />
+            )}
+          </>
         ) : (
           <p role="status">No indexed text or visible tracks in this range.</p>
         )
