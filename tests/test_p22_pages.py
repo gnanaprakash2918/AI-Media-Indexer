@@ -127,7 +127,7 @@ async def test_distinct_strong_caption_beyond_model_window(monkeypatch, query, d
     monkeypatch.setattr(rerank.local, "rank", predict)
     rows = [semantic(i, decoy) for i in range(1, 101)] + [semantic(101, good)]
     hits = await rerank.rerank(query, rows)
-    print(query, next(i for i, row in enumerate(hits, 1) if row["id"] == "101"))
+    print(ascii(query), next(i for i, row in enumerate(hits, 1) if row["id"] == "101"))
     assert len(hits) == 101 and hits[0]["id"] == "101"
     assert hits[0]["explanation"]["rerank"]["prior"] == 101
     if predict.await_count:
