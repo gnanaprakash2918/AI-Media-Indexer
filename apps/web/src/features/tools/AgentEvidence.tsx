@@ -185,12 +185,14 @@ export function AgentEvidence({
   ask,
   follow,
   reviewFast,
+  hasScene,
 }: Pick<ToolProps, "api" | "root"> & {
   result: Result;
   last: string;
   ask?: (hit: Hit, direction: "previous" | "next") => void;
   follow?: (id: string) => void;
   reviewFast?: () => void;
+  hasScene?: boolean;
 }) {
   const answer = result.answer;
   const visual = result.strategy === "visual";
@@ -252,6 +254,11 @@ export function AgentEvidence({
             {formatElapsed(matchAt(citation))} <ChevronRight size={15} />
           </ClipLink>
         </div>
+      ) : hasScene ? (
+        <p role="status">
+          The action is shown above. The face checks could not confirm who took
+          part.
+        </p>
       ) : unverifiedVisual && hits.length ? (
         <p role="status">
           {review && hits.every((h) => h.explanation.reason === "declined")

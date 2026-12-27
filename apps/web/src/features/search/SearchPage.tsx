@@ -87,6 +87,8 @@ type Result = Pick<
 > & {
   next_cursor?: components["schemas"]["MediaSearchResult"]["next_cursor"];
   nearby?: ReviewScene[];
+  best_scene?: components["schemas"]["SceneMatch"] | null;
+  interpretation?: components["schemas"]["MediaSearchResult"]["interpretation"];
   agent?: components["schemas"]["AgentResult"];
   measure?: Measurement;
   tracks?: TrackPage;
@@ -105,6 +107,8 @@ function appendPage(previous: Result, page: Result): Result {
   return {
     ...page,
     run_id: previous.run_id,
+    best_scene: previous.best_scene,
+    nearby: previous.nearby,
     answer: previous.answer,
     items: previous.items.concat(page.items),
     citations: previous.citations.concat(page.citations),
@@ -1117,9 +1121,16 @@ export function SearchPage({
             </div>
           )}
           {response && <LayerControls />}
-          {!!response?.nearby?.length && (
+          {response?.interpretation === "unavailable" && (
+            <p role="status">
+              Local query interpretation was unavailable. Showing indexed
+              evidence.
+            </p>
+          )}
+          {(response?.best_scene || !!response?.nearby?.length) && (
             <NearbyScenes
-              hits={response.nearby}
+              hits={response.nearby ?? []}
+              best={response.best_scene}
               api={api}
               root={root}
               key={response.run_id ?? lookup?.query}
@@ -1130,6 +1141,7 @@ export function SearchPage({
               api={api}
               root={root}
               result={response.agent}
+              hasScene={!!response.best_scene}
               last={lookup.query}
               reviewFast={() => {
                 setMode("fast");

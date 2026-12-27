@@ -401,7 +401,7 @@ test("Fast search leads with fused results and explains query weights", async ({
   await expect(page.getByText("Frame and caption")).toHaveCount(0);
 });
 
-test("an exit preview starts on the scene and keeps the later face time separate", async ({
+test("an action preview starts on the scene and keeps the later face time separate", async ({
   page,
 }) => {
   await enter(page);
@@ -436,10 +436,11 @@ test("an exit preview starts on the scene and keeps the later face time separate
   await query.fill("River walking out of the station");
   await query.press("Enter");
   const scene = page.getByRole("region", { name: "Nearby scenes to review" });
-  await expect(scene).toContainText("Possible exit");
+  await expect(scene).toContainText("Possible scene");
   await expect(scene).not.toContainText("both people");
   const link = scene.getByRole("link");
   await expect(link).toContainText("Play from 00:00:04.300");
+  await expect(link).toContainText("00:00:08.800");
   await expect(link).toContainText("00:00:05.200");
   await expect(link).toContainText("River Park at 00:00:07.800");
   await expect(link).toHaveAttribute("href", /review\?at=5200$/);
@@ -450,6 +451,71 @@ test("an exit preview starts on the scene and keeps the later face time separate
   expect(Number(await slider.inputValue())).toBeGreaterThanOrEqual(4300);
   expect(Number(await slider.inputValue())).toBeLessThan(5200);
   await expect(slider).toHaveAttribute("min", "0");
+  await dialog.getByRole("button", { name: "Jump to match" }).click();
+  await expect(slider).toHaveValue("5200");
+});
+
+test("the model-supported interval leads with a separate jump target and label times", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .filter({ hasText: "lantern.mp4" })
+    .first()
+    .getAttribute("value");
+  await page.route("**/search", (route) =>
+    route.fulfill({
+      json: {
+        state: "partial",
+        items: [],
+        citations: [],
+        interpretation: "motion",
+        best_scene: {
+          video_id,
+          title: "Performance",
+          start_ms: 3000,
+          frame_ms: 5200,
+          end_ms: 8100,
+          action_supported: true,
+          observations: [
+            { label: "River", at: 4900 },
+            { label: "Sam", at: 5800 },
+          ],
+        },
+        nearby: [
+          {
+            video_id,
+            title: "Another scene",
+            start_ms: 100,
+            frame_ms: 500,
+            end_ms: 1200,
+            shared_ms: 800,
+          },
+        ],
+        retrieval: { missing: [], items: [], has_more: false },
+      },
+    }),
+  );
+  const box = page.getByRole("textbox", { name: "Search subtitles" });
+  await box.fill("River and Sam unfolding a banner");
+  await box.press("Enter");
+  const lead = page.getByRole("region", { name: "Best scene match" });
+  await expect(lead).toContainText("00:00:03.000");
+  await expect(lead).toContainText("00:00:08.100");
+  await expect(lead).toContainText("River at 00:00:04.900");
+  await expect(lead).toContainText("Sam at 00:00:05.800");
+  await expect(lead).toContainText("Check who");
+  const link = page.locator(".nearby-scene").first();
+  await expect(link).toHaveAttribute("href", /review\?at=5200$/);
+  await link.click();
+  const dialog = page.getByRole("dialog", { name: "Clip preview" });
+  await dialog.getByRole("button", { name: "Pause clip" }).click();
+  const slider = dialog.getByRole("slider", { name: "Clip position" });
+  expect(Number(await slider.inputValue())).toBeGreaterThanOrEqual(3000);
+  expect(Number(await slider.inputValue())).toBeLessThan(5200);
   await dialog.getByRole("button", { name: "Jump to match" }).click();
   await expect(slider).toHaveValue("5200");
 });

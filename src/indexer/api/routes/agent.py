@@ -31,13 +31,15 @@ from indexer.search.agent import (
     clean,
     evaluate,
     evaluate_action,
+    interpreted_plan,
     plan,
     retry_terms,
     revise,
     shortlist,
 )
 from indexer.search.cues import projected_revision, projected_text
-from indexer.search.intent import MOTION, SOUND, media_intent
+from indexer.search.intent import SOUND, media_intent
+from indexer.search.nearby import Nearby
 from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.people import Person
 from indexer.search.sources import snapshot
@@ -78,9 +80,15 @@ class SearchQuestion(Question):
     limit: int
     capture: Callable | None
     rerank: bool
+    scene_kind: Literal["motion", "appearance", "other"] | None = None
 
     def asks_for_sound(self, intent: str) -> bool:
-        return intent == "hybrid" and bool(media_intent(self.question).focus & SOUND)
+        return intent == "hybrid" and bool(self.media_plan().focus & SOUND)
+
+    def media_plan(self):
+        return media_intent(
+            self.question, self.capture.routing if isinstance(self.capture, Nearby) else None
+        )
 
 
 def report(body, stage):
@@ -148,6 +156,7 @@ async def accurate_search(body, request, user, db, progress, subject, capture=No
         progress=progress,
         limit=body.limit,
         capture=capture,
+        scene_kind=capture.kind if isinstance(capture, Nearby) else None,
         rerank=body.rerank,
     )
     reviewed_result = await ask(question, request, user, db)
@@ -258,10 +267,13 @@ def motion_images(media, ms, span=None):
     start, end = span or (0, duration)
     if not 0 <= start <= ms < end <= duration:
         return []
-    gap = min(600, (end - start) // 4)
-    if gap < 100:
+    gap = max(100, min(600, (end - start) // 4))
+    first = next(
+        (tick for tick in (ms - gap, ms, ms - 2 * gap) if start <= tick and tick + 2 * gap < end),
+        None,
+    )
+    if first is None:
         return []
-    first = ms if ms - start < gap else ms - 2 * gap if ms + gap >= end else ms - gap
     targets = [first, first + gap, first + 2 * gap]
     pictures: list[str] = []
     with (
@@ -401,9 +413,18 @@ async def ranked_visual(db, request, user, body, query):
         ),
     )
     result = await media_matches(
-        search, user, db, Lookup("terms", query), body.subject, body.progress, for_review=True
+        search,
+        user,
+        db,
+        Lookup("terms", query),
+        body.subject,
+        body.progress,
+        **({"capture": body.capture} if body.capture else {}),
+        for_review=True,
     )
-    await compare_leaders(search, result, request, user, db, lambda: report(body, "rerank"))
+    await compare_leaders(
+        search, result, request, user, db, lambda: report(body, "rerank"), body.capture
+    )
     ranked = result["retrieval"]
     return visual_candidates(ranked), coverage_gaps(ranked)
 
@@ -463,6 +484,7 @@ async def retrieve(db, user, body, action, query, generation):
                 video_ids=ids,
                 subject=subject,
                 limit=9,
+                for_review=isinstance(body, SearchQuestion),
                 use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
                 progress=progress,
                 capture=body.capture
@@ -594,6 +616,9 @@ async def retrieve(db, user, body, action, query, generation):
         ),
         limit=24,
         require_overlap=intent == "paired",
+        capture=body.capture
+        if isinstance(body, SearchQuestion) and query == action.query
+        else None,
         for_review=intent == "visual" and isinstance(body, SearchQuestion),
         use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
         **({"visual_prompt": query} if len(query) > 160 and intent in ("visual", "paired") else {}),
@@ -676,7 +701,9 @@ async def retrieve(db, user, body, action, query, generation):
         [ranked, lines, pictures],
         limit=12,
         origins=("combined", "terms", "frames"),
-        weights=media_intent(body.question).retrieval_weights(),
+        weights=(
+            body.media_plan() if isinstance(body, SearchQuestion) else media_intent(body.question)
+        ).retrieval_weights(),
     ), missing
 
 
@@ -969,6 +996,11 @@ async def run_agent(body, request, user, db, model):
     review_deadline = asyncio.get_running_loop().time() + 145
     question = body.question.strip()
     pair_scene = ""
+    planned = (
+        isinstance(body, SearchQuestion)
+        and isinstance(body.capture, Nearby)
+        and body.capture.planned
+    )
     if (
         not question
         or body.anchor
@@ -1000,7 +1032,10 @@ async def run_agent(body, request, user, db, model):
         explicit = track_query(question)
         if subject and subject.pair and not explicit:
             pair_scene = subject.visual
-        action = plan(question, body.scope, bool(explicit or (subject and subject.pair)))
+        if planned and not explicit and not (subject and subject.pair):
+            action = interpreted_plan(question, body.capture.decision)
+        else:
+            action = plan(question, body.scope, bool(explicit or (subject and subject.pair)))
         if subject and subject.pair:
             action = action.model_copy(update={"subject": subject})
         elif subject and subject.resolved_face and not explicit and action.tool != "clarify":
@@ -1011,8 +1046,13 @@ async def run_agent(body, request, user, db, model):
     generation = await snapshot(db, user)
     if not generation:
         return response(action, steps, {"empty"}, [])
+    kind = body.scene_kind if isinstance(body, SearchQuestion) else None
     named_motion = bool(action.subject and action.subject.resolved_face)
-    scene = action.query if named_motion else pair_scene or action.scene(question)
+    scene = (
+        action.query
+        if named_motion or (planned and action.tool == "visual")
+        else pair_scene or (None if planned else action.scene(question))
+    )
     visual_search = isinstance(body, SearchQuestion) and action.tool == "visual"
     compare_frames = visual_search and not named_motion and body.rerank and bool(scene)
     if visual_search and not named_motion:
@@ -1089,15 +1129,10 @@ async def run_agent(body, request, user, db, model):
     quote = None
     verified: list[tuple[int, str]] = []
     check_individually = bool(pair_scene or named_motion or (visual_search and scene))
-    visual_motion = bool(action.tool == "visual" and scene and MOTION.search(scene))
+    visual_motion = bool(action.tool == "visual" and scene and (kind != "appearance"))
     original = {(h["video_id"], h["frame_ms"]): h for h in hits} if visual_search else {}
     hits = hits[:9]
-    motion = bool(
-        pair_scene
-        and not pair_scene.casefold().startswith(
-            ("wear", "dressed", "in a", "holding", "standing", "sitting")
-        )
-    )
+    motion = bool(pair_scene and kind != "appearance")
     # The initial scoped transaction protects projection reads only. Never hold
     # it while waiting on a local generation process or a queued request.
     inspected: set[tuple] = set()
@@ -1119,7 +1154,7 @@ async def run_agent(body, request, user, db, model):
             hits,
             sources,
             inspected,
-            True,
+            visual_motion,
             max_clips=settings.visual_review_budget,
             subjects=1,
         )
@@ -1218,11 +1253,39 @@ async def run_agent(body, request, user, db, model):
                         "count": checked,
                     }
                 )
+        if named_motion:
+            # Retry the next original peaks with exactly the same reviewed
+            # subject and action. Never relax the label or recycle a rejection.
+            if (
+                attempt
+                or quote
+                or not can_generate
+                or not entries
+                or len(entries) < settings.visual_review_budget
+                or len(inspected) >= len(hits)
+                or asyncio.get_running_loop().time() >= review_deadline
+            ):
+                break
+            async with engine.begin() as fresh:
+                await renew(fresh, request, user, generation)
+                sources = await hydrate(
+                    fresh, user, generation, hits, body, recheck=True, retry=True
+                )
+                entries = await marked_inputs(
+                    fresh,
+                    user,
+                    hits,
+                    sources,
+                    inspected,
+                    visual_motion,
+                    max_clips=settings.visual_review_budget,
+                    subjects=1,
+                )
+            continue
         if (
             (not hits and action.tool == "visual" and "visual" in missing)
             or "conflict" in missing
             or quote
-            or named_motion
             or attempt
             or not (action.correctable or pair_scene)
             or (pair_scene and not can_generate)
@@ -1346,7 +1409,12 @@ async def run_current(body, request, user, db, model):
 async def ask(
     body: Question, request: Request, user=Depends(require("read")), db=Depends(transaction)
 ):
-    model = grounding.Grounder(request.is_disconnected)
+    shared = (
+        body.capture.model
+        if isinstance(body, SearchQuestion) and isinstance(body.capture, Nearby)
+        else None
+    )
+    model = shared or grounding.Grounder(request.is_disconnected)
     try:
         async with asyncio.timeout(165):
             result = await run_current(body, request, user, db, model)
@@ -1371,4 +1439,5 @@ async def ask(
     except TimeoutError:
         raise HTTPException(504, "Evidence review timed out") from None
     finally:
-        await model.close()
+        if not shared:
+            await model.close()

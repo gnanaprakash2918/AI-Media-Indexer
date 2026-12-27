@@ -1,6 +1,7 @@
 """Authorized batch queries shared by track results and ordered evidence."""
 
 from contextlib import aclosing
+from itertools import batched
 
 from sqlalchemy import BigInteger, Integer, Uuid, and_, column, func, or_, select, values
 
@@ -175,7 +176,7 @@ async def face_names(db, user, pair, video_ids):
     recording can make a first name ambiguous even if it never overlaps.
     """
     short = {part.lower() for part in pair if " " not in part}
-    if not short or not await snapshot(db, user):
+    if not short or "principal_id" not in user or not await snapshot(db, user):
         return {}
     head = func.lower(func.split_part(k.label, " ", 1))
     criteria = [head.in_(short), k.state != "uncertain", k.label != labels.original(user)]
@@ -195,6 +196,29 @@ async def face_names(db, user, pair, video_ids):
             for word, label in await db.execute(query):
                 found.setdefault(word, set()).add(label)
     return found
+
+
+async def observed_faces(db, user, events):
+    """Intersect authorized fragments with measured face ticks, before peak selection."""
+    selected = {e["fragment_id"]: e for e in events if e["kind"] == "face"}
+    for event in selected.values():
+        event["observed"] = set()
+    d = t.detections.c
+    for batch in batched(selected, 512):
+        query = select(d.fragment_id, d.pts, d.box["tb"]).where(
+            within(t.detections, user),
+            d.fragment_id.in_(batch),
+            d.status == "observed",
+            d["class"] == "face",
+        )
+        async with db.stream(query.execution_options(yield_per=512)) as stream:
+            async for fragment, pts, tb in stream:
+                if not tb or len(tb) != 2 or not all(isinstance(n, int) and n > 0 for n in tb):
+                    continue
+                event = selected[fragment]
+                tick = pts * tb[0] * 1000 // tb[1]
+                if event["start_ms"] <= tick < event["end_ms"]:
+                    event["observed"].add(tick)
 
 
 async def paired_faces(db, user, pair, video_ids, language, *, limit=100):

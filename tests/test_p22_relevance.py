@@ -7,6 +7,7 @@ import pytest
 
 from indexer.api.routes import search, similar
 from indexer.db import tables as t
+from indexer.providers.prompts.scene_v1 import Intent
 from indexer.search import explain, rerank
 from indexer.search.fuse import vote_weight
 from indexer.search.intent import media_intent
@@ -214,7 +215,7 @@ async def test_neural_tie_break_uses_lexical_grade_and_keeps_fragments_weak(cata
 )
 async def test_visual_details_beat_a_class_label_and_incidental_words(monkeypatch, query):
     monkeypatch.setattr(rerank.local, "enabled", lambda *_: False)
-    plan = media_intent(query)
+    plan = media_intent(query, Intent(kind="appearance", visual=query))
     event = {
         "video_id": "other",
         "kind": "object",

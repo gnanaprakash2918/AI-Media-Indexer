@@ -655,7 +655,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 50.281
+          "seconds": 74.0
         },
         {
           "command": [
@@ -665,7 +665,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.062
+          "seconds": 1.109
         }
       ],
       "blocked_by": [
@@ -684,9 +684,9 @@
         "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency.",
         "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording.",
         "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification.",
-        "The exit heuristic needs independent labeled examples covering cuts, brief and occluded exits, sparse sampling and false positives. Single-subject motion verification depends on the detection cadence and has no general accuracy qualification."
+        "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy."
       ],
-      "revision_or_diff_id": "a1f8089d4efa23c3bd0755bffa3472611d66d5aa8e8436ea32aba151ed9a1492",
+      "revision_or_diff_id": "052a5e099bf9e3bf3e6c072cf94eba59046134246e228f25abe366f0c2f152ae",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -824,7 +824,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.422
+          "seconds": 7.125
         },
         {
           "command": [
@@ -837,7 +837,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 117.453
+          "seconds": 111.218
         }
       ],
       "blocked_by": [
@@ -848,9 +848,10 @@
         "Physical device testing, representative multilingual user judgments, relevance calibration and deep paging cost in production remain open. Browser coverage used synthetic media and controlled responses for new paging behavior. P03 live identity and consent dependencies remain open.",
         "The new rapid-event browser check used controlled responses. Real operator review, large result rendering and end-to-end model quality still need qualification.",
         "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified.",
-        "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility."
+        "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility.",
+        "Model-selected playback and separate label evidence still need independent usability and boundary review on representative recordings and physical devices."
       ],
-      "revision_or_diff_id": "b08ce88f90f31ce66e143e0612a6ef20b6b2ae5930880af43a7f79d104c9cdc0",
+      "revision_or_diff_id": "052a5e099bf9e3bf3e6c072cf94eba59046134246e228f25abe366f0c2f152ae",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
