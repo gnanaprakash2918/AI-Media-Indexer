@@ -68,6 +68,21 @@ def test_ambiguity():
         assert tracker.update(0.5, [("case", box)], cut=True) != initial
 
 
+def test_fractional_first_detection_matches_index_tick_and_crop():
+    from indexer.media.grouping import face_examples
+    from indexer.worker.stages.tracks import face_spans
+
+    boxes = [[[0.1, 0.2, 0.4, 0.7], 0.96]]
+    # Same original frame, legacy rounded worker and current worker.
+    for start in (417, 416):
+        frame = [start, 500, 5, 1, 12, False, boxes]
+        (row,) = face_spans([frame], 0, 1000)
+        assert row["start_ms"] == 416
+        assert row["detections"][0]["pts"] == 5
+        assert face_examples([row])[0]["start_ms"] == 416
+        assert face_examples([dict(row, start_ms=417)])[0]["start_ms"] == 416
+
+
 def test_quarter_second_at_12_fps_does_not_split_two_stationary_faces():
     from indexer.worker.stages.tracks import face_spans
 

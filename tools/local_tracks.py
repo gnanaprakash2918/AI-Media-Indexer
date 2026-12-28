@@ -376,7 +376,8 @@ def faces(path, start, end, objects=False, *, query_face=False):
         for frame in source.decode(video):
             if frame.pts is None:
                 raise ValueError("Missing timestamp")
-            ms = round(frame.pts * tb * 1000)
+            # Use the same millisecond bucket as the visual embedding index.
+            ms = frame.pts * tb.numerator * 1000 // tb.denominator
             if ms >= end:
                 break
             if ms < next_at:
@@ -454,7 +455,8 @@ def faces(path, start, end, objects=False, *, query_face=False):
                     ]
                     if box[0] < box[2] and box[1] < box[3]:
                         boxes.append([box, float(row[-1])])
-            stop = min(end, ms + max(1, round((frame.duration or 1) * tb * 1000)))
+            next_tick = frame.pts + (frame.duration or 1)
+            stop = min(end, max(ms + 1, next_tick * tb.numerator * 1000 // tb.denominator))
             output.append([ms, stop, frame.pts, tb.numerator, tb.denominator, cut, boxes])
             report(ms, len(output))
     return output

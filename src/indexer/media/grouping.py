@@ -35,8 +35,12 @@ def face_examples(items):
         for rank, detection in enumerate(sorted(best, key=lambda d: -d["score"])):
             box = detection["box"]
             num, den = box["tb"]
-            at = round(detection["pts"] * num * 1000 / den)
-            if item["start_ms"] <= at < item["end_ms"]:
+            at = detection["pts"] * num * 1000 // den
+            # Older fragments rounded the first observation. Keep that
+            # measured crop available on a reviewed regroup.
+            first = item["start_ms"]
+            legacy_first = at + 1 == first and round(detection["pts"] * num * 1000 / den) == first
+            if (first <= at or legacy_first) and at < item["end_ms"]:
                 candidates.append((rank, -detection["score"], at, box))
     # When revisiting a large group, sample across its entire history.
     # Neighboring high-confidence views may all have the same lighting or pose.

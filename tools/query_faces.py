@@ -177,7 +177,7 @@ def extract(path, rows):
         for frame in source.decode(stream):
             if frame.pts is None:
                 continue
-            ms = round(frame.pts * stream.time_base * 1000)
+            ms = frame.pts * stream.time_base.numerator * 1000 // stream.time_base.denominator
             if ms > stop:
                 break
             if ms not in by_time:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from fractions import Fraction
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -36,13 +37,15 @@ def face_spans(data, start, end, kind="face", *, query_face=False):
     tracker = Tracker(f"{kind}/{start}")
     rows: dict[str, dict] = {}
     for ms, stop, pts, num, den, cut, boxes in data:
-        if not (
-            start <= ms < stop <= end
-            and num > 0
-            and den > 0
-            and round(pts * num * 1000 / den) == ms
-        ):
+        if not (num > 0 and den > 0 and start <= ms < stop <= end):
             raise ValueError("Invalid face time")
+        # Accept in-flight rounded reports, but publish the exact source
+        # tick's bucket. Never widen an approved window across its boundary.
+        exact = Fraction(pts * num * 1000, den)
+        bucket = exact // 1
+        if not start <= bucket < stop or ms not in (bucket, round(exact)):
+            raise ValueError("Invalid face time")
+        ms = bucket
         samples = (
             [(category(c), validate_box(box), score) for box, score, c in boxes]
             if kind == "object"
