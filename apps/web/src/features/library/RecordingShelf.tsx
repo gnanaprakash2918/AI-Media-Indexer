@@ -73,6 +73,78 @@ type Props = ToolProps & {
   voices?: boolean;
 };
 
+function useShelfDrag() {
+  const drag = useRef<{
+    pointer: number;
+    x: number;
+    left: number;
+    limit: number;
+    card: HTMLAnchorElement;
+  } | null>(null);
+  const moved = useRef(false);
+  function release(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.pointerId !== drag.current?.pointer) return;
+    delete drag.current.card.dataset.tilt;
+    drag.current = null;
+    const rail = event.currentTarget;
+    delete rail.dataset.dragging;
+    rail.style.removeProperty("--pull");
+    rail.style.removeProperty("--tilt");
+  }
+  return {
+    onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+      if (!event.isPrimary || event.button !== 0) return;
+      moved.current = false;
+      const rail = event.currentTarget;
+      const card = (event.target as Element).closest("a");
+      const limit = rail.scrollWidth - rail.clientWidth;
+      if (!card || !limit) return;
+      // Capture on the link so taps and clicks still activate it.
+      card.setPointerCapture(event.pointerId);
+      drag.current = {
+        pointer: event.pointerId,
+        x: event.clientX,
+        left: rail.scrollLeft,
+        limit,
+        card,
+      };
+    },
+    onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
+      const start = drag.current;
+      if (!start || start.pointer !== event.pointerId) return;
+      const dx = event.clientX - start.x;
+      if (!moved.current && Math.abs(dx) < 6) return;
+      const rail = event.currentTarget;
+      if (!moved.current) {
+        // The rail remains mounted when virtualization drops the first card.
+        rail.setPointerCapture(event.pointerId);
+        moved.current = true;
+        rail.dataset.dragging = "";
+        start.card.dataset.tilt = "";
+      }
+      const target = start.left - dx;
+      const bounded = Math.max(0, Math.min(start.limit, target));
+      rail.scrollLeft = bounded;
+      rail.style.setProperty(
+        "--pull",
+        38 * Math.tanh((bounded - target) / 100) + "px",
+      );
+      rail.style.setProperty("--tilt", 3 * Math.tanh(dx / 80) + "deg");
+    },
+    onPointerUp: release,
+    onPointerCancel: release,
+    onLostPointerCapture(event: React.PointerEvent<HTMLDivElement>) {
+      if (event.target === event.currentTarget) release(event);
+    },
+    onClickCapture(event: React.MouseEvent<HTMLDivElement>) {
+      if (moved.current && event.detail) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+  };
+}
+
 // Keep one selected recording in the URL. Deliberately drop playheads, tracks
 // and other recording-local IDs when changing source.
 export function RecordingShelf({
@@ -88,6 +160,7 @@ export function RecordingShelf({
   const { pathname, search } = useLocation();
   const permissions = useContext(RecordingAccess);
   const rail = useRef<HTMLDivElement>(null);
+  const drag = useShelfDrag();
   const strip = useRef<HTMLDivElement>(null);
   const selectedIndex = items.findIndex((v) => v.id === source);
   const selected = items[selectedIndex];
@@ -165,9 +238,10 @@ export function RecordingShelf({
               <ChevronLeft size={16} />
             </button>
           )}
-          <div className="shelf-cards" ref={rail}>
+          <div className="shelf-cards" ref={rail} {...drag}>
             {all && (
               <Link
+                draggable={false}
                 aria-label="Browse all recordings"
                 aria-current={!source}
                 to={pathname + "?source="}
@@ -185,6 +259,7 @@ export function RecordingShelf({
               {items.slice(range.first, range.end).map((v, i) => (
                 <Link
                   key={v.id}
+                  draggable={false}
                   style={{ left: `calc(var(--step) * ${range.first + i})` }}
                   aria-label={
                     "Open recording " + v.title + " " + recordingDetails(v)

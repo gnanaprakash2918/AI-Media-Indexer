@@ -24,12 +24,12 @@
   scrollbar-width: thin;
   overflow-anchor: none;
   padding: 3px;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior-inline: contain;
 }
 .shelf-cards a {
   flex: none;
-  transition:
-    background-color 120ms,
-    border-color 120ms;
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 12px;
@@ -37,6 +37,27 @@
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
+}
+.shelf-cards[data-dragging],
+.shelf-cards[data-dragging] a {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shelf-cards a {
+    transition:
+      background-color 120ms,
+      border-color 120ms,
+      transform 210ms var(--ease-out),
+      translate 330ms cubic-bezier(0.25, 1.5, 0.5, 1);
+  }
+  .shelf-cards[data-dragging] a {
+    transition: none;
+    translate: var(--pull) 0;
+  }
+  .shelf-cards [data-tilt] {
+    transform: rotate(var(--tilt)) scale(0.96);
+    border-color: var(--accent);
+  }
 }
 .shelf-window {
   --card-width: clamp(186px, 24vw, 245px);

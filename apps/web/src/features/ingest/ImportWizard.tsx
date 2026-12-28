@@ -118,6 +118,7 @@ export function ImportWizard({
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [active, setActive] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [video, setVideo] = useState("");
   const previewId =
     video &&
@@ -275,6 +276,7 @@ export function ImportWizard({
   }
   async function cancel() {
     const id = readTransfer(key + "media");
+    setCancelling(true);
     setActive(true);
     try {
       if (id) {
@@ -295,6 +297,7 @@ export function ImportWizard({
           : "Unable to cancel. Check the API and retry.",
       );
     } finally {
+      setCancelling(false);
       setActive(false);
     }
   }
@@ -336,6 +339,7 @@ export function ImportWizard({
     }
   }
   const size = (media?.size ?? 0) + (subtitle?.size ?? 0);
+  const uploading = active && !cancelling && !video && !linkMode && size > 0;
   const locked = !!video || active;
   const reopened = video && pending.find((row) => row.id === video);
   function transcriptPlan() {
@@ -849,6 +853,7 @@ export function ImportWizard({
           {!linkMode && size > 0 && (
             <>
               <progress
+                className={uploading ? "in-button" : undefined}
                 aria-label="Uploaded bytes"
                 value={progress}
                 max={size}
@@ -879,18 +884,36 @@ export function ImportWizard({
             )}
             {!video && !linkMode && (
               <>
-                <button disabled={active} className="primary" onClick={start}>
-                  {active
-                    ? "Uploading…"
-                    : hasTransfer(key)
-                      ? media
-                        ? "Resume upload"
-                        : "Reselect recording"
-                      : media
-                        ? "Start upload"
-                        : "Choose recording"}
+                <button
+                  disabled={active}
+                  className="primary transfer-button"
+                  aria-busy={uploading}
+                  onClick={start}
+                >
+                  {uploading && (
+                    <span
+                      aria-hidden
+                      className="transfer-fill"
+                      style={{ transform: `scaleX(${progress / size})` }}
+                    />
+                  )}
+                  {cancelling
+                    ? "Cancelling…"
+                    : uploading
+                      ? progress === size
+                        ? "Checking recording…"
+                        : "Uploading " +
+                          Math.floor((100 * progress) / size) +
+                          "%"
+                      : hasTransfer(key)
+                        ? media
+                          ? "Resume upload"
+                          : "Reselect recording"
+                        : media
+                          ? "Start upload"
+                          : "Choose recording"}
                 </button>
-                {active ? (
+                {uploading ? (
                   <button
                     onClick={() => {
                       paused.current = true;
@@ -899,6 +922,7 @@ export function ImportWizard({
                     Pause
                   </button>
                 ) : (
+                  !active &&
                   hasTransfer(key) && (
                     <button onClick={cancel}>Cancel transfer</button>
                   )

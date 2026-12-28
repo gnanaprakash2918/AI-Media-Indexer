@@ -73,6 +73,62 @@
   }
 }
 
+.catalog-skeleton {
+  display: grid;
+  margin: 0;
+  animation: skeleton-light 1.4s ease-in-out 3;
+}
+.catalog-skeleton .recording {
+  width: 100%;
+}
+.catalog-skeleton .preview,
+.catalog-skeleton .info::before,
+.catalog-skeleton .info::after,
+.catalog-skeleton .timecode {
+  background: var(--raised);
+  border-radius: 6px;
+}
+.catalog-skeleton .info::before,
+.catalog-skeleton .info::after {
+  content: "";
+  display: block;
+  height: 12px;
+  width: min(72%, 17rem);
+}
+.catalog-skeleton .info::after {
+  height: 9px;
+  margin-top: 10px;
+  width: min(46%, 11rem);
+}
+.catalog-skeleton .timecode {
+  height: 12px;
+  width: 58px;
+}
+@keyframes skeleton-light {
+  50% {
+    opacity: 0.6;
+  }
+}
+/* Keep sort, evidence and layout controls anchored while the field opens. */
+@media (min-width: 761px) {
+  .catalog-controls .filter {
+    margin-inline-start: auto;
+    max-width: 310px;
+    transition: max-width 240ms var(--ease-out);
+  }
+  .catalog-controls .filter:has(input:placeholder-shown):not(:focus-within) {
+    max-width: 184px;
+  }
+}
+.catalog-controls .filter svg {
+  transition:
+    transform 260ms var(--ease-out),
+    color 160ms;
+}
+.catalog-controls .filter:focus-within svg {
+  color: var(--accent);
+  transform: rotate(-16deg);
+}
 /* One entrance for the entire view, independent of the number of recordings. */
 .recordings.rows {
   animation: var(--surface-in);

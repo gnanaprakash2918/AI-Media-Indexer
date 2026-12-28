@@ -12,9 +12,43 @@
   color: var(--ink);
 }
 .delete-confirm button.danger {
+  position: relative;
+  margin-inline-start: auto;
+  isolation: isolate;
+  min-width: min(172px, 100%);
+  min-height: 44px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-touch-callout: none;
   background: #ad273e;
   border-color: transparent;
   color: white;
+}
+.delete-confirm .danger::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #7c1128;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.delete-confirm .danger[data-hold="holding"]::before {
+  transition: transform var(--hold-time) linear;
+  transform: scaleX(1);
+}
+.delete-confirm .danger[data-hold="ready"]::before {
+  transform: scaleX(1);
+}
+.delete-confirm .delete-alternative {
+  margin: 4px 0 0 auto;
+  padding: 6px;
+  min-height: 44px;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .recording-actions .delete-recording:enabled:hover {
   color: var(--danger);

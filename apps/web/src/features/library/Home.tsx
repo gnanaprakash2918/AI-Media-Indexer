@@ -30,6 +30,34 @@ import { Icon } from "../../app/Icon";
 
 type Video = components["schemas"]["CatalogVideo"];
 
+function LoadingRecordings({ list }: { list: boolean }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShow(true), 180);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" aria-label="Loading recordings">
+      {show && (
+        <div
+          className={"catalog-skeleton " + (list ? "rows" : "cards")}
+          aria-hidden="true"
+        >
+          {[0, 1, 2, 3].map((i) => (
+            <div className="recording-slot" key={i}>
+              <div className="recording">
+                <div className="preview" />
+                <div className="info" />
+                <div className="timecode" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const pageSize = 36;
 const byName = new Intl.Collator(undefined, {
   numeric: true,
@@ -330,7 +358,7 @@ export function Recordings({
           <button onClick={() => setAttempt((a) => a + 1)}>Retry</button>
         </p>
       ) : !ordered ? (
-        <p role="status">Loading recordings…</p>
+        <LoadingRecordings list={list} />
       ) : ordered.length === 0 ? (
         <div className="empty-library">
           {filtering ? <Icon icon={ScanSearchIcon} size={36} /> : <MediaFan />}

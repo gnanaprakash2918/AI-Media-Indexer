@@ -730,7 +730,7 @@
             "tests/test_p24_library.py"
           ],
           "exit": 0,
-          "seconds": 13.656
+          "seconds": 14.125
         },
         {
           "command": [
@@ -743,15 +743,16 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 62.25
+          "seconds": 87.078
         }
       ],
       "blocked_by": [
         "Full intake wizard, interval consent, large-library and long-queue qualification, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted hosted download starts over.",
         "All catalog views still return every authorized recording. Server paging, backend filter parity and large-library latency remain open.",
-        "Large real poster decoding, assistive technology and remote catalog latency are still unverified."
+        "Large real poster decoding, assistive technology and remote catalog latency are still unverified.",
+        "Graph response time on a populated library and physical touch and screen reader behavior remain unqualified."
       ],
-      "revision_or_diff_id": "876f88978f205c7adadcafe1d1ec2f84bfac3b8ece701a5374131ccdbce494dd",
+      "revision_or_diff_id": "67e32a47e9fd040ddce41447d9f1bff4fe5b7d91eded3d4ea472481f229f2a40",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {

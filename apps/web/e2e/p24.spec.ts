@@ -3,6 +3,135 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("the catalog hands off to real rows and unrolls the filename filter", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const items = [
+    { id: crypto.randomUUID(), title: "Sunrise.wav", duration_ms: 4000 },
+  ];
+  await page.route("**/videos", async (route) => {
+    await wait;
+    await route.fulfill({ json: { items } });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  const placeholders = page.locator(".catalog-skeleton");
+  await expect(placeholders).toBeVisible();
+  await expect(placeholders).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator(".recording-entry")).toHaveCount(0);
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await expect(page.locator(".catalog-skeleton.cards")).toBeVisible();
+  release();
+  await expect(page.getByRole("link", { name: /Sunrise.wav/ })).toBeVisible();
+  await expect(placeholders).toHaveCount(0);
+  const field = page.getByLabel("Filter recordings");
+  const width = async () => (await field.boundingBox())!.width;
+  const closed = await width();
+  await field.focus();
+  await expect.poll(width).toBeGreaterThan(closed + 10);
+  await field.fill("sun");
+  await field.press("Tab");
+  await expect.poll(width).toBeGreaterThan(closed + 10);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await field.clear();
+  await field.press("Tab");
+  await expect.poll(width).toBe(closed);
+});
+
+test("holding to delete can be abandoned and commits only once on release", async ({
+  page,
+}) => {
+  const item = { id: crypto.randomUUID(), title: "Sample.mp4" };
+  let deletes = 0;
+  await page.route("**/videos", (r) =>
+    r.fulfill({ json: { items: deletes ? [] : [item] } }),
+  );
+  await page.route("**/videos/" + item.id, (r) => {
+    expect(r.request().method()).toBe("DELETE");
+    deletes++;
+    return r.fulfill({ status: 204 });
+  });
+  await enter(page);
+  const open = page.getByRole("button", { name: "Delete Sample.mp4" });
+  await open.click();
+  const hold = page.getByRole("button", { name: "Hold to delete" });
+  const ready = page.getByRole("button", { name: "Release to delete" });
+  await hold.click();
+  await expect(hold).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await expect(hold).toHaveText("Hold to delete");
+  await hold.hover();
+  await page.mouse.down();
+  await expect(ready).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(open).toBeFocused();
+  expect(deletes).toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open.click();
+  await hold.hover();
+  await page.mouse.down();
+  await expect(ready).toBeVisible();
+  expect(deletes).toBe(0);
+  await page.mouse.up();
+  await expect(page.getByText("No recordings yet")).toBeVisible();
+  expect(deletes).toBe(1);
+});
+
+test("the upload button fills only for acknowledged bytes", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.goto("/ingest");
+  const id = crypto.randomUUID();
+  await page.route("**/uploads", (r) =>
+    r.fulfill({
+      json: {
+        id,
+        language: "und",
+        received_parts: {},
+        size_bytes: "8",
+        part_bytes: 4,
+        state: "open",
+      },
+    }),
+  );
+  await page.route("**/uploads/*/parts/0", (r) => r.fulfill({ json: {} }));
+  let resume!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("**/uploads/*/parts/1", async (r) => {
+    await wait;
+    await r.fulfill({ json: {} });
+  });
+  await page.route("**/uploads/*/complete", (r) =>
+    r.fulfill({ json: { video_id: crypto.randomUUID() } }),
+  );
+  await page.getByLabel("Media file", { exact: true }).setInputFiles({
+    name: "upload.mp4",
+    mimeType: "video/mp4",
+    buffer: Buffer.alloc(8),
+  });
+  await page.getByRole("button", { name: "Start upload" }).click();
+  const uploading = page.getByRole("button", { name: /Uploading/ });
+  await expect(uploading).toContainText("50%");
+  await expect(uploading).toBeDisabled();
+  await expect(
+    page.getByRole("progressbar", { name: "Uploaded bytes" }),
+  ).toHaveJSProperty("value", 4);
+  resume();
+  await expect(
+    page.getByRole("button", { name: "Approve and index" }),
+  ).toBeVisible();
+});
+
 test("replaying the dashboard scene keeps filters, counts and recording requests intact", async ({
   page,
 }) => {
@@ -316,6 +445,9 @@ test("blocked browser preferences keep the library and settings usable", async (
   await grid.click();
   await expect(grid).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Delete Sample.mp4" }).click();
+  await page
+    .getByRole("button", { name: "Delete without holding" })
+    .press("Enter");
   await page.getByRole("button", { name: "Delete recording" }).click();
   await expect(page.getByText("No recordings yet")).toBeVisible();
   await expect(page.getByRole("button", { name: /Can resume/ })).toHaveCount(0);
@@ -381,6 +513,29 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
     rail.getByRole("link", { name: /Open recording Interview 0\.mp4/ }),
   ).toHaveAccessibleName(/00:00:30/);
   expect(await previews.count()).toBeLessThan(20);
+  const card = rail.getByRole("link", {
+    name: /Open recording Interview 0\.mp4/,
+  });
+  await card.hover();
+  const start = (await card.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width + 70, start.y + 30, { steps: 5 });
+  await expect(card).not.toHaveCSS("transform", "none");
+  await expect(card).not.toHaveCSS("translate", "none");
+  await page.mouse.up();
+  await expect(card).toHaveCSS("transform", "none");
+  await expect(card).toHaveCSS("translate", "none");
+  await expect(choose).toHaveValue("");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await card.hover();
+  await page.mouse.down();
+  await page.mouse.move(start.x - 20, start.y + 30, { steps: 5 });
+  await expect
+    .poll(() => rail.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(40);
+  await expect(card).toHaveCSS("transform", "none");
+  await page.mouse.up();
+  await expect(choose).toHaveValue("");
   await choose.selectOption(items[999].id);
   await expect(selected).toContainText(items[999].title);
   await expect(selected).toBeInViewport();
@@ -753,6 +908,7 @@ test("recover and delete an owner recording, including evidence and media", asyn
   expect((await page.request.get(asset)).ok()).toBeTruthy();
   await page.getByRole("button", { name: "Grid view" }).click();
   await remove.click();
+  await page.getByRole("button", { name: "Delete without holding" }).click();
   // Range reads may finish before deletion or lose authorization afterwards.
   // Capture every response, including requests that outlive the mounted video.
   const [responses] = await Promise.all([
