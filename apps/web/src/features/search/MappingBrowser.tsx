@@ -389,10 +389,15 @@ function Clusters({
 }) {
   const [expanded, toggle] = useState<string[]>([]);
   const { api, video, base, edit, open } = props;
+  // Reserve one preview per group before spending the rest of the page's
+  // 24-sample budget on the extra portraits.
+  const leads = rows.map((group) => group[0]);
   const samples = useSamples(
     api,
     base,
-    rows.map((g) => g[0]),
+    kind === "face"
+      ? leads.concat(rows.flatMap((group) => group.slice(1, 3))).slice(0, 24)
+      : leads,
   );
   return (
     <div className="map-clusters">
@@ -416,14 +421,26 @@ function Clusters({
                   )
                 }
               >
-                <span className="map-avatar">
+                <span
+                  className={
+                    kind === "face" && group.length > 1
+                      ? "map-avatar fan"
+                      : "map-avatar"
+                  }
+                  aria-hidden="true"
+                >
                   {kind === "face" ? (
-                    <Face
-                      api={api}
-                      video={video}
-                      track={first}
-                      sample={sample}
-                    />
+                    group
+                      .slice(0, 3)
+                      .map((track) => (
+                        <Face
+                          key={track.id}
+                          api={api}
+                          video={video}
+                          track={track}
+                          sample={samples[track.id]}
+                        />
+                      ))
                   ) : (
                     <AudioLines size={24} />
                   )}

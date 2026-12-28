@@ -26,6 +26,7 @@ The file picker shows the kinds of media you can import. The three icons spread 
 | Open navigation on a small screen | The drawer expands from the menu button in 220 ms. Escape returns focus to the button. | [Header](../apps/web/src/app/Frame.tsx) and [drawer](../apps/web/src/app/workspace.css) |
 | Press a switch | The thumb flattens on press and slides into the selected position on release. Captions, overlays and the reranker keep their keyboard controls. | [Shared controls](../apps/web/src/styles/base.css) |
 | Choose a recording | Audio, video and subtitle icons spread over 260 ms. The checkmark settles in 300 ms. | [File picker](../apps/web/src/features/library/library-motion.css) |
+| Inspect a face group | Up to three portraits spread apart on hover, keyboard focus or expansion. Missing samples show the standard face icon. | [Face groups](../apps/web/src/features/search/MappingBrowser.tsx) |
 | Library loads | Three illustrations start at 0, 140 and 320 ms. The last finishes at 1,180 ms. | [Library motion](../apps/web/src/features/library/library-motion.css) |
 | Switch list or grid | The collection enters as one surface over 160 ms. The view indicator slides for 180 ms. | [Library layout](../apps/web/src/features/library/library.css) |
 | Load or filter recordings | Placeholders follow the chosen layout after 180 ms. On wide screens the filename filter expands on focus and stays open while it has a value. | [Recordings](../apps/web/src/features/library/Home.tsx) and [library motion](../apps/web/src/features/library/library-motion.css) |

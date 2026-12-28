@@ -66,6 +66,7 @@
   overflow-x: auto;
 }
 .map-tabs button {
+  flex: none;
   border-radius: 0;
   min-height: 48px;
   border: 0;
@@ -295,6 +296,46 @@
   height: 100%;
   width: 100%;
   margin: 0;
+}
+.map-avatar.fan {
+  width: 70px;
+  background: none;
+}
+.map-avatar.fan .map-face {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--panel);
+  box-shadow: 0 0 0 1px var(--outline);
+  transition:
+    translate 220ms var(--ease-out),
+    rotate 220ms var(--ease-out);
+}
+.map-avatar.fan .map-face:nth-last-of-type(2) {
+  translate: -8px;
+}
+.map-avatar.fan .map-face:first-child {
+  z-index: 1;
+}
+.map-avatar.fan .map-face:last-of-type {
+  translate: 8px;
+  background: var(--soft);
+  color: var(--accent);
+}
+.map-expand:is(:hover, :focus-visible, [aria-expanded="true"])
+  .map-avatar.fan
+  .map-face:nth-last-of-type(2) {
+  translate: -16px -3px;
+  rotate: -9deg;
+}
+.map-expand:is(:hover, :focus-visible, [aria-expanded="true"])
+  .map-avatar.fan
+  .map-face:last-of-type {
+  translate: 16px -3px;
+  rotate: 9deg;
+}
+.map-avatar.fan b {
+  z-index: 2;
 }
 .map-avatar b {
   position: absolute;

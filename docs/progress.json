@@ -516,7 +516,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 7.609
+          "seconds": 9.328
         },
         {
           "command": [
@@ -529,7 +529,7 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 102.938
+          "seconds": 46.765
         }
       ],
       "blocked_by": [
@@ -538,7 +538,7 @@
         "Older persisted fragments can still have rounded boundaries. Independent detector accuracy, boundary timing, identity switches, crash replay and live authorization tests remain open.",
         "Extra detector work, track fragmentation, face recall on labeled people and real action accuracy need measurement. Only new face jobs with an existing compatible frame index get the additional observations. No prior tracks or reviews were changed."
       ],
-      "revision_or_diff_id": "1bc373ad1e946291fbd2c64db6bc2adddfe68f4ad68cd164956871323e20adc3",
+      "revision_or_diff_id": "d7b74f68741c43dcb989be6d3411f1931785f1ecc812683874240ec2ec740254",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
