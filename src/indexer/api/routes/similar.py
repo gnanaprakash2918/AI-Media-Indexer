@@ -530,8 +530,18 @@ async def multimodal(
         names = [body.query.strip().lower()]
         if subject and subject.label.lower() not in names:
             names.append(subject.label.lower())
+        # The planner already bound an exact reviewed label in this scope.
+        # An unrelated track with that label must not add a search stage,
+        # a channel badge, or a truncation warning to a single-role query.
+        roles = (
+            subject.required
+            if subject and subject.required and isinstance(capture, Nearby) and capture.planned
+            else people.ROLES
+        )
         for kind in ("sound", "object", "mask", "face", "voice"):
             if single and kind != single:
+                continue
+            if kind in people.ROLES and kind not in roles:
                 continue
             report(kind)
             if kind == "sound":
