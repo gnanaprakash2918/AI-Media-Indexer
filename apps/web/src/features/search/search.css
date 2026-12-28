@@ -197,6 +197,50 @@
 .filters option {
   background: var(--panel);
 }
+.filters .save-search {
+  flex-wrap: nowrap;
+  min-width: min(100%, 148px);
+  gap: 7px;
+}
+@media (max-width: 350px) {
+  .filters .save-search {
+    padding-inline: 3px;
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+.save-heart {
+  color: var(--muted);
+  transition: color 250ms;
+}
+.save-search[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--rose) 10%, var(--panel));
+  border-color: color-mix(in srgb, var(--rose) 60%, var(--line));
+  color: var(--ink);
+}
+.save-search[aria-pressed="true"] .save-heart,
+.save-search:enabled:hover .save-heart {
+  color: var(--rose);
+}
+.heart-wave {
+  transform: translate(-24px, 24px);
+  transition: transform 340ms var(--ease-out);
+}
+.save-search[aria-pressed="true"] .heart-wave {
+  transform: none;
+  transition-duration: 520ms;
+}
+.save-search[aria-pressed="true"] .save-heart {
+  animation: heart-settle 400ms var(--ease-out);
+}
+@keyframes heart-settle {
+  24% {
+    transform: scale(0.84);
+  }
+  62% {
+    transform: scale(1.16);
+  }
+}
 .rerank-option {
   display: inline-flex;
   align-items: center;
@@ -501,6 +545,7 @@
   }
 }
 .search-modes {
+  position: relative;
   container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
@@ -536,9 +581,13 @@
   content: "";
   position: absolute;
   inset: auto 0 0;
-  height: 2px;
+  z-index: 1;
+  height: 3px;
+  border-radius: 3px;
   background: var(--accent);
-  animation: mode-underline 180ms var(--ease-out);
+  pointer-events: none;
+  transform-origin: left center;
+  animation: mode-glide 270ms var(--ease-out);
 }
 .search-modes button[aria-pressed="true"] svg {
   animation: mode-select 360ms var(--ease-out);
@@ -551,9 +600,9 @@
     transform: translateY(-2px) scale(1.12);
   }
 }
-@keyframes mode-underline {
+@keyframes mode-glide {
   from {
-    transform: scaleX(0.15);
+    transform: var(--glide-from, none);
   }
 }
 .search-modes button:enabled:hover,
@@ -656,7 +705,8 @@
     border-color: var(--accent);
   }
   .search-modes button[aria-pressed="true"]::after {
-    content: none;
+    inset-inline: 5px;
+    bottom: -1px;
   }
   .composer:not(.sequence) {
     padding: 12px;

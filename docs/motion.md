@@ -30,6 +30,8 @@ The file picker shows the kinds of media you can import. The three icons spread 
 | Delete a recording | After reviewing the warning, hold for 900 ms and release on the button to delete. Move away or release early to cancel. **Delete without holding** offers a separate confirmation. | [Delete dialog](../apps/web/src/features/library/DeleteRecording.tsx) |
 | Choose a source and upload | The highlight glides between Files and Video link. During a file transfer the upload button fills from confirmed bytes. Checking the file and approving it are separate steps. | [Import wizard](../apps/web/src/features/ingest/ImportWizard.tsx) |
 | Choose a search type | The selected icon settles over 360 ms and matches the symbol in the waveform. The wave bars rise in sequence over 703 ms. | [Signal](../apps/web/src/features/search/signal.css) and [search controls](../apps/web/src/features/search/search.css) |
+| Switch search types | The underline glides from the previous button to the selected one, including across rows on a phone. | [Search page](../apps/web/src/features/search/SearchPage.tsx) |
+| Save a search | The heart fills when the service confirms a save. It reflects the query, recording, search type, language, mode and reranker setting. Press it again to remove that saved search. | [Search controls](../apps/web/src/features/search/search.css) |
 | Focus the query field | A single highlight moves across the top border in 820 ms. The focus ring remains until focus moves away. | [Search controls](../apps/web/src/features/search/search.css) |
 | Enable reduced motion | CSS animations and transitions stop. Numbers, icons, focus rings, selected controls and progress text remain available. | [Shared tokens](../apps/web/src/styles/tokens.css) |
 

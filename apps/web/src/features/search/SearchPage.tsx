@@ -35,6 +35,7 @@ import { VoiceSearch } from "./VoiceSearch";
 import {
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -46,7 +47,6 @@ import SubtitleIcon from "@hugeicons/core-free-icons/SubtitleIcon";
 import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import PlayCircleIcon from "@hugeicons/core-free-icons/PlayCircleIcon";
 import ArrowRight02Icon from "@hugeicons/core-free-icons/ArrowRight02Icon";
-import Bookmark02Icon from "@hugeicons/core-free-icons/Bookmark02Icon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import { Icon } from "../../app/Icon";
 import {
@@ -80,6 +80,76 @@ export interface SearchState extends Scope {
 }
 interface Saved extends Scope {
   id: string;
+}
+function sameDefinition(saved: Saved, draft: Scope) {
+  return (
+    saved.query === draft.query &&
+    saved.mode === draft.mode &&
+    saved.language === draft.language &&
+    (saved.video_id ?? null) === draft.video_id &&
+    !!saved.transcript_only === draft.transcript_only &&
+    (saved.rerank ?? true) === draft.rerank
+  );
+}
+
+const heartShape =
+  "M12 21C9 18.6 2 14.2 2 8.5a5.5 5.5 0 0 1 10-3.1 5.5 5.5 0 0 1 10 3.1C22 14.2 15 18.6 12 21Z";
+
+function SaveHeart() {
+  const clip = useId();
+  return (
+    <svg
+      className="save-heart"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <defs>
+        <clipPath id={clip}>
+          <path d={heartShape} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        <path
+          className="heart-wave"
+          fill="currentColor"
+          d="M0 0q6-4 12 0t12 0t12 0t12 0v26H0Z"
+        />
+      </g>
+      <path
+        d={heartShape}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function useModeGlide(tab: SearchType) {
+  const group = useRef<HTMLDivElement>(null);
+  const previous = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    const to = group.current?.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="true"]',
+    );
+    if (!to) return;
+    previous.current = to;
+    if (!from || from === to || !to.offsetWidth) return;
+    // Measure both in the current layout. The shelf can move the entire group
+    // on a mode change, and on phones the buttons wrap to multiple rows.
+    const x = from.offsetLeft - to.offsetLeft;
+    const y =
+      from.offsetTop + from.offsetHeight - to.offsetTop - to.offsetHeight;
+    to.style.setProperty(
+      "--glide-from",
+      `translate(${x}px,${y}px) scaleX(${from.offsetWidth / to.offsetWidth})`,
+    );
+  }, [tab]);
+  return group;
 }
 type Result = Pick<
   components["schemas"]["SearchResult"],
@@ -192,6 +262,7 @@ export function SearchPage({
   // Fast restores All media without widening an explicit Transcript search.
   const fromAllMedia = selectedTab === "All media" && mode === "exhaustive";
   const tab = fromAllMedia ? "Transcript" : selectedTab;
+  const modeGroup = useModeGlide(tab);
   const combined = tab === "Scene + speech",
     onlyText = tab === "Transcript",
     visual = tab === "Video frames" || tab === "Video clips";
@@ -200,6 +271,7 @@ export function SearchPage({
   const [saved = [], setSaved] = useSearchResult<Saved[]>("saved");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [loadingSaved, setLoadingSaved] = useState(true);
   const [query, setQuery] = useViewState(
     "SearchPage.query",
     pair?.[2] ?? submittedSearch?.query ?? "",
@@ -230,6 +302,7 @@ export function SearchPage({
     rerank,
   };
 
+  const matchingSave = saved.find((item) => sameDefinition(item, currentScope));
   const [finished, setResponse] = useSearchResult<Result>(
     "matches",
     JSON.stringify(submittedSearch),
@@ -314,9 +387,14 @@ export function SearchPage({
         if (!controller.signal.aborted) setIndex(undefined);
       });
     api<{ items: Saved[] }>("/saved-searches", { signal: controller.signal })
-      .then((data) => setSaved(data.items))
+      .then((data) => {
+        if (!controller.signal.aborted) setSaved(data.items);
+      })
       .catch(() => {
         if (!controller.signal.aborted) setNotice("Saved searches unavailable");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingSaved(false);
       });
     // Only an explicit Find clips action starts a query on navigation.
     // A missing or invalidated snapshot leaves the fields ready for submission.
@@ -329,6 +407,7 @@ export function SearchPage({
   }, []);
   async function changeSaved(remove?: string) {
     setSaving(true);
+    setNotice(remove ? "Removing search…" : "Saving search…");
     try {
       if (remove) {
         await api("/saved-searches/" + remove, { method: "DELETE" });
@@ -836,7 +915,12 @@ export function SearchPage({
         )}
       </div>
       {specialist && shelf}
-      <div className="search-modes" role="group" aria-label="Search type">
+      <div
+        ref={modeGroup}
+        className="search-modes"
+        role="group"
+        aria-label="Search type"
+      >
         {searchTypes.map((t) => (
           <button
             key={t}
@@ -1035,13 +1119,20 @@ export function SearchPage({
                               : "All terms"}
               </small>
               <button
-                className="end"
+                className="end save-search"
                 type="button"
-                disabled={saving || incomplete}
-                onClick={() => changeSaved()}
+                disabled={loadingSaved || saving || incomplete}
+                aria-pressed={!!matchingSave}
+                aria-busy={saving}
+                title={
+                  matchingSave
+                    ? "Remove this saved search"
+                    : "Save this search and its filters"
+                }
+                onClick={() => changeSaved(matchingSave?.id)}
               >
-                <Icon icon={Bookmark02Icon} size={16} />
-                {saving ? "Saving…" : "Save search"}
+                <SaveHeart />
+                {matchingSave ? "Unsave search" : "Save search"}
               </button>
             </div>
             {(tab === "All media" || combined) && (
@@ -1111,7 +1202,7 @@ export function SearchPage({
                     {item.transcript_only && " · Transcript"}
                   </small>
                   <button
-                    disabled={saving}
+                    disabled={loadingSaved || saving}
                     aria-label={"Delete saved search " + item.query}
                     onClick={() => changeSaved(item.id)}
                   >

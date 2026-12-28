@@ -2,6 +2,70 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { enter } from "./studio";
 
+test("saved search hearts reflect the confirmed query, options and removal", async ({
+  page,
+}) => {
+  let saved = false;
+  let fail = true;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const id = crypto.randomUUID();
+  await page.route("**/saved-searches", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { items: [] } });
+    if (fail) {
+      fail = false;
+      return route.fulfill({ status: 503 });
+    }
+    await wait;
+    saved = true;
+    return route.fulfill({ json: { ...route.request().postDataJSON(), id } });
+  });
+  await page.route("**/saved-searches/" + id, (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    saved = false;
+    return route.fulfill({ status: 204 });
+  });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await field.fill("field recording");
+  const heart = page.getByRole("button", { name: /^(Save|Unsave) search$/ });
+  const fill = heart.locator(".heart-wave");
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await heart.press("Enter");
+  await expect(page.getByText(/Could not update saved searches/)).toBeVisible();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await heart.click();
+  await expect(heart).toBeDisabled();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await field.fill("new draft");
+  release();
+  await expect(page.getByText("Search saved")).toBeVisible();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await field.fill("field recording");
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect(fill).toHaveCSS("transform", "none");
+  expect(saved).toBe(true);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await expect(heart).toHaveCSS("height", "44px");
+  const rerank = page.getByRole("switch", { name: "Reranker" });
+  await rerank.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await expect(heart).toHaveCSS("height", "44px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await rerank.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect(fill).toHaveCSS("transition-duration", "0s");
+  await heart.press("Space");
+  await expect(page.getByText("Search removed")).toBeVisible();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await expect(fill).not.toHaveCSS("transform", "none");
+  expect(saved).toBe(false);
+});
+
 test("the search illustration follows the selected type and stops for reduced motion", async ({
   page,
 }) => {
@@ -28,6 +92,11 @@ test("the search illustration follows the selected type and stops for reduced mo
   await expect(transcriptIcon).toHaveAttribute("aria-hidden", "true");
   await expect(transcriptIcon).toHaveCSS("animation-name", "none");
   await type("Transcript").press("Enter");
+  const underline = () =>
+    type("Transcript").evaluate(
+      (el) => getComputedStyle(el, "::after").animationName,
+    );
+  await expect.poll(underline).toBe("mode-glide");
   await expect(type("Transcript")).toBeFocused();
   await expect(transcriptIcon).toHaveCSS("animation-name", "mode-select");
   await expect.poll(() => transcriptIcon.innerHTML()).toBe(await symbol());
@@ -49,6 +118,7 @@ test("the search illustration follows the selected type and stops for reduced mo
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(focusEffect).toBe("none");
+  await expect.poll(underline).toBe("none");
   await expect(transcriptIcon).toHaveCSS("animation-name", "none");
   await expect(signal.locator("line").first()).toHaveCSS(
     "animation-name",
