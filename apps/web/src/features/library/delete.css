@@ -16,6 +16,11 @@
 .delete-confirm strong {
   color: var(--ink);
 }
+.delete-confirm .row button,
+.recording-actions .delete-recording {
+  min-width: 44px;
+  min-height: 44px;
+}
 @media (max-height: 440px) {
   .delete-confirm {
     padding: 10px 12px;

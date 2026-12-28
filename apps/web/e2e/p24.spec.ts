@@ -57,7 +57,15 @@ test("holding to delete can be abandoned and commits only once on release", asyn
   });
   await enter(page);
   const open = page.getByRole("button", { name: "Delete Sample.mp4" });
+  await expect(open).toHaveCSS("min-width", "44px");
   await open.click();
+  await expect(
+    page.getByRole("heading", { name: "Delete recording?" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
   const hold = page.getByRole("button", { name: "Hold to delete" });
   const ready = page.getByRole("button", { name: "Release to delete" });
   await hold.click();
@@ -103,6 +111,8 @@ test("a long recording name keeps confirmation reachable as the viewport shrinks
   await enter(page);
   await page.getByRole("button", { name: /Delete Long recording/ }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
   for (const height of [420, 320]) {
     await page.setViewportSize({ width: 375, height });
     await expect(dialog).toHaveCSS("max-height", height - 32 + "px");
@@ -591,6 +601,27 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
     name: /Open recording Interview 0\.mp4/,
   });
   await expect(card).toHaveCSS("animation-name", "shelf-depth");
+  const earlier = page.getByRole("button", { name: "Earlier recordings" });
+  const later = page.getByRole("button", { name: "Later recordings" });
+  for (const button of [earlier, later]) {
+    const bounds = await button.boundingBox();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  }
+  const bounce = () =>
+    rail.evaluate((el) =>
+      el.getAnimations({ subtree: true }).some((a) => a.id === "shelf-edge"),
+    );
+  await earlier.press("Enter");
+  expect(await bounce()).toBe(true);
+  await expect.poll(bounce).toBe(false);
+  expect(await rail.evaluate((el) => el.scrollLeft)).toBe(0);
+  await later.press("Enter");
+  await expect
+    .poll(() => rail.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(0);
+  await earlier.press("Enter");
+  await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBe(0);
   await expect(rail).toHaveCSS("mask-image", /linear-gradient/);
   await expect(page.locator(".shelf-track .lucide").first()).toHaveCSS(
     "stroke-width",
@@ -608,6 +639,8 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
   await expect(choose).toHaveValue("");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(card).toHaveCSS("animation-name", "none");
+  await earlier.press("Enter");
+  expect(await bounce()).toBe(false);
   await card.hover();
   await page.mouse.down();
   await page.mouse.move(start.x - 20, start.y + 30, { steps: 5 });

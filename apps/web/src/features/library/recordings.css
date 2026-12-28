@@ -13,6 +13,8 @@
   gap: 8px;
 }
 .shelf-track > button {
+  width: 44px;
+  min-height: 44px;
   padding: 6px;
   flex: none;
 }
@@ -161,7 +163,7 @@
   }
   .artifact-links a {
     flex: none;
-    min-height: 40px;
+    min-height: 44px;
   }
   .shelf-track > button {
     display: none;

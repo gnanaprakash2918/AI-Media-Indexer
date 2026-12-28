@@ -73,6 +73,39 @@ type Props = ToolProps & {
   voices?: boolean;
 };
 
+// The strip and the optional "All recordings" link move together. Leave
+// virtualized card positions and the selected recording untouched.
+function cancelRebound(rail: HTMLElement) {
+  for (const item of rail.children) {
+    for (const animation of item.getAnimations()) {
+      if (animation.id === "shelf-edge") animation.cancel();
+    }
+  }
+}
+function pageShelf(rail: HTMLElement | null, direction: -1 | 1) {
+  if (!rail || rail.hasAttribute("data-dragging")) return;
+  cancelRebound(rail);
+  const limit = rail.scrollWidth - rail.clientWidth;
+  if (limit <= 0) return;
+  const space = direction === 1 ? limit - rail.scrollLeft : rail.scrollLeft;
+  if (space > 0.5) {
+    rail.scrollBy({ left: direction * Math.round(rail.clientWidth * 0.8) });
+    return;
+  }
+  if (!matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+  for (const child of rail.children) {
+    child.animate(
+      [
+        { translate: "0px" },
+        { translate: -direction * 18 + "px", offset: 0.28 },
+        { translate: direction * 2 + "px", offset: 0.7 },
+        { translate: "0px" },
+      ],
+      { id: "shelf-edge", duration: 360, easing: "ease-out" },
+    );
+  }
+}
+
 function useShelfDrag() {
   const drag = useRef<{
     pointer: number;
@@ -96,6 +129,7 @@ function useShelfDrag() {
       if (!event.isPrimary || event.button !== 0) return;
       moved.current = false;
       const rail = event.currentTarget;
+      cancelRebound(rail);
       const card = (event.target as Element).closest("a");
       const limit = rail.scrollWidth - rail.clientWidth;
       if (!card || !limit) return;
@@ -229,11 +263,7 @@ export function RecordingShelf({
           {items.length > 2 && (
             <button
               aria-label="Earlier recordings"
-              onClick={() =>
-                rail.current?.scrollBy({
-                  left: -rail.current.clientWidth * 0.8,
-                })
-              }
+              onClick={() => pageShelf(rail.current, -1)}
             >
               <ChevronLeft size={16} />
             </button>
@@ -286,9 +316,7 @@ export function RecordingShelf({
           {items.length > 2 && (
             <button
               aria-label="Later recordings"
-              onClick={() =>
-                rail.current?.scrollBy({ left: rail.current.clientWidth * 0.8 })
-              }
+              onClick={() => pageShelf(rail.current, 1)}
             >
               <ChevronRight size={16} />
             </button>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import { Icon } from "../../app/Icon";
 import { RequestError, type Client } from "../../api/client";
@@ -138,11 +138,17 @@ export function DeleteRecording({
   done: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    if (open) dialog.current?.showModal();
+  useLayoutEffect(() => {
+    const box = dialog.current;
+    if (!open || !box) return;
+    // Start at the warning even when a long filename pushes Cancel below the fold.
+    box.showModal();
+    heading.current?.focus({ preventScroll: true });
+    box.scrollTop = 0;
   }, [open]);
   async function remove() {
     setBusy(true);
@@ -184,7 +190,9 @@ export function DeleteRecording({
             if (busy) e.preventDefault();
           }}
         >
-          <h2>Delete recording?</h2>
+          <h2 ref={heading} tabIndex={-1}>
+            Delete recording?
+          </h2>
           <p>
             <strong>{label}</strong>
             {label === recording.title && " · " + recording.id.slice(0, 8)}
