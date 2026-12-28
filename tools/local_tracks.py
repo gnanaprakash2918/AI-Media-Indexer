@@ -9,6 +9,7 @@ import numpy as np
 from src.indexer.media.video import configure_scan
 from tools.index_progress import report
 from tools.track_models import BASE, SEG, SOUND, WESPEAKER, ready
+from tools.voice_intervals import WESPEAKER_MIN_MS, WESPEAKER_SAMPLE_MS, speech_intervals
 
 
 def audio_window(path, start, end):
@@ -137,11 +138,17 @@ def voices(path, start, end, *, wespeaker=False):
         return np.asarray(extractor.compute(stream))
 
     if wespeaker:
-        # Sherpa can return a single local label across alternating voices.
-        # Check each clean turn against the same-label speaker centroids.
-        bounded = [(a, min(b, a + 30000), speaker) for a, b, speaker in spans if b - a >= 800]
-        return cluster(bounded, encode, minimum=800)
+        return wespeaker_turns(spans, encode)
     return cluster(spans, encode)
+
+
+def wespeaker_turns(spans, encode):
+    # Sherpa can return one local label across alternating voices. Bound
+    # each centroid sample after identifying interruptions on the full turn.
+    def sample(a, b):
+        return encode(a, min(b, a + WESPEAKER_SAMPLE_MS))
+
+    return cluster(spans, sample, minimum=WESPEAKER_MIN_MS)
 
 
 def cluster(spans, encode, *, minimum=1000):
@@ -150,9 +157,8 @@ def cluster(spans, encode, *, minimum=1000):
     sums: list[np.ndarray] = []
     speakers: list[str] = []
     output = []
-    for index, (a, b, local) in enumerate(spans, 1):
+    for index, (a, b, local, overlap) in enumerate(speech_intervals(spans), 1):
         report(b, index)
-        overlap = any(x < b and y > a and label != local for x, y, label in spans)
         vector = encode(a, b) if not overlap and b - a >= minimum else None
         if vector is None or not np.isfinite(vector).all() or np.linalg.norm(vector) < 1e-6:
             # A short or overlapping segment cannot establish a speaker match.

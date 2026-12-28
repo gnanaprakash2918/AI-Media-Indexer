@@ -491,13 +491,14 @@
             "tests/test_p16_turns.py"
           ],
           "exit": 0,
-          "seconds": 4.0
+          "seconds": 4.328
         }
       ],
       "blocked_by": [
-        "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open."
+        "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open.",
+        "The full pyannote 3.1 pipeline, real interruptions and short utterances, independent language and diarization timing tests, correction replay and P03 live gates remain unqualified. Existing records missing portions of turns were not rewritten."
       ],
-      "revision_or_diff_id": "256e77d5e83038982da4a4582a4668130d9b5a1b9bbcc930a10f7a30c3562b3f",
+      "revision_or_diff_id": "ac84497d450c8977e3f83bbb245dc536af2835da29f5ef88a1234497bd7c0315",
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {
@@ -515,7 +516,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 9.625
+          "seconds": 10.156
         },
         {
           "command": [
@@ -528,7 +529,7 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 46.547
+          "seconds": 51.157
         }
       ],
       "blocked_by": [
@@ -536,7 +537,7 @@
         "Name suggestions still need independent multilingual and physical touchscreen usability checks and live permission change qualification.",
         "Older persisted fragments can still have rounded boundaries. Independent detector accuracy, boundary timing, identity switches, crash replay and live authorization tests remain open."
       ],
-      "revision_or_diff_id": "f924238da277f6a276c30a11689d94ba4019917b4ecd587ed138fc8011f335c7",
+      "revision_or_diff_id": "ac84497d450c8977e3f83bbb245dc536af2835da29f5ef88a1234497bd7c0315",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
