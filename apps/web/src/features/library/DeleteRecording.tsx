@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import { Icon } from "../../app/Icon";
 import { RequestError, type Client } from "../../api/client";
@@ -138,6 +138,7 @@ export function DeleteRecording({
   done: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const description = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -185,6 +186,7 @@ export function DeleteRecording({
           ref={dialog}
           className="delete-confirm panel card"
           aria-label="Delete recording"
+          aria-describedby={description}
           onClose={() => setOpen(false)}
           onCancel={(e) => {
             if (busy) e.preventDefault();
@@ -193,15 +195,18 @@ export function DeleteRecording({
           <h2 ref={heading} tabIndex={-1}>
             Delete recording?
           </h2>
-          <p>
-            <strong>{label}</strong>
-            {label === recording.title && " · " + recording.id.slice(0, 8)}
-          </p>
-          <p>
-            This permanently removes the library copy, transcript, corrections
-            and index. Automatic analyses for this recording will stop. The
-            original file or hosted video stays intact.
-          </p>
+          <div id={description}>
+            <p>
+              <strong>{label}</strong>
+              {label === recording.title && " · " + recording.id.slice(0, 8)}
+            </p>
+            <p>
+              <strong className="delete-warning">This cannot be undone.</strong>{" "}
+              Deleting the library copy removes its transcript, corrections and
+              index. Analysis stops. The original file or hosted video stays
+              intact.
+            </p>
+          </div>
           {error && <p role="alert">{error}</p>}
           <DeleteAction
             busy={busy}

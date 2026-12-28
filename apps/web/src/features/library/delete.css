@@ -8,6 +8,7 @@
   margin: auto;
   color: var(--ink);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .delete-confirm::backdrop {
   background: #000a;
@@ -15,6 +16,12 @@
 }
 .delete-confirm strong {
   color: var(--ink);
+}
+.delete-confirm .delete-warning {
+  color: var(--danger);
+}
+.delete-confirm button {
+  white-space: nowrap;
 }
 .delete-confirm .row button,
 .recording-actions .delete-recording {
@@ -41,9 +48,11 @@
   -webkit-touch-callout: none;
   background: linear-gradient(
     110deg in oklch,
-    oklch(49% 0.173 16),
-    oklch(46% 0.166 27)
+    oklch(49% 0.173 21),
+    oklch(46% 0.166 21)
   );
+  box-shadow: 0 4px 12px -4px
+    color-mix(in oklch, var(--danger) 36%, transparent);
   border-color: transparent;
   color: white;
 }

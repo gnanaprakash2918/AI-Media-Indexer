@@ -42,6 +42,57 @@ test("the catalog hands off to real rows and unrolls the filename filter", async
   await expect.poll(width).toBe(closed);
 });
 
+test("dashboard lines up its headings, fades the reel as a group and keeps action labels together", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1320, height: 810 });
+  await page.route("**/videos", (r) =>
+    r.fulfill({
+      json: { items: [{ id: crypto.randomUUID(), title: "Sample.mp4" }] },
+    }),
+  );
+  await enter(page);
+  await page.locator(".rows .recording").first().waitFor();
+  const insets = await page.evaluate(() =>
+    [
+      ".dash-heading h1",
+      ".summary svg",
+      ".library-tools h2",
+      ".rows .recording .preview",
+    ].map(
+      (selector) =>
+        document.querySelector(selector)!.getBoundingClientRect().left,
+    ),
+  );
+  expect(Math.max(...insets) - Math.min(...insets)).toBeLessThanOrEqual(1);
+  await expect(page.locator(".summary svg").first()).toHaveCSS(
+    "animation-name",
+    "reel-appear",
+  );
+  for (const width of [580, 375, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const actions = page.locator(".dash-heading a");
+    await expect(actions).toHaveCount(2);
+    const rects = await actions.evaluateAll((links) =>
+      links.map((a) => ({
+        top: a.getBoundingClientRect().top,
+        space: getComputedStyle(a).whiteSpace,
+        overflow: a.scrollWidth - a.clientWidth,
+      })),
+    );
+    expect(rects[0].top).toBe(rects[1].top);
+    expect(rects.every((r) => r.space === "nowrap" && r.overflow <= 0)).toBe(
+      true,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+
 test("holding to delete can be abandoned and commits only once on release", async ({
   page,
 }) => {
@@ -67,6 +118,10 @@ test("holding to delete can be abandoned and commits only once on release", asyn
     page.getByRole("button", { name: "Cancel", exact: true }),
   ).toBeFocused();
   const hold = page.getByRole("button", { name: "Hold to delete" });
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(
+    /Sample\.mp4.*cannot be undone.*original file or hosted video stays intact/i,
+  );
+  await expect(hold).toHaveCSS("white-space", "nowrap");
   const ready = page.getByRole("button", { name: "Release to delete" });
   await hold.click();
   await expect(hold).toBeVisible();

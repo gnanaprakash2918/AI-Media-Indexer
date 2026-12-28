@@ -24,6 +24,10 @@
 
 /* Start once the totals arrive. Filtering changes text without replaying the sequence. */
 .summary[aria-busy="false"] {
+  /* Composite the stacked sheets before fading them so their edges stay opaque to one another. */
+  & > div:first-child svg {
+    animation: reel-appear 240ms var(--ease-out);
+  }
   & .reel-back,
   & .reel-middle {
     animation: reel-fan 540ms var(--ease-out) backwards;
@@ -52,10 +56,14 @@
   }
 }
 
+@keyframes reel-appear {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes reel-fan {
   from {
     translate: var(--inset, -18px 16px);
-    opacity: 0;
   }
 }
 @keyframes reel-play {
