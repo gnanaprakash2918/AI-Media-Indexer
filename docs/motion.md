@@ -47,7 +47,7 @@ Recording cards use concentric corners. The outer radius includes the thumbnail 
 
 Both themes use the [OKLCH palette](../apps/web/src/styles/tokens.css). Translucent dividers adapt to their surface, while field outlines have a separate contrast target. Inset highlights and shadows distinguish panels from floating controls. The two icon sets share a 1.8 unit stroke on a 24 unit grid. The navigation drawer and sign-in layout follow the visible viewport as browser controls change height.
 
-Decorative SVGs are hidden from assistive technology. The UI never waits for an animation to finish before accepting input. The [review player](architecture.md#playback-and-corrections) uses the presented frame time for evidence overlays.
+Decorative SVGs are hidden from assistive technology. The UI never waits for an animation to finish before accepting input. The [review player](architecture.md#playback-and-corrections) caps video and transcript height at 54% and 70% of the dynamic viewport. It uses the presented frame time for evidence overlays.
 
 ## Preview and verification
 

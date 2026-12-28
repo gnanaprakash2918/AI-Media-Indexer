@@ -877,7 +877,7 @@
             "tests/test_p28_sprites.py"
           ],
           "exit": 0,
-          "seconds": 4.141
+          "seconds": 4.313
         },
         {
           "command": [
@@ -890,14 +890,14 @@
             "p28"
           ],
           "exit": 0,
-          "seconds": 25.937
+          "seconds": 18.406
         }
       ],
       "blocked_by": [
         "Live provider delivery, language tag accuracy, long-recording behavior, display scaling beyond the tested viewports and assistive-technology validation remain open.",
         "Sheet generation latency on real long recordings and remote storage, irregular sources, and physical touch device evaluation remain open."
       ],
-      "revision_or_diff_id": "0d02dbd019110ecb43fc467c2d81611b50b70b5505808dfc78af921607b1be8c",
+      "revision_or_diff_id": "04f67e6a7b10fb4790ac79f8dabc5206b6726260f9f099e6fab53e6c780f9105",
       "receipt": "docs/receipts/P28.md"
     },
     "P29": {

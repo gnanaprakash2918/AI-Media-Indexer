@@ -140,6 +140,32 @@ test("Player & transcript centers the video even with a long indexed frame strip
       ),
     )
     .toBe(true);
+  // A density or theme change must keep the inset stage concentric.
+  const monitor = page.locator(".monitor");
+  await monitor.evaluate((el) => el.style.setProperty("--r-card", "18px"));
+  await expect(monitor.locator(".stage")).toHaveCSS(
+    "border-top-left-radius",
+    "17px",
+  );
+  await monitor.evaluate((el) => el.style.removeProperty("--r-card"));
+  await expect(monitor.locator(".stage")).toHaveCSS(
+    "border-top-left-radius",
+    "11px",
+  );
+  for (const height of [500, 350]) {
+    await page.setViewportSize({ width: 820, height });
+    await expect(video).toHaveCSS(
+      "max-height",
+      Math.round(height * 0.54) + "px",
+    );
+    await expect(page.locator(".player-review .transcript")).toHaveCSS(
+      "max-height",
+      Math.round(height * 0.7) + "px",
+    );
+    await expect(video).toHaveCSS("filter", "none");
+    await expect(video).toHaveCSS("mix-blend-mode", "normal");
+    await expect(page.locator(".caption")).toBeVisible();
+  }
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => window.scrollTo(0, 0));
