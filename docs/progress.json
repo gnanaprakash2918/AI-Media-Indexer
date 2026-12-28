@@ -807,7 +807,7 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 50.656
+          "seconds": 61.765
         }
       ],
       "blocked_by": [
@@ -816,7 +816,7 @@
         "First-render keyboard coverage uses Chromium. Other browser engines and live accessibility qualification remain open.",
         "The heart reflects the 100 most recent definitions returned by the service. Full model runs, physical-device testing and live identity qualification remain open."
       ],
-      "revision_or_diff_id": "e2bc5f9930473d3f7e39a68fa20b5b5d95778b296e4c39478914c255b2776c79",
+      "revision_or_diff_id": "1978cf66c6594e12466f7e8d46669242a3480e371589534af86e58b692d00033",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {

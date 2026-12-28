@@ -570,6 +570,57 @@ test("opening Search never resubmits Accurate, frame, clip or sequence requests"
   expect(queries).toEqual(["accurate", "frames", "clips", "sequence"]);
 });
 
+test("example choices expand in place, reveal secondary queries and return focus", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const examples = page.getByRole("region", { name: "Example searches" });
+  const toggle = examples.getByRole("button", { name: "More examples" });
+  const sample = examples.getByRole("button", {
+    name: "Screen text",
+    exact: true,
+  });
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await expect(examples.getByRole("button")).toHaveCount(7);
+  await expect(sample).toHaveCount(0);
+  const group = await examples.elementHandle();
+  await toggle.press("Enter");
+  const fewer = examples.getByRole("button", { name: "Fewer examples" });
+  await expect(fewer).toBeFocused();
+  await expect(fewer).toHaveAttribute("aria-expanded", "true");
+  await expect(examples.getByRole("button")).toHaveCount(12);
+  await expect(sample).toBeVisible();
+  await expect(examples.locator(".extra-examples").first()).toHaveCSS(
+    "animation-name",
+    "reveal-examples",
+  );
+  await expect(fewer.locator("svg").first()).toHaveCSS("filter", "blur(3px)");
+  expect(await group.evaluate((el) => el.isConnected)).toBe(true);
+  await sample.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(sample).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await toggle.click();
+  await expect(examples.locator(".extra-examples").first()).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  await expect(fewer.locator("svg").first()).toHaveCSS("filter", "none");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await sample.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Screen text");
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+  await expect(examples.getByRole("button")).toHaveCount(3);
+});
+
 test("one progressive search returns a final result on the same request", async ({
   page,
 }) => {
@@ -603,6 +654,10 @@ test("one progressive search returns a final result on the same request", async 
   const activity = page.getByRole("region", { name: "Search activity" });
   await expect(activity.locator(".activity-wave")).toHaveCount(0);
   await expect(activity.locator(".activity-complete")).toBeVisible();
+  await expect(activity.locator(".activity-complete")).toHaveCSS(
+    "animation-name",
+    /confirm-pulse/,
+  );
   await expect(page.locator(".matches").first()).toHaveCSS(
     "animation-name",
     "surface-enter",
@@ -660,6 +715,18 @@ test("activity follows streamed work, respects reduced motion and stops without 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await field.fill("blue lantern");
   await field.evaluate((input) => {
+    input.addEventListener(
+      "keydown",
+      () =>
+        requestAnimationFrame(() => {
+          input.dataset.firstFrame =
+            input
+              .closest("form")!
+              .querySelector(".primary")!
+              .getAttribute("aria-busy") ?? "missing";
+        }),
+      { once: true },
+    );
     const page = input.closest(".search-page")!;
     page.addEventListener("animationstart", (event) => {
       if (event.target === page)
@@ -668,6 +735,18 @@ test("activity follows streamed work, respects reduced motion and stops without 
   });
   await field.press("Enter");
   const panel = page.getByRole("region", { name: "Search activity" });
+  const submit = page.getByRole("button", {
+    name: "Find moments",
+    exact: true,
+  });
+  await expect(field).toHaveAttribute("data-first-frame", "true");
+  await expect(submit).toBeDisabled();
+  await expect(submit).toContainText("Searching");
+  await expect(panel.locator(".activity-complete")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Stop search" })).toHaveCSS(
+    "min-height",
+    "44px",
+  );
   await expect(panel.getByRole("status")).toContainText(
     "Comparing frames and captions",
   );
@@ -723,6 +802,7 @@ test("activity follows streamed work, respects reduced motion and stops without 
     fullPage: true,
   });
   await panel.getByRole("button", { name: "Stop search" }).click();
+  await expect(submit).toHaveAttribute("aria-busy", "false");
   await expect(panel).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-stopped", "yes");
   await expect(field).toBeFocused();

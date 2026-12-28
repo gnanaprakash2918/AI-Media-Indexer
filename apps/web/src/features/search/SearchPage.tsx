@@ -1,4 +1,5 @@
 import { SearchExamples } from "./SearchExamples";
+import { LoaderCircle } from "lucide-react";
 import {
   SearchSignal,
   searchIcons,
@@ -330,6 +331,7 @@ export function SearchPage({
   const frameResults = response?.retrieval?.visual;
   const individualFrames = frameResults?.individual_frames ?? ungroup;
   const compact = !!response || pending || tab === "Voices";
+  const searching = pending && !provisional;
   const page = useRef<HTMLDivElement>(null);
   // A shortcut on the first visible frame must reach the active field.
   useLayoutEffect(() => {
@@ -566,7 +568,7 @@ export function SearchPage({
     loadAll = false,
     inspect = !!cursor && !!finished?.retrieval?.visual?.individual_frames,
   ) {
-    if (definition === currentScope && incomplete) return;
+    if (definition === currentScope && (incomplete || searching)) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
     if (!submitted.trim()) return;
     if (
@@ -1126,10 +1128,14 @@ export function SearchPage({
                 className="primary"
                 title="Find moments"
                 aria-label="Find moments"
-                disabled={(pending && !provisional) || incomplete}
+                aria-busy={searching}
+                disabled={searching || incomplete}
               >
-                <span>Find moments</span>
-                <Icon icon={ArrowRight02Icon} size={18} />
+                <span>{searching ? "Searching…" : "Find moments"}</span>
+                <i className="swap-glyph" aria-hidden="true">
+                  <Icon icon={ArrowRight02Icon} size={18} />
+                  <LoaderCircle size={18} />
+                </i>
               </button>
             </div>
             {tooLong && (

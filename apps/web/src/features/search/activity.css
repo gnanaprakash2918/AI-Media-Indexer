@@ -62,7 +62,7 @@
   font-size: 13px;
   gap: 7px;
   padding: 6px 12px;
-  min-height: 34px;
+  min-height: 44px;
 }
 .activity-scope {
   grid-column: 1/-1;
@@ -240,7 +240,18 @@
 }
 .activity-heading > svg.activity-complete {
   color: var(--mint);
-  animation: confirm-search 230ms var(--ease-out);
+  border-radius: 50%;
+  animation:
+    confirm-search 230ms var(--ease-out),
+    confirm-pulse 460ms var(--ease-out);
+}
+@keyframes confirm-pulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 48%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
 }
 @keyframes confirm-search {
   from {
@@ -330,7 +341,7 @@
   .activity-heading b {
     font-size: 12px;
   }
-  .activity-heading > svg:first-child {
+  .activity-heading > svg:first-child:not(.activity-complete) {
     display: none;
   }
   .activity-log {
