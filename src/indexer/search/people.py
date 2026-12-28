@@ -404,8 +404,9 @@ class _Intervals:
 def spans(person, events):
     """Prefer simultaneous support, and preserve separate appearances and turns."""
     named = [e for e in events if person.accepts(e)]
-    # An optional voice turn must not clip away the rest of a visual action.
-    if not person.visual or "voice" in person.required:
+    # A single requested role owns its full interval. Only intersect for
+    # explicit joint evidence or the preferred co-occurrence of a bare name.
+    if not person.required or person.required == ROLES:
         faces = [e for e in named if e["kind"] == "face"]
         if faces:
             voices = _Intervals(

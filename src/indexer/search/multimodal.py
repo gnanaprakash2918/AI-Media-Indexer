@@ -6,7 +6,7 @@ MAX_CLOSE = 4
 MAX_GAP = 0.18
 
 
-def contenders(rows, *, visual=False):
+def contenders(rows, *, visual=False, contextual=False):
     """Compare the leading close frames on one evidence tier, never whole recordings."""
     if not rows:
         return []
@@ -20,7 +20,11 @@ def contenders(rows, *, visual=False):
         if (
             info["confidence"] != lead["confidence"]
             or "rerank" not in info
-            or (not visual and lead["rerank"]["score"] - info["rerank"]["score"] > MAX_GAP)
+            or (
+                not visual
+                and not contextual
+                and lead["rerank"]["score"] - info["rerank"]["score"] > MAX_GAP
+            )
         ):
             break
         frame = hit["matches"].get("frame")
@@ -66,21 +70,15 @@ def context(hit):
 
 
 def rescore(rows, selected, plan, vision, joint):
-    """Add bounded support above the weakest competitor. Never penalize an unscored tail."""
-    visual_share = 0.8 if plan.focus == VISUAL else 0.5 if plan.focus else 0.65
-    values = [
-        visual_share * image + (1 - visual_share) * combined
-        for image, combined in zip(vision, joint, strict=True)
-    ]
-    floor = min(values)
-    for hit, image, combined, value in zip(selected, vision, joint, values, strict=True):
+    """Use the requested model comparison, preserving the original order on ties."""
+    contextual = bool(plan.focus - VISUAL)
+    for hit, image, combined in zip(selected, vision, joint, strict=True):
         detail = hit["explanation"]["rerank"]
-        detail.update(vision=round(image, 5), joint=round(combined, 5))
-        # The model's yes/no scores are not calibrated probabilities.
-        # Ignore weak verdicts and near ties. Keep all first-pass evidence.
-        bonus = round(min(0.18, 0.40 * max(0, value - floor - 0.06)), 6)
-        if value > 0.5 and bonus:
-            detail["contributions"]["multimodal"] = bonus
-            detail["score"] = round(detail["score"] + bonus, 6)
+        # A caption can disagree with the pixels. It is a ranking input here
+        # only if the validated request asks for contextual evidence.
+        score = combined if contextual else image
+        detail.update(
+            vision=image, joint=combined, score=score, contributions={"multimodal": score}
+        )
     # Only reorder the positions we actually compared.
     rows[: len(selected)] = sorted(selected, key=lambda h: -h["explanation"]["rerank"]["score"])

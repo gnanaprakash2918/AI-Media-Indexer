@@ -334,7 +334,7 @@ async def collect_once(body, user, db, stream, request):
     filters = body.filters
     if (
         request is None
-        or not enabled()
+        or (not enabled() and not enabled("text_index"))
         or filters.channels
         or filters.track_id
         or filters.group_id
@@ -643,6 +643,7 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
             track_id=filters.track_id,
             group_id=filters.group_id,
             selector=selector,
+            exact_name=kind in ("face", "voice") and isinstance(selector, str),
             words=words,
             language=filters.language,
             limit=body.limit,
@@ -716,15 +717,22 @@ async def media_matches(
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
+    event_only = isinstance(capture, Nearby) and capture.single_channel in ("sound", "ocr")
     rescore = body.rerank and text_only and lookup.kind == "terms" and body.mode == "fast"
     request = body
     if rescore:
         request = body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
     elif not text_only and lookup.kind == "terms" and for_review:
         request = body.model_copy(update={"limit": 100})
-    if lookup.kind != "unsupported" and (not filters.channels or "subtitle" in filters.channels):
+    if (
+        not event_only
+        and lookup.kind != "unsupported"
+        and (not filters.channels or "subtitle" in filters.channels)
+    ):
         report("subtitles")
-    if not text_only and not for_review and lookup.kind in ("terms", "exact", "question"):
+    if event_only:
+        result = empty_transcript(body, user, await snapshot(db, user))
+    elif not text_only and not for_review and lookup.kind in ("terms", "exact", "question"):
         # A late phrase can be the only one supported by a matching image.
         # Every page must rank the same authorized set before slicing.
         result = await transcript_matches(request, user, db, lookup, all_terms=True)
@@ -849,6 +857,21 @@ async def media_matches(
     return result
 
 
+def empty_transcript(body, user, generation):
+    return {
+        "items": [],
+        "citations": [],
+        "run_id": uuid4(),
+        "mode": body.mode,
+        "state": "complete",
+        "snapshot": generation,
+        "epoch": str(user["epoch"]),
+        "coverage": {"complete_for_indexed_scope": True},
+        "next_cursor": None,
+        "answer": None,
+    }
+
+
 @tracked
 async def transcript_matches(body, user, db, lookup, *, all_terms=False):
     generation = await snapshot(db, user)
@@ -867,18 +890,7 @@ async def transcript_matches(body, user, db, lookup, *, all_terms=False):
         }
     query = lookup.text
     if body.filters.channels and "subtitle" not in body.filters.channels:
-        return {
-            "items": [],
-            "citations": [],
-            "run_id": uuid4(),
-            "mode": body.mode,
-            "state": "complete",
-            "snapshot": generation,
-            "epoch": str(user["epoch"]),
-            "coverage": {"complete_for_indexed_scope": True},
-            "next_cursor": None,
-            "answer": None,
-        }
+        return empty_transcript(body, user, generation)
     quoted = lookup.kind in ("exact", "question")
     edits = latest_edits(user)
     excerpt = func.coalesce(edits.c.text, o.text)

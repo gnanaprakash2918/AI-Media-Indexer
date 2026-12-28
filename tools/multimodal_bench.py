@@ -71,7 +71,7 @@ async def main():
         raise RuntimeError("Install and enable the local multimodal reranker")
     samples = {color: picture(color) for color in COLORS}
     elapsed = []
-    wins = visual_wins = 0
+    wins = visual_wins = context_wins = 0
     try:
         for i, color in enumerate(COLORS):
             order = COLORS[i + 1 :] + COLORS[: i + 1]
@@ -101,6 +101,8 @@ async def main():
                 [multimodal.context(r) for r in selected],
             )
             elapsed.append(round(1000 * (time.perf_counter() - before), 1))
+            joint = scores[1]
+            context_wins += selected[joint.index(max(joint))]["id"] == color
             multimodal.rescore(rows, selected, plan, *scores)
             wins += rows[0]["id"] == color
             # The visual-only path uses the same first pass without context.
@@ -114,6 +116,7 @@ async def main():
                     "cases": len(COLORS),
                     "first": wins,
                     "visual_first": visual_wins,
+                    "misleading_context_first_correct": context_wins,
                     "motion_direction": await direction_controls(),
                     "state_changes": await transition_controls(),
                     "cold_ms": elapsed[0],

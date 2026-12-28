@@ -311,11 +311,11 @@ def named_moments(person, events, frames, cues, texts, edges=(), *, review_motio
                 add_signal(matches, event)
         if cue:
             uid = f"cue/{cue.id}/{uid}"
-            if cue.id in related:
+            if not person.quoted:
                 # An exact alias constrains the turn. It gives no evidence of the topic.
                 for kind in people.ROLES.intersection(matches):
                     matches[kind]["weight"] = 0.0
-            else:
+            if cue.id not in related:
                 matches["keyword"] = {"at": cue.start_ms, "score": 1.0}
             if cue.id in dense:
                 matches["transcript"] = {"at": cue.start_ms, "score": dense[cue.id]}

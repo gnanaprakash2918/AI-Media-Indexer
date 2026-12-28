@@ -85,6 +85,10 @@ class SearchQuestion(Question):
     def asks_for_sound(self, intent: str) -> bool:
         return intent == "hybrid" and bool(self.media_plan().focus & SOUND)
 
+    @property
+    def single_channel(self):
+        return self.capture.single_channel if isinstance(self.capture, Nearby) else None
+
     def media_plan(self):
         return media_intent(
             self.question, self.capture.routing if isinstance(self.capture, Nearby) else None
@@ -575,11 +579,12 @@ async def retrieve(db, user, body, action, query, generation):
         ], missing
     intent = action.tool
     audio_search = isinstance(body, SearchQuestion) and body.asks_for_sound(intent)
+    single = body.single_channel if isinstance(body, SearchQuestion) else None
     if audio_search and len(body.question.strip()) <= 160:
         query = body.question.strip()
     exact = intent in ("literal", "paired")
     literal = []
-    if intent != "visual":
+    if intent != "visual" and single not in ("ocr", "sound"):
         batch = await transcript_matches(
             Search(
                 query=action.phrase or query,
@@ -618,6 +623,7 @@ async def retrieve(db, user, body, action, query, generation):
         **(
             {"sparse_query": body.question if query == action.query else query}
             if intent in ("caption", "hybrid")
+            and single is None
             and not audio_search
             and parse_subtitles(body.question).kind == "unsupported"
             else {}
@@ -699,11 +705,18 @@ async def retrieve(db, user, body, action, query, generation):
                     break
     if intent == "paired":
         return ranked, missing
+    if single == "ocr":
+        return [hit for hit in ranked if hit["channel"] == "ocr"], missing
     if audio_search:
         sounds = [hit for hit in ranked if hit["channel"] == "sound"]
         if sounds:
             return shortlist([sounds], limit=len(sounds)), missing
         missing.add("sound")
+        if single == "sound":
+            return [], missing
+    if single == "subtitle" and intent == "caption" and ranked:
+        # Literal matches have already competed in the model's passage list.
+        return shortlist([ranked], limit=12), missing
     pictures = [frame_candidate(hit) for hit in visual.get("items", [])[:12]]
     return shortlist(
         [ranked, lines, pictures],
@@ -1088,9 +1101,9 @@ async def run_agent(body, request, user, db, model):
     else:
         sources = await hydrate(db, user, generation, hits, body)
     steps.append({"tool": "retrieve", "count": len(hits)})
-    if audio_search:
-        # A caption or an image cannot verify audible evidence. Keep detector
-        # intervals and make them playable without sending labels to the model.
+    if audio_search or (isinstance(body, SearchQuestion) and body.single_channel == "ocr"):
+        # Preserve the requested detector intervals and recheck the same labels.
+        # A language model cannot turn an incidental caption into an event.
         await renew(db, request, user, generation)
         await hydrate(db, user, generation, hits, body, recheck=True)
         return response(action, steps, missing, hits)

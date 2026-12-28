@@ -1,6 +1,7 @@
 """Opt-in GPU comparison. Run explicitly on a local migrated fixture with installed weights."""
 
 import base64
+from types import SimpleNamespace
 
 import pytest
 from test_p22_relevance import CASES, add_cases, caption_ranks, publish_captions
@@ -10,6 +11,9 @@ from indexer.api.routes import search
 from indexer.db import tables as t
 from indexer.db.session import engine, settings
 from indexer.providers import local
+from indexer.search import explain, rerank
+from indexer.search.moments import combine
+from indexer.search.people import Person
 from indexer.worker.stages import text, vision
 from tools.clip_bench import controls
 
@@ -32,6 +36,69 @@ async def test_installed_caption_reranker(search_catalog):
         assert neural, "No caption received a local reranker score"
 
 
+async def test_installed_repeated_topic_passages():
+    """Measure model quality separately from whether retrieval lets the model choose."""
+    controls = [
+        (
+            "What currency does Japan use?",
+            "What currency does Japan use? I have no idea.",
+            "The Japanese currency is the yen.",
+        ),
+        (
+            "how to treat a flat tire",
+            "How to treat a flat tire is the next topic.",
+            "Use the jack to lift the car and replace the flat tire with the spare.",
+        ),
+        (
+            "where does the ferry depart",
+            "Where does the ferry depart? I am unsure.",
+            "The ferry departs from pier eleven.",
+        ),
+        (
+            "why did the flight get delayed",
+            "Why did the flight get delayed? I do not know.",
+            "The flight was delayed due to heavy fog.",
+        ),
+        (
+            "how to boil water",
+            "How to boil water? We will skip that today.",
+            "Fill the kettle with water and heat until it boils.",
+        ),
+    ]
+    budget = rerank.window_size()
+    end = (budget + 1) * 1000
+    positions = []
+    for query, distractor, answer in controls:
+        cues = [
+            SimpleNamespace(id=str(i), text=line, start_ms=i * 1000, end_ms=(i + 1) * 1000)
+            for i, line in enumerate([distractor] * budget + [answer])
+        ]
+        scores = [(c.start_ms, 0.6 if c.text == distractor else 0.59, c.id) for c in cues]
+        person = Person("A", frozenset({"voice"}), topic=query)
+        event = {
+            "kind": "voice",
+            "label": "A",
+            "video_id": "v",
+            "fragment_id": "s",
+            "start_ms": 0,
+            "end_ms": end,
+        }
+        rows = combine(
+            [("v", "v", end, cues, [], scores)], events=[event], person=person, limit=None
+        )
+        for hit in rows:
+            hit["explanation"] = explain.combined(hit)
+        logits = await local.rank(
+            {"channel": "reranker", "query": query, "passages": [distractor, answer]}, range(2)
+        )
+        ordered = await rerank.rerank(query, rows)
+        assert {row["start_ms"] for row in ordered} == {cue.start_ms for cue in cues}
+        assert ordered[0]["excerpt"] == (answer if logits[1] > logits[0] else distractor)
+        positions.append(next(i for i, row in enumerate(ordered, 1) if row["excerpt"] == answer))
+    print("Repeated topic answer positions", positions, "first", positions.count(1))
+    assert max(positions) <= 2
+
+
 async def test_installed_participant_planner_and_video_comparison():
     """Synthetic prompts and generated four-frame controls, no personal media."""
     from indexer.providers import clips
@@ -45,6 +112,15 @@ async def test_installed_participant_planner_and_video_comparison():
         assert topic.role == "voice" and topic.speech == "astronomy"
         motion = await model.classify("PERSON_1 walking down the stairs", named=True)
         assert motion.role == "face" and motion.kind == "motion" and motion.visual
+        pair = await model.classify("show PERSON_1 shaking hands with PERSON_2", named=True)
+        assert pair.role == "face" and pair.kind == "motion" and "shaking hands" in pair.visual
+        mixed = await model.classify(
+            "PERSON_1 talking about migration while opening a suitcase", named=True
+        )
+        assert mixed.role == "both" and mixed.speech == "migration"
+        assert mixed.visual == "opening a suitcase"
+        with pytest.raises(ValueError):
+            await model.classify("PERSON_1 and PERSON_2 talking", named=True)
     finally:
         await model.close()
     queries, sequences = zip(*controls(), strict=True)

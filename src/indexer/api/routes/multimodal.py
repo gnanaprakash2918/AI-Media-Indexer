@@ -13,6 +13,7 @@ from indexer.policy.tracks import permitted
 from indexer.providers import clips
 from indexer.providers.grounding import AGENT_LOCK
 from indexer.search import multimodal
+from indexer.search.agent import packet
 from indexer.search.cues import projected_text
 from indexer.search.intent import VISUAL, media_intent
 from indexer.telemetry import emit
@@ -67,7 +68,9 @@ async def refine(
     if plan.focus and not plan.focus & (VISUAL | {"ocr"}):
         return
     visual = plan.focus == VISUAL
-    selected = multimodal.contenders(rows[:depth] if depth else rows, visual=visual)
+    selected = multimodal.contenders(
+        rows[:depth] if depth else rows, visual=visual, contextual=bool(plan.focus - VISUAL)
+    )
     if not selected or not clips.reranker_available():
         return
     # The planner can own the same GPU lock. Close only this request's child.
@@ -123,8 +126,13 @@ async def refine(
         await db.commit()
         scores = None
         try:
+            comparison_query = plan.visual if visual else query
+            if retrieval.get("person") and plan.focus - VISUAL and plan.speech:
+                # The role was already enforced by the interval join. Send
+                # only the two anonymous predicates to the contextual model.
+                comparison_query = packet(visual=plan.visual, speech=plan.speech)
             scores = await clips.moments.compare(
-                plan.visual if visual else query,
+                comparison_query,
                 plan.visual,
                 images,
                 [] if visual else [multimodal.context(hit) for hit in selected],

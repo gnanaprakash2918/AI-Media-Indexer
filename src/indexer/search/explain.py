@@ -99,10 +99,12 @@ def combined_basis(matches, paired=False) -> tuple[int, str]:
     """Use the same evidence scale for shortlist selection and the displayed explanation."""
     positive = {channel for channel, match in matches.items() if match["score"] > 0}
     if (
-        "transcript" in positive
-        and "keyword" not in positive
+        positive.intersection({"transcript", "keyword"})
+        and "frame" not in positive
         and matches.get("voice", {}).get("weight") == 0
     ):
+        # Unquoted words during this turn are topical suggestions. A keyword
+        # overlap cannot confirm authorship or outrank every paraphrase.
         return 1, "similar"
     if "face" in positive and matches["face"].get("weight") == 0:
         return 1, "face_scene"

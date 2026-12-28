@@ -659,7 +659,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 80.656
+          "seconds": 62.75
         },
         {
           "command": [
@@ -669,7 +669,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 4.125
+          "seconds": 3.266
         }
       ],
       "blocked_by": [
@@ -689,9 +689,10 @@
         "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording.",
         "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification.",
         "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy.",
-        "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open."
+        "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open.",
+        "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open."
       ],
-      "revision_or_diff_id": "792a17be3f98f79b8f85df19d11a16086e656b7d803332fe2f455a9ba06eec9b",
+      "revision_or_diff_id": "37d387ad61d5751e2e5e45c89f9c6516989075f87d4456f799969a55d55b338b",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

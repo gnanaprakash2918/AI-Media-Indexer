@@ -497,6 +497,7 @@ async def multimodal(
     description = visual_prompt or body.query
     kind_hint = capture.kind if isinstance(capture, Nearby) else None
     plan = MediaIntent(description, description, description)
+    single = capture.single_channel if isinstance(capture, Nearby) and not subject else None
     channel_limit = None if pageable else 100
     if not channels and not require_overlap and subject and subject.pair:
         report("face")
@@ -515,29 +516,30 @@ async def multimodal(
         import unicodedata
 
         plan = media_intent(description, capture.routing if isinstance(capture, Nearby) else None)
-        report("ocr")
-        screen = await matches(
-            db,
-            user,
-            "ocr",
-            selector=unicodedata.normalize("NFKC", plan.screen.strip()),
-            video_ids=video_ids,
-            limit=channel_limit,
-            full_rows=pageable,
-        )
-        terms = label_terms(description)
+        if single in (None, "ocr"):
+            report("ocr")
+            screen = await matches(
+                db,
+                user,
+                "ocr",
+                selector=unicodedata.normalize("NFKC", plan.screen.strip()),
+                video_ids=video_ids,
+                limit=channel_limit,
+                full_rows=pageable,
+            )
         names = [body.query.strip().lower()]
         if subject and subject.label.lower() not in names:
             names.append(subject.label.lower())
         for kind in ("sound", "object", "mask", "face", "voice"):
+            if single and kind != single:
+                continue
             report(kind)
-            selectors = (
-                terms
-                if kind in ("object", "sound")
-                else names
-                if kind in people.ROLES
-                else names[:1]
-            )
+            if kind == "sound":
+                selectors = label_terms(plan.sound or description)
+            elif kind == "object":
+                selectors = label_terms(plan.visual)
+            else:
+                selectors = names if kind in people.ROLES else names[:1]
             page = await matches(
                 db,
                 user,
@@ -568,13 +570,15 @@ async def multimodal(
                 # A language constraint or intervening edit may remove all eligible
                 # intervals. Do not silently retry as an unrestricted scene search.
                 person = subject
+    if single in ("ocr", "sound"):
+        literal = ()
     signal_videos = {x["video_id"] for x in [*screen["items"], *events]}
-    if not channels and not require_overlap:
+    if (not channels or single == "subtitle") and not require_overlap:
         # A lexical match can still participate if its recording has no
         # current embeddings. Send it through the same playback checks.
         signal_videos.update(hit["video_id"] for hit in literal)
-    visual_requested = not channels or "frame" in channels
-    text_requested = not channels or "subtitle" in channels
+    visual_requested = single is None and (not channels or "frame" in channels)
+    text_requested = single in (None, "subtitle") and (not channels or "subtitle" in channels)
     person_info = None
     if person:
         named = [e for e in events if person.accepts(e)]
@@ -769,6 +773,7 @@ async def multimodal(
             ranked,
             language=body.language,
             limit=rerank.window_size() if pageable else limit,
+            speech_only=single == "subtitle",
         )
         await check()
     if review_motion:

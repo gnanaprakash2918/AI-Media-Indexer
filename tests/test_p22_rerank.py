@@ -18,6 +18,110 @@ from indexer.search.moments import combine
 from indexer.search.nearby import Nearby
 
 
+def test_voice_and_face_only_queries_keep_the_requested_interval():
+    from indexer.search.people import Person
+
+    events = [
+        {
+            "video_id": "one",
+            "kind": role,
+            "label": "A",
+            "fragment_id": role,
+            "start_ms": a,
+            "end_ms": b,
+        }
+        for role, a, b in [("face", 200, 700), ("voice", 500, 1800)]
+    ]
+    source = [("one", "A", 2000, [], [], [])]
+    for role, span in [("face", (200, 700)), ("voice", (500, 1800))]:
+        (hit,) = combine(source, events=events, person=Person("A", frozenset({role})))
+        assert (hit["start_ms"], hit["end_ms"]) == span
+        assert set(hit["matches"]) == {role}
+
+
+async def test_repeated_topic_cannot_hide_a_distinct_model_candidate(monkeypatch):
+    from indexer.search.people import Person
+
+    monkeypatch.setattr(rerank, "window_size", lambda: 2)
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: True)
+    predict = AsyncMock(return_value=[-3.0, 5.0])
+    monkeypatch.setattr(rerank.local, "rank", predict)
+    question = "ferry departure"
+    repeat = "The ferry departure is the subject."
+    answer = "Ships sail at noon."
+    cues = [
+        SimpleNamespace(id=i, text=text, start_ms=i * 500, end_ms=(i + 1) * 500)
+        for i, text in enumerate([repeat, repeat, repeat, answer])
+    ]
+    signals = [(c.start_ms, 0.65 - c.id * 0.01, c.id) for c in cues]
+    source = [("v", "A", 2000, cues, [], signals)]
+    turn = {
+        "video_id": "v",
+        "kind": "voice",
+        "label": "A",
+        "fragment_id": "turn",
+        "start_ms": 0,
+        "end_ms": 2000,
+    }
+    person = Person("A", frozenset({"voice"}), topic=question)
+    rows = combine(source, events=[turn], person=person, limit=None)
+    for hit in rows:
+        hit["explanation"] = explain.combined(hit)
+    result = await rerank.rerank(question, rows)
+    assert predict.await_args.args[0]["passages"] == [repeat, answer]
+    assert [r["start_ms"] for r in result] == [1500, 0, 500, 1000]
+    assert all(r["explanation"]["confidence"] == 1 for r in result)
+    assert all("voice" not in {v["source"] for v in r["explanation"]["votes"]} for r in result)
+    assert result[0]["explanation"]["rerank"]["logit"] == 5.0
+
+
+async def test_speech_topic_compares_distinct_passages_before_repeated_words(monkeypatch):
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: True)
+    monkeypatch.setattr(rerank.local, "rank", AsyncMock(return_value=[3.0, 2.0, 4.0]))
+    rows = []
+    for index, text in enumerate(["boats", "boats", "boats", "ships", "ferries"]):
+        kind = "keyword" if text == "boats" else "transcript"
+        hit = {
+            "start_ms": index,
+            "excerpt": text,
+            "matches": {kind: {"score": 1, "at": index}},
+            "rank_score": 1,
+        }
+        hit["explanation"] = explain.combined(hit)
+        rows.append(hit)
+    result = await rerank.rerank("boats", rows, speech_only=True)
+    assert [hit["start_ms"] for hit in result] == [4, 0, 3, 1, 2]
+    assert {hit["explanation"]["confidence"] for hit in result} == {1}
+
+
+async def test_speech_plan_never_promotes_a_silent_picture(monkeypatch):
+    db = AsyncMock()
+    db.scalar.return_value = 1
+    user = {"library_id": uuid4(), "tenant_id": uuid4(), "epoch": 1}
+    monkeypatch.setattr(similar, "enabled", lambda *args: True)
+    monkeypatch.setattr(similar, "matches", AsyncMock(return_value={"items": [], "more": False}))
+    monkeypatch.setattr(similar.captions, "encode", AsyncMock(return_value=[bytes(4096)]))
+    picture = AsyncMock(return_value="image")
+    monkeypatch.setattr(similar, "question_vector", picture)
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: False)
+    cue = SimpleNamespace(id=uuid4(), text="food", start_ms=0, end_ms=900)
+    row = SimpleNamespace(video=uuid4(), title="S", duration_ms=900, has_video=True)
+
+    async def sources(db, user, statement, visual, **kw):
+        yield row, [(0, 0.98)] if visual is not None else [], [cue], [(0, 0.1, cue.id)]
+
+    monkeypatch.setattr(similar, "scored_sources", sources)
+    result = await similar.multimodal(
+        similar.Related(query="describe a meal"),
+        user,
+        db,
+        capture=Nearby(Intent(kind="other", speech="meal"), planned=True),
+    )
+    picture.assert_not_awaited()
+    assert set(result["items"][0]["matches"]) == {"transcript"}
+    assert not result["visual"]
+
+
 async def test_encoder_shutdown_reaps_child_and_cancels_idle_stop(monkeypatch):
     import sys
 
@@ -111,6 +215,18 @@ def visual_candidate(index, score, level=1):
     return hit
 
 
+def test_joint_model_can_reverse_a_first_pass_even_with_a_small_margin():
+    from indexer.search import multimodal as mm
+
+    hits = [visual_candidate(1, 0.9), visual_candidate(2, 0.8), visual_candidate(3, 0.7, 0)]
+    request = "rain while discussing water"
+    plan = media_intent(request, Intent(kind="motion", visual="rain", speech="water"))
+    mm.rescore(hits, hits[:2], plan, [0.88, 0.75], [0.42, 0.44])
+    assert [hit["id"] for hit in hits] == ["2", "1", "3"]
+    assert hits[0]["explanation"]["rerank"]["score"] == 0.44
+    assert hits[0]["explanation"]["confidence"] == 1
+
+
 def test_multimodal_pass_needs_competition_and_keeps_confidence_boundaries():
     from indexer.search import multimodal as mm
 
@@ -121,7 +237,8 @@ def test_multimodal_pass_needs_competition_and_keeps_confidence_boundaries():
     assert not mm.contenders([hits[0], hits[2]])
     assert len(mm.contenders([visual_candidate(i, 0.5) for i in range(1, 12)])) == 4
     plan = media_intent("visible blue square", Intent(kind="appearance"))
-    mm.rescore(hits, hits[:2], plan, [0.5, 0.51], [0.55, 0.56])
+    # Equal visual scores keep the first-pass order even if the caption differs.
+    mm.rescore(hits, hits[:2], plan, [0.5, 0.5], [0.55, 0.56])
     assert hits[0]["id"] == "1"
     # The wrong image has a very tempting caption. Judge the pixels separately.
     mm.rescore(hits, hits[:2], plan, [0.3, 0.85], [0.95, 0.5])

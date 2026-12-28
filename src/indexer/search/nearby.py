@@ -12,6 +12,7 @@ from indexer.db.scope import within
 from indexer.providers import clips
 from indexer.providers.prompts.scene_v1 import Intent
 from indexer.search import track_labels
+from indexer.search.intent import SCREEN, SOUND, SPEECH, media_intent
 from indexer.search.track_queries import approved_pages, fragments, recordings
 
 MAX_GAP_MS = 500
@@ -122,6 +123,14 @@ class Nearby:
         self.times: dict = {}
         self.names: tuple[str, ...] = ()
         self.generation = None
+
+    @property
+    def single_channel(self):
+        """Only a validated, unnamed plan can narrow All media to one source."""
+        if not self.decision or self.subject:
+            return None
+        focus = media_intent("", self.decision).focus
+        return {SCREEN: "ocr", SOUND: "sound", SPEECH: "subtitle"}.get(focus)
 
     @property
     def routing(self):

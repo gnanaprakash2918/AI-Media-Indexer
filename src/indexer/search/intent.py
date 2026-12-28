@@ -17,6 +17,7 @@ class MediaIntent:
     speech: str
     screen: str
     focus: frozenset[str] = frozenset()
+    sound: str = ""
 
     def retrieval_weights(self):
         """The combined list already reflects all requested channels."""
@@ -59,5 +60,9 @@ def media_intent(query: str, decision: Intent | None = None) -> MediaIntent:
     if decision.sound:
         focus |= SOUND
     return MediaIntent(
-        decision.visual or query, decision.speech or query, decision.screen or query, focus
+        decision.visual or query,
+        decision.speech or query,
+        decision.screen or query,
+        focus,
+        decision.sound,
     )

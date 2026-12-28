@@ -71,7 +71,10 @@ def selector_conditions(user, kind, selector, exact_name):
             else k.id == selector.value
         ]
     if exact_name:
-        return [func.lower(k.label) == func.lower(selector), k.state != "uncertain"]
+        conditions = [func.lower(k.label) == func.lower(selector), k.state != "uncertain"]
+        if kind in ("face", "voice"):
+            conditions.append(k.label != labels.original(user))
+        return conditions
     if isinstance(selector, str):
         conditions = [func.lower(k.label).contains(selector.lower(), autoescape=True)]
         if kind in ("face", "voice"):
@@ -463,6 +466,9 @@ def fragment_query(user, generation, kind, criteria, page, words, language, span
         query = query.where(or_(*intervals) if intervals else False)
     if (words or language) and kind not in ("ocr", "object", "sound"):
         query = query.where(cue.exists())
+    if kind == "voice" and words:
+        # A shared caption cannot identify which simultaneous speaker said it.
+        query = query.where(t.turns.c.overlap_group.is_(None))
     return query
 
 
