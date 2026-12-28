@@ -30,7 +30,7 @@ import { LayerControls, PreviewLayers } from "./PreviewTracks";
 import { readContext } from "./clipBounds";
 import { AnswerBasis, EvidenceScore } from "./EvidenceScore";
 import { relatedSections, type Results } from "./Related";
-import { orderedSections, section } from "./resultOrder";
+import { orderedSections, ranked, section } from "./resultOrder";
 import { FrameSearch } from "./FrameSearch";
 import { VoiceSearch } from "./VoiceSearch";
 import {
@@ -193,6 +193,18 @@ type Result = Pick<
   track_kind?: string;
   retrieval?: Results;
 };
+
+// Use the same sort as the cards. Score changes alone need no announcement.
+function rankingKeys(result: Result) {
+  return [
+    ...ranked(result.items).map((cue) => "cue/" + cue.id),
+    ...ranked(result.retrieval?.items ?? []).map(
+      (scene) =>
+        "scene/" +
+        (scene.id ?? [scene.video_id, scene.start_ms, scene.end_ms].join("/")),
+    ),
+  ];
+}
 
 // A continuation rechecks the ordered prefix on the server. Keep the first
 // answer and its citations together while accumulating each independent list.
@@ -621,6 +633,7 @@ export function SearchPage({
     setError("");
     setProvisional(undefined);
     let accumulated = cursor ? finished : undefined;
+    let firstRanking: string[] | undefined;
     if (!cursor) setResponse(undefined);
     preview([]);
     try {
@@ -644,6 +657,7 @@ export function SearchPage({
           onProgress: (step) => {
             if (controller.signal.aborted) return;
             if (step.stage === "restart") {
+              firstRanking = undefined;
               preview([]);
               setProvisional(undefined);
             }
@@ -654,6 +668,7 @@ export function SearchPage({
           },
           onRanking: (initial) => {
             if (cursor || controller.signal.aborted) return;
+            firstRanking = rankingKeys(initial);
             preview([]);
             setProvisional(initial);
           },
@@ -682,12 +697,25 @@ export function SearchPage({
             : searchMode === "accurate"
               ? "Direct lookup · no agent review"
               : "",
+          !data.agent &&
+          !data.measure &&
+          !data.tracks &&
+          accumulated.items.length
+            ? countLabel(accumulated.items.length, "transcript cue") + " loaded"
+            : "",
           frames !== undefined
             ? frames.toLocaleString() + " frames compared"
             : "",
           data.state === "partial" ? "Partial coverage" : "",
         ].filter(Boolean);
-        activity.finish(coverage.join(" · "));
+        const finalRanking = firstRanking && rankingKeys(data);
+        activity.finish(
+          coverage.join(" · "),
+          firstRanking &&
+            finalRanking &&
+            (finalRanking.length !== firstRanking.length ||
+              firstRanking.some((key, i) => finalRanking[i] !== key)),
+        );
         setTrackOffset(offset);
         memory.current = {
           ...definition,

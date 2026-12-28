@@ -687,6 +687,137 @@ test("highlight literal text without changing a cited subtitle or its writing di
   await expect(quote.locator("mark")).toHaveCount(0);
 });
 
+test("the activity signal becomes a check and flags a changed ranking only", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Search subtitles" });
+  const video = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  await page.evaluate((video_id) => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, options) => {
+      if (!String(url).endsWith("/search") || options?.method !== "POST")
+        return original(url, options);
+      const items = ["Morning", "Noon"].map((title, i) => ({
+        video_id,
+        title,
+        id: "cue-" + i,
+        language: "en",
+        excerpt: "Blue Lantern",
+        score: 1,
+        start_ms: 100 + i * 1000,
+        end_ms: 900 + i * 1000,
+      }));
+      const scenes = items.map((cue) => ({
+        ...cue,
+        id: "scene-" + cue.id,
+        cue_id: cue.id,
+        rank_score: 0.7,
+        matches: {
+          frame: { at: cue.start_ms, score: 0.7 },
+          keyword: { at: cue.start_ms, score: 1 },
+        },
+      }));
+      const initial = {
+        state: "complete",
+        items,
+        citations: [],
+        retrieval: { items: scenes, missing: [] },
+      };
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            function send(event: string, data: unknown) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  "event: " +
+                    event +
+                    "\ndata: " +
+                    JSON.stringify(data) +
+                    "\n\n",
+                ),
+              );
+            }
+            send("progress", { stage: "subtitles", elapsed_ms: 4 });
+            send("progress", { stage: "rerank", elapsed_ms: 20 });
+            send("ranking", initial);
+            window.addEventListener(
+              "finish-ranking",
+              (event) => {
+                const mode = (event as CustomEvent).detail;
+                if (mode === "restart")
+                  send("progress", { stage: "restart", elapsed_ms: 45 });
+                send("result", {
+                  ...initial,
+                  retrieval: {
+                    ...initial.retrieval,
+                    comparison: "qwen",
+                    items: mode === "same" ? scenes : scenes.reverse(),
+                  },
+                });
+                controller.close();
+              },
+              { once: true },
+            );
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    };
+  }, video);
+  const panel = page.getByRole("region", { name: "Search activity" });
+  const titles = page.locator(".cards .card h2");
+  for (const detail of ["changed", "same", "restart"]) {
+    if (detail === "same") {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    }
+    await field.fill("Blue Lantern " + detail);
+    await field.press("Enter");
+    await expect(titles).toHaveText(["Morning", "Noon"]);
+    const signal = panel.locator(".activity-heading > svg:first-child path");
+    const line = await signal.elementHandle();
+    const waveform = await line.getAttribute("d");
+    const headingOffset = () =>
+      panel.evaluate(
+        (el) =>
+          el.querySelector(".activity-heading")!.getBoundingClientRect().top -
+          el.getBoundingClientRect().top,
+      );
+    const top = await headingOffset();
+    await expect(panel.locator(".activity-trail svg")).toHaveCount(2);
+    if (detail === "changed")
+      await expect(signal).toHaveCSS("transition-property", "d");
+    await page.evaluate(
+      (detail) =>
+        window.dispatchEvent(new CustomEvent("finish-ranking", { detail })),
+      detail,
+    );
+    await expect(panel.locator(".activity-complete")).toBeVisible();
+    expect(Math.abs((await headingOffset()) - top)).toBeLessThan(2);
+    await expect(titles).toHaveText(
+      detail === "same" ? ["Morning", "Noon"] : ["Noon", "Morning"],
+    );
+    expect(await line.evaluate((el) => el.isConnected)).toBe(true);
+    expect(await line.getAttribute("d")).not.toBe(waveform);
+    await expect(panel).toContainText("2 transcript cues loaded");
+    await expect(panel.getByText("Ranking updated")).toHaveCount(
+      detail === "changed" ? 1 : 0,
+    );
+    if (detail === "same") {
+      expect(await signal.evaluate((el) => el.getAnimations().length)).toBe(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(320);
+    }
+  }
+});
+
 test("one progressive search returns a final result on the same request", async ({
   page,
 }) => {

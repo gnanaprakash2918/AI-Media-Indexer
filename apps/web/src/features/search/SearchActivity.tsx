@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useSearchResult } from "../../app/ViewHistory";
 import {
-  Activity,
   AudioLines,
   Captions,
   ChevronDown,
@@ -183,6 +182,7 @@ interface Run {
   steps: SearchStep[];
   ended?: number;
   summary?: string;
+  rankingUpdated?: boolean;
 }
 export function useSearchActivity(slot: string, completed: boolean) {
   const [run, set] = useSearchResult<Run>(slot + ".activity", "", completed);
@@ -197,9 +197,11 @@ export function useSearchActivity(slot: string, completed: boolean) {
         : previous,
     );
   }
-  function finish(summary?: string) {
+  function finish(summary?: string, rankingUpdated = false) {
     const ended = performance.now();
-    set((previous) => previous && { ...previous, ended, summary });
+    set(
+      (previous) => previous && { ...previous, ended, summary, rankingUpdated },
+    );
   }
   return { run, start, progress, finish, clear: () => set(undefined) };
 }
@@ -344,28 +346,58 @@ export function SearchActivity({
   const [Icon, title, description] =
     stages[current ? (current.stage as Stage) : run.initial];
   const live = run.ended === undefined;
+  const complete = !live && !failed;
   const showLog = !!run.steps.length;
   const label = failed ? "Search interrupted" : "Search activity";
   const heading = (
     <>
-      {live || failed ? (
-        <Activity size={16} aria-hidden="true" />
-      ) : (
-        <CircleCheck
-          className="activity-complete"
-          size={16}
-          aria-hidden="true"
+      <svg
+        className={complete ? "activity-complete" : undefined}
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <path
+          d={
+            complete
+              ? "M6 12 L8 14 L10 16 L13 13 L16 10 L18 8"
+              : "M2 12 L6 12 L9 4 L15 20 L18 12 L22 12"
+          }
         />
-      )}
+      </svg>
       <b>{label}</b>
       {showLog && (
         <span>
           {run.steps.length} {run.steps.length === 1 ? "step" : "steps"}
         </span>
       )}
-      {!live && run.summary && (
-        <span className="activity-summary">{run.summary}</span>
+      {live && showLog && (
+        <span className="activity-trail" aria-hidden="true">
+          {run.steps.slice(-4).map((step, i, recent) => {
+            const [Glyph, name] = stages[step.stage as Stage];
+            return (
+              <span key={run.steps.length - recent.length + i} title={name}>
+                <Glyph size={15} />
+              </span>
+            );
+          })}
+        </span>
       )}
+      <span className="activity-summary" aria-live="polite" aria-atomic="true">
+        {complete && run.rankingUpdated && (
+          <>
+            <strong>Ranking updated</strong>{" "}
+          </>
+        )}
+        {complete && run.summary}
+      </span>
       {!live && (
         <span className="activity-time">
           {seconds(run.ended! - run.started)}
@@ -379,6 +411,18 @@ export function SearchActivity({
       className={"search-activity" + (live ? " is-running" : "")}
       aria-label="Search activity"
     >
+      {showLog ? (
+        <button
+          type="button"
+          className="activity-heading"
+          aria-expanded={expanded}
+          onClick={() => expand(!expanded)}
+        >
+          {heading}
+        </button>
+      ) : (
+        <div className="activity-heading">{heading}</div>
+      )}
       {live && (
         <div className="activity-current">
           <div className="activity-icon" aria-hidden="true">
@@ -408,19 +452,6 @@ export function SearchActivity({
           )}
         </div>
       )}
-      {(showLog || !live) &&
-        (showLog ? (
-          <button
-            type="button"
-            className="activity-heading"
-            aria-expanded={expanded}
-            onClick={() => expand(!expanded)}
-          >
-            {heading}
-          </button>
-        ) : (
-          <div className="activity-heading">{heading}</div>
-        ))}
       {showLog && expanded && (
         <ol className="activity-log" aria-label="Steps in order">
           {run.steps.map((step, index) => {
