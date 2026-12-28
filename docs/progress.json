@@ -625,15 +625,16 @@
             "tests/test_p21_aggregate.py"
           ],
           "exit": 0,
-          "seconds": 6.14
+          "seconds": 4.86
         }
       ],
       "blocked_by": [
         "The first GPU run used the old server process. Live race verification, calibration and multilingual real-media evidence remain open.",
         "Dense hour-long evidence, multi-tenant contention, track lookup fan-out and exhaustive query budgets need further qualification.",
-        "Only a narrow set of English speech requests has been checked. Independent multilingual relevance and ambiguous speaker requests remain open."
+        "Only a narrow set of English speech requests has been checked. Independent multilingual relevance and ambiguous speaker requests remain open.",
+        "One mixed appearance and speech probe still produced an invalid placeholder. Anonymous plans also occasionally misclassify sounds or include speech verbs in topics. Cold starts can time out. Real multilingual and mixed-role acceptance remains open."
       ],
-      "revision_or_diff_id": "518f33520bdeb003b18f4ddf9bdd9ff416d88f8cb5281fba1a78079569bb4365",
+      "revision_or_diff_id": "494a229482e65736bb7dd5652aaae2384c9367d33e4a718a7786f4979aae85a0",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

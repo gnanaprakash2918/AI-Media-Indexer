@@ -376,9 +376,10 @@ async def scored_sources(
 
 async def reviewed_mentions(db, user, query, video_ids, *, faces_only=False):
     words = query.strip().rstrip("?!.,").split()
-    labels = await face_names(db, user, words, video_ids)
+    heads = people.label_heads(words)
+    labels = await face_names(db, user, heads, video_ids)
     if not faces_only:
-        voices = await reviewed_names(db, user, words, video_ids, "voice")
+        voices = await reviewed_names(db, user, heads, video_ids, "voice")
         for head, choices in voices.items():
             labels.setdefault(head, set()).update(choices)
     try:

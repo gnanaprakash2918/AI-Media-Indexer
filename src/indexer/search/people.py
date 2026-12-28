@@ -92,25 +92,46 @@ class Mentions:
         )
 
 
+def label_forms(word):
+    """Preserve the spelling inside an alias, including hyphens and apostrophes."""
+    yield word, ""
+    end = len(word)
+    while end and unicodedata.category(word[end - 1]).startswith("P"):
+        end -= 1
+    if 0 < end < len(word):
+        yield word[:end], word[end:]
+    if end > 2 and word[end - 2 : end].casefold() in ("'s", "’s"):
+        yield word[: end - 2], word[end - 2 :]
+
+
+def label_heads(words):
+    return {head.lower() for word in words for head, _ in label_forms(word)}
+
+
 def mask_mentions(words, labels):
     """Replace exact scoped labels and unique first words, in any position."""
     names: list[str] = []
     masked: list[str] = []
     i = 0
     while i < len(words):
-        head = words[i].lower()
-        choices = labels.get(head, set())
+        choices = set()
+        for head, suffix in label_forms(words[i]):
+            choices = labels.get(head.lower(), set())
+            if choices:
+                break
         if not choices:
             masked.append(words[i])
             i += 1
             continue
-        exact = [
-            label
-            for label in choices
-            if " ".join(words[i : i + len(label.split())]).lower() == label
-        ]
+        exact = []
+        for label in choices:
+            candidate = " ".join(words[i : i + len(label.split())])
+            for spelling, ending in label_forms(candidate):
+                if spelling.lower() == label:
+                    exact.append((label, ending))
+                    break
         if exact:
-            name = max(exact, key=len)
+            name, suffix = max(exact, key=lambda item: len(item[0]))
             i += len(name.split())
         elif len(choices) == 1:
             name = next(iter(choices))
@@ -121,7 +142,7 @@ def mask_mentions(words, labels):
             names.append(name)
         if len(names) > 2:
             raise ValueError("Search for at most two reviewed labels at a time")
-        masked.append(f"PERSON_{names.index(name) + 1}")
+        masked.append(f"PERSON_{names.index(name) + 1}{suffix}")
     return Mentions(" ".join(masked), tuple(names))
 
 
