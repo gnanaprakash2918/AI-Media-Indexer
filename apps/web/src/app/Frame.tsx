@@ -128,7 +128,8 @@ function Appearance({ library }: { library?: Library }) {
         }
       }}
     >
-      <Icon key={name} icon={light ? Moon02Icon : Sun03Icon} />
+      <Icon icon={Sun03Icon} />
+      <Icon icon={Moon02Icon} />
     </button>
   );
 }
@@ -166,7 +167,11 @@ function Navigation({
           </button>
         )}
       </div>
-      <nav id="library-navigation" aria-label="Library navigation">
+      <nav
+        id="library-navigation"
+        className="edge-fade"
+        aria-label="Library navigation"
+      >
         <strong>Explore</strong>
         <NavLink end to={root} title="Dashboard" aria-label="Dashboard">
           <Icon icon={DashboardSquare01Icon} />
@@ -291,8 +296,18 @@ function Layout({ children, library, libraries, signOut }: Props) {
   useEffect(() => {
     const size = matchMedia("(max-width: 900px)");
     const update = () => setMobile(size.matches);
+    // A shorter viewport can clip a control that already has keyboard focus.
+    function keepFocusVisible() {
+      const active = document.activeElement;
+      if (active?.closest(".side nav, dialog[open]"))
+        active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
     size.addEventListener("change", update);
-    return () => size.removeEventListener("change", update);
+    window.addEventListener("resize", keepFocusVisible);
+    return () => {
+      size.removeEventListener("change", update);
+      window.removeEventListener("resize", keepFocusVisible);
+    };
   }, []);
   useEffect(() => {
     const fromNavigation = document.activeElement?.closest(".side nav");

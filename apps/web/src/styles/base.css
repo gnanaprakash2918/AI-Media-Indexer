@@ -120,6 +120,12 @@ summary,
 select {
   cursor: pointer;
 }
+input,
+select,
+textarea,
+.filter {
+  border-color: var(--field-line);
+}
 button,
 .primary {
   justify-content: center;
@@ -220,6 +226,44 @@ button:disabled {
 svg {
   flex-shrink: 0;
 }
+/* Match the 24-unit grid and stroke used by the shared Icon component. */
+.lucide {
+  stroke-width: 1.8;
+}
+/* An inactive scroll timeline leaves both edges clear. Keep focus rings intact. */
+@supports (animation-timeline: scroll(self inline)) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .edge-fade:not(:focus-within) {
+      mask-image: linear-gradient(
+        var(--edge-direction, var(--inline-direction, to right)),
+        transparent,
+        black var(--edge-start, 0px),
+        black calc(100% - var(--edge-end, 0px)),
+        transparent
+      );
+      animation: scroll-edges linear both;
+      animation-timeline: scroll(self var(--edge-axis, inline));
+    }
+    .edge-fade:dir(rtl) {
+      --inline-direction: to left;
+    }
+  }
+  @keyframes scroll-edges {
+    0% {
+      --edge-start: 0px;
+      --edge-end: 18px;
+    }
+    .01%,
+    99.99% {
+      --edge-start: 18px;
+      --edge-end: 18px;
+    }
+    100% {
+      --edge-start: 18px;
+      --edge-end: 0px;
+    }
+  }
+}
 input[type="file"]::file-selector-button {
   border: 0;
   color: var(--accent);
@@ -284,7 +328,7 @@ article.card + article.card,
 }
 video {
   width: 100%;
-  max-height: 70vh;
+  max-height: 70dvh;
   display: block;
   object-fit: contain;
 }
@@ -306,7 +350,7 @@ hr {
   justify-content: space-between;
 }
 .signin {
-  margin: clamp(24px, 12vh, 150px) auto 30px;
+  margin: clamp(12px, (100dvh - 480px) / 2, 150px) auto 30px;
   text-align: center;
   max-width: 454px;
   overflow: hidden;

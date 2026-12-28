@@ -5,10 +5,13 @@
 .work-pane[data-navigation="PUSH"] {
   animation: var(--surface-in);
 }
+.entry,
+.desk {
+  min-height: 100dvh;
+}
 .desk {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
-  min-height: 100dvh;
 }
 .desk.compact {
   grid-template-columns: 76px minmax(0, 1fr);
@@ -49,6 +52,8 @@ dialog.side {
   width: 294px;
   max-width: 95vw;
   max-height: 100dvh;
+  box-shadow: var(--floating-shadow);
+  padding-block-end: env(safe-area-inset-bottom);
 }
 dialog.side::backdrop {
   background: rgb(3 4 16 / 45%);
@@ -104,6 +109,7 @@ body:has(.side[open]) {
 }
 .topbar {
   background: var(--panel);
+  box-shadow: var(--surface-shadow);
 }
 .topbar > .icon-button {
   margin-inline-start: -10px;
@@ -188,7 +194,7 @@ body:has(.side[open]) {
   background: var(--panel);
   border: 1px solid var(--outline);
   border-radius: var(--r-card);
-  box-shadow: 0 8px 28px #05060a24;
+  box-shadow: var(--floating-shadow);
   font-weight: 550;
   padding: 4px 4px 4px 14px;
   animation: toast-enter 140ms var(--ease-out);
@@ -254,6 +260,9 @@ body:has(.side[open]) {
   }
 }
 .side nav {
+  --edge-axis: block;
+  --edge-direction: to bottom;
+  scroll-padding-block: 16px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding: 20px 14px;
@@ -305,9 +314,9 @@ body:has(.side[open]) {
 .side nav a[aria-current="page"] {
   color: var(--accent);
   background: linear-gradient(
-    100deg,
+    100deg in oklch,
     var(--soft),
-    color-mix(in srgb, var(--soft) 60%, transparent)
+    color-mix(in oklab, var(--blue) 10%, var(--panel))
   );
   font-weight: 650;
 }
@@ -323,8 +332,27 @@ body:has(.side[open]) {
 .side nav a[aria-current="page"] svg {
   animation: nav-settle 320ms var(--ease-out);
 }
+.appearance {
+  display: grid;
+  place-items: center;
+}
 .appearance svg {
-  animation: switch-light 360ms var(--ease-out);
+  grid-area: 1 / 1;
+  transition:
+    opacity 180ms,
+    filter 220ms var(--ease-out),
+    transform 280ms var(--ease-out);
+}
+:root[data-theme="light"] .appearance svg:first-child,
+:root:not([data-theme="light"]) .appearance svg:last-child {
+  opacity: 0;
+  transform: rotate(-48deg) scale(0.65);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="light"] .appearance svg:first-child,
+  :root:not([data-theme="light"]) .appearance svg:last-child {
+    filter: blur(4px);
+  }
 }
 @keyframes nav-cue {
   from {
@@ -340,11 +368,6 @@ body:has(.side[open]) {
   }
   55% {
     transform: scale(1.12);
-  }
-}
-@keyframes switch-light {
-  from {
-    transform: rotate(-64deg) scale(0.7);
   }
 }
 .health {

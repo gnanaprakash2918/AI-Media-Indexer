@@ -175,6 +175,88 @@ test("workspace motion follows navigation, native focus and reduced motion", asy
   await page.mouse.up();
 });
 
+test("theme surfaces keep contrast, icons and navigation usable in short viewports", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  const appearance = page.locator(".appearance");
+  const desk = page.locator(".desk");
+  for (const theme of ["dark", "light"]) {
+    const ratios = await desk.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      const luminance = (...tokens: string[]) => {
+        for (const token of tokens) {
+          ctx.fillStyle = style.getPropertyValue("--" + token);
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        const [r, g, b] = Array.from(
+          ctx.getImageData(0, 0, 1, 1).data,
+          (value) => {
+            const c = value / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          },
+        );
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratio = (a: number, b: number) =>
+        (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      const panel = luminance("panel");
+      return {
+        palette: style.getPropertyValue("--accent"),
+        text: Math.min(
+          ...["ink", "muted", "accent", "mint", "blue", "danger"].map((t) =>
+            ratio(panel, luminance(t)),
+          ),
+        ),
+        primary: ratio(luminance("accent"), luminance("on-accent")),
+        field: ratio(panel, luminance("panel", "field-line")),
+      };
+    });
+    expect(ratios.palette).toContain("oklch");
+    expect(ratios.text).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.primary).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.field).toBeGreaterThanOrEqual(3);
+    await expect(page.locator(".side")).toHaveCSS("border-right-color", /\//);
+    await expect(page.locator(".topbar")).not.toHaveCSS("box-shadow", "none");
+    await expect(appearance.locator("svg").first()).toHaveCSS(
+      "transition-property",
+      /filter/,
+    );
+    if (theme === "dark") {
+      await appearance.click();
+      await expect(appearance).toHaveAccessibleName("Switch to dark mode");
+      await expect(appearance.locator("svg").last()).toHaveCSS("opacity", "1");
+    }
+  }
+  await page.setViewportSize({ width: 1100, height: 420 });
+  const nav = page.getByRole("navigation");
+  const fade = () => nav.evaluate((el) => getComputedStyle(el).maskImage);
+  await expect.poll(fade).toContain("100% - 18px");
+  await nav.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(fade).not.toContain("100% - 18px");
+  await expect.poll(fade).toContain("18px");
+  await page.getByRole("link", { name: "Settings" }).focus();
+  await expect(nav).toHaveCSS("mask-image", "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(appearance.locator("svg").first()).toHaveCSS(
+    "transition-duration",
+    "0s",
+  );
+  await page.setViewportSize({ width: 375, height: 420 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const drawer = page.getByRole("dialog");
+  const settings = drawer.getByRole("link", { name: "Settings" });
+  await settings.focus();
+  for (const height of [420, 320]) {
+    await page.setViewportSize({ width: 375, height });
+    await expect(drawer).toHaveCSS("height", height + "px");
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("wordmark decodes, theme wipes and stacked confirmations pause on focus", async ({
   page,
 }) => {

@@ -19,7 +19,7 @@ The file picker shows the kinds of media you can import. The three icons spread 
 | Interaction | What moves | Where to change it |
 | --- | --- | --- |
 | Open the dashboard or sign in | The scene settles in four seconds. Reduced motion shows the still composition and hides the replay button. | [Landscape](../apps/web/src/app/StudioScene.tsx) and [layer timing](../apps/web/src/app/scene.css) |
-| Navigate or change theme | The sidebar resizes over 220 ms. The selected icon settles in 320 ms. | [Workspace](../apps/web/src/app/workspace.css) |
+| Navigate or change theme | The sidebar resizes over 220 ms. Its edges fade only where more links are available. Focusing a link clears the mask. The sun and moon crossfade through a short blur. | [Workspace](../apps/web/src/app/workspace.css) |
 | Change appearance | A 440 ms circular wipe starts at the theme button in browsers with view transitions. Navigation or a library change cancels the snapshot. | [Appearance](../apps/web/src/app/Frame.tsx) |
 | Hover or focus the brand | The letters briefly decode from index marks. The link keeps its accessible name. | [Wordmark](../apps/web/src/app/workspace.css) |
 | Confirm a change | Up to three confirmations stack, with a drawn checkmark. Each lasts five seconds and pauses on hover or focus. Changing the same preference replaces its confirmation. | [Notifications](../apps/web/src/app/Toasts.tsx) |
@@ -42,6 +42,8 @@ The file picker shows the kinds of media you can import. The three icons spread 
 | Swipe a saved search | Swipe left to expand Edit and Delete, or use their buttons directly. Swipe right or press Escape to close. Edit loads the definition without running it. Deletion collapses the empty space only after confirmation from the service. | [Saved search actions](../apps/web/src/features/search/SavedSearchRow.tsx) |
 | Focus the query field | A single highlight moves across the top border in 820 ms. The focus ring remains until focus moves away. | [Search controls](../apps/web/src/features/search/search.css) |
 | Enable reduced motion | CSS animations and transitions stop. Numbers, icons, focus rings, selected controls and progress text remain available. | [Shared tokens](../apps/web/src/styles/tokens.css) |
+
+Both themes use the [OKLCH palette](../apps/web/src/styles/tokens.css). Translucent dividers adapt to their surface, while field outlines have a separate contrast target. Inset highlights and shadows distinguish panels from floating controls. The two icon sets share a 1.8 unit stroke on a 24 unit grid. The navigation drawer and sign-in layout follow the visible viewport as browser controls change height.
 
 Decorative SVGs are hidden from assistive technology. The UI never waits for an animation to finish before accepting input. The [review player](architecture.md#playback-and-corrections) uses the presented frame time for evidence overlays.
 
