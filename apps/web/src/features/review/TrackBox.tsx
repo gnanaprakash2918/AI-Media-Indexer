@@ -83,7 +83,7 @@ export function TrackBoxToggle({
       aria-checked={checked}
       onClick={() => onChange(!checked)}
     >
-      <span aria-hidden="true" />
+      <span className="switch-track" aria-hidden="true" />
       Box &amp; name
     </button>
   );

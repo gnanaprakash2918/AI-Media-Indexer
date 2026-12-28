@@ -298,9 +298,17 @@ export function Frame({ children, library, libraries, signOut }: Props) {
                 }
                 aria-expanded={mobile ? undefined : !compact}
                 className="icon-button"
-                onClick={() =>
-                  mobile ? dialog.current?.showModal() : setCompact(!compact)
-                }
+                onClick={(event) => {
+                  const drawer = dialog.current;
+                  if (!drawer) return setCompact(!compact);
+                  const { left, top, right, bottom } =
+                    event.currentTarget.getBoundingClientRect();
+                  drawer.style.setProperty(
+                    "--menu-origin",
+                    `inset(${top}px calc(100% - ${right + 8}px) calc(100% - ${bottom}px) ${left + 8}px round 10px)`,
+                  );
+                  drawer.showModal();
+                }}
               >
                 {mobile ? (
                   <Icon icon={Menu01Icon} size={20} />

@@ -128,13 +128,36 @@ test("workspace motion follows navigation, native focus and reduced motion", asy
   await expect(root).toHaveAttribute("data-effects", /surface-enter/);
   await page.setViewportSize({ width: 375, height: 750 });
   const toggle = page.getByRole("button", { name: "Open navigation" });
+  const captions = page.getByRole("switch", { name: "Captions across tabs" });
+  const thumb = captions.locator(".switch-track");
+  await expect(thumb).toBeVisible();
+  await captions.hover();
+  await page.mouse.down();
+  await expect
+    .poll(() => thumb.evaluate((el) => getComputedStyle(el, "::before").scale))
+    .toBe("1.35 0.84");
+  await page.mouse.up();
+  await expect(captions).not.toBeChecked();
+  await captions.press("Space");
+  await expect(captions).toBeChecked();
   await toggle.click();
   await expect(root).toHaveAttribute("data-drawer", "opening");
+  await expect(page.getByRole("dialog")).toHaveCSS(
+    "transition-property",
+    /clip-path/,
+  );
   await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(root).toHaveAttribute("data-drawer", "closing");
   await expect(toggle).toBeFocused();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() =>
+      thumb.evaluate(
+        (el) => getComputedStyle(el, "::before").transitionDuration,
+      ),
+    )
+    .toBe("0s");
   await page.evaluate(() => {
     document.documentElement.dataset.effects = "";
     document.documentElement.dataset.drawer = "";

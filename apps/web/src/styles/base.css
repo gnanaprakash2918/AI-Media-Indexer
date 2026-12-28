@@ -20,6 +20,42 @@ button,
 .end {
   margin-inline-start: auto;
 }
+.switch-track {
+  display: flex;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--muted);
+  transition: background-color 160ms;
+}
+.switch-track::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--panel);
+  transform-origin: left;
+  transition:
+    translate 220ms var(--ease-out),
+    scale 170ms var(--ease-out);
+}
+[aria-checked="true"] .switch-track {
+  background: var(--accent);
+}
+[aria-checked="true"] .switch-track::before {
+  background: var(--on-accent);
+  translate: 12px 0;
+  transform-origin: right;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button[role="switch"]:enabled:active .switch-track::before,
+  label:active input[role="switch"]:enabled::before {
+    scale: 1.35 0.84;
+    transition-duration: 80ms;
+  }
+}
 .accent,
 a:hover,
 time,

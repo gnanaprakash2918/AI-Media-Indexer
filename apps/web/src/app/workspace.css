@@ -59,6 +59,7 @@ dialog.side::backdrop {
     --slide-time: 140ms;
     transition:
       translate var(--slide-time) var(--ease-out),
+      clip-path var(--slide-time) var(--ease-out),
       opacity 150ms ease-out,
       display var(--slide-time) allow-discrete,
       overlay var(--slide-time) allow-discrete;
@@ -67,9 +68,13 @@ dialog.side::backdrop {
   dialog.side[open]::backdrop {
     --slide-time: 220ms;
   }
+  dialog.side[open] {
+    clip-path: inset(0 round 0);
+  }
   dialog.side:not([open]) {
     pointer-events: none;
-    translate: -100% 0;
+    translate: -8px 0;
+    clip-path: var(--menu-origin);
   }
   dialog.side:not([open])::backdrop {
     opacity: 0;
@@ -77,7 +82,8 @@ dialog.side::backdrop {
   }
   @starting-style {
     dialog.side[open] {
-      translate: -100% 0;
+      translate: -8px 0;
+      clip-path: var(--menu-origin);
     }
     dialog.side[open]::backdrop {
       opacity: 0;

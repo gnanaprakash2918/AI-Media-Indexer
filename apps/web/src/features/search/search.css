@@ -223,6 +223,7 @@
 }
 .rerank-option input::before {
   content: "";
+  transform-origin: left;
   height: 14px;
   width: 14px;
   border-radius: 50%;
@@ -234,11 +235,14 @@
   color: var(--panel);
 }
 .rerank-option input:checked::before {
+  transform-origin: right;
   transform: translateX(14px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .rerank-option input::before {
-    transition: transform 160ms var(--ease-out);
+    transition:
+      transform 220ms var(--ease-out),
+      scale 170ms var(--ease-out);
   }
 }
 .nearby-scenes {

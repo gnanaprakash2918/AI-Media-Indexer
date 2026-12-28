@@ -85,7 +85,7 @@
   font-size: 12px;
 }
 @media (max-width: 900px) {
-  .topbar .caption-button span {
+  .topbar .caption-button span:not(.switch-track) {
     display: none;
   }
   .topbar .caption-button {

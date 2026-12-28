@@ -60,6 +60,7 @@ export function CaptionButton({ global = false }: { global?: boolean }) {
     >
       <b aria-hidden="true">CC</b>
       <span>Captions</span>
+      {global && <span className="switch-track" aria-hidden="true" />}
     </button>
   );
 }
