@@ -167,6 +167,9 @@ test("the search illustration follows the selected type and stops for reduced mo
   const transcriptIcon = type("Transcript").locator("svg");
   await expect(transcriptIcon).toHaveAttribute("aria-hidden", "true");
   await expect(transcriptIcon).toHaveCSS("animation-name", "none");
+  const freeze = await page.addStyleTag({
+    content: ".search-signal > svg { animation-play-state: paused }",
+  });
   await type("Transcript").press("Enter");
   const underline = () =>
     type("Transcript").evaluate(
@@ -175,6 +178,21 @@ test("the search illustration follows the selected type and stops for reduced mo
   await expect.poll(underline).toBe("mode-glide");
   await expect(type("Transcript")).toBeFocused();
   await expect(transcriptIcon).toHaveCSS("animation-name", "mode-select");
+  const swap = () =>
+    signal.locator("svg").evaluate((el) => {
+      const effect = el.getAnimations()[0]?.effect as
+        KeyframeEffect | undefined;
+      return (
+        effect
+          ?.getKeyframes()
+          .some((frame) => String(frame.filter).startsWith("blur(")) ?? false
+      );
+    });
+  await expect.poll(swap).toBe(true);
+  await freeze.evaluate((node) => {
+    node.parentNode?.removeChild(node);
+  });
+  await expect(page.locator(".composer")).not.toHaveCSS("box-shadow", "none");
   await expect.poll(() => transcriptIcon.innerHTML()).toBe(await symbol());
   const query = page
     .getByRole("search", { name: "Find moments" })
@@ -185,6 +203,11 @@ test("the search illustration follows the selected type and stops for reduced mo
       .locator(".composer")
       .evaluate((form) => getComputedStyle(form, "::before").animationName);
   await expect.poll(focusEffect).toBe("composer-scan");
+  expect(
+    await page
+      .locator(".composer")
+      .evaluate((el) => getComputedStyle(el, "::before").backgroundImage),
+  ).toContain("in oklch");
   await query.fill("a quiet room");
   await expect(query).toHaveValue("a quiet room");
   await expect.poll(symbol).not.toBe(all);
@@ -194,12 +217,16 @@ test("the search illustration follows the selected type and stops for reduced mo
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(focusEffect).toBe("none");
+  expect(await swap()).toBe(false);
   await expect.poll(underline).toBe("none");
   await expect(transcriptIcon).toHaveCSS("animation-name", "none");
   await expect(signal.locator("line").first()).toHaveCSS(
     "animation-name",
     "none",
   );
+  await page.setViewportSize({ width: 820, height: 400 });
+  await expect(query).toHaveCSS("max-height", "152px");
+  await expect(query).toHaveValue("a quiet room");
   await page.setViewportSize({ width: 320, height: 720 });
   await type("All media").press("Enter");
   await expect(query).toHaveValue("a quiet room");

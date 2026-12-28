@@ -71,7 +71,8 @@
 .composer:not(.sequence) {
   position: relative;
   background: var(--panel);
-  border: 1px solid var(--outline);
+  border: 1px solid var(--field-line);
+  box-shadow: var(--surface-shadow);
   padding: 18px 20px 15px;
   border-radius: 16px;
   transition:
@@ -80,7 +81,9 @@
 }
 .composer:not(.sequence):has(.search-field :is(input, textarea):focus) {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--soft);
+  box-shadow:
+    0 0 0 3px var(--soft),
+    var(--surface-shadow);
 }
 @media (prefers-reduced-motion: no-preference) {
   .composer:not(.sequence):has(
@@ -94,7 +97,7 @@
     width: 30%;
     height: 3px;
     background: linear-gradient(
-      90deg,
+      90deg in oklch,
       transparent,
       var(--rose),
       var(--accent),
@@ -156,7 +159,7 @@
   color: var(--ink);
   padding: 6px 0;
   min-height: 36px;
-  max-height: 200px;
+  max-height: min(200px, 38dvh);
   max-width: 100%;
   flex: 1;
   font-size: 16px;

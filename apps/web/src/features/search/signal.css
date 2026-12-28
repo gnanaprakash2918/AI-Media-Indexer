@@ -39,5 +39,9 @@
   from {
     transform: scale(0.6);
     opacity: 0;
+    filter: blur(3px);
+  }
+  75% {
+    filter: blur(0);
   }
 }
