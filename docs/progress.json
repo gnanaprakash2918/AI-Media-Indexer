@@ -625,7 +625,7 @@
             "tests/test_p21_aggregate.py"
           ],
           "exit": 0,
-          "seconds": 4.86
+          "seconds": 7.156
         }
       ],
       "blocked_by": [
@@ -634,7 +634,7 @@
         "Only a narrow set of English speech requests has been checked. Independent multilingual relevance and ambiguous speaker requests remain open.",
         "One mixed appearance and speech probe still produced an invalid placeholder. Anonymous plans also occasionally misclassify sounds or include speech verbs in topics. Cold starts can time out. Real multilingual and mixed-role acceptance remains open."
       ],
-      "revision_or_diff_id": "494a229482e65736bb7dd5652aaae2384c9367d33e4a718a7786f4979aae85a0",
+      "revision_or_diff_id": "2350ddb74f5c69ac229781c92491160116c2cf08ee8ba56b60f88cbc4f3719cb",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {

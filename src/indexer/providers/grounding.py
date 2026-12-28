@@ -57,6 +57,7 @@ class Grounder:
 
     async def classify(self, scene: str, *, named=False):
         from indexer.providers.prompts import scene_v1
+        from indexer.search import people
         from indexer.search.agent import clean, packet
 
         request = packet(request=scene)
@@ -109,6 +110,17 @@ class Grounder:
                     raise ValueError("Invalid topic decision")
         if role == "both":
             visual = await extract(scene_v1.MIXED_ACTIVITY, predicate)
+            # A small planner can report two roles yet copy the entire predicate
+            # as the visual span. Only resolve contradictions the grammar covers.
+            if visual and not topic and visual.casefold() == predicate.casefold():
+                parsed = people.parse(scene)
+                if parsed and parsed.label == "PERSON_1" and not parsed.topic:
+                    if parsed.required == {"face"} and visual.isalpha() and parsed.visual:
+                        # A single visual verb leaves no separate speech clause.
+                        role = "face"
+                    elif parsed.required == people.ROLES and parsed.visual in predicate:
+                        # Speech can be required without specifying a topic.
+                        visual = parsed.visual
         elif role == "face":
             visual = await extract(scene_v1.PREDICATE, predicate)
         kind = "other"

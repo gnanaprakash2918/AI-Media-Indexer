@@ -112,6 +112,17 @@ async def test_installed_participant_planner_and_video_comparison():
         assert topic.role == "voice" and topic.speech == "astronomy"
         motion = await model.classify("PERSON_1 walking down the stairs", named=True)
         assert motion.role == "face" and motion.kind == "motion" and motion.visual
+        flip = await model.classify("PERSON_1 backflipping", named=True)
+        assert (flip.role, flip.kind, flip.visual, flip.speech) == (
+            "face",
+            "motion",
+            "backflipping",
+            "",
+        )
+        about = await model.classify("PERSON_1 talking about backflipping", named=True)
+        assert about.role == "voice" and about.speech == "backflipping" and not about.visual
+        together = await model.classify("PERSON_1 backflipping while speaking", named=True)
+        assert together.role == "both" and together.visual == "backflipping" and not together.speech
         pair = await model.classify("show PERSON_1 shaking hands with PERSON_2", named=True)
         assert pair.role == "face" and pair.kind == "motion" and "shaking hands" in pair.visual
         mixed = await model.classify(

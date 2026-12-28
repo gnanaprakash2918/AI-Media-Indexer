@@ -1,6 +1,44 @@
 from indexer.search.agent import plan, retry_terms
 
 
+async def test_a_single_visual_action_cannot_invent_a_voice_requirement(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from indexer.providers.grounding import Grounder
+    from indexer.search.people import mask_mentions
+
+    # Replay the local model's contradictory role and exact visual span.
+    model = Grounder()
+    for action in ("backflipping", "jumping", "somersaulting"):
+        mention = mask_mentions(["River", "Park", action], {"river": {"river park"}})
+        predict = AsyncMock(side_effect=["both", "NONE", action, "yes"])
+        monkeypatch.setattr(model, "predict", predict)
+        decision = await model.classify(mention.text, named=True)
+        assert (decision.role, decision.visual, decision.kind) == ("face", action, "motion")
+        subject = mention.subject(decision)
+        assert subject.required == {"face"} and subject.resolved_face
+
+
+async def test_explicit_speech_without_a_topic_still_requires_voice(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    for action in ("backflipping", "backflipping while speaking"):
+        predict = AsyncMock(side_effect=["both", "NONE", action, "yes"])
+        monkeypatch.setattr(model, "predict", predict)
+        decision = await model.classify("PERSON_1 backflipping while speaking", named=True)
+        assert decision.role == "both" and not decision.speech
+        assert decision.visual == "backflipping"
+
+    monkeypatch.setattr(
+        model, "predict", AsyncMock(side_effect=["both", "NONE", "speaking on camera"])
+    )
+    decision = await model.classify("PERSON_1 speaking on camera", named=True)
+    assert decision.role == "both" and not decision.visual
+
+
 async def test_mixed_planner_keeps_anonymous_subject_only_for_speech(monkeypatch):
     from unittest.mock import AsyncMock
 
