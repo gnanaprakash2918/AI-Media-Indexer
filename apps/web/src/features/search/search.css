@@ -519,15 +519,93 @@
 .saved h2 {
   margin: 0 0 8px;
 }
-.saved .row {
+.saved h2 span {
+  font: 500 12px var(--font);
+  color: var(--muted);
+}
+.saved .saved-row {
+  --reveal: 0px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
+}
+.saved-row .definition {
+  touch-action: pan-y pinch-zoom;
+}
+.saved-row[data-open="true"] {
+  --reveal: 50px;
+}
+.saved-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 36vw;
+}
+.saved-actions {
+  display: flex;
+  gap: 6px;
+}
+.saved-actions button {
+  flex: none;
+  width: calc(44px + var(--reveal));
+  padding-inline: 13px;
+  min-height: 44px;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow: hidden;
+  gap: 12px;
+  font-size: 13px;
+  transition:
+    width 180ms var(--ease-out),
+    background-color 140ms;
+}
+.saved-actions button span {
+  opacity: 0;
+  transition: opacity 100ms;
+}
+.saved-row[data-open="true"] .saved-actions button span {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .saved-gap {
+    display: none;
+  }
+}
+.saved-actions button svg {
+  flex: none;
+}
+.saved-row[data-swiping] button {
+  transition: none;
+}
+.saved-row[data-open="true"] .saved-actions button:first-child {
+  color: var(--accent);
+  background: var(--soft);
+}
+.saved-row[data-open="true"] .saved-actions button:last-child {
+  color: var(--danger);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--danger) 9%, var(--panel));
+}
+.saved-gap {
+  overflow: hidden;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  animation: saved-collapse 230ms var(--ease-out) forwards;
+}
+@keyframes saved-collapse {
+  to {
+    height: 0;
+    opacity: 0;
+  }
 }
 .saved .definition {
   display: block;
   text-align: start;
   flex: 1;
-  min-width: 100px;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -540,6 +618,9 @@
   text-decoration: underline;
 }
 @media (max-width: 600px) {
+  .saved .saved-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .saved small {
     display: none;
   }

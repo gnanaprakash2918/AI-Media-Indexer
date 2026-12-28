@@ -2,6 +2,82 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { enter } from "./studio";
 
+test("swiping a saved search reveals actions and only confirmed deletion collapses the row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const entries = ["Sea birds", "River walk"].map((query) => ({
+    query,
+    id: crypto.randomUUID(),
+    mode: "fast",
+    language: "",
+  }));
+  let deletes = 0,
+    runs = 0;
+  let confirm!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    confirm = resolve;
+  });
+  await page.route("**/saved-searches", (route) =>
+    route.fulfill({ json: { items: entries } }),
+  );
+  await page.route("**/saved-searches/*", async (route) => {
+    if (++deletes === 1) return route.fulfill({ status: 503 });
+    await wait;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/**/search", (route) => {
+    runs++;
+    return route.fulfill({ json: { items: [] } });
+  });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const row = page.locator(".saved .row").first();
+  const run = page.getByRole("button", { name: "Run saved search Sea birds" });
+  const remove = page.getByRole("button", {
+    name: "Delete saved search Sea birds",
+  });
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await run.hover();
+  const start = (await run.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(start.x + 4, start.y + 18, { steps: 6 });
+  await page.mouse.up();
+  await expect(row).toHaveAttribute("data-open", "true");
+  expect([deletes, runs]).toEqual([0, 0]);
+  await expect(field).toHaveValue("");
+  await page
+    .getByRole("button", { name: "Edit saved search Sea birds" })
+    .click();
+  await expect(field).toHaveValue("Sea birds");
+  expect(runs).toBe(0);
+  await remove.click();
+  await expect(page.getByText(/Could not update saved searches/)).toBeVisible();
+  await expect(run).toBeVisible();
+  await page.evaluate(() => {
+    document.addEventListener("animationstart", (e) => {
+      if (e.animationName === "saved-collapse")
+        document.documentElement.dataset.collapse = "yes";
+    });
+  });
+  await remove.press("Enter");
+  await expect(remove).toBeDisabled();
+  await expect(run).toBeVisible();
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-collapse",
+    "yes",
+  );
+  confirm();
+  await expect(run).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-collapse", "yes");
+  await expect(page.locator(".saved-gap")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Run saved search River walk" }),
+  ).toBeFocused();
+  expect([deletes, runs]).toEqual([2, 0]);
+});
+
 test("saved search hearts reflect the confirmed query, options and removal", async ({
   page,
 }) => {

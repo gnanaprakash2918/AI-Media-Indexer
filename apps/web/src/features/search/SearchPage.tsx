@@ -47,7 +47,8 @@ import SubtitleIcon from "@hugeicons/core-free-icons/SubtitleIcon";
 import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import PlayCircleIcon from "@hugeicons/core-free-icons/PlayCircleIcon";
 import ArrowRight02Icon from "@hugeicons/core-free-icons/ArrowRight02Icon";
-import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import { SavedSearchRow } from "./SavedSearchRow";
+import { useNotify } from "../../app/Toasts";
 import { Icon } from "../../app/Icon";
 import {
   RequestError,
@@ -269,6 +270,13 @@ export function SearchPage({
   const [scene, setScene] = useViewState("SearchPage.scene", pair?.[1] ?? "");
 
   const [saved = [], setSaved] = useSearchResult<Saved[]>("saved");
+  const notify = useNotify();
+  const savedList = useRef<HTMLDivElement>(null);
+  const [gap, setGap] = useState<{
+    position: number;
+    height: number;
+    id: string;
+  }>();
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [loadingSaved, setLoadingSaved] = useState(true);
@@ -405,26 +413,53 @@ export function SearchPage({
       request.current.abort();
     };
   }, []);
-  async function changeSaved(remove?: string) {
+  function closeSavedRow(id: string, fromRow: boolean) {
+    const list = savedList.current;
+    if (!list) return;
+    const position = saved.findIndex((entry) => entry.id === id);
+    const rows = list.querySelectorAll<HTMLElement>(".saved-row");
+    const current = rows[position];
+    if (!current) return;
+    if (
+      fromRow &&
+      (document.activeElement === document.body ||
+        current.contains(document.activeElement))
+    ) {
+      const next = rows[position + 1] ?? rows[position - 1];
+      (
+        next?.querySelector<HTMLButtonElement>(".definition") ??
+        searchBox.current
+      )?.focus();
+    }
+    // Discard the definition immediately. Only the empty space animates.
+    if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      const height =
+        rows.length === 1 ? list.offsetHeight : current.offsetHeight;
+      setGap({ position, height, id });
+    }
+  }
+  async function changeSaved(remove?: string, fromRow = false) {
     setSaving(true);
     setNotice(remove ? "Removing search…" : "Saving search…");
     try {
       if (remove) {
         await api("/saved-searches/" + remove, { method: "DELETE" });
+        closeSavedRow(remove, fromRow);
         setSaved((rows = []) => rows.filter((item) => item.id !== remove));
-        setNotice("Search removed");
+        notify("saved-search", "Search removed");
       } else {
         const entry = await api<Saved>("/saved-searches", post(currentScope));
         setSaved((rows = []) => [entry, ...rows].slice(0, 100));
-        setNotice("Search saved");
+        notify("saved-search", "Search saved");
       }
+      setNotice("");
     } catch {
       setNotice("Could not update saved searches. Check your query or retry.");
     } finally {
       setSaving(false);
     }
   }
-  function rerun(saved: Saved) {
+  function loadDefinition(saved: Saved, run: boolean) {
     reset();
     const savedPair = parsePair(saved.query);
     selectTab(
@@ -442,7 +477,51 @@ export function SearchPage({
     setLanguage(saved.language);
     setMode(saved.mode);
     setRerank(saved.rerank ?? true);
-    void submit(saved);
+    if (run) void submit(saved);
+    else requestAnimationFrame(() => searchBox.current?.focus());
+  }
+  function savedSearches() {
+    if (!saved.length && !gap) return null;
+    const rows = saved.map((item) => (
+      <SavedSearchRow
+        key={item.id}
+        query={item.query}
+        run={() => loadDefinition(item, true)}
+        edit={() => loadDefinition(item, false)}
+        disabled={loadingSaved || saving}
+        remove={() => changeSaved(item.id, true)}
+      >
+        {item.mode} · {item.language || "All languages"}
+        {item.rerank === false && " · Reranker off"}
+        {item.video_id &&
+          " · " +
+            (index?.items.find((v) => v.id === item.video_id)?.title ??
+              "One recording")}
+        {item.transcript_only && " · Transcript"}
+      </SavedSearchRow>
+    ));
+    if (gap)
+      rows.splice(
+        gap.position,
+        0,
+        <div
+          key={"gap-" + gap.id}
+          aria-hidden="true"
+          className="saved-gap"
+          style={{ height: gap.height }}
+          onAnimationEnd={() => setGap(undefined)}
+        />,
+      );
+    return (
+      <div className="saved" ref={savedList}>
+        {saved.length > 0 && (
+          <h2>
+            Saved searches {saving && <span role="status">{notice}</span>}
+          </h2>
+        )}
+        {rows}
+      </div>
+    );
   }
   function reset() {
     request.current.abort();
@@ -1178,40 +1257,10 @@ export function SearchPage({
               }}
             />
           )}
-          {notice && <p role="status">{notice}</p>}
-          {saved.length > 0 && (
-            <div className="saved">
-              <h2>Saved searches</h2>
-              {saved.map((item) => (
-                <div key={item.id} className="row">
-                  <button
-                    className="definition"
-                    dir="auto"
-                    aria-label={"Run saved search " + item.query}
-                    onClick={() => rerun(item)}
-                  >
-                    {item.query}
-                  </button>
-                  <small>
-                    {item.mode} · {item.language || "All languages"}
-                    {item.rerank === false && " · Reranker off"}
-                    {item.video_id &&
-                      " · " +
-                        (index?.items.find((v) => v.id === item.video_id)
-                          ?.title ?? "One recording")}
-                    {item.transcript_only && " · Transcript"}
-                  </small>
-                  <button
-                    disabled={loadingSaved || saving}
-                    aria-label={"Delete saved search " + item.query}
-                    onClick={() => changeSaved(item.id)}
-                  >
-                    <Icon icon={Delete02Icon} size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
+          {notice && (!saving || !saved.length) && (
+            <p role="status">{notice}</p>
           )}
+          {savedSearches()}
           {response && <LayerControls />}
           {response?.interpretation === "unavailable" && (
             <p role="status">
