@@ -17,6 +17,7 @@ class MediaIntent:
     speech: str
     screen: str
     focus: frozenset[str] = frozenset()
+    sound: str = ""
 
     def retrieval_weights(self):
         """The combined list already reflects all requested channels."""
@@ -33,6 +34,10 @@ class MediaIntent:
         if not self.focus:
             return {}
         weights = dict.fromkeys(self.focus, 1.0)
+        if self.focus == VISUAL:
+            # Keep the excerpt available for inspection. Its content cannot
+            # establish a requested sight or activity.
+            weights.update(dict.fromkeys(SPEECH, 0.0))
         if self.focus & VISUAL:
             # An object class cannot establish the requested attribute or action.
             weights.update(object=0.55, mask=0.55)
@@ -55,5 +60,9 @@ def media_intent(query: str, decision: Intent | None = None) -> MediaIntent:
     if decision.sound:
         focus |= SOUND
     return MediaIntent(
-        decision.visual or query, decision.speech or query, decision.screen or query, focus
+        decision.visual or query,
+        decision.speech or query,
+        decision.screen or query,
+        focus,
+        decision.sound,
     )

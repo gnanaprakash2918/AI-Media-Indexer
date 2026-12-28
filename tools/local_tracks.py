@@ -9,6 +9,7 @@ import numpy as np
 from src.indexer.media.video import configure_scan
 from tools.index_progress import report
 from tools.track_models import BASE, SEG, SOUND, WESPEAKER, ready
+from tools.voice_intervals import WESPEAKER_MIN_MS, WESPEAKER_SAMPLE_MS, speech_intervals
 
 
 def audio_window(path, start, end):
@@ -137,11 +138,17 @@ def voices(path, start, end, *, wespeaker=False):
         return np.asarray(extractor.compute(stream))
 
     if wespeaker:
-        # Sherpa can return a single local label across alternating voices.
-        # Check each clean turn against the same-label speaker centroids.
-        bounded = [(a, min(b, a + 30000), speaker) for a, b, speaker in spans if b - a >= 800]
-        return cluster(bounded, encode, minimum=800)
+        return wespeaker_turns(spans, encode)
     return cluster(spans, encode)
+
+
+def wespeaker_turns(spans, encode):
+    # Sherpa can return one local label across alternating voices. Bound
+    # each centroid sample after identifying interruptions on the full turn.
+    def sample(a, b):
+        return encode(a, min(b, a + WESPEAKER_SAMPLE_MS))
+
+    return cluster(spans, sample, minimum=WESPEAKER_MIN_MS)
 
 
 def cluster(spans, encode, *, minimum=1000):
@@ -150,9 +157,8 @@ def cluster(spans, encode, *, minimum=1000):
     sums: list[np.ndarray] = []
     speakers: list[str] = []
     output = []
-    for index, (a, b, local) in enumerate(spans, 1):
+    for index, (a, b, local, overlap) in enumerate(speech_intervals(spans), 1):
         report(b, index)
-        overlap = any(x < b and y > a and label != local for x, y, label in spans)
         vector = encode(a, b) if not overlap and b - a >= minimum else None
         if vector is None or not np.isfinite(vector).all() or np.linalg.norm(vector) < 1e-6:
             # A short or overlapping segment cannot establish a speaker match.
@@ -342,7 +348,27 @@ def frame_faces(frame, image, detector, recover=True, *, probe=True):
     return detailed, np.stack(known)
 
 
-def faces(path, start, end, objects=False, *, query_face=False):
+def detection_ticks(frames, start, end, indexed):
+    """Measure indexed changes as well as the periodic samples used for tracking."""
+    anchors = set(indexed)
+    next_at = start
+    last = None
+    for ms, frame in frames:
+        if ms >= end:
+            break
+        if ms < start or ms == last:
+            continue
+        if ms >= next_at:
+            next_at += 200
+            if next_at <= ms:
+                next_at = ms + 200
+        elif ms not in anchors:
+            continue
+        last = ms
+        yield ms, frame
+
+
+def faces(path, start, end, objects=False, *, query_face=False, indexed=()):
     import av
     import cv2
     from av.video.reformatter import VideoReformatter
@@ -368,22 +394,18 @@ def faces(path, start, end, objects=False, *, query_face=False):
         scaler = VideoReformatter()
         tb = video.time_base
         source.seek(int(start / (1000 * tb)), stream=video, backward=True)
-        next_at = start
         previous = None
         retry_at = start
         detail_at = start
         prior_detail = None
-        for frame in source.decode(video):
-            if frame.pts is None:
-                raise ValueError("Missing timestamp")
-            ms = round(frame.pts * tb * 1000)
-            if ms >= end:
-                break
-            if ms < next_at:
-                continue
-            next_at += 200
-            if next_at <= ms:
-                next_at = ms + 200
+
+        def decoded():
+            for frame in source.decode(video):
+                if frame.pts is None:
+                    raise ValueError("Missing timestamp")
+                yield frame.pts * tb.numerator * 1000 // tb.denominator, frame
+
+        for ms, frame in detection_ticks(decoded(), start, end, indexed):
             image = detector_image(frame, scaler=scaler)
             h, w = image.shape[:2]
             small = cv2.resize(image, (32, 18)).astype(np.float32)
@@ -454,7 +476,8 @@ def faces(path, start, end, objects=False, *, query_face=False):
                     ]
                     if box[0] < box[2] and box[1] < box[3]:
                         boxes.append([box, float(row[-1])])
-            stop = min(end, ms + max(1, round((frame.duration or 1) * tb * 1000)))
+            next_tick = frame.pts + (frame.duration or 1)
+            stop = min(end, max(ms + 1, next_tick * tb.numerator * 1000 // tb.denominator))
             output.append([ms, stop, frame.pts, tb.numerator, tb.denominator, cut, boxes])
             report(ms, len(output))
     return output
@@ -470,7 +493,11 @@ if __name__ == "__main__":
 
     detect = {
         "object": partial(faces, objects=True),
-        "face": partial(faces, query_face=sys.argv[5:] == ["--query-decompose"]),
+        "face": partial(
+            faces,
+            query_face="--query-decompose" in sys.argv[5:],
+            indexed=json.load(sys.stdin) if "--indexed-ticks" in sys.argv[5:] else (),
+        ),
         "voice": partial(voices, wespeaker=wespeaker),
         "sound": sounds,
     }[kind]

@@ -71,7 +71,10 @@ def selector_conditions(user, kind, selector, exact_name):
             else k.id == selector.value
         ]
     if exact_name:
-        return [func.lower(k.label) == func.lower(selector), k.state != "uncertain"]
+        conditions = [func.lower(k.label) == func.lower(selector), k.state != "uncertain"]
+        if kind in ("face", "voice"):
+            conditions.append(k.label != labels.original(user))
+        return conditions
     if isinstance(selector, str):
         conditions = [func.lower(k.label).contains(selector.lower(), autoescape=True)]
         if kind in ("face", "voice"):
@@ -170,7 +173,11 @@ def fragments(user, kind, criteria):
 
 
 async def face_names(db, user, pair, video_ids):
-    """Resolve whole first words only when unique among current reviewed face labels.
+    return await reviewed_names(db, user, pair, video_ids, "face")
+
+
+async def reviewed_names(db, user, pair, video_ids, kind):
+    """Find current reviewed aliases under the requested channel's own permissions.
 
     Do this before the co-observation join. A second name in a separate
     recording can make a first name ambiguous even if it never overlaps.
@@ -180,15 +187,15 @@ async def face_names(db, user, pair, video_ids):
         return {}
     head = func.lower(func.split_part(k.label, " ", 1))
     criteria = [head.in_(short), k.state != "uncertain", k.label != labels.original(user)]
-    matching = select(k.revision_id).where(within(t.tracks, user), k.kind == "face", *criteria)
-    sources = recordings(user, "face").where(r.id.in_(matching))
+    matching = select(k.revision_id).where(within(t.tracks, user), k.kind == kind, *criteria)
+    sources = recordings(user, kind).where(r.id.in_(matching))
     if video_ids:
         sources = sources.where(v.id.in_(video_ids))
     found: dict[str, set[str]] = {}
-    async with aclosing(approved_pages(db, user, sources, "face")) as pages:
+    async with aclosing(approved_pages(db, user, sources, kind)) as pages:
         async for page in pages:
             query = (
-                fragments(user, "face", criteria)
+                fragments(user, kind, criteria)
                 .where(k.revision_id.in_([row.id for row in page]))
                 .with_only_columns(head, func.lower(k.label), maintain_column_froms=True)
                 .distinct()
@@ -459,6 +466,9 @@ def fragment_query(user, generation, kind, criteria, page, words, language, span
         query = query.where(or_(*intervals) if intervals else False)
     if (words or language) and kind not in ("ocr", "object", "sound"):
         query = query.where(cue.exists())
+    if kind == "voice" and words:
+        # A shared caption cannot identify which simultaneous speaker said it.
+        query = query.where(t.turns.c.overlap_group.is_(None))
     return query
 
 
@@ -511,6 +521,7 @@ async def matches(
                     f.id.label("fragment_id"),
                     f.start_ms,
                     f.end_ms,
+                    t.turns.c.overlap_group.is_not(None).label("overlap"),
                     maintain_column_froms=True,
                 )
                 async with db.stream(intervals.execution_options(yield_per=256)) as stream:

@@ -54,6 +54,56 @@ def test_duet():
     assert diary(turns, "A") == ([(0, 2000), (4000, 5000)], 3000)
 
 
+def test_voice_sample_limit_does_not_cut_off_late_words_or_hide_interruptions():
+    import numpy as np
+
+    from indexer.worker.stages.tracks import unpack
+    from tools.local_tracks import wespeaker_turns
+    from tools.main_voices import turns
+
+    spans = [(0, 48000, "A"), (35000, 35400, "B"), (48000, 48500, "B")]
+    samples = []
+
+    def encode(a, b):
+        samples.append((a, b))
+        return np.array([1.0, 0.0])
+
+    for provider in (wespeaker_turns, lambda rows, enc: turns(rows, enc, 0, 50000)):
+        samples.clear()
+        intervals = provider(spans, encode)
+        assert samples == [(0, 30000), (35400, 48000)]
+        rows = unpack("voice", intervals, 0, 50000)
+        assert [(r["start_ms"], r["end_ms"], r["overlap"]) for r in rows] == [
+            (0, 35000, False),
+            (35000, 35400, True),
+            (35000, 35400, True),
+            (35400, 48000, False),
+            (48000, 48500, False),
+        ]
+        assert [r["uncertain"] for r in rows] == [False, True, True, False, True]
+        assert rows[0]["key"] == rows[3]["key"]
+        assert len({row["key"] for row in rows if row["uncertain"]}) == 3
+        clean = [tuple(row[:3]) for row in intervals if not row[3]]
+        assert assign((46400, 46800), clean)[0] == intervals[0][0]
+
+
+def test_nested_and_adjacent_interruptions_do_not_duplicate_time_or_fill_gaps():
+    from tools.voice_intervals import speech_intervals
+
+    rows = speech_intervals(
+        [(6, 10, "C"), (0, 20, "A"), (4, 5, "D"), (3, 6, "B"), (12, 14, "B"), (21, 22, "A")]
+    )
+    assert [row for row in rows if row[2] == "A"] == [
+        (0, 3, "A", False),
+        (3, 10, "A", True),
+        (10, 12, "A", False),
+        (12, 14, "A", True),
+        (14, 20, "A", False),
+        (21, 22, "A", False),
+    ]
+    assert all(overlap for _, _, speaker, overlap in rows if speaker != "A")
+
+
 def test_diarization_split_and_abstention():
     import numpy as np
 
@@ -68,12 +118,15 @@ def test_diarization_split_and_abstention():
         (5900, 7400, "1"),
         (8000, 8300, "0"),
     ]
-    vectors = iter([np.array([1.0, 0.0]), np.array([0.0, 1.0]), np.array([0.98, 0.02])])
+    vectors = iter(
+        [np.array([1.0, 0.0]), np.array([0.0, 1.0]), np.array([0.98, 0.02]), np.array([1.0, 0.0])]
+    )
     turns = cluster(spans, lambda a, b: next(vectors))
     out = unpack("voice", turns, 0, 8500)
     assert out[0]["key"] == out[2]["key"] != out[1]["key"]
-    assert all(r["uncertain"] for r in out[3:])
-    assert [r["overlap"] for r in out] == [False] * 3 + [True, True, False]
+    assert out[3]["key"] == out[0]["key"] and out[3]["end_ms"] == 5900
+    assert all(r["uncertain"] for r in out[4:])
+    assert [r["overlap"] for r in out] == [False] * 4 + [True, True, False, False]
     assert unpack("voice", [["0", 8500, 9900, False]], 8500, 10000)[0]["key"] != out[0]["key"]
 
 

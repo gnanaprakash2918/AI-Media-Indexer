@@ -491,13 +491,14 @@
             "tests/test_p16_turns.py"
           ],
           "exit": 0,
-          "seconds": 4.0
+          "seconds": 4.328
         }
       ],
       "blocked_by": [
-        "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open."
+        "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open.",
+        "The full pyannote 3.1 pipeline, real interruptions and short utterances, independent language and diarization timing tests, correction replay and P03 live gates remain unqualified. Existing records missing portions of turns were not rewritten."
       ],
-      "revision_or_diff_id": "256e77d5e83038982da4a4582a4668130d9b5a1b9bbcc930a10f7a30c3562b3f",
+      "revision_or_diff_id": "ac84497d450c8977e3f83bbb245dc536af2835da29f5ef88a1234497bd7c0315",
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {
@@ -515,7 +516,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 7.032
+          "seconds": 7.609
         },
         {
           "command": [
@@ -528,14 +529,16 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 39.343
+          "seconds": 102.938
         }
       ],
       "blocked_by": [
         "481 simulated lighting pairs still missed after regrouping. Portraits are synthetic and reused. Independent labeled pose, lighting, crowd, lookalike, multilingual diarization, boundary error, identity switches, consent and withdrawal qualification, pyannote 3.1, time to searchable, storage and memory per hour, and long-program throughput remain open. P03 deployment dependencies and release qualification remain open. Future indexing needs a worker restart for the timing change.",
-        "Name suggestions still need independent multilingual and physical touchscreen usability checks and live permission change qualification."
+        "Name suggestions still need independent multilingual and physical touchscreen usability checks and live permission change qualification.",
+        "Older persisted fragments can still have rounded boundaries. Independent detector accuracy, boundary timing, identity switches, crash replay and live authorization tests remain open.",
+        "Extra detector work, track fragmentation, face recall on labeled people and real action accuracy need measurement. Only new face jobs with an existing compatible frame index get the additional observations. No prior tracks or reviews were changed."
       ],
-      "revision_or_diff_id": "7bf69874936e247048ed228ae7bfaa6760af0b87009827a3e1c150eb21f63ae4",
+      "revision_or_diff_id": "1bc373ad1e946291fbd2c64db6bc2adddfe68f4ad68cd164956871323e20adc3",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
@@ -622,15 +625,16 @@
             "tests/test_p21_aggregate.py"
           ],
           "exit": 0,
-          "seconds": 6.14
+          "seconds": 4.86
         }
       ],
       "blocked_by": [
         "The first GPU run used the old server process. Live race verification, calibration and multilingual real-media evidence remain open.",
         "Dense hour-long evidence, multi-tenant contention, track lookup fan-out and exhaustive query budgets need further qualification.",
-        "Only a narrow set of English speech requests has been checked. Independent multilingual relevance and ambiguous speaker requests remain open."
+        "Only a narrow set of English speech requests has been checked. Independent multilingual relevance and ambiguous speaker requests remain open.",
+        "One mixed appearance and speech probe still produced an invalid placeholder. Anonymous plans also occasionally misclassify sounds or include speech verbs in topics. Cold starts can time out. Real multilingual and mixed-role acceptance remains open."
       ],
-      "revision_or_diff_id": "518f33520bdeb003b18f4ddf9bdd9ff416d88f8cb5281fba1a78079569bb4365",
+      "revision_or_diff_id": "494a229482e65736bb7dd5652aaae2384c9367d33e4a718a7786f4979aae85a0",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {
@@ -655,7 +659,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 74.0
+          "seconds": 62.75
         },
         {
           "command": [
@@ -665,7 +669,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.109
+          "seconds": 3.266
         }
       ],
       "blocked_by": [
@@ -684,9 +688,11 @@
         "Passing the Windows output regression does not qualify multilingual relevance or real-catalog GPU latency.",
         "The interval checks use synthetic inputs. Score dip thresholds, fast motion, dense scenes, mixed catalog latency, independent operator relevance and complete multimodal scans still need evaluation. Missing-vector inference remains capped at 128 distinct inputs per recording.",
         "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification.",
-        "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy."
+        "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy.",
+        "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open.",
+        "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open."
       ],
-      "revision_or_diff_id": "052a5e099bf9e3bf3e6c072cf94eba59046134246e228f25abe366f0c2f152ae",
+      "revision_or_diff_id": "37d387ad61d5751e2e5e45c89f9c6516989075f87d4456f799969a55d55b338b",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -824,7 +830,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 7.125
+          "seconds": 6.25
         },
         {
           "command": [
@@ -837,7 +843,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 111.218
+          "seconds": 103.203
         }
       ],
       "blocked_by": [
@@ -849,9 +855,11 @@
         "The new rapid-event browser check used controlled responses. Real operator review, large result rendering and end-to-end model quality still need qualification.",
         "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified.",
         "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility.",
-        "Model-selected playback and separate label evidence still need independent usability and boundary review on representative recordings and physical devices."
+        "Model-selected playback and separate label evidence still need independent usability and boundary review on representative recordings and physical devices.",
+        "Browser ordering and explanation checks use controlled responses. Real multilingual operator review, concurrent hardware latency, physical device accessibility and live permission qualification remain open.",
+        "Contextual ranking was exercised with controlled responses. Operator evaluation against approved multilingual footage, accessibility on physical devices and end-to-end live timing remain open."
       ],
-      "revision_or_diff_id": "052a5e099bf9e3bf3e6c072cf94eba59046134246e228f25abe366f0c2f152ae",
+      "revision_or_diff_id": "e5b85c891111f82bc26a7179eeb96a01134ed2ed800a9248f0331a2e47de4410",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

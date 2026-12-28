@@ -48,6 +48,9 @@ class Person:
     resolved_face: bool = False
 
     def accepts(self, event):
+        if self.topic and event["kind"] == "voice" and event.get("overlap"):
+            # A caption during overlapping speech cannot identify which voice said it.
+            return False
         if self.pair:
             return event["kind"] == "face" and [
                 face["text"].casefold() for face in event.get("faces", ())
@@ -76,17 +79,33 @@ class Mentions:
                 pair=(first, second),
             )
         roles = set()
-        if visual:
+        if visual or (decision and decision.role in ("face", "both")):
             roles.add("face")
-        if topic:
+        if topic or (decision and decision.role in ("voice", "both")):
             roles.add("voice")
         return Person(
             self.names[0],
             frozenset(roles),
             topic=topic,
             visual=visual,
-            resolved_face=bool(visual and not topic),
+            resolved_face=bool(visual and "voice" not in roles),
         )
+
+
+def label_forms(word):
+    """Preserve the spelling inside an alias, including hyphens and apostrophes."""
+    yield word, ""
+    end = len(word)
+    while end and unicodedata.category(word[end - 1]).startswith("P"):
+        end -= 1
+    if 0 < end < len(word):
+        yield word[:end], word[end:]
+    if end > 2 and word[end - 2 : end].casefold() in ("'s", "’s"):
+        yield word[: end - 2], word[end - 2 :]
+
+
+def label_heads(words):
+    return {head.lower() for word in words for head, _ in label_forms(word)}
 
 
 def mask_mentions(words, labels):
@@ -95,30 +114,35 @@ def mask_mentions(words, labels):
     masked: list[str] = []
     i = 0
     while i < len(words):
-        head = words[i].lower()
-        choices = labels.get(head, set())
+        choices = set()
+        for head, suffix in label_forms(words[i]):
+            choices = labels.get(head.lower(), set())
+            if choices:
+                break
         if not choices:
             masked.append(words[i])
             i += 1
             continue
-        exact = [
-            label
-            for label in choices
-            if " ".join(words[i : i + len(label.split())]).lower() == label
-        ]
+        exact = []
+        for label in choices:
+            candidate = " ".join(words[i : i + len(label.split())])
+            for spelling, ending in label_forms(candidate):
+                if spelling.lower() == label:
+                    exact.append((label, ending))
+                    break
         if exact:
-            name = max(exact, key=len)
+            name, suffix = max(exact, key=lambda item: len(item[0]))
             i += len(name.split())
         elif len(choices) == 1:
             name = next(iter(choices))
             i += 1
         else:
-            raise ValueError("Use the full reviewed face label for this search")
+            raise ValueError("Use the full reviewed label for this search")
         if name not in names:
             names.append(name)
         if len(names) > 2:
             raise ValueError("Search for at most two reviewed labels at a time")
-        masked.append(f"PERSON_{names.index(name) + 1}")
+        masked.append(f"PERSON_{names.index(name) + 1}{suffix}")
     return Mentions(" ".join(masked), tuple(names))
 
 
@@ -380,8 +404,9 @@ class _Intervals:
 def spans(person, events):
     """Prefer simultaneous support, and preserve separate appearances and turns."""
     named = [e for e in events if person.accepts(e)]
-    # An optional voice turn must not clip away the rest of a visual action.
-    if not person.visual or "voice" in person.required:
+    # A single requested role owns its full interval. Only intersect for
+    # explicit joint evidence or the preferred co-occurrence of a bare name.
+    if not person.required or person.required == ROLES:
         faces = [e for e in named if e["kind"] == "face"]
         if faces:
             voices = _Intervals(
@@ -396,7 +421,7 @@ def spans(person, events):
                 yield event["start_ms"], event["end_ms"], (event,)
 
 
-def windows(person, events, cues):
+def windows(person, events, cues, *, semantic=None, related=None):
     """Bind speech to the overlapping part of a current matching caption."""
     if not person.topic:
         for start, end, tracks in spans(person, events):
@@ -413,6 +438,16 @@ def windows(person, events, cues):
             else:
                 found = person.topic.casefold() in cue.text.casefold()
             if found:
+                yield cue.start_ms, cue.end_ms, cue
+            elif (
+                not person.quoted
+                and "voice" in person.required
+                and semantic
+                and semantic.get(cue.id, 0) > 0
+                and related is not None
+            ):
+                # Bind the model's candidate to the same current turn as a literal hit.
+                related.add(cue.id)
                 yield cue.start_ms, cue.end_ms, cue
 
     captions = _Intervals(matching())

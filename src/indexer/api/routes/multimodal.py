@@ -13,11 +13,12 @@ from indexer.policy.tracks import permitted
 from indexer.providers import clips
 from indexer.providers.grounding import AGENT_LOCK
 from indexer.search import multimodal
+from indexer.search.agent import packet
 from indexer.search.cues import projected_text
 from indexer.search.intent import VISUAL, media_intent
 from indexer.telemetry import emit
 
-from .agent import frame_image, renew
+from .agent import frame_image, motion_images, renew
 from .similar import reviewed
 
 
@@ -57,20 +58,32 @@ async def check_edits(db, user, result):
             raise HTTPException(409)
 
 
-async def refine(query, result, request, user, db, preview, *, decision=None):
+async def refine(
+    query, result, request, user, db, preview, *, decision=None, planner=None, depth=None
+):
     retrieval = result["retrieval"]
     rows = retrieval["items"]
-    selected = multimodal.contenders(rows)
-    if not selected or not clips.reranker_available() or AGENT_LOCK.locked():
-        return
     plan = media_intent(query, decision)
     # Pure speech and sound searches do not benefit from visual tie-breaking.
     if plan.focus and not plan.focus & (VISUAL | {"ocr"}):
         return
+    visual = plan.focus == VISUAL
+    selected = multimodal.contenders(
+        rows[:depth] if depth else rows, visual=visual, contextual=bool(plan.focus - VISUAL)
+    )
+    if not selected or not clips.reranker_available():
+        return
+    # The planner can own the same GPU lock. Close only this request's child.
+    # Grounder.predict can start a fresh verifier for subsequent evidence checks.
+    if planner is not None and AGENT_LOCK.locked():
+        await planner.close()
+    if AGENT_LOCK.locked():
+        retrieval["comparison"] = "unavailable"
+        return
 
     async with AGENT_LOCK:
         generation = result["snapshot"]
-        purpose = "face" if (retrieval.get("person") or {}).get("pair") else None
+        purpose = "face" if retrieval.get("person") else None
         media = {}
         for hit in selected:
             video = hit["video_id"]
@@ -79,11 +92,26 @@ async def refine(query, result, request, user, db, preview, *, decision=None):
                 if not await permitted(db, user, media[video].revision_id, purpose):
                     return
         preview()
-        # Decode only the exact frame already retrieved. A nearby frame can
-        # show a different action or belong to a different person's turn.
+        # Use the same input modality for every contender. Short or sparse
+        # windows fall back to comparing the exact indexed ticks for all.
+        sequences: list[list[str]] = []
         try:
+            if visual and decision and decision.kind == "motion":
+                for hit in selected:
+                    span = (hit["start_ms"], hit["end_ms"]) if purpose else None
+                    clip = await asyncio.to_thread(
+                        motion_images,
+                        media[hit["video_id"]],
+                        hit["matches"]["frame"]["at"],
+                        span,
+                        video=True,
+                    )
+                    if not clip:
+                        sequences.clear()
+                        break
+                    sequences.append(clip)
             images = []
-            for hit in selected:
+            for hit in [] if sequences else selected:
                 image = await asyncio.to_thread(
                     frame_image, media[hit["video_id"]], hit["matches"]["frame"]["at"]
                 )
@@ -98,8 +126,17 @@ async def refine(query, result, request, user, db, preview, *, decision=None):
         await db.commit()
         scores = None
         try:
+            comparison_query = plan.visual if visual else query
+            if retrieval.get("person") and plan.focus - VISUAL and plan.speech:
+                # The role was already enforced by the interval join. Send
+                # only the two anonymous predicates to the contextual model.
+                comparison_query = packet(visual=plan.visual, speech=plan.speech)
             scores = await clips.moments.compare(
-                query, plan.visual, images, [multimodal.context(hit) for hit in selected]
+                comparison_query,
+                plan.visual,
+                images,
+                [] if visual else [multimodal.context(hit) for hit in selected],
+                **({"sequences": sequences} if sequences else {}),
             )
         except (TimeoutError, RuntimeError, KeyError, TypeError, ValueError, OSError) as exc:
             emit(
@@ -123,5 +160,9 @@ async def refine(query, result, request, user, db, preview, *, decision=None):
             if scores is None:
                 retrieval["comparison"] = "unavailable"
             else:
-                multimodal.rescore(rows, selected, plan, *scores)
+                if visual:
+                    multimodal.order_visual(rows, selected, scores[0])
+                    retrieval["comparison_input"] = "video" if sequences else "frame"
+                else:
+                    multimodal.rescore(rows, selected, plan, *scores)
                 retrieval["comparison"] = "qwen"

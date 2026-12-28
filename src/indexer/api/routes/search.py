@@ -31,6 +31,7 @@ from indexer.search import explain, rerank
 from indexer.search.agent import interpreted_plan, plan
 from indexer.search.aggregate import parse_measure
 from indexer.search.cues import latest_edits, projected_revision, projected_text, term_match
+from indexer.search.multimodal import MAX_CLOSE
 from indexer.search.nearby import Nearby, scene_samples
 from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.sources import snapshot
@@ -300,6 +301,8 @@ async def compare_leaders(body, result, request, user, db, preview, capture=None
                 db,
                 preview,
                 decision=capture.routing if isinstance(capture, Nearby) else None,
+                planner=capture.model if isinstance(capture, Nearby) else None,
+                depth=MAX_CLOSE if body.mode == "fast" and body.limit < MAX_CLOSE else None,
             )
 
 
@@ -331,7 +334,7 @@ async def collect_once(body, user, db, stream, request):
     filters = body.filters
     if (
         request is None
-        or not enabled()
+        or (not enabled() and not enabled("text_index"))
         or filters.channels
         or filters.track_id
         or filters.group_id
@@ -348,12 +351,33 @@ async def collect_once(body, user, db, stream, request):
     if not generation:
         return await collect_ranked(body, user, db, stream, request, Nearby())
     mentions = await reviewed_mentions(db, user, body.query, filters.video_ids)
-    if not grounding.available():
+
+    async def unavailable(connection):
+        if mentions.names and mentions.text != "PERSON_1":
+            # A bare alias is a valid lookup. A failed planner cannot silently
+            # remove the other conditions from a request about that alias.
+            if body.cursor:
+                raise HTTPException(409)
+            return {
+                "kind": "media",
+                "state": "unavailable",
+                "interpretation": "unavailable",
+                "epoch": str(user["epoch"]),
+                "run_id": uuid4(),
+                "next_cursor": None,
+                "items": [],
+                "citations": [],
+                "answer": None,
+                "coverage": {"complete_for_indexed_scope": False},
+            }
         fallback = Nearby(subject=mentions.subject(None), planned=True)
-        result = await collect_ranked(body, user, db, stream, request, fallback)
+        result = await collect_ranked(body, user, connection, stream, request, fallback)
         result["interpretation"] = "unavailable"
         result["state"] = "partial"
         return result
+
+    if not grounding.available():
+        return await unavailable(db)
     await db.commit()
     model = grounding.Grounder(request.is_disconnected)
     try:
@@ -384,11 +408,11 @@ async def collect_once(body, user, db, stream, request):
                 fresh, user, body.query, filters.video_ids
             ):
                 raise HTTPException(409)
+            if decision is None:
+                return await unavailable(fresh)
             context = Nearby(decision, model, mentions.subject(decision), planned=True)
             result = await collect_ranked(body, user, fresh, stream, request, context)
             result["interpretation"] = context.kind or "unavailable"
-            if not decision:
-                result["state"] = "partial"
             return result
     finally:
         await model.close()
@@ -400,15 +424,35 @@ async def collect_ranked(body, user, db, stream, request, nearby):
         raise HTTPException(422)
     # Only the response is paginated. Rebuild the ordered prefix against
     # current permissions so old results cannot be replayed after withdrawal.
-    window = body.model_copy(update={"limit": start + pages.width(body, start)}) if start else body
+    small_page = (
+        body.limit < MAX_CLOSE
+        and body.rerank
+        and request is not None
+        and body.mode == "fast"
+        and nearby.decision is not None
+        and nearby.kind in ("motion", "appearance")
+        and clips.reranker_available()
+    )
+    depth = start + pages.width(body, start)
+    if small_page:
+        depth = max(depth, MAX_CLOSE)
+    window = body.model_copy(update={"limit": depth}) if depth != body.limit else body
     result = await _search(window, user, db, None if start else stream, request, nearby)
     result["kind"] = next((key for key in ("agent", "tracks", "measure") if key in result), "media")
+    retrieval = result.get("retrieval") or {}
     if result["kind"] == "media":
+        if small_page:
+            # Reproduce the same comparison before checking the cursor. Never
+            # stream candidates outside the requested page as a preview.
+            await compare_leaders(body, result, request, user, db, lambda: None, nearby)
         pages.page(body, user, result, start)
     elif start:
         raise HTTPException(409)
-    retrieval = result.get("retrieval") or {}
-    if not start and (body.mode == "fast" or (body.mode == "accurate" and retrieval.get("person"))):
+    if (
+        not start
+        and not small_page
+        and (body.mode == "fast" or (body.mode == "accurate" and retrieval.get("person")))
+    ):
 
         def preview():
             if stream and body.mode == "fast":
@@ -599,6 +643,7 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
             track_id=filters.track_id,
             group_id=filters.group_id,
             selector=selector,
+            exact_name=kind in ("face", "voice") and isinstance(selector, str),
             words=words,
             language=filters.language,
             limit=body.limit,
@@ -648,6 +693,8 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
             use_agent = True
         elif subject and (subject.pair or subject.resolved_face):
             use_agent = bool(subject.visual)
+        elif planned and subject:
+            use_agent = False
         else:
             use_agent = not subject or not await agent.has_named_track(
                 db, user, subject, filters.video_ids
@@ -670,15 +717,22 @@ async def media_matches(
     if lookup.visual and filters.channels and not {"subtitle", "frame"}.issubset(filters.channels):
         raise HTTPException(422, "Use All media for a combined query")
     text_only = bool(filters.channels) and "frame" not in filters.channels
+    event_only = isinstance(capture, Nearby) and capture.single_channel in ("sound", "ocr")
     rescore = body.rerank and text_only and lookup.kind == "terms" and body.mode == "fast"
     request = body
     if rescore:
         request = body.model_copy(update={"limit": max(body.limit, rerank.window_size())})
     elif not text_only and lookup.kind == "terms" and for_review:
         request = body.model_copy(update={"limit": 100})
-    if lookup.kind != "unsupported" and (not filters.channels or "subtitle" in filters.channels):
+    if (
+        not event_only
+        and lookup.kind != "unsupported"
+        and (not filters.channels or "subtitle" in filters.channels)
+    ):
         report("subtitles")
-    if not text_only and not for_review and lookup.kind in ("terms", "exact", "question"):
+    if event_only:
+        result = empty_transcript(body, user, await snapshot(db, user))
+    elif not text_only and not for_review and lookup.kind in ("terms", "exact", "question"):
         # A late phrase can be the only one supported by a matching image.
         # Every page must rank the same authorized set before slicing.
         result = await transcript_matches(request, user, db, lookup, all_terms=True)
@@ -803,6 +857,21 @@ async def media_matches(
     return result
 
 
+def empty_transcript(body, user, generation):
+    return {
+        "items": [],
+        "citations": [],
+        "run_id": uuid4(),
+        "mode": body.mode,
+        "state": "complete",
+        "snapshot": generation,
+        "epoch": str(user["epoch"]),
+        "coverage": {"complete_for_indexed_scope": True},
+        "next_cursor": None,
+        "answer": None,
+    }
+
+
 @tracked
 async def transcript_matches(body, user, db, lookup, *, all_terms=False):
     generation = await snapshot(db, user)
@@ -821,18 +890,7 @@ async def transcript_matches(body, user, db, lookup, *, all_terms=False):
         }
     query = lookup.text
     if body.filters.channels and "subtitle" not in body.filters.channels:
-        return {
-            "items": [],
-            "citations": [],
-            "run_id": uuid4(),
-            "mode": body.mode,
-            "state": "complete",
-            "snapshot": generation,
-            "epoch": str(user["epoch"]),
-            "coverage": {"complete_for_indexed_scope": True},
-            "next_cursor": None,
-            "answer": None,
-        }
+        return empty_transcript(body, user, generation)
     quoted = lookup.kind in ("exact", "question")
     edits = latest_edits(user)
     excerpt = func.coalesce(edits.c.text, o.text)

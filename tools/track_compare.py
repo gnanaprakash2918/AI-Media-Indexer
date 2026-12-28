@@ -452,7 +452,7 @@ def faces(path, rows, *, legacy=False, density=False):
         source.seek(int(min(times) / (1000 * video.time_base)), stream=video, backward=True)
         until = max(times)
         for frame in source.decode(video):
-            ms = round(frame.pts * video.time_base * 1000)
+            ms = frame.pts * video.time_base.numerator * 1000 // video.time_base.denominator
             if ms > until:
                 break
             if ms not in times:

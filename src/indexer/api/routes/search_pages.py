@@ -80,17 +80,23 @@ def page(body, user, result, start):
     )
     size = width(body, start)
     end = start + size
+    for group, rows in zip(groups, lists, strict=True):
+        if len(rows) > end:
+            more = True
+            if group is not result:
+                group["more" if group is named else "has_more"] = True
     result["next_cursor"] = continuation(body, user, result, lists, start, size, more)
     if more:
         if result.get("state") == "complete":
             result["state"] = "partial"
         if "coverage" in result:
             result["coverage"]["complete_for_indexed_scope"] = False
-    if start:
+    if start or any(len(rows) > end for rows in lists):
         for group in groups:
             if "items" in group:
                 group["items"] = group["items"][start:end]
         result["citations"] = result["citations"][start:end]
+    if start:
         # The first response owns the answer and its supporting citations.
         result["answer"] = None
 

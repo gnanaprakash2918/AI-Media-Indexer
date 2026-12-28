@@ -1,6 +1,5 @@
 """Second pass over authorized moments. Never join or infer additional evidence."""
 
-import asyncio
 import logging
 import math
 import time
@@ -130,6 +129,11 @@ async def cross_scores(query, rows, language):
     unique: dict[str, list[int]] = {}
     prepared = query_terms(query)
     for index, row in enumerate(rows):
+        matches = row.get("matches")
+        if matches and not any(
+            k in CAPTION_CHANNELS and m.get("weight", 1) > 0 for k, m in matches.items()
+        ):
+            continue
         text = model_passage(passage(row), query, prepared)
         if compatible(text) and (row.get("language") or "und").split("-")[0].lower() in (
             "en",
@@ -141,11 +145,12 @@ async def cross_scores(query, rows, language):
         emit("provider.fallback", logging.DEBUG, provider="reranker", reason="no_text")
         return scores
     try:
-        async with asyncio.timeout(2):
-            values = await local.rank(
-                {"channel": "reranker", "query": query, "passages": list(unique)},
-                range(len(unique)),
-            )
+        # local.rank owns the bounded startup and inference timeout. Cancelling
+        # the shared encoder during a cold start also evicts the other models.
+        values = await local.rank(
+            {"channel": "reranker", "query": query, "passages": list(unique)},
+            range(len(unique)),
+        )
         if len(values) != len(unique) or not all(math.isfinite(v) for v in values):
             emit("provider.fallback", logging.WARNING, provider="reranker", reason="invalid")
             return {}
@@ -243,7 +248,7 @@ def relative_strength(head):
     rows = [hit.get("matches", {}) for hit in head]
     baseline = {}
     for kind in ("frame", "transcript"):
-        values = [m[kind]["score"] for m in rows if kind in m]
+        values = [m[kind]["score"] for m in rows if kind in m and m[kind].get("weight", 1) > 0]
         if len(values) < 4:
             return []
         baseline[kind] = max(0, median(values))
@@ -259,7 +264,22 @@ def relative_strength(head):
     return [best(m) for m in rows]
 
 
-async def rerank(query, rows, *, language=None, limit=20):
+def distinct_passages(rows, budget):
+    """Spend a bounded comparison on distinct passages, preserving all occurrences."""
+    seen = set()
+    first = []
+    for row in rows:
+        key = (row.get("language"), passage(row))
+        if key not in seen:
+            seen.add(key)
+            first.append(row)
+            if len(first) == budget:
+                break
+    chosen = {id(r) for r in first}
+    return first + [r for r in rows if id(r) not in chosen], len(first)
+
+
+async def rerank(query, rows, *, language=None, limit=20, speech_only=False):
     if not rows:
         return rows
     start = time.perf_counter()
@@ -270,10 +290,23 @@ async def rerank(query, rows, *, language=None, limit=20):
     for row in rows:
         row["explanation"].pop("rerank", None)
         row["explanation"]["match_score"] = round(evidence_score(query, row, prepared=prepared), 6)
-    if len(rows) > window_size() and any(row.get("matches") for row in rows):
+    topics = speech_only or all(
+        row.get("matches", {}).get("voice", {}).get("weight") == 0 and "frame" not in row["matches"]
+        for row in rows
+    )
+    budget = window_size()
+    if topics:
+        if speech_only:
+            # A word in the requested topic is not proof of what was said.
+            # Explicit quotes and transcript filters use their own paths.
+            for row in rows:
+                if row["explanation"].get("reason") == "terms":
+                    row["explanation"].update(confidence=1, reason="similar")
+        rows, budget = distinct_passages(rows, budget)
+    elif len(rows) > budget and any(row.get("matches") for row in rows):
         # Repeated text is not a new passage. Its picture or other evidence
         # can still be the best match anywhere in the recording.
-        leading = rows[: window_size()]
+        leading = rows[:budget]
         present = {passage(row) for row in leading}
         floor = min(
             (
@@ -284,7 +317,7 @@ async def rerank(query, rows, *, language=None, limit=20):
             default=0.0,
         )
         challengers = []
-        for row in rows[window_size() :]:
+        for row in rows[budget:]:
             if row["explanation"]["match_score"] <= floor:
                 continue
             text = passage(row)
@@ -305,10 +338,10 @@ async def rerank(query, rows, *, language=None, limit=20):
                     -row["explanation"].get("confidence", 0),
                     -row["explanation"]["match_score"],
                 ),
-            )[: window_size()]
+            )[:budget]
             chosen = {id(row) for row in leaders}
             rows = leaders + [row for row in rows if id(row) not in chosen]
-    head = rows[: window_size()]
+    head = rows[:budget]
     cross = await cross_scores(query, head, language)
     lifts = relative_strength(head)
     channels = {
@@ -318,7 +351,24 @@ async def rerank(query, rows, *, language=None, limit=20):
         if strength(signal) > 0
     }
     peak = max(hit.get("rank_score", 1.0) for hit in head) or 1.0
+    # Only compare neural scores directly when every passage is eligible
+    # for the same model. Preserve evidence tiers and identifier safeguards.
+    comparable = topics and len(cross) == len(head) and not prepared[2]
     for i, hit in enumerate(head):
+        if comparable:
+            logit = cross[i]
+            # Stable sigmoid for display. Keep full precision for ordering.
+            value = 1 / (1 + math.exp(-abs(logit)))
+            score = value if logit >= 0 else 1 - value
+            hit["explanation"]["rerank"] = Rerank(
+                method="minilm",
+                prior=prior[id(hit)],
+                logit=round(logit, 4),
+                score=score,
+                contributions={"transcript": score},
+            )
+            hit["explanation"]["match_score"] = round(score, 6)
+            continue
         lift = lifts[i] if lifts and hit["explanation"].get("confidence") == 1 else None
         hit["explanation"]["rerank"] = collect(
             query, hit, peak, cross.get(i), prior[id(hit)], len(channels), lift

@@ -40,6 +40,57 @@ async def test_model_classifies_unseen_actions_without_assigning_times(monkeypat
         await model.classify(scene)
 
 
+@pytest.mark.parametrize(
+    ("outputs", "role", "topic", "visual", "kind"),
+    [
+        (["voice", "NONE"], "voice", "", "", "other"),
+        (["voice", "unrolling", "ACTIVITY"], "voice", "", "", "other"),
+        (["voice", "the eclipse", "CONTENT"], "voice", "the eclipse", "", "other"),
+        (["face", "NONE"], "face", "", "", "other"),
+        (["face", "unrolling a chart", "yes"], "face", "", "unrolling a chart", "motion"),
+        (
+            ["both", "the eclipse", "CONTENT", "in green", "no"],
+            "both",
+            "the eclipse",
+            "in green",
+            "appearance",
+        ),
+    ],
+)
+async def test_named_planner_separates_role_from_requested_words(
+    monkeypatch, outputs, role, topic, visual, kind
+):
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    monkeypatch.setattr(model, "predict", AsyncMock(side_effect=outputs))
+    result = await model.classify(
+        "PERSON_1 in green unrolling a chart about the eclipse", named=True
+    )
+    assert (result.role, result.speech, result.visual, result.kind) == (role, topic, visual, kind)
+
+
+async def test_planner_rejects_an_invented_topic(monkeypatch):
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    monkeypatch.setattr(model, "predict", AsyncMock(side_effect=["voice", "invented", "CONTENT"]))
+    with pytest.raises(ValueError):
+        await model.classify("PERSON_1 discussing sharks", named=True)
+
+
+async def test_two_requested_speakers_cannot_become_face_cooccurrence(monkeypatch):
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    monkeypatch.setattr(model, "predict", AsyncMock(side_effect=["voice", "NONE"]))
+    with pytest.raises(ValueError, match="speaker"):
+        await model.classify("PERSON_1 and PERSON_2 singing", named=True)
+    monkeypatch.setattr(model, "predict", AsyncMock(side_effect=["face", "running", "yes"]))
+    result = await model.classify("PERSON_1 and PERSON_2 running", named=True)
+    assert (result.kind, result.visual) == ("motion", "running")
+
+
 def test_model_phrases_are_verbatim_and_clip_numbers_are_bounded():
     from indexer.providers.prompts.scene_v1 import Check
     from indexer.search.intent import media_intent
@@ -49,6 +100,10 @@ def test_model_phrases_are_verbatim_and_clip_numbers_are_bounded():
     assert interpreted_plan(query, None).query == query
     with pytest.raises(ValueError):
         Intent(kind="motion", visual="someone jogging").checked(query)
+    with pytest.raises(ValueError, match="Overlapping"):
+        Intent(kind="motion", role="both", visual=query, speech="ribbon").checked(query)
+    speech = Intent(kind="motion", speech="ribbon").checked(query)
+    assert interpreted_plan(query, speech).tool == "caption" and speech.kind == "other"
     verdict = Check.model_validate_json(
         '{"supported":true,"observation":"motion","first":"1","last":"2"}'
     )
@@ -87,6 +142,24 @@ async def test_search_does_not_guess_when_interpretation_fails(monkeypatch, harn
     assert body.query == query and context.planned and context.decision is None
     assert not context.kind and not context.subject
     assert model.classify.await_count == int(available)
+
+
+async def test_failed_named_plan_cannot_turn_into_unqualified_label_hits(monkeypatch, harness):
+    from indexer.api.routes import search, similar
+    from indexer.search.people import Mentions
+
+    monkeypatch.setattr(search, "enabled", lambda: True)
+    monkeypatch.setattr(search, "snapshot", AsyncMock(return_value=uuid4()))
+    monkeypatch.setattr(agent.grounding, "available", lambda: False)
+    mentions = Mentions("PERSON_1 performing", ("River",))
+    monkeypatch.setattr(similar, "reviewed_mentions", AsyncMock(return_value=mentions))
+    ranked = AsyncMock(return_value={"items": [{"id": "unqualified"}]})
+    monkeypatch.setattr(search, "collect_ranked", ranked)
+    result = await search.collect_once(
+        search.Search(query="River performing"), {"epoch": 1}, harness, None, object()
+    )
+    assert result["interpretation"] == "unavailable" and not result["items"]
+    ranked.assert_not_awaited()
 
 
 @pytest.mark.parametrize("mode", ["fast", "accurate"])
@@ -344,6 +417,8 @@ async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
     monkeypatch.setattr(multimodal, "renew", agent.renew)
     monkeypatch.setattr(multimodal, "request_engine", lambda _: agent.engine)
     monkeypatch.setattr(multimodal, "frame_image", lambda _, at: str(at))
+    # Sparse clips must all fall back to their original frame, even for motion.
+    monkeypatch.setattr(multimodal, "motion_images", lambda *args, **kwargs: [])
     compare = AsyncMock(return_value=([0.1, 0.95], [0.3, 0.88]))
     monkeypatch.setattr(clips.moments, "compare", compare)
     agent.hydrate.return_value = {video: object()}
@@ -609,6 +684,9 @@ def test_motion_images_use_real_presentation_times_and_require_the_anchor(monkey
     media = SimpleNamespace(duration_ms=14000)
     for tick in (0, 4000, 13960):
         assert len(agent.motion_images(media, tick)) == 3
+        assert len(agent.motion_images(media, tick, video=True)) == 4
+    assert not agent.motion_images(media, 4001, video=True)
+    assert not agent.motion_images(media, 4000, (3000, 5000), video=True)
     assert not agent.motion_images(media, 4001)
     assert len(agent.motion_images(media, 4000, (4000, 4600))) == 3
     # A short edited shot can still contain a complete ordered observation.

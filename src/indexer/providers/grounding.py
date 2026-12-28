@@ -57,11 +57,68 @@ class Grounder:
 
     async def classify(self, scene: str, *, named=False):
         from indexer.providers.prompts import scene_v1
-        from indexer.search.agent import packet
+        from indexer.search.agent import clean, packet
 
-        task = scene_v1.PARTICIPANTS if named else scene_v1.CLASSIFY
-        result = await self.predict(task, packet(request=scene), [], 160)
-        return scene_v1.Intent.model_validate_json(result).checked(scene)
+        request = packet(request=scene)
+        if not named:
+            result = await self.predict(scene_v1.CLASSIFY, request, [], 160)
+            return scene_v1.Intent.model_validate_json(result).checked(scene)
+
+        # Separate the choice of track from the contents of a turn or scene.
+        # A voice request need not contain any words to look up in the transcript.
+        if scene == "PERSON_1":
+            return scene_v1.Intent(kind="other")
+        predicate = clean(scene.replace("PERSON_1", "").replace("PERSON_2", "").strip())
+        if "PERSON_2" in scene:
+            # Ask about the activity alone. Two placeholders can bias the model
+            # toward "both", which denotes modalities, not a count of people.
+            role = (await self.predict(scene_v1.PAIR_ROLE, predicate, [], 8)).strip().casefold()
+            if role != "face":
+                raise ValueError("Multiple speaker roles require separate evidence")
+        else:
+            role = (await self.predict(scene_v1.ROLE, request, [], 8)).strip().casefold()
+            if role not in ("voice", "face", "both", "any"):
+                raise ValueError("Invalid participant role")
+
+        async def check(prompt, data):
+            answer = (await self.predict(prompt, data, [], 8)).strip().casefold()
+            if answer not in ("yes", "no"):
+                raise ValueError("Invalid planner decision")
+            return answer == "yes"
+
+        async def extract(prompt, text):
+            phrase = (await self.predict(prompt, text, [], 160)).strip()
+            if "PERSON_1" in phrase.upper() or "PERSON_2" in phrase.upper():
+                raise ValueError("Participant is not a predicate")
+            return "" if phrase == "NONE" else phrase
+
+        topic = visual = ""
+        if role in ("voice", "both"):
+            # Keep the grammatical subject of the speech request so the model
+            # can distinguish an utterance from the activity of speaking.
+            topic = await extract(
+                scene_v1.MIXED_TOPIC if role == "both" else scene_v1.TOPIC, clean(scene)
+            )
+            if topic:
+                verdict = await self.predict(
+                    scene_v1.TOPIC_CHECK, packet(request=scene, phrase=topic), [], 8
+                )
+                if verdict.strip().casefold() == "activity":
+                    topic = ""
+                elif verdict.strip().casefold() != "content":
+                    raise ValueError("Invalid topic decision")
+        if role == "both":
+            visual = await extract(scene_v1.MIXED_ACTIVITY, predicate)
+        elif role == "face":
+            visual = await extract(scene_v1.PREDICATE, predicate)
+        kind = "other"
+        if visual:
+            kind = (
+                "motion" if await check(scene_v1.ACTIVITY, packet(scene=visual)) else "appearance"
+            )
+        return scene_v1.Intent.model_validate(
+            {"kind": kind, "role": role, "visual": visual, "speech": topic}
+        ).checked(scene)
 
     @tracked
     async def predict(self, system, prompt, evidence, limit=112):
@@ -96,20 +153,26 @@ class Grounder:
         ).encode()
         if len(raw) > 2500000:
             raise ValueError("Input too large")
-        async with asyncio.timeout(75):
-            p.stdin.write(raw + b"\n")
-            await p.stdin.drain()
-            task = asyncio.create_task(p.stdout.readline())
-            try:
-                while not task.done():
-                    await asyncio.wait([task], timeout=0.6)
-                    await self._check_client()
-                response = task.result()
-            finally:
-                if not task.done():
-                    task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await task
+        try:
+            async with asyncio.timeout(75):
+                p.stdin.write(raw + b"\n")
+                await p.stdin.drain()
+                task = asyncio.create_task(p.stdout.readline())
+                try:
+                    while not task.done():
+                        await asyncio.wait([task], timeout=0.6)
+                        await self._check_client()
+                    response = task.result()
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await task
+        except BaseException:
+            # The line protocol has no request IDs. A late reply would otherwise
+            # be accepted by the next classification or evidence check.
+            await self.close()
+            raise
         if not response:
             raise RuntimeError("Local verifier stopped")
         output = json.loads(response)["output"]

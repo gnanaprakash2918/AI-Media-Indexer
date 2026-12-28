@@ -18,6 +18,110 @@ from indexer.search.moments import combine
 from indexer.search.nearby import Nearby
 
 
+def test_voice_and_face_only_queries_keep_the_requested_interval():
+    from indexer.search.people import Person
+
+    events = [
+        {
+            "video_id": "one",
+            "kind": role,
+            "label": "A",
+            "fragment_id": role,
+            "start_ms": a,
+            "end_ms": b,
+        }
+        for role, a, b in [("face", 200, 700), ("voice", 500, 1800)]
+    ]
+    source = [("one", "A", 2000, [], [], [])]
+    for role, span in [("face", (200, 700)), ("voice", (500, 1800))]:
+        (hit,) = combine(source, events=events, person=Person("A", frozenset({role})))
+        assert (hit["start_ms"], hit["end_ms"]) == span
+        assert set(hit["matches"]) == {role}
+
+
+async def test_repeated_topic_cannot_hide_a_distinct_model_candidate(monkeypatch):
+    from indexer.search.people import Person
+
+    monkeypatch.setattr(rerank, "window_size", lambda: 2)
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: True)
+    predict = AsyncMock(return_value=[-3.0, 5.0])
+    monkeypatch.setattr(rerank.local, "rank", predict)
+    question = "ferry departure"
+    repeat = "The ferry departure is the subject."
+    answer = "Ships sail at noon."
+    cues = [
+        SimpleNamespace(id=i, text=text, start_ms=i * 500, end_ms=(i + 1) * 500)
+        for i, text in enumerate([repeat, repeat, repeat, answer])
+    ]
+    signals = [(c.start_ms, 0.65 - c.id * 0.01, c.id) for c in cues]
+    source = [("v", "A", 2000, cues, [], signals)]
+    turn = {
+        "video_id": "v",
+        "kind": "voice",
+        "label": "A",
+        "fragment_id": "turn",
+        "start_ms": 0,
+        "end_ms": 2000,
+    }
+    person = Person("A", frozenset({"voice"}), topic=question)
+    rows = combine(source, events=[turn], person=person, limit=None)
+    for hit in rows:
+        hit["explanation"] = explain.combined(hit)
+    result = await rerank.rerank(question, rows)
+    assert predict.await_args.args[0]["passages"] == [repeat, answer]
+    assert [r["start_ms"] for r in result] == [1500, 0, 500, 1000]
+    assert all(r["explanation"]["confidence"] == 1 for r in result)
+    assert all("voice" not in {v["source"] for v in r["explanation"]["votes"]} for r in result)
+    assert result[0]["explanation"]["rerank"]["logit"] == 5.0
+
+
+async def test_speech_topic_compares_distinct_passages_before_repeated_words(monkeypatch):
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: True)
+    monkeypatch.setattr(rerank.local, "rank", AsyncMock(return_value=[3.0, 2.0, 4.0]))
+    rows = []
+    for index, text in enumerate(["boats", "boats", "boats", "ships", "ferries"]):
+        kind = "keyword" if text == "boats" else "transcript"
+        hit = {
+            "start_ms": index,
+            "excerpt": text,
+            "matches": {kind: {"score": 1, "at": index}},
+            "rank_score": 1,
+        }
+        hit["explanation"] = explain.combined(hit)
+        rows.append(hit)
+    result = await rerank.rerank("boats", rows, speech_only=True)
+    assert [hit["start_ms"] for hit in result] == [4, 0, 3, 1, 2]
+    assert {hit["explanation"]["confidence"] for hit in result} == {1}
+
+
+async def test_speech_plan_never_promotes_a_silent_picture(monkeypatch):
+    db = AsyncMock()
+    db.scalar.return_value = 1
+    user = {"library_id": uuid4(), "tenant_id": uuid4(), "epoch": 1}
+    monkeypatch.setattr(similar, "enabled", lambda *args: True)
+    monkeypatch.setattr(similar, "matches", AsyncMock(return_value={"items": [], "more": False}))
+    monkeypatch.setattr(similar.captions, "encode", AsyncMock(return_value=[bytes(4096)]))
+    picture = AsyncMock(return_value="image")
+    monkeypatch.setattr(similar, "question_vector", picture)
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: False)
+    cue = SimpleNamespace(id=uuid4(), text="food", start_ms=0, end_ms=900)
+    row = SimpleNamespace(video=uuid4(), title="S", duration_ms=900, has_video=True)
+
+    async def sources(db, user, statement, visual, **kw):
+        yield row, [(0, 0.98)] if visual is not None else [], [cue], [(0, 0.1, cue.id)]
+
+    monkeypatch.setattr(similar, "scored_sources", sources)
+    result = await similar.multimodal(
+        similar.Related(query="describe a meal"),
+        user,
+        db,
+        capture=Nearby(Intent(kind="other", speech="meal"), planned=True),
+    )
+    picture.assert_not_awaited()
+    assert set(result["items"][0]["matches"]) == {"transcript"}
+    assert not result["visual"]
+
+
 async def test_encoder_shutdown_reaps_child_and_cancels_idle_stop(monkeypatch):
     import sys
 
@@ -111,6 +215,18 @@ def visual_candidate(index, score, level=1):
     return hit
 
 
+def test_joint_model_can_reverse_a_first_pass_even_with_a_small_margin():
+    from indexer.search import multimodal as mm
+
+    hits = [visual_candidate(1, 0.9), visual_candidate(2, 0.8), visual_candidate(3, 0.7, 0)]
+    request = "rain while discussing water"
+    plan = media_intent(request, Intent(kind="motion", visual="rain", speech="water"))
+    mm.rescore(hits, hits[:2], plan, [0.88, 0.75], [0.42, 0.44])
+    assert [hit["id"] for hit in hits] == ["2", "1", "3"]
+    assert hits[0]["explanation"]["rerank"]["score"] == 0.44
+    assert hits[0]["explanation"]["confidence"] == 1
+
+
 def test_multimodal_pass_needs_competition_and_keeps_confidence_boundaries():
     from indexer.search import multimodal as mm
 
@@ -121,7 +237,8 @@ def test_multimodal_pass_needs_competition_and_keeps_confidence_boundaries():
     assert not mm.contenders([hits[0], hits[2]])
     assert len(mm.contenders([visual_candidate(i, 0.5) for i in range(1, 12)])) == 4
     plan = media_intent("visible blue square", Intent(kind="appearance"))
-    mm.rescore(hits, hits[:2], plan, [0.5, 0.51], [0.55, 0.56])
+    # Equal visual scores keep the first-pass order even if the caption differs.
+    mm.rescore(hits, hits[:2], plan, [0.5, 0.5], [0.55, 0.56])
     assert hits[0]["id"] == "1"
     # The wrong image has a very tempting caption. Judge the pixels separately.
     mm.rescore(hits, hits[:2], plan, [0.3, 0.85], [0.95, 0.5])
@@ -131,6 +248,108 @@ def test_multimodal_pass_needs_competition_and_keeps_confidence_boundaries():
     assert detail["score"] == pytest.approx(sum(detail["contributions"].values()), abs=1e-6)
     assert hits[0]["explanation"]["confidence"] == 1
     assert "joint" not in hits[-1]["explanation"]["rerank"]
+
+
+async def test_one_result_still_compares_visual_candidates_and_pages_stably(monkeypatch):
+    from indexer.api.routes import agent
+
+    user = {"epoch": 0}
+    body = search.Search(query="a rainbow", limit=1)
+    calls = []
+
+    async def lookup(window, user, db, stream, request, nearby):
+        rows = [visual_candidate(i, 0.5) for i in range(1, 5)]
+        return {
+            "snapshot": "one",
+            "items": [],
+            "citations": [],
+            "state": "complete",
+            "retrieval": {"items": rows[: window.limit], "has_more": window.limit < len(rows)},
+        }
+
+    async def compare(body, result, *args):
+        rows = result["retrieval"]["items"]
+        calls.append(len(rows))
+        rows.reverse()
+
+    monkeypatch.setattr(search, "_search", lookup)
+    monkeypatch.setattr(search, "compare_leaders", compare)
+    monkeypatch.setattr(clips, "reranker_available", lambda: True)
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    ids = []
+    for _ in range(4):
+        nearby = Nearby(Intent(kind="appearance", visual=body.query), planned=True)
+        result = await search.collect_ranked(body, user, AsyncMock(), None, object(), nearby)
+        (item,) = result["retrieval"]["items"]
+        ids.append(item["id"])
+        body = body.model_copy(update={"cursor": result["next_cursor"]})
+    assert ids == ["4", "3", "2", "1"] and not body.cursor
+    assert calls == [4] * 4
+
+
+async def test_motion_compares_sequences_after_releasing_own_planner(monkeypatch):
+    from indexer.providers.grounding import AGENT_LOCK
+
+    hits = [visual_candidate(1, 0.8), visual_candidate(2, 0.65), visual_candidate(3, 0.1)]
+    del hits[1]["matches"]["frame"]
+    result = {"snapshot": "approved", "items": [], "retrieval": {"items": hits}}
+    decision = Intent(kind="motion", visual="unfolding a map")
+    planner = SimpleNamespace(close=AsyncMock(side_effect=AGENT_LOCK.release))
+    capture = Nearby(decision, planner, planned=True)
+    monkeypatch.setattr(clips, "reranker_available", lambda: True)
+
+    @asynccontextmanager
+    async def fresh():
+        yield "fresh"
+
+    monkeypatch.setattr(multimodal, "request_engine", lambda req: SimpleNamespace(begin=fresh))
+    monkeypatch.setattr(multimodal, "renew", AsyncMock())
+    source = SimpleNamespace(revision_id=1, duration_ms=9000)
+    monkeypatch.setattr(multimodal, "reviewed", AsyncMock(return_value=source))
+    monkeypatch.setattr(multimodal, "permitted", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        multimodal,
+        "motion_images",
+        lambda media, at, span, *, video: [str(at)] * 4 if video else [],
+    )
+    predict = AsyncMock(return_value={"scores": [0.12, 0.91]})
+    monkeypatch.setattr(clips.moments.model, "predict", predict)
+    await AGENT_LOCK.acquire()
+    try:
+        await search.compare_leaders(
+            search.Search(query="find unfolding a map"),
+            result,
+            object(),
+            {},
+            AsyncMock(),
+            Mock(),
+            capture,
+        )
+        planner.close.assert_awaited_once()
+        predict.assert_awaited_once_with(
+            {"queries": [decision.visual], "clips": [["100"] * 4, ["300"] * 4], "ordered": True}
+        )
+        assert result["retrieval"]["comparison"] == "qwen"
+        assert result["retrieval"]["comparison_input"] == "video"
+        assert [h["id"] for h in hits] == ["3", "1", "2"]
+        assert hits[0]["explanation"]["rerank"]["vision"] == 0.91
+        assert hits[0]["explanation"]["confidence"] == 1
+    finally:
+        if AGENT_LOCK.locked():
+            AGENT_LOCK.release()
+        await clips.moments.shutdown()
+
+
+def test_ordered_visual_comparison_preserves_individual_frames_and_sample_times():
+    from tools.clip_models import qwen_prompt
+
+    processor = Mock()
+    qwen_prompt(processor, "rerank", "changing shape", True, ordered=True)
+    content = processor.apply_chat_template.call_args.args[0][1]["content"]
+    assert content[1::2] == [{"type": "text", "text": f"\nTime {i} s: "} for i in range(4)]
+    assert content[2::2] == [{"type": "image"}] * 4
+    qwen_prompt(processor, "rerank", "changing shape", True)
+    assert processor.apply_chat_template.call_args.args[0][1]["content"][-1] == {"type": "video"}
 
 
 def test_multimodal_document_protects_labels_and_keeps_channel_boundaries():
@@ -363,6 +582,25 @@ async def test_query_changes_both_cutoff_and_rerank(monkeypatch, query, winner):
         assert sum(v.get("weight", 1) / (60 + v["rank"]) for v in votes) == pytest.approx(
             hit["rank_score"]
         )
+
+
+async def test_visual_request_does_not_reward_unrelated_caption(monkeypatch):
+    plan = media_intent("a wheel turning", Intent(kind="motion", visual="a wheel turning"))
+    cue = SimpleNamespace(id="a", start_ms=0, end_ms=900, text=plan.visual)
+    sources = [
+        ("incidental", "Caption only", 1000, [cue], [(100, 0.02)], [(0, 0.9, cue.id)]),
+        ("silent", "Visual", 1000, [], [(200, 0.3)], []),
+    ]
+    rows = combine(sources, focus=plan.focus, weights=plan.channel_weights())
+    for row in rows:
+        row["explanation"] = explain.combined(row)
+    monkeypatch.setattr(rerank.local, "enabled", lambda _: True)
+    predict = AsyncMock(return_value=[10.0])
+    monkeypatch.setattr(rerank.local, "rank", predict)
+    ordered = await rerank.rerank(plan.speech, rows)
+    assert ordered[0]["video_id"] == "silent"
+    assert not any(v["source"] == "transcript" for v in ordered[1]["explanation"]["votes"])
+    predict.assert_not_awaited()
 
 
 def test_a_detected_object_cannot_outrank_the_requested_action_by_itself():

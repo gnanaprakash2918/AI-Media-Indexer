@@ -264,6 +264,37 @@ def test_same_name_requires_same_recording_and_actual_intersection():
     assert not combine(sources, events=events, person=parse("Alex speaking about planes on screen"))
 
 
+def test_semantic_voice_topic_requires_current_unambiguous_turn_and_stays_a_suggestion():
+    from dataclasses import replace
+
+    from indexer.search import explain
+    from indexer.search.people import Person
+
+    person = Person("R", frozenset({"voice"}), topic="railway")
+    event = {
+        "video_id": "v",
+        "kind": "voice",
+        "label": "R",
+        "fragment_id": "turn",
+        "start_ms": 200,
+        "end_ms": 900,
+    }
+    cues = [
+        SimpleNamespace(id=uuid4(), start_ms=a, end_ms=b, text="Taking the train")
+        for a, b in [(0, 400), (900, 1200)]
+    ]
+    vectors = [(cue.start_ms, score, cue.id) for cue, score in zip(cues, [0.8, 0.95], strict=True)]
+    sources = [("v", "V", 1200, cues, [], vectors)]
+    (hit,) = combine(sources, events=[event], person=person)
+    assert (hit["start_ms"], hit["end_ms"]) == (200, 400)
+    assert set(hit["matches"]) == {"voice", "transcript"}
+    assert explain.combined(hit)["confidence"] == 1
+    assert [v["source"] for v in explain.combined(hit)["votes"]] == ["transcript"]
+    assert not combine(sources, events=[event], person=replace(person, quoted=True))
+    assert not combine(sources, events=[dict(event, overlap=True)], person=person)
+    assert not combine(sources, events=[dict(event, label="someone else")], person=person)
+
+
 def test_named_windows_skip_unrelated_turns_and_captions():
     from indexer.search.people import ROLES, Person, windows
 
@@ -1429,6 +1460,154 @@ async def test_caption_constrained_pair_rechecks_the_exact_evidence(
         assert exc.value.status_code == 409
 
 
+async def test_planner_resolves_voice_only_alias_without_borrowing_a_face(
+    search_catalog, named_tracks, subtitle_window, monkeypatch
+):
+    from fastapi import HTTPException
+
+    from indexer.api.routes import search, similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.nearby import Nearby
+
+    db, user, _, _, videos, _ = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    await named_tracks(1, "voice", "Robin North", 720, 1150)
+    query = "What did Robin North discuss about trains?"
+    mentions = await similar.reviewed_mentions(db, user, query, ())
+    assert mentions.text == "What did PERSON_1 discuss about trains"
+    assert not (await similar.reviewed_mentions(db, user, query, (videos[2],))).names
+    assert not (
+        await similar.reviewed_mentions(db, dict(user, principal_id=uuid4()), query, ())
+    ).names
+
+    async def lookup(role, topic=""):
+        decision = Intent(kind="other", role=role, speech=topic)
+        ctx = Nearby(decision, subject=mentions.subject(decision), planned=True)
+        body = search.Search(query=query)
+        result = await search._search(body, user, db, capture=ctx)
+        assert not result["items"]
+        return result["retrieval"]["items"]
+
+    (hit,) = await lookup("voice", "trains")
+    assert hit["excerpt"] == "Three trains"
+    assert (hit["start_ms"], hit["end_ms"]) == (1000, 1150)
+    assert not await lookup("face")
+    assert not await lookup("both")
+    (turn,) = await lookup("voice")
+    assert set(turn["matches"]) == {"voice"}
+    await named_tracks(2, "face", "Robin South", 500, 1200)
+    with pytest.raises(HTTPException, match="full reviewed"):
+        await similar.reviewed_mentions(db, user, "Robin", ())
+
+
+@pytest.mark.parametrize("channel", ["sound", "ocr"])
+async def test_planned_event_without_measurement_never_returns_a_caption(
+    search_catalog, named_tracks, subtitle_window, monkeypatch, channel
+):
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import agent, search, similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search import explain
+    from indexer.search.agent import interpreted_plan
+    from indexer.search.nearby import Nearby
+
+    db, user, _, generation, videos, _ = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    query = "Three trains"
+    intent = Intent(kind="other", **{"sound" if channel == "sound" else "screen": query})
+    words = AsyncMock(
+        return_value={
+            "items": [
+                {
+                    "id": subtitle_window,
+                    "video_id": videos[1],
+                    "title": "Recording",
+                    "start_ms": 1000,
+                    "end_ms": 1350,
+                    "excerpt": query,
+                    "explanation": explain.direct("terms"),
+                }
+            ],
+            "state": "complete",
+        }
+    )
+    monkeypatch.setattr(agent, "transcript_matches", words)
+    context = Nearby(intent, planned=True)
+    fast = search.Search(query=query, filters=search.Filters(video_ids=(videos[1],)))
+    result = await search._search(fast, user, db, capture=context)
+    assert not result["items"] and not result["retrieval"]["items"]
+    body = agent.SearchQuestion(
+        question=query,
+        video_id=videos[1],
+        language=None,
+        subject=None,
+        capture=context,
+        progress=lambda stage: None,
+        rerank=True,
+        limit=10,
+    )
+    action = interpreted_plan(query, intent)
+    hits, _ = await agent.retrieve(db, user, body, action, action.query, generation)
+    words.assert_not_awaited()
+    assert not hits
+
+
+async def test_explicit_speaker_words_exclude_overlapping_turns(
+    search_catalog, named_tracks, subtitle_window
+):
+    from sqlalchemy import select
+
+    db, user, scope, _, videos, _ = search_catalog
+    track = await named_tracks(1, "voice", "Dana", 950, 1550)
+    fragment_id = await db.scalar(select(t.fragments.c.id).where(t.fragments.c.track_id == track))
+    params = {"video_ids": (videos[1],), "track_id": track}
+    assert (await matches(db, user, "voice", words="trains", **params))["items"]
+    await db.execute(
+        t.turns.insert().values(
+            **scope, fragment_id=fragment_id, language="en", overlap_group=uuid4()
+        )
+    )
+    assert (await matches(db, user, "voice", **params))["items"]
+    assert not (await matches(db, user, "voice", words="trains", **params))["items"]
+
+
+async def test_track_named_search_uses_whole_reviewed_labels(search_catalog, named_tracks):
+    from indexer.api.routes import search
+
+    db, user, _, _, videos, _ = search_catalog
+    await named_tracks(1, "voice", "Dana", 0, 200)
+    await named_tracks(1, "voice", "Danah", 300, 400)
+    await named_tracks(1, "voice", "Dana", 500, 600, reviewed=False)
+    result = await search.search(
+        search.Search(query="voice named Dana", filters=search.Filters(video_ids=(videos[1],))),
+        user,
+        db,
+    )
+    assert [(h["label"], h["start_ms"]) for h in result["tracks"]["items"]] == [("Dana", 0)]
+
+
+async def test_model_sound_span_does_not_match_a_different_event_in_the_request(
+    search_catalog, named_tracks, monkeypatch
+):
+    from indexer.api.routes import similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.nearby import Nearby
+
+    db, user, _, _, videos, _ = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    await named_tracks(1, "sound", "Thunder", 100, 500, reviewed=False)
+    await named_tracks(1, "sound", "Rain", 900, 1100, reviewed=False)
+    result = await similar.multimodal(
+        similar.Related(query="hear rain in the thunder recording"),
+        user,
+        db,
+        video_ids=(videos[1],),
+        capture=Nearby(Intent(kind="other", sound="rain"), planned=True),
+    )
+    assert [row["matches"]["sound"]["text"] for row in result["items"]] == ["Rain"]
+
+
 async def test_fast_search_binds_only_authorized_reviewed_names(
     search_catalog, named_tracks, subtitle_window, monkeypatch
 ):
@@ -1454,7 +1633,8 @@ async def test_fast_search_binds_only_authorized_reviewed_names(
     assert not (await run("Alex Rivera speaking on screen", (videos[2],)))["items"]
     found = await run("Alex Rivera speaking about trains")
     (hit,) = found["items"]
-    assert (hit["start_ms"], hit["end_ms"], hit["excerpt"]) == (1000, 1200, "Three trains")
+    # The face stops at 1200. The caption and the requested voice continue.
+    assert (hit["start_ms"], hit["end_ms"], hit["excerpt"]) == (1000, 1350, "Three trains")
     assert not (await run("Alex Rivera talking about buses"))["items"]
     assert len((await run('Alex Rivera said "Three trains"'))["items"]) == 1
     assert not (await run('Alex Rivera said "trains Three"'))["items"]

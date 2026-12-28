@@ -228,9 +228,15 @@ def test_main_voice_turn_bounds_repeated_labels_and_overlap():
         0,
         39000,
     )
-    assert observed == [(800, 1600), (2000, 32000)]
-    assert rows[:2] == [["A", 800, 1600, False], ["A", 2000, 32000, False]]
-    assert all(x[0].startswith("uncertain-") and x[3] for x in rows[2:])
+    assert observed == [(800, 1600), (2000, 32000), (36000, 37000), (38000, 39000)]
+    assert rows[0] == ["uncertain-0", 0, 799, False]
+    assert rows[1:4] == [
+        ["A", 800, 1600, False],
+        ["A", 2000, 35000, False],
+        ["B", 36000, 37000, False],
+    ]
+    assert all(x[0].startswith("uncertain-") and x[1:] == [37000, 38000, True] for x in rows[4:6])
+    assert rows[6:] == [["A", 38000, 39000, False]]
     assert turns([(0, 1500, "A")], lambda *_: np.array([np.nan]), 0, 2000) == []
 
 

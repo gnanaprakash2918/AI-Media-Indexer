@@ -1,6 +1,81 @@
 from indexer.search.agent import plan, retry_terms
 
 
+async def test_mixed_planner_keeps_anonymous_subject_only_for_speech(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    predict = AsyncMock(side_effect=["both", "NONE", "NONE", "voice", "PERSON_1"])
+    monkeypatch.setattr(model, "predict", predict)
+    scene = "PERSON_1 is speaking on camera"
+    decision = await model.classify(scene, named=True)
+    assert decision.role == "both" and not decision.visual and not decision.speech
+    assert predict.await_args_list[1].args[1] == scene
+    assert predict.await_args_list[2].args[1] == "is speaking on camera"
+    with pytest.raises(ValueError, match="predicate"):
+        await model.classify(scene, named=True)
+
+
+async def test_two_participants_do_not_imply_two_modalities(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    predict = AsyncMock(side_effect=["face", "greeting", "yes"])
+    monkeypatch.setattr(model, "predict", predict)
+    decision = await model.classify("PERSON_1 greeting PERSON_2", named=True)
+    assert predict.await_args_list[0].args[1] == "greeting"
+    assert decision.role == "face" and decision.visual == "greeting"
+
+
+async def test_alias_boundaries_preserve_role_context_and_disambiguate(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+
+    from indexer.api.routes import similar
+
+    async def faces(db, user, words, ids):
+        return {"kai": {"kai nash", "kai wu"}} if "kai" in words else {}
+
+    async def voices(db, user, words, ids, kind):
+        return {"d'arcy": {"d'arcy"}} if "d'arcy" in words else {}
+
+    monkeypatch.setattr(similar, "face_names", faces)
+    monkeypatch.setattr(similar, "reviewed_names", voices)
+    text = "Hear D'Arcy’s voice while Kai Wu, in green, appears"
+    masked = await similar.reviewed_mentions(None, {}, text, ())
+    assert masked.names == ("d'arcy", "kai wu")
+    assert masked.text == "Hear PERSON_1’s voice while PERSON_2, in green, appears"
+    assert not (await similar.reviewed_mentions(None, {}, "D'Arcyville", ())).names
+    with pytest.raises(HTTPException, match="full reviewed"):
+        await similar.reviewed_mentions(None, {}, "Kai's voice", ())
+
+
+async def test_aborted_planner_does_not_consume_a_previous_reply(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    import pytest
+
+    from indexer.providers import grounding
+
+    monkeypatch.setattr(grounding, "available", lambda: True)
+    model = grounding.Grounder()
+    model.process = SimpleNamespace(
+        stdin=SimpleNamespace(write=Mock(), drain=AsyncMock()),
+        stdout=SimpleNamespace(readline=AsyncMock(side_effect=TimeoutError)),
+    )
+    monkeypatch.setattr(model, "close", AsyncMock())
+    with pytest.raises(TimeoutError):
+        await model.predict("classify", "request", [])
+    model.close.assert_awaited_once()
+
+
 def test_generic_spoken_queries_share_the_original_topic_across_search_modes():
     from indexer.search.intent import SPEECH, media_intent
     from indexer.search.parse import Lookup, parse_subtitles
