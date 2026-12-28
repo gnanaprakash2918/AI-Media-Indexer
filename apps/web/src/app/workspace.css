@@ -124,6 +124,97 @@ body:has(.side[open]) {
 .brand-mark {
   flex-shrink: 0;
 }
+.brand i {
+  position: relative;
+  font-style: normal;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand:is(:hover, :focus-visible) i::before {
+    position: absolute;
+    inset: 0;
+    text-align: center;
+    font: 600 0.86em/1.6 var(--mono);
+    color: var(--accent);
+    content: "";
+    animation: decode 145ms steps(1);
+    animation-delay: inherit;
+  }
+  @keyframes decode {
+    0%,
+    99% {
+      background: var(--panel);
+    }
+    0% {
+      content: "1";
+    }
+    33% {
+      content: "/";
+    }
+    66% {
+      content: "0";
+    }
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-new(root) {
+    animation: theme-wipe 440ms cubic-bezier(0.27, 0.66, 0.28, 1) both;
+  }
+  @keyframes theme-wipe {
+    from {
+      clip-path: circle(0 at var(--wipe-origin));
+    }
+    to {
+      clip-path: circle(145vmax at var(--wipe-origin));
+    }
+  }
+}
+.toast-stack {
+  position: fixed;
+  z-index: 50;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 28px);
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: var(--r-card);
+  box-shadow: 0 8px 28px #05060a24;
+  font-weight: 550;
+  padding: 4px 4px 4px 14px;
+  animation: toast-enter 140ms var(--ease-out);
+  pointer-events: auto;
+}
+.toast > svg {
+  color: var(--mint);
+}
+.toast .icon-button {
+  margin-inline-start: auto;
+}
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.check-stroke {
+  stroke-dasharray: 1;
+  animation: check-draw 290ms var(--ease-out) 80ms backwards;
+}
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
 .mark-beam {
   opacity: 0;
 }

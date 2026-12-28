@@ -175,6 +175,47 @@ test("workspace motion follows navigation, native focus and reduced motion", asy
   await page.mouse.up();
 });
 
+test("wordmark decodes, theme wipes and stacked confirmations pause on focus", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    document.addEventListener("animationstart", (e) => {
+      if (["decode", "theme-wipe", "toast-enter"].includes(e.animationName))
+        document.documentElement.dataset.motion =
+          (document.documentElement.dataset.motion ?? "") +
+          e.animationName +
+          " ";
+    });
+  });
+  await enter(page);
+  const root = page.locator("html");
+  await page.getByRole("link", { name: "AI Media Indexer" }).hover();
+  await expect(root).toHaveAttribute("data-motion", /decode/);
+  await page
+    .getByRole("button", { name: "Switch to light mode" })
+    .press("Enter");
+  await expect(root).toHaveAttribute("data-motion", /theme-wipe/);
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await page.getByRole("switch", { name: "Captions across tabs" }).click();
+  const stack = page.locator(".toast-stack");
+  await expect(stack).toContainText("Light mode");
+  await expect(stack).toContainText("Captions off");
+  await expect(root).toHaveAttribute("data-motion", /toast-enter/);
+  const dismiss = stack.getByRole("button");
+  await dismiss.last().focus();
+  await expect(dismiss).toHaveCount(1, { timeout: 7000 });
+  await expect(dismiss).toBeFocused();
+  await dismiss.press("Enter");
+  await expect(dismiss).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await root.evaluate((el) => delete el.dataset.motion);
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await expect(stack).toContainText("Dark mode");
+  await expect(root).not.toHaveAttribute("data-motion", /.+/);
+});
+
 test("expired sessions clear the workspace even when the event stream is down", async ({
   page,
 }) => {

@@ -20,6 +20,9 @@ The file picker shows the kinds of media you can import. The three icons spread 
 | --- | --- | --- |
 | Open the dashboard or sign in | The scene settles in four seconds. Reduced motion shows the still composition and hides the replay button. | [Landscape](../apps/web/src/app/StudioScene.tsx) and [layer timing](../apps/web/src/app/scene.css) |
 | Navigate or change theme | The sidebar resizes over 220 ms. The selected icon settles in 320 ms. | [Workspace](../apps/web/src/app/workspace.css) |
+| Change appearance | A 440 ms circular wipe starts at the theme button in browsers with view transitions. Navigation or a library change cancels the snapshot. | [Appearance](../apps/web/src/app/Frame.tsx) |
+| Hover or focus the brand | The letters briefly decode from index marks. The link keeps its accessible name. | [Wordmark](../apps/web/src/app/workspace.css) |
+| Confirm a change | Up to three confirmations stack, with a drawn checkmark. Each lasts five seconds and pauses on hover or focus. Changing the same preference replaces its confirmation. | [Notifications](../apps/web/src/app/Toasts.tsx) |
 | Open navigation on a small screen | The drawer expands from the menu button in 220 ms. Escape returns focus to the button. | [Header](../apps/web/src/app/Frame.tsx) and [drawer](../apps/web/src/app/workspace.css) |
 | Press a switch | The thumb flattens on press and slides into the selected position on release. Captions, overlays and the reranker keep their keyboard controls. | [Shared controls](../apps/web/src/styles/base.css) |
 | Choose a recording | Audio, video and subtitle icons spread over 260 ms. The checkmark settles in 300 ms. | [File picker](../apps/web/src/features/library/library-motion.css) |

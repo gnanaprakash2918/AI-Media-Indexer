@@ -1,5 +1,12 @@
 import { CaptionButton } from "../features/review/Captions";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { ToastProvider, useNotify } from "./Toasts";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01Icon";
@@ -51,12 +58,31 @@ function Brand() {
           strokeWidth="2"
         />
       </svg>
-      <span>AI Media Indexer</span>
+      <span aria-hidden="true">
+        {Array.from("AI Media Indexer", (letter, i) =>
+          letter === " " ? (
+            " "
+          ) : (
+            <i key={i} style={{ animationDelay: i * 19 + "ms" }}>
+              {letter}
+            </i>
+          ),
+        )}
+      </span>
     </Link>
   );
 }
 
-function Appearance() {
+function Appearance({ library }: { library?: Library }) {
+  const notify = useNotify();
+  const transition = useRef<ViewTransition | null>(null);
+  const location = useLocation();
+  useLayoutEffect(
+    () => () => {
+      transition.current?.skipTransition();
+    },
+    [location, library],
+  );
   const [light, setLight] = useState(
     () => document.documentElement.dataset.theme === "light",
   );
@@ -66,13 +92,35 @@ function Appearance() {
       className="icon-button appearance"
       title={name}
       aria-label={name}
-      onClick={() => {
+      onClick={(event) => {
         const theme = light ? "dark" : "light";
-        document.documentElement.dataset.theme = theme;
-        document
-          .querySelector('meta[name="theme-color"]')
-          ?.setAttribute("content", light ? "#090a0e" : "#f7f8fc");
-        setLight(!light);
+        const root = document.documentElement;
+        const apply = () => {
+          root.dataset.theme = theme;
+          document
+            .querySelector('meta[name="theme-color"]')
+            ?.setAttribute("content", light ? "#090a0e" : "#f7f8fc");
+          setLight(!light);
+          notify("appearance", light ? "Dark mode" : "Light mode");
+        };
+        transition.current?.skipTransition();
+        if (
+          document.startViewTransition &&
+          matchMedia("(prefers-reduced-motion: no-preference)").matches
+        ) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          root.style.setProperty(
+            "--wipe-origin",
+            rect.left +
+              rect.width / 2 +
+              "px " +
+              (rect.top + rect.height / 2) +
+              "px",
+          );
+          transition.current = document.startViewTransition(apply);
+          // A route or access change can cancel the snapshot before it's ready.
+          void transition.current.ready.catch(() => {});
+        } else apply();
         try {
           localStorage.setItem("indexer-theme", theme);
         } catch {
@@ -224,7 +272,14 @@ type Props = {
   libraries?: Library[];
   signOut?: () => void;
 };
-export function Frame({ children, library, libraries, signOut }: Props) {
+export function Frame(props: Props) {
+  return (
+    <ToastProvider>
+      <Layout {...props} />
+    </ToastProvider>
+  );
+}
+function Layout({ children, library, libraries, signOut }: Props) {
   const navigate = useNavigate();
   const [compact, setCompact] = useState(false);
   const [mobile, setMobile] = useState(
@@ -337,7 +392,7 @@ export function Frame({ children, library, libraries, signOut }: Props) {
           <div className="row end tools">
             <Health />
             {library && <CaptionButton global />}
-            <Appearance />
+            <Appearance library={library} />
             {signOut && (
               <button
                 className="signout"
