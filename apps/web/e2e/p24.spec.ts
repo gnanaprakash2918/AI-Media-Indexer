@@ -74,7 +74,14 @@ test("holding to delete can be abandoned and commits only once on release", asyn
   await expect(open).toBeFocused();
   expect(deletes).toBe(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 320 });
   await open.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Delete without holding" }).focus();
+  await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  expect(
+    await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight),
+  ).toBe(true);
   await hold.hover();
   await page.mouse.down();
   await expect(ready).toBeVisible();
@@ -82,6 +89,34 @@ test("holding to delete can be abandoned and commits only once on release", asyn
   await page.mouse.up();
   await expect(page.getByText("No recordings yet")).toBeVisible();
   expect(deletes).toBe(1);
+});
+
+test("a long recording name keeps confirmation reachable as the viewport shrinks", async ({
+  page,
+}) => {
+  const item = {
+    id: crypto.randomUUID(),
+    title: "Long recording ".repeat(30) + ".mp4",
+  };
+  await page.route("**/videos", (r) => r.fulfill({ json: { items: [item] } }));
+  await page.setViewportSize({ width: 375, height: 640 });
+  await enter(page);
+  await page.getByRole("button", { name: /Delete Long recording/ }).click();
+  const dialog = page.getByRole("dialog");
+  for (const height of [420, 320]) {
+    await page.setViewportSize({ width: 375, height });
+    await expect(dialog).toHaveCSS("max-height", height - 32 + "px");
+    const alternative = dialog.getByRole("button", {
+      name: "Delete without holding",
+    });
+    await alternative.focus();
+    await expect(alternative).toBeInViewport({ ratio: 1 });
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });
 
 test("the upload button fills only for acknowledged bytes", async ({
@@ -397,6 +432,26 @@ test("layout indicator follows selection and preview feedback leaves the poster 
   await expect.poll(indicator).toEqual(["transform", 0]);
   const card = page.getByRole("link", { name: /Frame study/ });
   const poster = card.locator("canvas");
+  const preview = card.locator(".preview");
+  const radii = await preview.evaluate((el) => {
+    const outer = el.closest(".recording-slot")!;
+    const radius = (node: Element) =>
+      parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    return {
+      inset:
+        el.getBoundingClientRect().left - outer.getBoundingClientRect().left,
+      radiusDifference: radius(outer) - radius(el),
+    };
+  });
+  expect(radii.radiusDifference).toBeCloseTo(radii.inset);
+  await expect(preview).toHaveCSS("background-image", /in oklch/);
+  await expect(preview).toHaveCSS("isolation", "isolate");
+  expect(
+    await preview.evaluate(
+      (el) => getComputedStyle(el, "::before").mixBlendMode,
+    ),
+  ).toBe("multiply");
+  await expect(poster).toHaveCSS("mix-blend-mode", "normal");
   const bounds = await poster.boundingBox();
   await views.getByRole("button", { name: "List view" }).press("Tab");
   await expect(card).toBeFocused();
@@ -536,6 +591,11 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
     name: /Open recording Interview 0\.mp4/,
   });
   await expect(card).toHaveCSS("animation-name", "shelf-depth");
+  await expect(rail).toHaveCSS("mask-image", /linear-gradient/);
+  await expect(page.locator(".shelf-track .lucide").first()).toHaveCSS(
+    "stroke-width",
+    "1.8px",
+  );
   await card.hover();
   const start = (await card.boundingBox())!;
   await page.mouse.down();
@@ -1127,10 +1187,15 @@ test("dashboard opens a recording with working, scoped artifact links", async ({
     indexFixture();
     await page.reload();
   }
-  await page
-    .getByRole("link", { name: /lantern.mp4/ })
-    .first()
-    .click();
+  const link = page.getByRole("link", { name: /lantern.mp4/ }).first();
+  await link.scrollIntoViewIfNeeded();
+  const loaded = link.locator(".preview");
+  await expect(loaded.locator("canvas")).toHaveAttribute("data-ready", "true");
+  expect(
+    await loaded.evaluate((el) => getComputedStyle(el, "::before").content),
+  ).toBe("none");
+  await expect(loaded).toHaveCSS("background-image", "none");
+  await link.click();
   const id = page.url().split("/video/")[1].split("/")[0];
   const artifacts = page.getByRole("group", { name: "Recording artifacts" });
   await expect(artifacts).toBeVisible();

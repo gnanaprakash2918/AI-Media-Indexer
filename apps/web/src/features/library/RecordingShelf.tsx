@@ -238,7 +238,7 @@ export function RecordingShelf({
               <ChevronLeft size={16} />
             </button>
           )}
-          <div className="shelf-cards" ref={rail} {...drag}>
+          <div className="shelf-cards edge-fade" ref={rail} {...drag}>
             {all && (
               <Link
                 draggable={false}
@@ -358,7 +358,7 @@ function Artifacts({
     const voices = new URLSearchParams(search).get("kind") === "voice";
     return (
       <div
-        className="artifact-links"
+        className="artifact-links edge-fade"
         role="group"
         aria-label="Recording artifacts"
       >

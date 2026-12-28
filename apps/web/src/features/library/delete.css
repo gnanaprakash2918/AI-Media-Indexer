@@ -1,5 +1,10 @@
 .delete-confirm {
   width: min(420px, 92vw);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+  box-shadow: var(--floating-shadow);
   margin: auto;
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -11,6 +16,15 @@
 .delete-confirm strong {
   color: var(--ink);
 }
+@media (max-height: 440px) {
+  .delete-confirm {
+    padding: 10px 12px;
+  }
+  .delete-confirm p {
+    margin-block: 6px;
+    line-height: 1.38;
+  }
+}
 .delete-confirm button.danger {
   position: relative;
   margin-inline-start: auto;
@@ -20,7 +34,11 @@
   overflow: hidden;
   user-select: none;
   -webkit-touch-callout: none;
-  background: #ad273e;
+  background: linear-gradient(
+    110deg in oklch,
+    oklch(49% 0.173 16),
+    oklch(46% 0.166 27)
+  );
   border-color: transparent;
   color: white;
 }

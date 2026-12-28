@@ -10,6 +10,8 @@ The file picker shows the kinds of media you can import. The three icons spread 
 
 ## Follow the data
 
+Recording cards use concentric corners. The outer radius includes the thumbnail radius, padding and border. Before a frame arrives, the fallback art uses a masked dot or groove pattern with multiply blending over an OKLCH gradient. That decorative layer disappears when the canvas has a frame. The poster, captions and evidence boxes keep their original colors.
+
 1. **Library totals.** [Home](../apps/web/src/features/library/Home.tsx) filters authorized recordings and adds up their durations and frame counts before pagination. [LibrarySummary](../apps/web/src/features/library/LibrarySummary.tsx) shows the actual values as soon as they arrive. When `aria-busy` changes to `false`, the recording stack unfolds, the clock sweeps and the scanner passes over the frames. Changing a filter updates the values without replaying the sequence.
 2. **Search type.** [SearchPage](../apps/web/src/features/search/SearchPage.tsx) keys [SearchSignal](../apps/web/src/features/search/SearchSignal.tsx) by the active type. Changing type mounts a new symbol. Editing a draft leaves the symbol in place. The waveform uses fixed amplitudes and reads no audio. The selected button exposes `aria-pressed` and keeps keyboard focus.
 3. **Search progress.** The [HTTP client](../apps/web/src/api/client.ts) forwards progress events to the current request. SearchPage checks for cancellation before forwarding each step to [SearchActivity](../apps/web/src/features/search/SearchActivity.tsx). Its status text identifies the current stage. The moving indicator conveys activity without estimating a completion percentage.

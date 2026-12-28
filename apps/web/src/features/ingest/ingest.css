@@ -25,7 +25,7 @@
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  border-radius: var(--r-group);
   background: var(--panel);
 }
 .source-picker::before {
@@ -347,7 +347,7 @@
   font-variant-numeric: tabular-nums;
 }
 .batch-list {
-  max-height: 50vh;
+  max-height: 50dvh;
   overflow: auto;
 }
 

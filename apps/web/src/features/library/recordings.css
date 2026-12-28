@@ -17,6 +17,7 @@
   flex: none;
 }
 .shelf-cards {
+  scroll-padding-inline: 18px;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -32,7 +33,7 @@
   flex: none;
   border: 1px solid var(--line);
   background: var(--panel);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   height: 62px;
   padding: 6px 12px;
   font-size: 13px;
@@ -113,6 +114,7 @@
   font-weight: 500;
 }
 .shelf-cards .preview {
+  border-radius: calc(var(--r-card) - 7px);
   width: 80px;
   flex: none;
 }
@@ -125,6 +127,7 @@
   background: var(--soft);
 }
 .artifact-links {
+  scroll-padding-inline: 18px;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 8px;
