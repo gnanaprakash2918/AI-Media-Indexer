@@ -10,7 +10,7 @@ const groups = [
     label: "Spoken words",
     icon: QuoteUpIcon,
     examples: ['"Blue Lantern"', 'Count "Blue Lantern"'],
-    more: ['When do the subtitles mention "Blue Lantern"?'],
+    more: ['When is "Blue Lantern" mentioned?'],
   },
   {
     label: "People and tracks",

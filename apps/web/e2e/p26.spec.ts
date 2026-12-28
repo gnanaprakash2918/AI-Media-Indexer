@@ -592,6 +592,9 @@ test("example choices expand in place, reveal secondary queries and return focus
   await expect(fewer).toHaveAttribute("aria-expanded", "true");
   await expect(examples.getByRole("button")).toHaveCount(12);
   await expect(sample).toBeVisible();
+  await expect(
+    examples.getByRole("button", { name: 'When is "Blue Lantern" mentioned?' }),
+  ).toHaveCSS("white-space", "nowrap");
   await expect(examples.locator(".extra-examples").first()).toHaveCSS(
     "animation-name",
     "reveal-examples",
@@ -619,6 +622,69 @@ test("example choices expand in place, reveal secondary queries and return focus
   await expect(field).toHaveValue("Screen text");
   await page.getByRole("button", { name: "Transcript", exact: true }).click();
   await expect(examples.getByRole("button")).toHaveCount(3);
+});
+
+test("highlight literal text without changing a cited subtitle or its writing direction", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  const excerpt = "انظر إلى C++ [0] ثم c++ [0] <script> ٠١٢";
+  const hit = {
+    id,
+    video_id: crypto.randomUUID(),
+    start_ms: 4000,
+    end_ms: 6300,
+    title: "Sunrise.mp4",
+    language: "ar",
+    excerpt,
+  };
+  await page.route("**/api/**/search", (r) =>
+    r.fulfill({
+      json: {
+        items: [hit],
+        citations: [{ id, method: "srt" }],
+        answer: { claims: [{ citation_ids: [id], text: excerpt }] },
+        state: "complete",
+      },
+    }),
+  );
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await field.fill('When do the subtitles mention "C++ [0]"?');
+  await field.press("Enter");
+  const answer = page.getByRole("region", { name: "Subtitle evidence" });
+  const quote = answer.getByRole("blockquote");
+  const caption = page.locator(".match-card .excerpt").first();
+  await expect(quote).toHaveText(excerpt);
+  await expect(quote).toHaveCSS("direction", "rtl");
+  await expect(quote).toHaveAttribute("lang", "ar");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  const scan = await new AxeBuilder({ page })
+    .include(".match-card")
+    .include(".source-quote")
+    .withRules(["label-content-name-mismatch", "color-contrast"])
+    .analyze();
+  expect(scan.violations.map((v) => v.id)).toEqual([]);
+  expect(
+    await quote.evaluate((el) => getComputedStyle(el, "::before").position),
+  ).toBe("absolute");
+  for (const block of [quote, caption]) {
+    await expect(block.locator("mark")).toHaveText(["C++ [0]", "c++ [0]"]);
+    await expect(block.locator("script")).toHaveCount(0);
+    await expect(block).toHaveText(excerpt);
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await field.fill('"C++ [1]"');
+  await field.press("Enter");
+  await expect(quote).toHaveText(excerpt);
+  await expect(quote.locator("mark")).toHaveCount(0);
 });
 
 test("one progressive search returns a final result on the same request", async ({
@@ -654,6 +720,9 @@ test("one progressive search returns a final result on the same request", async 
   const activity = page.getByRole("region", { name: "Search activity" });
   await expect(activity.locator(".activity-wave")).toHaveCount(0);
   await expect(activity.locator(".activity-complete")).toBeVisible();
+  await expect(page.locator(".match-card .excerpt mark").first()).toHaveText(
+    /Blue Lantern/i,
+  );
   await expect(activity.locator(".activity-complete")).toHaveCSS(
     "animation-name",
     /confirm-pulse/,

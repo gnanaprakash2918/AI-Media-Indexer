@@ -50,8 +50,9 @@
 .activity-time {
   font-family: var(--mono);
   font-size: 12px;
+  font-weight: var(--weight-small);
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
 }
 .activity-controls {
   display: flex;
@@ -67,6 +68,7 @@
 .activity-scope {
   grid-column: 1/-1;
   font-size: 12px;
+  font-weight: var(--weight-small);
   line-height: 1.5;
 }
 .activity-wave {

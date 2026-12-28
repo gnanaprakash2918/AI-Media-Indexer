@@ -139,7 +139,8 @@
   place-items: center;
   border: 1px solid var(--outline);
   border-radius: 5px;
-  font: 13px var(--mono);
+  font: var(--weight-small) 13px var(--mono);
+  font-variant-numeric: tabular-nums slashed-zero;
   width: 24px;
   height: 24px;
 }
@@ -507,6 +508,7 @@
   gap: 8px;
 }
 .example-choices button {
+  white-space: nowrap;
   padding: 7px 12px;
   border-radius: 22px;
   color: var(--muted);
@@ -588,6 +590,14 @@
 .match-card a {
   display: block;
 }
+.play-moment-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  overflow: hidden;
+}
 .match-card .row {
   gap: 8px;
   margin: 15px 0 6px;
@@ -622,6 +632,45 @@
   line-height: 1.5;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+.source-quote {
+  position: relative;
+  color: var(--ink);
+  font-size: clamp(17px, 1.4vw, 21px);
+  line-height: 1.55;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.source-quote::before,
+.source-quote::after {
+  font-weight: 700;
+  color: var(--accent);
+}
+.source-quote::before {
+  content: open-quote;
+  position: absolute;
+  inset-inline-end: 100%;
+  padding-inline-end: 0.08em;
+}
+.source-quote::after {
+  content: close-quote;
+}
+.search-page mark {
+  background: color-mix(in oklab, var(--gold) 28%, var(--panel));
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: inset 0 -2px color-mix(in oklch, var(--gold) 74%, var(--ink));
+  border-radius: 3px;
+  box-decoration-break: clone;
+}
+@media (forced-colors: active) {
+  .search-page mark {
+    text-decoration: underline double;
+  }
+  .composer .search-field :is(input, textarea):focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 .citation {
   display: inline-flex;
@@ -1075,7 +1124,7 @@
 .early-matches time {
   color: var(--accent);
   font-size: 0.84rem;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
 }
 .early-matches b,
 .early-matches span {

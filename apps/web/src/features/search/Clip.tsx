@@ -166,8 +166,10 @@ export function Clip(props: Props) {
         aria-haspopup="dialog"
         onClick={open}
       >
-        <Play size={15} fill="currentColor" />
-        Play clip{" "}
+        <span>
+          <Play size={15} fill="currentColor" />
+          Play clip
+        </span>
         <small>
           {bounds
             ? "Preview " + timeSpan(bounds.start, bounds.end)

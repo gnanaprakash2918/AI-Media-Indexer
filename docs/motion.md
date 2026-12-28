@@ -43,6 +43,7 @@ Recording cards use concentric corners. The outer radius includes the thumbnail 
 | Choose a search type | The selected icon settles over 360 ms and matches the symbol in the waveform. The wave bars rise in sequence over 703 ms. | [Signal](../apps/web/src/features/search/signal.css) and [search controls](../apps/web/src/features/search/search.css) |
 | Explore example queries | All media starts with two examples per category. More examples expands each group in place. A mask reveals five additional choices over 260 ms as the plus and minus crossfade through a blur. Escape closes the groups and restores focus to the toggle. Selecting a query focuses the editor. | [Example searches](../apps/web/src/features/search/SearchExamples.tsx) |
 | Submit a query | The button shows Searching on the first frame while the request is pending. The arrow fades into a spinner. The activity panel provides a 44 px Stop button. On success the checkmark pulses once over 460 ms. | [Search controls](../apps/web/src/features/search/search.css) and [activity](../apps/web/src/features/search/activity.css) |
+| Read a transcript match | Literal phrases in the submitted query stand out in early results, final cues and cited answers. The opening quote hangs in the leading margin, including for right-to-left text. The displayed words and timestamps come from the original result. | [Transcript results](../apps/web/src/features/search/SearchPage.tsx) |
 | Switch search types | The underline glides from the previous button to the selected one, including across rows on a phone. | [Search page](../apps/web/src/features/search/SearchPage.tsx) |
 | Save a search | The heart fills when the service confirms a save. It reflects the query, recording, search type, language, mode and reranker setting. Press it again to remove that saved search. | [Search controls](../apps/web/src/features/search/search.css) |
 | Swipe a saved search | Swipe left to expand Edit and Delete, or use their buttons directly. Swipe right or press Escape to close. Edit loads the definition without running it. Deletion collapses the empty space only after confirmation from the service. | [Saved search actions](../apps/web/src/features/search/SavedSearchRow.tsx) |
@@ -53,11 +54,11 @@ Both themes use the [OKLCH palette](../apps/web/src/styles/tokens.css). Each fam
 
 Full pages use the small viewport height so mobile browser chrome can appear without shifting the layout. The drawer follows the dynamic viewport to keep the last link reachable. The two icon sets share a 1.8 unit stroke on a 24 unit grid.
 
+Decorative SVGs are hidden from assistive technology. The UI never waits for an animation to finish before accepting input. The [review player](architecture.md#playback-and-corrections) caps video and transcript height at 54% and 70% of the dynamic viewport. It uses the presented frame time for evidence overlays.
+
 ## Link previews
 
 The [studio card](../apps/web/public/studio-card.png) uses the wordmark and a still of the SVG sunrise. Every route shares the same static title, description and 1200 × 630 image, including before sign-in. Set `VITE_PUBLIC_ORIGIN` to the public web origin when building for a host that serves link previews. The build uses only its scheme, host and port. Local builds use the root-relative image path. The release packager checks the reviewed image digest.
-
-Decorative SVGs are hidden from assistive technology. The UI never waits for an animation to finish before accepting input. The [review player](architecture.md#playback-and-corrections) caps video and transcript height at 54% and 70% of the dynamic viewport. It uses the presented frame time for evidence overlays.
 
 ## Preview and verification
 

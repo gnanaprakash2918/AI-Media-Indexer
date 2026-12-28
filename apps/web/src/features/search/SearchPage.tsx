@@ -38,6 +38,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -74,6 +75,29 @@ function countLabel(count: number, unit: string) {
 }
 function parsePair(query: string) {
   return /^show "([^"]+)" during "([^"]+)"$/is.exec(query);
+}
+
+// Emphasize literal text in the returned cue without interpreting query syntax
+// as a pattern or implying that a semantic hit was an exact match.
+function captionPattern(query: string) {
+  const literal = (
+    parsePair(query)?.[2] ??
+    /["“]([^"”]+)["”]/u.exec(query)?.[1] ??
+    query
+  ).trim();
+  if (!literal) return;
+  return new RegExp(
+    "(" + literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")",
+    "iu",
+  );
+}
+function highlightCaption(text: string, pattern?: RegExp) {
+  if (!pattern) return text;
+  return text
+    .split(pattern)
+    .map((part, index) =>
+      index % 2 === 0 ? part : <mark key={index}>{part}</mark>,
+    );
 }
 const trackPageSize = 20;
 export interface SearchState extends Scope {
@@ -325,6 +349,10 @@ export function SearchPage({
     response ? (submittedSearch ?? undefined) : undefined,
   );
   const [trackOffset, setTrackOffset] = useState(submittedSearch?.offset ?? 0);
+  const captionMatch = useMemo(
+    () => captionPattern(lookup?.query ?? ""),
+    [lookup?.query],
+  );
   const activity = useSearchActivity("matches", !!response);
   const [pending, setPending] = useState(false);
   const [ungroup, setUngroup] = useState(false);
@@ -815,10 +843,13 @@ export function SearchPage({
                   <Icon icon={SubtitleIcon} size={20} />
                   Subtitle evidence
                 </h2>
-                <p>
-                  The indexed subtitle reads{" "}
-                  <q dir="auto">{evidence.excerpt}</q>.
-                </p>
+                <blockquote
+                  className="source-quote"
+                  dir="auto"
+                  lang={evidence.language}
+                >
+                  {highlightCaption(evidence.excerpt, captionMatch)}
+                </blockquote>
                 <AnswerBasis info={evidence.explanation} />
                 <ClipLink
                   hit={evidence}
@@ -861,26 +892,21 @@ export function SearchPage({
                     hit={hit}
                     api={api}
                     channel="transcript"
-                    aria-label={
-                      "Play moment in " +
-                      hit.title +
-                      " at " +
-                      formatElapsed(hit.start_ms)
-                    }
                     to={link(hit)}
                   >
+                    <span className="play-moment-label">Play moment in </span>
                     <Preview api={api} video={hit.video_id} at={hit.start_ms} />
                     <div className="row">
                       <Icon icon={SubtitleIcon} size={17} />
                       <h2 dir="auto">{hit.title}</h2>
                     </div>
                     <time className="timecode">
-                      {formatElapsed(hit.start_ms)} –{" "}
+                      at {formatElapsed(hit.start_ms)} –{" "}
                       {formatElapsed(hit.end_ms)}
                     </time>
                   </ClipLink>
                   <p className="excerpt" dir="auto" lang={hit.language}>
-                    {hit.excerpt}
+                    {highlightCaption(hit.excerpt, captionMatch)}
                   </p>
                   <Clip api={api} hit={hit} channel="transcript" />
                   <EvidenceScore
@@ -1366,7 +1392,9 @@ export function SearchPage({
                 <div key={hit.id}>
                   <time>{formatElapsed(hit.start_ms)}</time>
                   <b dir="auto">{hit.title}</b>
-                  <span dir="auto">{hit.excerpt}</span>
+                  <span dir="auto">
+                    {highlightCaption(hit.excerpt, captionMatch)}
+                  </span>
                 </div>
               ))}
             </section>
