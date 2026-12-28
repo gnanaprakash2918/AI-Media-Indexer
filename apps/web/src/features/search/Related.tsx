@@ -382,7 +382,7 @@ export function relatedSections({
                 ? "Qwen3-VL compared ordered frames around each leading match. "
                 : result.comparison_input === "frame"
                   ? "Qwen3-VL compared one frame per leading match. "
-                  : "Qwen3-VL compared the closest frames. ")}
+                  : "Qwen3-VL compared leading frames with and without the available context. ")}
             {priority.length > 0 &&
               "Your query gives more weight to " +
                 new Intl.ListFormat("en").format(priority) +

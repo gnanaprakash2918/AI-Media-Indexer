@@ -42,26 +42,33 @@ it("sorts by confidence then second-pass relevance without changing the stored r
   expect(rows.map((h) => h.id)).toEqual(["a", "b", "c", "d"]);
 });
 
-it("keeps visual comparisons ahead of incomparable scores within their evidence level", () => {
-  const rows = [
-    hit("first", 1, 0.04, 0.12),
-    hit("second", 1, 0.09, 0),
-    hit("uncompared", 1, 0.9, 0.99),
-    hit("verified", 3, 1),
-  ];
-  rows[0].explanation.rerank!.vision = 0.12;
-  rows[1].explanation.rerank!.vision = 0;
-  expect(ranked(rows).map((h) => h.id)).toEqual([
-    "verified",
-    "first",
-    "second",
-    "uncompared",
-  ]);
-  expect(ranked(rows.slice(1, 3)).map((h) => h.id)).toEqual([
-    "second",
-    "uncompared",
-  ]);
-});
+it.each([false, true])(
+  "keeps Qwen comparisons ahead of incomparable scores within their evidence level (context %s)",
+  (context) => {
+    const rows = [
+      hit("first", 1, 0.04, 0.12),
+      hit("second", 1, 0.09, 0),
+      hit("uncompared", 1, 0.9, 0.99),
+      hit("verified", 3, 1),
+    ];
+    rows[0].explanation.rerank!.vision = 0.12;
+    rows[1].explanation.rerank!.vision = 0;
+    if (context) {
+      rows[0].explanation.rerank!.joint = 0.12;
+      rows[1].explanation.rerank!.joint = 0;
+    }
+    expect(ranked(rows).map((h) => h.id)).toEqual([
+      "verified",
+      "first",
+      "second",
+      "uncompared",
+    ]);
+    expect(ranked(rows.slice(1, 3)).map((h) => h.id)).toEqual([
+      "second",
+      "uncompared",
+    ]);
+  },
+);
 
 it("retains stable ties and puts unavailable confidence after measured zero", () => {
   const rows = [

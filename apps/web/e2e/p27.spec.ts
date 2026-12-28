@@ -321,11 +321,8 @@ test("Fast search leads with fused results and explains query weights", async ({
   Object.assign(final.retrieval.items[0].explanation.rerank, {
     vision: 0.82,
     joint: 0.75,
-    score: 0.94,
-    contributions: {
-      ...fused.explanation.rerank.contributions,
-      multimodal: 0.07,
-    },
+    score: 0.75,
+    contributions: { multimodal: 0.75 },
   });
   await page.evaluate(
     ({ initial, final }) => {
@@ -373,6 +370,11 @@ test("Fast search leads with fused results and explains query weights", async ({
   await expect(
     page.locator(".search-page .card h2, .search-page .match-card h2"),
   ).toHaveText(["Frame and caption", "Caption alone"]);
+  const preview = page.locator(".cards .evidence-score").first();
+  await preview.getByText("Why this ranked").click();
+  await expect(preview.getByText("+0.07000", { exact: true })).toBeVisible();
+  await expect(preview.getByText("+0.50000", { exact: true })).toBeVisible();
+  await preview.getByText("Why this ranked").click();
   await page.evaluate(() =>
     window.dispatchEvent(new CustomEvent("finish-comparison")),
   );
@@ -383,9 +385,10 @@ test("Fast search leads with fused results and explains query weights", async ({
   await expect(proof.getByText("Caption terms #1 · weight 0.35")).toBeVisible();
   await expect(proof.getByText("+0.005738", { exact: true })).toBeVisible();
   await expect(proof.getByText("+0.016393", { exact: true })).toBeVisible();
-  await expect(proof.getByText("+0.07000", { exact: true })).toHaveCount(2);
-  await expect(proof.getByText("+0.50000", { exact: true })).toBeVisible();
-  await expect(proof.getByText("Qwen3-VL adjustment")).toBeVisible();
+  await expect(proof.getByText("Comparison score 0.750")).toBeVisible();
+  await expect(proof.getByText("Rerank score 0.750")).toBeVisible();
+  await expect(proof.getByText("Indexed signals only")).toHaveCount(0);
+  await expect(proof.getByText("+0.75000", { exact: true })).toHaveCount(0);
   await expect(
     proof.getByText(/Frame 0.820 · With context 0.750/),
   ).toBeVisible();

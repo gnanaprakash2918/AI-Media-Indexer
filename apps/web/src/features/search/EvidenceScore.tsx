@@ -65,7 +65,7 @@ const reasons: Record<string, string> = {
 };
 const names: Record<string, string> = {
   fusion: "Initial ranking",
-  multimodal: "Qwen3-VL adjustment",
+  multimodal: "Qwen3-VL comparison",
   appearance: "Appearance similarity",
   action: "Action similarity",
   place: "Location similarity",
@@ -120,9 +120,10 @@ function EvidenceLevel({ info }: { info: Explanation }) {
         </span>
         {info.reason === "face_scene" ? "Scene suggested" : levels[value]}
       </span>
-      {info.rerank?.vision != null && info.rerank.joint == null ? (
+      {info.rerank?.vision != null ? (
         <span className="match-score">
-          Visual score {info.rerank.vision.toFixed(3)}
+          {info.rerank.joint == null ? "Visual score " : "Comparison score "}
+          {info.rerank.score.toFixed(3)}
         </span>
       ) : (
         info.match_score != null && (
@@ -194,9 +195,15 @@ export function EvidenceScore({
         {info.rerank && (
           <>
             <strong>Second pass · candidate #{info.rerank.prior}</strong>
-            {info.rerank.vision != null && info.rerank.joint == null ? (
+            {info.rerank.vision != null ? (
               <small>
-                Qwen3-VL · Visual relevance {info.rerank.vision.toFixed(3)}
+                {info.rerank.joint == null
+                  ? "Qwen3-VL · Visual relevance " +
+                    info.rerank.vision.toFixed(3)
+                  : "Qwen3-VL · Frame " +
+                    info.rerank.vision.toFixed(3) +
+                    " · With context " +
+                    info.rerank.joint.toFixed(3)}
               </small>
             ) : (
               <small>
@@ -218,13 +225,7 @@ export function EvidenceScore({
                     "% of caption query words matched"}
               </small>
             )}
-            {info.rerank.vision != null && info.rerank.joint != null && (
-              <small>
-                Qwen3-VL · Frame {info.rerank.vision.toFixed(3)}
-                {" · With context " + info.rerank.joint.toFixed(3)}
-              </small>
-            )}
-            {(info.rerank.vision == null || info.rerank.joint != null) &&
+            {info.rerank.vision == null &&
               info.rerank.contributions &&
               Object.entries(info.rerank.contributions)
                 .sort(([, a], [, b]) => b - a)

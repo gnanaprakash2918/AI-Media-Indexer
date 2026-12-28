@@ -19,10 +19,7 @@ export function ranked<T extends Match>(items: readonly T[]): T[] {
   // candidates that follow. The API already ordered these evidence levels.
   const compared = new Set(
     items
-      .filter(({ explanation }) => {
-        const pass = explanation?.rerank;
-        return pass?.vision != null && pass.joint == null;
-      })
+      .filter(({ explanation }) => explanation?.rerank?.vision != null)
       .map(confidence),
   );
   return [...items].sort((a, b) => {
