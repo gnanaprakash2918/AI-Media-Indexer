@@ -6,7 +6,7 @@ import { Recovery, type Recoverable } from "../jobs/Recovery";
 import { Link, useNavigate } from "react-router-dom";
 import { post, RequestError, type Client } from "../../api/client";
 import SubtitleIcon from "@hugeicons/core-free-icons/SubtitleIcon";
-import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+import { Checkmark } from "../../app/Checkmark";
 import FileVideoIcon from "@hugeicons/core-free-icons/FileVideoIcon";
 import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
@@ -675,9 +675,21 @@ export function ImportWizard({
       </div>
       <div
         className="ingest-form"
+        onDragEnter={(e) => {
+          if (!locked && e.dataTransfer.types.includes("Files"))
+            e.currentTarget.dataset.drop = "";
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+            delete e.currentTarget.dataset.drop;
+        }}
+        onDragEnd={(e) => {
+          delete e.currentTarget.dataset.drop;
+        }}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
+          delete e.currentTarget.dataset.drop;
           choose(e.dataTransfer.files);
         }}
       >
@@ -707,7 +719,7 @@ export function ImportWizard({
               </h2>
               <label className={"file-field" + (media ? " attached" : "")}>
                 {media ? (
-                  <Icon icon={CheckmarkCircle02Icon} size={36} />
+                  <Checkmark size={36} key={media.name} />
                 ) : (
                   <MediaFan />
                 )}
@@ -755,7 +767,7 @@ export function ImportWizard({
                 className={"file-field" + (subtitle ? " attached" : "")}
               >
                 {subtitle ? (
-                  <Icon icon={CheckmarkCircle02Icon} size={27} />
+                  <Checkmark size={27} key={subtitle.name} />
                 ) : (
                   <Icon icon={SubtitleIcon} size={28} />
                 )}

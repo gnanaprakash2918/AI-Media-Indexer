@@ -187,11 +187,24 @@ test("replaying the dashboard scene keeps filters, counts and recording requests
     "transition-property",
     /transform/,
   );
-  await page.getByLabel("Media file", { exact: true }).setInputFiles({
-    name: "example.wav",
-    mimeType: "audio/wav",
-    buffer: Buffer.from("example"),
+  const drop = page.locator(".file-field").first();
+  const dataTransfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["example"], "example.wav", { type: "audio/wav" }));
+    return data;
   });
+  await drop.dispatchEvent("dragenter", { dataTransfer });
+  await expect(drop).not.toHaveCSS("translate", "none");
+  await drop.dispatchEvent("dragleave", { dataTransfer });
+  await expect(drop).toHaveCSS("translate", "none");
+  await drop.dispatchEvent("dragenter", { dataTransfer });
+  await drop.dispatchEvent("drop", { dataTransfer });
+  await dataTransfer.dispose();
+  await expect(drop).toHaveCSS("translate", "none");
+  await expect(drop.locator(".check-stroke")).toHaveCSS(
+    "animation-name",
+    "check-draw",
+  );
   await expect(files).toHaveCount(0);
   await expect(page.locator(".file-field.attached")).toContainText(
     "example.wav",
@@ -231,6 +244,7 @@ test("library graphics settle, preserve totals and respect motion preferences", 
   });
   await expect(summary.locator("b")).toHaveText(["1", "00:00:23", "17"]);
   await expect.poll(motion).toMatch(/reel-fan.*clock-sweep.*frame-scan/);
+  await expect.poll(motion).toContain("digit-roll");
   await expect
     .poll(() =>
       summary.evaluate((el) => el.getAnimations({ subtree: true }).length),
@@ -238,6 +252,11 @@ test("library graphics settle, preserve totals and respect motion preferences", 
     .toBe(0);
   await page.getByRole("button", { name: "Grid view" }).press("Enter");
   await expect.poll(motion).toContain("catalog-grid");
+  await page.evaluate(() => delete document.documentElement.dataset.motion);
+  await page.getByPlaceholder("Filter by filename").fill("missing");
+  await expect(summary.locator("b")).toHaveText(["0", "00:00:00", "0"]);
+  await expect.poll(motion).toContain("digit-roll");
+  await page.getByRole("button", { name: "Clear filter" }).click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
@@ -516,6 +535,7 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
   const card = rail.getByRole("link", {
     name: /Open recording Interview 0\.mp4/,
   });
+  await expect(card).toHaveCSS("animation-name", "shelf-depth");
   await card.hover();
   const start = (await card.boundingBox())!;
   await page.mouse.down();
@@ -527,6 +547,7 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
   await expect(card).toHaveCSS("translate", "none");
   await expect(choose).toHaveValue("");
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(card).toHaveCSS("animation-name", "none");
   await card.hover();
   await page.mouse.down();
   await page.mouse.move(start.x - 20, start.y + 30, { steps: 5 });

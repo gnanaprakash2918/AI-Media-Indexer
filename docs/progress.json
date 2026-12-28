@@ -730,7 +730,7 @@
             "tests/test_p24_library.py"
           ],
           "exit": 0,
-          "seconds": 14.125
+          "seconds": 15.625
         },
         {
           "command": [
@@ -743,7 +743,7 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 87.078
+          "seconds": 80.86
         }
       ],
       "blocked_by": [
@@ -752,7 +752,7 @@
         "Large real poster decoding, assistive technology and remote catalog latency are still unverified.",
         "Graph response time on a populated library and physical touch and screen reader behavior remain unqualified."
       ],
-      "revision_or_diff_id": "67e32a47e9fd040ddce41447d9f1bff4fe5b7d91eded3d4ea472481f229f2a40",
+      "revision_or_diff_id": "928e11caa2e4e912d278f35ebe67098aa45a6e35c959600b1221ac19cf4cadd8",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {

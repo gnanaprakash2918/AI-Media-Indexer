@@ -1,3 +1,27 @@
+@media (prefers-reduced-motion: no-preference) {
+  .summary .digit {
+    display: inline-block;
+    vertical-align: top;
+    overflow: hidden;
+  }
+  .digit > span {
+    display: block;
+    position: relative;
+    animation: digit-roll 350ms var(--ease-out) backwards;
+  }
+  .digit > span::before {
+    content: attr(data-from) / "";
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+  }
+  @keyframes digit-roll {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
 /* Start once the totals arrive. Filtering changes text without replaying the sequence. */
 .summary[aria-busy="false"] {
   & .reel-back,

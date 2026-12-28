@@ -159,8 +159,20 @@
   overflow-wrap: anywhere;
   background: var(--bg);
   transition:
+    translate 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
     border-color 140ms,
     background-color 140ms;
+}
+.ingest-form[data-drop] .file-field:has(input:enabled) {
+  border-color: var(--accent);
+  background-color: var(--soft);
+  box-shadow: 0 8px 18px #05060a24;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ingest-form[data-drop] .file-field:has(input:enabled) {
+    translate: 0 -5px;
+  }
 }
 .file-field:has(.media-fan) {
   padding-block: 18px;

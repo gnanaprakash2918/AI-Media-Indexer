@@ -71,6 +71,30 @@
   width: var(--card-width);
   padding-left: 6px;
 }
+/* Depth uses individual properties so dragging still owns transform and translate. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view(inline)) {
+    .shelf-window a:not(:focus-visible, [aria-current="true"]) {
+      animation: shelf-depth linear both;
+      animation-timeline: view(inline);
+    }
+    @keyframes shelf-depth {
+      0% {
+        scale: 0.88;
+        rotate: y -25deg;
+      }
+      40%,
+      60% {
+        scale: 1;
+        rotate: y 0deg;
+      }
+      100% {
+        scale: 0.88;
+        rotate: y 25deg;
+      }
+    }
+  }
+}
 .shelf-cards a span {
   display: grid;
   gap: 2px;
