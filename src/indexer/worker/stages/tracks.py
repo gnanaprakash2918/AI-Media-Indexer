@@ -23,6 +23,7 @@ from indexer.policy.tracks import (
     permitted,
     voice_method,
 )
+from indexer.providers.local import image_space
 from indexer.storage import store
 from indexer.storage.local import Local
 from indexer.telemetry import emit
@@ -265,6 +266,20 @@ async def publish(db, job, rows, *, groups=()):
         await grouping.persist(db, job, {t["birth_key"]: t for t in tracks}, groups)
 
 
+async def visual_anchors(db, actor, revision, start, end):
+    """Read only tick lists from overlapping batches of this revision's visual index."""
+    batches = t.frame_batches
+    times = batches.c.times_ms
+    query = select(times).where(
+        within(batches, actor),
+        batches.c.revision_id == revision,
+        batches.c.space == image_space(),
+        times[0].as_integer() < end,
+        times[-1].as_integer() >= start,
+    )
+    return sorted({ms for batch in await db.scalars(query) for ms in batch if start <= ms < end})
+
+
 async def analyze(job):
     backend = store()
     if not isinstance(backend, Local) or not installed(job.stage):
@@ -325,6 +340,10 @@ async def analyze(job):
         await check()
         if backend.stat(row.object_ref) != (row.size, row.version):
             raise ValueError("Rendition changed")
+        anchors = []
+        if job.stage == "face":
+            async with engine.begin() as db:
+                anchors = await visual_anchors(db, job, job.revision_id, start, end)
         proc = await asyncio.create_subprocess_exec(
             str(runtime.resolve()),
             "-m",
@@ -335,11 +354,15 @@ async def analyze(job):
             str(end),
             *(["--query-decompose"] if query_face else []),
             *(["--wespeaker"] if provider == "wespeaker" else []),
+            *(["--indexed-ticks"] if anchors else []),
             env=environment(),
+            stdin=asyncio.subprocess.PIPE if anchors else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
         )
-        task = asyncio.create_task(proc.communicate())
+        task = asyncio.create_task(
+            proc.communicate(json.dumps(anchors).encode()) if anchors else proc.communicate()
+        )
         try:
             async with asyncio.timeout(900):
                 while not task.done():

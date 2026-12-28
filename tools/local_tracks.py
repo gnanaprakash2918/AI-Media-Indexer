@@ -348,7 +348,27 @@ def frame_faces(frame, image, detector, recover=True, *, probe=True):
     return detailed, np.stack(known)
 
 
-def faces(path, start, end, objects=False, *, query_face=False):
+def detection_ticks(frames, start, end, indexed):
+    """Measure indexed changes as well as the periodic samples used for tracking."""
+    anchors = set(indexed)
+    next_at = start
+    last = None
+    for ms, frame in frames:
+        if ms >= end:
+            break
+        if ms < start or ms == last:
+            continue
+        if ms >= next_at:
+            next_at += 200
+            if next_at <= ms:
+                next_at = ms + 200
+        elif ms not in anchors:
+            continue
+        last = ms
+        yield ms, frame
+
+
+def faces(path, start, end, objects=False, *, query_face=False, indexed=()):
     import av
     import cv2
     from av.video.reformatter import VideoReformatter
@@ -374,23 +394,18 @@ def faces(path, start, end, objects=False, *, query_face=False):
         scaler = VideoReformatter()
         tb = video.time_base
         source.seek(int(start / (1000 * tb)), stream=video, backward=True)
-        next_at = start
         previous = None
         retry_at = start
         detail_at = start
         prior_detail = None
-        for frame in source.decode(video):
-            if frame.pts is None:
-                raise ValueError("Missing timestamp")
-            # Use the same millisecond bucket as the visual embedding index.
-            ms = frame.pts * tb.numerator * 1000 // tb.denominator
-            if ms >= end:
-                break
-            if ms < next_at:
-                continue
-            next_at += 200
-            if next_at <= ms:
-                next_at = ms + 200
+
+        def decoded():
+            for frame in source.decode(video):
+                if frame.pts is None:
+                    raise ValueError("Missing timestamp")
+                yield frame.pts * tb.numerator * 1000 // tb.denominator, frame
+
+        for ms, frame in detection_ticks(decoded(), start, end, indexed):
             image = detector_image(frame, scaler=scaler)
             h, w = image.shape[:2]
             small = cv2.resize(image, (32, 18)).astype(np.float32)
@@ -478,7 +493,11 @@ if __name__ == "__main__":
 
     detect = {
         "object": partial(faces, objects=True),
-        "face": partial(faces, query_face=sys.argv[5:] == ["--query-decompose"]),
+        "face": partial(
+            faces,
+            query_face="--query-decompose" in sys.argv[5:],
+            indexed=json.load(sys.stdin) if "--indexed-ticks" in sys.argv[5:] else (),
+        ),
         "voice": partial(voices, wespeaker=wespeaker),
         "sound": sounds,
     }[kind]

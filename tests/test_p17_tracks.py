@@ -1,6 +1,50 @@
 from indexer.media.tracking import Tracker
 
 
+def test_detection_covers_indexed_changes_without_moving_periodic_samples():
+    from tools.local_tracks import detection_ticks
+
+    def sample(times, start, end, anchors):
+        frames = [(t, str(t)) for t in times]
+        return [int(frame) for _, frame in detection_ticks(frames, start, end, anchors)]
+
+    frames = list(range(0, 1200, 40))
+    regular = sample(frames, 200, 1000, ())
+    assert regular == [200, 400, 600, 800]
+    # The only searchable images inside the appearance are between detector ticks.
+    indexed = [200, 320, 560, 840]
+    ticks = sample(frames, 200, 1000, indexed)
+    assert ticks == sorted(set(regular + indexed))
+    # A missing tick never moves to a neighboring frame, even with a sparse clock.
+    assert sample([0, 160, 440, 520, 960], 0, 960, [40, 520]) == [0, 440, 520]
+
+
+async def test_detector_anchors_are_current_scoped_and_windowed(search_catalog, monkeypatch):
+    from indexer.db import tables as t
+    from indexer.worker.stages import tracks
+
+    db, user, scope, _, _, revisions = search_catalog
+    monkeypatch.setattr(tracks, "image_space", lambda: "current")
+    for revision, space, ticks in [
+        (revisions[0], "current", [0, 160, 480, 880, 1000]),
+        (revisions[0], "old", [240]),
+        (revisions[1], "current", [320]),
+    ]:
+        await db.execute(
+            t.frame_batches.insert().values(
+                **scope,
+                revision_id=revision,
+                space=space,
+                ordinal=0,
+                times_ms=ticks,
+                embeddings=bytes(3072 * len(ticks)),
+            )
+        )
+    assert await tracks.visual_anchors(db, user, revisions[0], 160, 1000) == [160, 480, 880]
+    assert await tracks.visual_anchors(db, user, revisions[0], 1000, 2000) == [1000]
+    assert await tracks.visual_anchors(db, user, revisions[2], 0, 1000) == []
+
+
 def test_batched_track_permissions_preserve_whole_record_requirements():
     from types import SimpleNamespace
 
