@@ -832,7 +832,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 6.25
+          "seconds": 5.688
         },
         {
           "command": [
@@ -845,7 +845,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 103.203
+          "seconds": 117.469
         }
       ],
       "blocked_by": [
@@ -861,7 +861,7 @@
         "Browser ordering and explanation checks use controlled responses. Real multilingual operator review, concurrent hardware latency, physical device accessibility and live permission qualification remain open.",
         "Contextual ranking was exercised with controlled responses. Operator evaluation against approved multilingual footage, accessibility on physical devices and end-to-end live timing remain open."
       ],
-      "revision_or_diff_id": "e5b85c891111f82bc26a7179eeb96a01134ed2ed800a9248f0331a2e47de4410",
+      "revision_or_diff_id": "b3c6abd1f6c105e794a1b877d025a5fce4015e0d00f95005acfc4009122c0dba",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

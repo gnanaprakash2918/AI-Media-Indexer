@@ -1283,6 +1283,57 @@ test("model ordering survives low scores and voice topics remain suggestions", a
   ).toBeVisible();
 });
 
+test("named action feedback distinguishes missing face evidence, frames and speech", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await page.route("**/search", (route) => {
+    const { query } = route.request().postDataJSON();
+    const both = query.includes("speaking");
+    const missing = query.includes("running");
+    return route.fulfill({
+      json: {
+        state: missing ? "partial" : "complete",
+        citations: [],
+        items: [],
+        retrieval: {
+          missing: missing ? ["visual"] : [],
+          items: [],
+          person: {
+            label: "Alex Rivera",
+            channels: query.includes("jumping") ? [] : ["face", "voice"],
+            required: both ? ["face", "voice"] : ["face"],
+            topic: "",
+            visual: query.split(" ")[2],
+          },
+        },
+      },
+    });
+  });
+  const field = page.getByRole("textbox", { name: "Search subtitles" });
+  const summary = page.getByRole("region", { name: "Reviewed labels" });
+  async function submit(text: string) {
+    await field.fill("Alex Rivera " + text);
+    await field.press("Enter");
+  }
+  await submit("backflipping");
+  await expect(summary).toContainText("No indexed frame matched the scene");
+  await expect(summary).not.toContainText(/voice|who spoke/i);
+  await submit("jumping");
+  await expect(summary).toContainText("No reviewed face label");
+  await expect(
+    summary.getByRole("link", { name: "Review face labels" }),
+  ).toBeVisible();
+  await submit("running");
+  await expect(summary).toContainText("Visual search was unavailable");
+  await submit("backflipping while speaking");
+  await expect(summary).toContainText(
+    "No indexed moment met all the requested conditions",
+  );
+  await expect(summary).not.toContainText("No matching face and voice overlap");
+});
+
 test("All media distinguishes shared labels from a required face and voice overlap", async ({
   page,
 }) => {
