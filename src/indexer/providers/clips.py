@@ -203,12 +203,18 @@ class MomentReranker:
         self.stop()
         await self._drain()
 
-    async def compare(self, query, visual, images, contexts):
+    async def compare(self, query, visual, images, contexts, *, sequences=None):
         if self.timer:
             self.timer.cancel()
         await self._drain()
         try:
             async with asyncio.timeout(60):
+                if sequences is not None:
+                    result = await self.model.predict(
+                        {"queries": [visual], "clips": sequences, "ordered": True}
+                    )
+                    scores = validate_scores(result["scores"], len(sequences))
+                    return scores, scores
                 pixels = await self.model.predict({"queries": [visual], "images": images})
                 vision = validate_scores(pixels["scores"], len(images))
                 joint = vision

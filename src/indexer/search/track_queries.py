@@ -170,7 +170,11 @@ def fragments(user, kind, criteria):
 
 
 async def face_names(db, user, pair, video_ids):
-    """Resolve whole first words only when unique among current reviewed face labels.
+    return await reviewed_names(db, user, pair, video_ids, "face")
+
+
+async def reviewed_names(db, user, pair, video_ids, kind):
+    """Find current reviewed aliases under the requested channel's own permissions.
 
     Do this before the co-observation join. A second name in a separate
     recording can make a first name ambiguous even if it never overlaps.
@@ -180,15 +184,15 @@ async def face_names(db, user, pair, video_ids):
         return {}
     head = func.lower(func.split_part(k.label, " ", 1))
     criteria = [head.in_(short), k.state != "uncertain", k.label != labels.original(user)]
-    matching = select(k.revision_id).where(within(t.tracks, user), k.kind == "face", *criteria)
-    sources = recordings(user, "face").where(r.id.in_(matching))
+    matching = select(k.revision_id).where(within(t.tracks, user), k.kind == kind, *criteria)
+    sources = recordings(user, kind).where(r.id.in_(matching))
     if video_ids:
         sources = sources.where(v.id.in_(video_ids))
     found: dict[str, set[str]] = {}
-    async with aclosing(approved_pages(db, user, sources, "face")) as pages:
+    async with aclosing(approved_pages(db, user, sources, kind)) as pages:
         async for page in pages:
             query = (
-                fragments(user, "face", criteria)
+                fragments(user, kind, criteria)
                 .where(k.revision_id.in_([row.id for row in page]))
                 .with_only_columns(head, func.lower(k.label), maintain_column_froms=True)
                 .distinct()
@@ -511,6 +515,7 @@ async def matches(
                     f.id.label("fragment_id"),
                     f.start_ms,
                     f.end_ms,
+                    t.turns.c.overlap_group.is_not(None).label("overlap"),
                     maintain_column_froms=True,
                 )
                 async with db.stream(intervals.execution_options(yield_per=256)) as stream:

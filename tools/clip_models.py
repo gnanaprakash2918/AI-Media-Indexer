@@ -86,7 +86,7 @@ def pixels(clip):
     return np.stack([np.asarray(picture(value)) for value in clip])
 
 
-def qwen_prompt(proc, key, question, video, *, context=None):
+def qwen_prompt(proc, key, question, video, *, context=None, ordered=False):
     system = "Represent the user's input."
     content = []
     if key == "rerank":
@@ -100,6 +100,12 @@ def qwen_prompt(proc, key, question, video, *, context=None):
             else "Retrieve moments that satisfy the query. Match visible details in the image, "
             "spoken words in the caption and sounds in audio labels."
         )
+        if ordered:
+            instruction = (
+                "Determine whether the requested action unfolds in the correct temporal order. "
+                "Compare the initial and final state and the transitions between them. "
+                "A reversed action is not a match."
+            )
         content.append(
             {
                 "type": "text",
@@ -109,7 +115,13 @@ def qwen_prompt(proc, key, question, video, *, context=None):
     elif question:
         system = "Given a video search query, retrieve videos that match the query."
         content.append({"type": "text", "text": question})
-    if video:
+    if ordered:
+        # Refer to relative times in this observation only. The API owns
+        # the actual media timestamps and the indexed playback anchor.
+        for i in range(4):
+            content.append({"type": "text", "text": f"\nTime {i} s: "})
+            content.append({"type": "image"})
+    elif video:
         content.append({"type": "video"})
     if context is not None:
         content.append({"type": "image"})
@@ -145,6 +157,9 @@ def predict(key, processor, model, request):
     images = request.get("images", [])
     texts = request.get("queries", [])
     rerank = key == "rerank"
+    ordered = request.get("ordered", False)
+    if ordered and (not rerank or not clips or any(len(clip) != 4 for clip in clips)):
+        raise ValueError("Ordered comparison requires four sampled frames per candidate")
     if images and (clips or not rerank):
         raise ValueError("Images require the reranker")
     if (rerank and (not (clips or images) or len(texts) != 1)) or (
@@ -156,7 +171,11 @@ def predict(key, processor, model, request):
         raise ValueError("Invalid batch")
     texts = [q.replace("<|", "‹|").replace("|>", "|›") for q in texts]
     extra = {}
-    if clips:
+    if ordered:
+        # Preserve a separate image representation for every sample. Keep
+        # the original video processor for the independent clip index.
+        extra = {"images": [picture(value) for clip in clips for value in clip]}
+    elif clips:
         extra = {"videos": [pixels(c) for c in clips], "do_sample_frames": False}
     if images:
         contexts = request.get("contexts", [{}] * n)
@@ -169,12 +188,12 @@ def predict(key, processor, model, request):
             ["<|video|>"] * n if clips else ["task: search result | query: " + q for q in texts]
         )
     else:
-        if clips:
+        if clips and not ordered:
             extra["video_metadata"] = [
                 {"fps": 1.0, "total_num_frames": 4, "frames_indices": list(range(4))} for _ in clips
             ]
         prompts = [
-            qwen_prompt(processor, key, q, bool(clips))
+            qwen_prompt(processor, key, q, bool(clips), ordered=ordered)
             for q in ([texts[0]] * n if rerank else [""] * n if clips else texts)
         ]
     data = processor(text=prompts, padding=True, return_tensors="pt", **extra).to(model.device)

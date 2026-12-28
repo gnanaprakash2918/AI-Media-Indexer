@@ -130,6 +130,11 @@ async def cross_scores(query, rows, language):
     unique: dict[str, list[int]] = {}
     prepared = query_terms(query)
     for index, row in enumerate(rows):
+        matches = row.get("matches")
+        if matches and not any(
+            k in CAPTION_CHANNELS and m.get("weight", 1) > 0 for k, m in matches.items()
+        ):
+            continue
         text = model_passage(passage(row), query, prepared)
         if compatible(text) and (row.get("language") or "und").split("-")[0].lower() in (
             "en",
@@ -243,7 +248,7 @@ def relative_strength(head):
     rows = [hit.get("matches", {}) for hit in head]
     baseline = {}
     for kind in ("frame", "transcript"):
-        values = [m[kind]["score"] for m in rows if kind in m]
+        values = [m[kind]["score"] for m in rows if kind in m and m[kind].get("weight", 1) > 0]
         if len(values) < 4:
             return []
         baseline[kind] = max(0, median(values))

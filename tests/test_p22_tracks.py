@@ -264,6 +264,37 @@ def test_same_name_requires_same_recording_and_actual_intersection():
     assert not combine(sources, events=events, person=parse("Alex speaking about planes on screen"))
 
 
+def test_semantic_voice_topic_requires_current_unambiguous_turn_and_stays_a_suggestion():
+    from dataclasses import replace
+
+    from indexer.search import explain
+    from indexer.search.people import Person
+
+    person = Person("R", frozenset({"voice"}), topic="railway")
+    event = {
+        "video_id": "v",
+        "kind": "voice",
+        "label": "R",
+        "fragment_id": "turn",
+        "start_ms": 200,
+        "end_ms": 900,
+    }
+    cues = [
+        SimpleNamespace(id=uuid4(), start_ms=a, end_ms=b, text="Taking the train")
+        for a, b in [(0, 400), (900, 1200)]
+    ]
+    vectors = [(cue.start_ms, score, cue.id) for cue, score in zip(cues, [0.8, 0.95], strict=True)]
+    sources = [("v", "V", 1200, cues, [], vectors)]
+    (hit,) = combine(sources, events=[event], person=person)
+    assert (hit["start_ms"], hit["end_ms"]) == (200, 400)
+    assert set(hit["matches"]) == {"voice", "transcript"}
+    assert explain.combined(hit)["confidence"] == 1
+    assert [v["source"] for v in explain.combined(hit)["votes"]] == ["transcript"]
+    assert not combine(sources, events=[event], person=replace(person, quoted=True))
+    assert not combine(sources, events=[dict(event, overlap=True)], person=person)
+    assert not combine(sources, events=[dict(event, label="someone else")], person=person)
+
+
 def test_named_windows_skip_unrelated_turns_and_captions():
     from indexer.search.people import ROLES, Person, windows
 
@@ -1427,6 +1458,46 @@ async def test_caption_constrained_pair_rechecks_the_exact_evidence(
         with pytest.raises(HTTPException) as exc:
             await agent.hydrate(db, user, generation, [hit | edits], args[-1], recheck=True)
         assert exc.value.status_code == 409
+
+
+async def test_planner_resolves_voice_only_alias_without_borrowing_a_face(
+    search_catalog, named_tracks, subtitle_window, monkeypatch
+):
+    from fastapi import HTTPException
+
+    from indexer.api.routes import search, similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.nearby import Nearby
+
+    db, user, _, _, videos, _ = search_catalog
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    await named_tracks(1, "voice", "Robin North", 720, 1150)
+    query = "What did Robin North discuss about trains?"
+    mentions = await similar.reviewed_mentions(db, user, query, ())
+    assert mentions.text == "What did PERSON_1 discuss about trains"
+    assert not (await similar.reviewed_mentions(db, user, query, (videos[2],))).names
+    assert not (
+        await similar.reviewed_mentions(db, dict(user, principal_id=uuid4()), query, ())
+    ).names
+
+    async def lookup(role, topic=""):
+        decision = Intent(kind="other", role=role, speech=topic)
+        ctx = Nearby(decision, subject=mentions.subject(decision), planned=True)
+        body = search.Search(query=query)
+        result = await search._search(body, user, db, capture=ctx)
+        assert not result["items"]
+        return result["retrieval"]["items"]
+
+    (hit,) = await lookup("voice", "trains")
+    assert hit["excerpt"] == "Three trains"
+    assert (hit["start_ms"], hit["end_ms"]) == (1000, 1150)
+    assert not await lookup("face")
+    assert not await lookup("both")
+    (turn,) = await lookup("voice")
+    assert set(turn["matches"]) == {"voice"}
+    await named_tracks(2, "face", "Robin South", 500, 1200)
+    with pytest.raises(HTTPException, match="full reviewed"):
+        await similar.reviewed_mentions(db, user, "Robin", ())
 
 
 async def test_fast_search_binds_only_authorized_reviewed_names(

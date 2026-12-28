@@ -31,6 +31,7 @@ from indexer.search import explain, rerank
 from indexer.search.agent import interpreted_plan, plan
 from indexer.search.aggregate import parse_measure
 from indexer.search.cues import latest_edits, projected_revision, projected_text, term_match
+from indexer.search.multimodal import MAX_CLOSE
 from indexer.search.nearby import Nearby, scene_samples
 from indexer.search.parse import Lookup, parse_subtitles
 from indexer.search.sources import snapshot
@@ -300,6 +301,8 @@ async def compare_leaders(body, result, request, user, db, preview, capture=None
                 db,
                 preview,
                 decision=capture.routing if isinstance(capture, Nearby) else None,
+                planner=capture.model if isinstance(capture, Nearby) else None,
+                depth=MAX_CLOSE if body.mode == "fast" and body.limit < MAX_CLOSE else None,
             )
 
 
@@ -348,12 +351,33 @@ async def collect_once(body, user, db, stream, request):
     if not generation:
         return await collect_ranked(body, user, db, stream, request, Nearby())
     mentions = await reviewed_mentions(db, user, body.query, filters.video_ids)
-    if not grounding.available():
+
+    async def unavailable(connection):
+        if mentions.names and mentions.text != "PERSON_1":
+            # A bare alias is a valid lookup. A failed planner cannot silently
+            # remove the other conditions from a request about that alias.
+            if body.cursor:
+                raise HTTPException(409)
+            return {
+                "kind": "media",
+                "state": "unavailable",
+                "interpretation": "unavailable",
+                "epoch": str(user["epoch"]),
+                "run_id": uuid4(),
+                "next_cursor": None,
+                "items": [],
+                "citations": [],
+                "answer": None,
+                "coverage": {"complete_for_indexed_scope": False},
+            }
         fallback = Nearby(subject=mentions.subject(None), planned=True)
-        result = await collect_ranked(body, user, db, stream, request, fallback)
+        result = await collect_ranked(body, user, connection, stream, request, fallback)
         result["interpretation"] = "unavailable"
         result["state"] = "partial"
         return result
+
+    if not grounding.available():
+        return await unavailable(db)
     await db.commit()
     model = grounding.Grounder(request.is_disconnected)
     try:
@@ -384,11 +408,11 @@ async def collect_once(body, user, db, stream, request):
                 fresh, user, body.query, filters.video_ids
             ):
                 raise HTTPException(409)
+            if decision is None:
+                return await unavailable(fresh)
             context = Nearby(decision, model, mentions.subject(decision), planned=True)
             result = await collect_ranked(body, user, fresh, stream, request, context)
             result["interpretation"] = context.kind or "unavailable"
-            if not decision:
-                result["state"] = "partial"
             return result
     finally:
         await model.close()
@@ -400,15 +424,35 @@ async def collect_ranked(body, user, db, stream, request, nearby):
         raise HTTPException(422)
     # Only the response is paginated. Rebuild the ordered prefix against
     # current permissions so old results cannot be replayed after withdrawal.
-    window = body.model_copy(update={"limit": start + pages.width(body, start)}) if start else body
+    small_page = (
+        body.limit < MAX_CLOSE
+        and body.rerank
+        and request is not None
+        and body.mode == "fast"
+        and nearby.decision is not None
+        and nearby.kind in ("motion", "appearance")
+        and clips.reranker_available()
+    )
+    depth = start + pages.width(body, start)
+    if small_page:
+        depth = max(depth, MAX_CLOSE)
+    window = body.model_copy(update={"limit": depth}) if depth != body.limit else body
     result = await _search(window, user, db, None if start else stream, request, nearby)
     result["kind"] = next((key for key in ("agent", "tracks", "measure") if key in result), "media")
+    retrieval = result.get("retrieval") or {}
     if result["kind"] == "media":
+        if small_page:
+            # Reproduce the same comparison before checking the cursor. Never
+            # stream candidates outside the requested page as a preview.
+            await compare_leaders(body, result, request, user, db, lambda: None, nearby)
         pages.page(body, user, result, start)
     elif start:
         raise HTTPException(409)
-    retrieval = result.get("retrieval") or {}
-    if not start and (body.mode == "fast" or (body.mode == "accurate" and retrieval.get("person"))):
+    if (
+        not start
+        and not small_page
+        and (body.mode == "fast" or (body.mode == "accurate" and retrieval.get("person")))
+    ):
 
         def preview():
             if stream and body.mode == "fast":
@@ -648,6 +692,8 @@ async def _search(body, user, db, stream=None, request=None, capture=None):
             use_agent = True
         elif subject and (subject.pair or subject.resolved_face):
             use_agent = bool(subject.visual)
+        elif planned and subject:
+            use_agent = False
         else:
             use_agent = not subject or not await agent.has_named_track(
                 db, user, subject, filters.video_ids

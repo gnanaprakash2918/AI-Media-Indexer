@@ -48,6 +48,9 @@ class Person:
     resolved_face: bool = False
 
     def accepts(self, event):
+        if self.topic and event["kind"] == "voice" and event.get("overlap"):
+            # A caption during overlapping speech cannot identify which voice said it.
+            return False
         if self.pair:
             return event["kind"] == "face" and [
                 face["text"].casefold() for face in event.get("faces", ())
@@ -76,16 +79,16 @@ class Mentions:
                 pair=(first, second),
             )
         roles = set()
-        if visual:
+        if visual or (decision and decision.role in ("face", "both")):
             roles.add("face")
-        if topic:
+        if topic or (decision and decision.role in ("voice", "both")):
             roles.add("voice")
         return Person(
             self.names[0],
             frozenset(roles),
             topic=topic,
             visual=visual,
-            resolved_face=bool(visual and not topic),
+            resolved_face=bool(visual and "voice" not in roles),
         )
 
 
@@ -113,7 +116,7 @@ def mask_mentions(words, labels):
             name = next(iter(choices))
             i += 1
         else:
-            raise ValueError("Use the full reviewed face label for this search")
+            raise ValueError("Use the full reviewed label for this search")
         if name not in names:
             names.append(name)
         if len(names) > 2:
@@ -396,7 +399,7 @@ def spans(person, events):
                 yield event["start_ms"], event["end_ms"], (event,)
 
 
-def windows(person, events, cues):
+def windows(person, events, cues, *, semantic=None, related=None):
     """Bind speech to the overlapping part of a current matching caption."""
     if not person.topic:
         for start, end, tracks in spans(person, events):
@@ -413,6 +416,16 @@ def windows(person, events, cues):
             else:
                 found = person.topic.casefold() in cue.text.casefold()
             if found:
+                yield cue.start_ms, cue.end_ms, cue
+            elif (
+                not person.quoted
+                and "voice" in person.required
+                and semantic
+                and semantic.get(cue.id, 0) > 0
+                and related is not None
+            ):
+                # Bind the model's candidate to the same current turn as a literal hit.
+                related.add(cue.id)
                 yield cue.start_ms, cue.end_ms, cue
 
     captions = _Intervals(matching())

@@ -33,6 +33,10 @@ class MediaIntent:
         if not self.focus:
             return {}
         weights = dict.fromkeys(self.focus, 1.0)
+        if self.focus == VISUAL:
+            # Keep the excerpt available for inspection. Its content cannot
+            # establish a requested sight or activity.
+            weights.update(dict.fromkeys(SPEECH, 0.0))
         if self.focus & VISUAL:
             # An object class cannot establish the requested attribute or action.
             weights.update(object=0.55, mask=0.55)

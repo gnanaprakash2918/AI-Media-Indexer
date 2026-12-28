@@ -6,7 +6,7 @@ MAX_CLOSE = 4
 MAX_GAP = 0.18
 
 
-def contenders(rows):
+def contenders(rows, *, visual=False):
     """Compare the leading close frames on one evidence tier, never whole recordings."""
     if not rows:
         return []
@@ -14,20 +14,42 @@ def contenders(rows):
     if not lead.get("rerank") or lead["confidence"] not in (1, 2):
         return []
     selected = []
-    for hit in rows[:MAX_CLOSE]:
+    seen = set()
+    for hit in rows:
         info = hit["explanation"]
         if (
             info["confidence"] != lead["confidence"]
             or "rerank" not in info
-            or lead["rerank"]["score"] - info["rerank"]["score"] > MAX_GAP
+            or (not visual and lead["rerank"]["score"] - info["rerank"]["score"] > MAX_GAP)
         ):
             break
         frame = hit["matches"].get("frame")
         if not frame or frame["score"] <= 0:
+            if visual:
+                continue
             break
+        if visual:
+            key = hit["video_id"], frame["at"]
+            if key in seen:
+                continue
+            seen.add(key)
         selected.append(hit)
+        if len(selected) == MAX_CLOSE:
+            break
     # Missing pixels cannot count as a negative visual judgement.
     return selected if len(selected) >= 2 else []
+
+
+def order_visual(rows, selected, scores):
+    """Compare like evidence only. Neither captions nor labels can outvote the pixels."""
+    for hit, score in zip(selected, scores, strict=True):
+        value = round(score, 6)
+        hit["explanation"]["rerank"].update(
+            vision=value, score=value, contributions={"multimodal": value}
+        )
+    chosen = {id(hit) for hit in selected}
+    leaders = sorted(selected, key=lambda h: -h["explanation"]["rerank"]["vision"])
+    rows[:] = leaders + [hit for hit in rows if id(hit) not in chosen]
 
 
 def context(hit):

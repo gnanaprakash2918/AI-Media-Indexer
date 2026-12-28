@@ -32,6 +32,30 @@ async def test_installed_caption_reranker(search_catalog):
         assert neural, "No caption received a local reranker score"
 
 
+async def test_installed_participant_planner_and_video_comparison():
+    """Synthetic prompts and generated four-frame controls, no personal media."""
+    from indexer.providers import clips
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    try:
+        speaking = await model.classify("show PERSON_1 speaking", named=True)
+        assert speaking.role == "voice" and not speaking.speech and not speaking.visual
+        topic = await model.classify("PERSON_1 talking about astronomy", named=True)
+        assert topic.role == "voice" and topic.speech == "astronomy"
+        motion = await model.classify("PERSON_1 walking down the stairs", named=True)
+        assert motion.role == "face" and motion.kind == "motion" and motion.visual
+    finally:
+        await model.close()
+    queries, sequences = zip(*controls(), strict=True)
+    try:
+        for expected, query in enumerate(queries):
+            scores, _ = await clips.moments.compare(query, query, [], [], sequences=sequences)
+            assert scores.index(max(scores)) == expected
+    finally:
+        await clips.moments.shutdown()
+
+
 async def test_installed_encoder_reads_past_caption_prefix():
     assert local.enabled("text_index")
 
@@ -129,6 +153,14 @@ async def test_scene_and_speech_disagree(search_catalog, tmp_path):
     db, user, scope, _, videos, revisions = search_catalog
     prompts, images = zip(*controls(), strict=True)
     labels = [" ".join(prompt.split()[:3]) for prompt in prompts]
+    from indexer.providers.grounding import Grounder
+    from indexer.search.nearby import Nearby
+
+    model = Grounder()
+    try:
+        decisions = [await model.classify(label) for label in labels]
+    finally:
+        await model.close()
     samples = [base64.b64decode(group[0]) for group in images]
     path = tmp_path / "control.mp4"
     duration, _ = write_control(path, samples, [(i, 5) for i in range(4)])
@@ -178,3 +210,18 @@ async def test_scene_and_speech_disagree(search_catalog, tmp_path):
             expected = (i + offset) % len(lines)
             ranks.append(order.index(expected) + 1 if expected in order else 0)
         print("Ranks at four", template, ranks)
+
+    # Compare the same indexed observations after model interpretation.
+    # The database fixture never loads private recordings or permits a re-read.
+    positions = []
+    for i, (label, decision) in enumerate(zip(labels, decisions, strict=True)):
+        body = search.Search(query=label, filters=search.Filters(video_ids=(videos[0],)))
+        result = await search.collect_ranked(
+            body, user, db, None, None, Nearby(decision, planned=True)
+        )
+        hits = result["retrieval"]["items"]
+        positions.append(
+            next((j for j, hit in enumerate(hits, 1) if hit["start_ms"] // 1000 == i), None)
+        )
+    print("Visual ranks with local planner", positions)
+    assert positions == [1] * len(labels)

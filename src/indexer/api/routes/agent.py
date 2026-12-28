@@ -261,20 +261,28 @@ def encode_frame(frame, box=None):
     return base64.b64encode(out.getvalue()).decode()
 
 
-def motion_images(media, ms, span=None):
+def motion_images(media, ms, span=None, *, video=False):
     """One bounded decode, including the actual indexed tick even at the edges."""
     duration = media.duration_ms
     start, end = span or (0, duration)
     if not 0 <= start <= ms < end <= duration:
         return []
-    gap = max(100, min(600, (end - start) // 4))
+    # The clip encoder consumes four images at 1 fps. The generative verifier
+    # accepts a shorter three-frame sequence within a measured shot.
+    count = 4 if video else 3
+    gap = 1000 if video else max(100, min(600, (end - start) // 4))
+    positions = sorted(range(count), key=lambda index: abs(2 * index - (count - 1)))
     first = next(
-        (tick for tick in (ms - gap, ms, ms - 2 * gap) if start <= tick and tick + 2 * gap < end),
+        (
+            tick
+            for i in positions
+            if start <= (tick := ms - i * gap) and tick + (count - 1) * gap < end
+        ),
         None,
     )
     if first is None:
         return []
-    targets = [first, first + gap, first + 2 * gap]
+    targets = [first + i * gap for i in range(count)]
     pictures: list[str] = []
     with (
         playback_path(media) as path,
@@ -287,7 +295,7 @@ def motion_images(media, ms, span=None):
             if int(tick) - target > (0 if target == ms else 100):
                 return []
             pictures.append(encode_frame(frame))
-            if len(pictures) == 3:
+            if len(pictures) == count:
                 return pictures
     return []
 
@@ -452,7 +460,7 @@ async def retrieve(db, user, body, action, query, generation):
         # The original scene may independently produce nearby review suggestions.
         main = isinstance(body, SearchQuestion)
         result = await multimodal(
-            Related(query=body.question.strip(), language=language),
+            Related(query=body.question.strip()[:160], language=language),
             user,
             db,
             subject=action.subject,

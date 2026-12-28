@@ -98,6 +98,12 @@ def ordered(row, first, then) -> Explanation:
 def combined_basis(matches, paired=False) -> tuple[int, str]:
     """Use the same evidence scale for shortlist selection and the displayed explanation."""
     positive = {channel for channel, match in matches.items() if match["score"] > 0}
+    if (
+        "transcript" in positive
+        and "keyword" not in positive
+        and matches.get("voice", {}).get("weight") == 0
+    ):
+        return 1, "similar"
     if "face" in positive and matches["face"].get("weight") == 0:
         return 1, "face_scene"
     if "face" in positive and matches["face"].get("faces"):

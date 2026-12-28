@@ -285,7 +285,10 @@ def named_moments(person, events, frames, cues, texts, edges=(), *, review_motio
     dense = {key: value for _, value, key in texts}
     other = [event for event in events if event["kind"] not in people.ROLES]
     covered: set = set()
-    for start, end, tracks, cue in people.windows(person, events, cues):
+    related: set = set()
+    for start, end, tracks, cue in people.windows(
+        person, events, cues, semantic=dense, related=related
+    ):
         # Suppress a shorter version only after the pair has satisfied all
         # requested conditions. Another caption in the same turn can be off camera.
         faces = tracks[0].get("faces")
@@ -308,7 +311,12 @@ def named_moments(person, events, frames, cues, texts, edges=(), *, review_motio
                 add_signal(matches, event)
         if cue:
             uid = f"cue/{cue.id}/{uid}"
-            matches["keyword"] = {"at": cue.start_ms, "score": 1.0}
+            if cue.id in related:
+                # An exact alias constrains the turn. It gives no evidence of the topic.
+                for kind in people.ROLES.intersection(matches):
+                    matches[kind]["weight"] = 0.0
+            else:
+                matches["keyword"] = {"at": cue.start_ms, "score": 1.0}
             if cue.id in dense:
                 matches["transcript"] = {"at": cue.start_ms, "score": dense[cue.id]}
         if person.visual:
@@ -335,9 +343,10 @@ def named_moments(person, events, frames, cues, texts, edges=(), *, review_motio
         at = min(observed) if observed else start
         if faces:
             matches["face"]["at"] = at
-        for event in other:
-            if event["start_ms"] <= at < event["end_ms"]:
-                add_signal(matches, event)
+        if not person.topic:
+            for event in other:
+                if event["start_ms"] <= at < event["end_ms"]:
+                    add_signal(matches, event)
         covered.update(evidence)
         yield uid, start, end, cue.text if cue else None, matches
 

@@ -57,11 +57,56 @@ class Grounder:
 
     async def classify(self, scene: str, *, named=False):
         from indexer.providers.prompts import scene_v1
-        from indexer.search.agent import packet
+        from indexer.search.agent import clean, packet
 
-        task = scene_v1.PARTICIPANTS if named else scene_v1.CLASSIFY
-        result = await self.predict(task, packet(request=scene), [], 160)
-        return scene_v1.Intent.model_validate_json(result).checked(scene)
+        request = packet(request=scene)
+        if not named:
+            result = await self.predict(scene_v1.CLASSIFY, request, [], 160)
+            return scene_v1.Intent.model_validate_json(result).checked(scene)
+
+        # Separate the choice of track from the contents of a turn or scene.
+        # A voice request need not contain any words to look up in the transcript.
+        if scene == "PERSON_1":
+            return scene_v1.Intent(kind="other")
+        role = (await self.predict(scene_v1.ROLE, request, [], 8)).strip().casefold()
+        if role not in ("voice", "face", "both", "any"):
+            raise ValueError("Invalid participant role")
+        if "PERSON_2" in scene and role in ("voice", "both"):
+            # The co-observation join only proves simultaneous face detections.
+            raise ValueError("Multiple speaker roles require separate evidence")
+        predicate = clean(scene.replace("PERSON_1", "").replace("PERSON_2", "").strip())
+
+        async def check(prompt, data):
+            answer = (await self.predict(prompt, data, [], 8)).strip().casefold()
+            if answer not in ("yes", "no"):
+                raise ValueError("Invalid planner decision")
+            return answer == "yes"
+
+        async def extract(prompt):
+            phrase = (await self.predict(prompt, predicate, [], 160)).strip()
+            return "" if phrase == "NONE" else phrase
+
+        topic = visual = ""
+        if role in ("voice", "both"):
+            topic = await extract(scene_v1.TOPIC)
+            if topic:
+                verdict = await self.predict(
+                    scene_v1.TOPIC_CHECK, packet(request=scene, phrase=topic), [], 8
+                )
+                if verdict.strip().casefold() == "activity":
+                    topic = ""
+                elif verdict.strip().casefold() != "content":
+                    raise ValueError("Invalid topic decision")
+        if role in ("face", "both"):
+            visual = await extract(scene_v1.PREDICATE)
+        kind = "other"
+        if visual:
+            kind = (
+                "motion" if await check(scene_v1.ACTIVITY, packet(scene=visual)) else "appearance"
+            )
+        return scene_v1.Intent.model_validate(
+            {"kind": kind, "role": role, "visual": visual, "speech": topic}
+        ).checked(scene)
 
     @tracked
     async def predict(self, system, prompt, evidence, limit=112):

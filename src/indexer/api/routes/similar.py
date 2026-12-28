@@ -29,7 +29,13 @@ from indexer.search.nearby import Nearby
 from indexer.search.sources import reviewed_pages, snapshot
 from indexer.search.sparse import CaptionBM25
 from indexer.search.timeline import timelines
-from indexer.search.track_queries import face_names, matches, observed_faces, paired_faces
+from indexer.search.track_queries import (
+    face_names,
+    matches,
+    observed_faces,
+    paired_faces,
+    reviewed_names,
+)
 from indexer.telemetry import fusion_summary, tracked
 from indexer.worker.stages import text as captions
 
@@ -368,9 +374,13 @@ async def scored_sources(
             yield row, hits, cues.get(row.id, []), scores.get(row.id, [])
 
 
-async def reviewed_mentions(db, user, query, video_ids):
+async def reviewed_mentions(db, user, query, video_ids, *, faces_only=False):
     words = query.strip().rstrip("?!.,").split()
     labels = await face_names(db, user, words, video_ids)
+    if not faces_only:
+        voices = await reviewed_names(db, user, words, video_ids, "voice")
+        for head, choices in voices.items():
+            labels.setdefault(head, set()).update(choices)
     try:
         return people.mask_mentions(words, labels) if labels else people.Mentions(query, ())
     except ValueError as exc:
@@ -399,7 +409,7 @@ async def reviewed_subject(db, user, query, video_ids):
     if subject.pair and len(subject.visual) > 420:
         raise HTTPException(422, "Narrow the requested scene")
     if not subject.pair and subject.required == {"face"} and subject.visual:
-        scoped = await reviewed_mentions(db, user, subject.label, video_ids)
+        scoped = await reviewed_mentions(db, user, subject.label, video_ids, faces_only=True)
         if scoped.text == "PERSON_1" and scoped.names:
             return replace(subject, label=scoped.names[0], resolved_face=True)
         return subject
@@ -535,10 +545,12 @@ async def multimodal(
                 language=body.language,
                 event_terms=selectors,
                 limit=None
-                if subject and subject.visual and kind in subject.required
+                if subject and (subject.visual or subject.topic) and kind in subject.required
                 else channel_limit,
                 full_rows=pageable
-                and not (subject and subject.visual and kind in subject.required),
+                and not (
+                    subject and subject.visual and not subject.topic and kind in subject.required
+                ),
             )
             events.extend(page["items"])
             if page["more"]:
@@ -549,7 +561,9 @@ async def multimodal(
                 if any(candidate.accepts(e) for e in events):
                     person = candidate
                     break
-            if not person and subject.resolved_face:
+            if not person and (
+                subject.resolved_face or (isinstance(capture, Nearby) and capture.planned)
+            ):
                 # A language constraint or intervening edit may remove all eligible
                 # intervals. Do not silently retry as an unrestricted scene search.
                 person = subject
@@ -584,7 +598,7 @@ async def multimodal(
                 "limited_channels": truncated,
             }
         video_ids = tuple({e["video_id"] for e in named})
-        if person.resolved_face:
+        if person.visual and not person.pair:
             await observed_faces(db, user, named)
         visual_requested = bool(person.visual)
         # Exact caption constraints are checked on projected cue text.
