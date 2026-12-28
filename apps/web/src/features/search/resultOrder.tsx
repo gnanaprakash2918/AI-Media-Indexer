@@ -15,9 +15,25 @@ export function ranked<T extends Match>(items: readonly T[]): T[] {
   const visualOrder =
     metrics.has("similarity") &&
     items.every((item) => item.visual_group != null);
+  // Direct Qwen comparisons have a different scale from the untouched
+  // candidates that follow. The API already ordered these evidence levels.
+  const compared = new Set(
+    items
+      .filter(({ explanation }) => {
+        const pass = explanation?.rerank;
+        return pass?.vision != null && pass.joint == null;
+      })
+      .map(confidence),
+  );
   return [...items].sort((a, b) => {
     const level = confidence(b) - confidence(a);
-    if (level || metrics.size !== 1 || visualOrder) return level;
+    if (
+      level ||
+      metrics.size !== 1 ||
+      visualOrder ||
+      compared.has(confidence(a))
+    )
+      return level;
     const x = a.explanation;
     const y = b.explanation;
     if (!x || !y) return 0;

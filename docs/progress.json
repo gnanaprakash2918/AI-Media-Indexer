@@ -826,7 +826,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 7.125
+          "seconds": 6.625
         },
         {
           "command": [
@@ -839,7 +839,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 111.218
+          "seconds": 98.609
         }
       ],
       "blocked_by": [
@@ -851,9 +851,10 @@
         "The new rapid-event browser check used controlled responses. Real operator review, large result rendering and end-to-end model quality still need qualification.",
         "The browser scenarios use controlled API responses. Deep paging, long-session memory and real-library usability remain unqualified.",
         "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility.",
-        "Model-selected playback and separate label evidence still need independent usability and boundary review on representative recordings and physical devices."
+        "Model-selected playback and separate label evidence still need independent usability and boundary review on representative recordings and physical devices.",
+        "Browser ordering and explanation checks use controlled responses. Real multilingual operator review, concurrent hardware latency, physical device accessibility and live permission qualification remain open."
       ],
-      "revision_or_diff_id": "052a5e099bf9e3bf3e6c072cf94eba59046134246e228f25abe366f0c2f152ae",
+      "revision_or_diff_id": "5ea78468025f39dd1c758c26d9115f01efca8a636b6908627fe75a0b96cc6a15",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

@@ -1175,6 +1175,111 @@ test("pair verification submits the original scope and explains correction", asy
   ).toBeVisible();
 });
 
+test("model ordering survives low scores and voice topics remain suggestions", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const video_id = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  const common = { video_id, rank_score: 0.03, start_ms: 1000, end_ms: 1400 };
+  const visual = (
+    title: string,
+    at: number,
+    score: number,
+    compared: boolean,
+  ) => ({
+    ...common,
+    title,
+    id: title,
+    start_ms: at,
+    end_ms: at + 300,
+    matches: {
+      frame: { at, score: 0.4 },
+      object: { at, score: 1, text: "box" },
+    },
+    explanation: {
+      metric: "fusion",
+      reason: "similar",
+      confidence: 1,
+      score: 0.03,
+      signals: [],
+      votes: [],
+      rerank: {
+        method: "signals",
+        prior: 1,
+        score,
+        ...(compared
+          ? { vision: score, contributions: { multimodal: score } }
+          : {}),
+      },
+    },
+  });
+  await page.route("**/search", (route) => {
+    const voice = route.request().postDataJSON().query.includes("station");
+    const retrieval = voice
+      ? {
+          person: {
+            label: "Jo",
+            channels: ["voice"],
+            required: ["voice"],
+            topic: "station",
+            visual: "",
+          },
+          items: [
+            {
+              ...common,
+              id: "voice",
+              title: "Departure",
+              excerpt: "The train platform",
+              matches: {
+                voice: { at: 1000, text: "Jo", score: 1 },
+                transcript: { at: 1000, score: 0.68 },
+              },
+            },
+          ],
+        }
+      : {
+          comparison: "qwen",
+          comparison_input: "video",
+          items: [
+            visual("First", 1000, 0.12, true),
+            visual("Second", 3000, 0, true),
+            visual("Other", 5000, 0.91, false),
+          ],
+        };
+    return route.fulfill({
+      json: {
+        state: "complete",
+        items: [],
+        citations: [],
+        retrieval: { missing: [], ...retrieval },
+      },
+    });
+  });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
+  await query.fill("opening a box");
+  await query.press("Enter");
+  await expect(page.locator(".cards .card h2")).toHaveText([
+    "First",
+    "Second",
+    "Other",
+  ]);
+  await expect(page.getByText(/compared ordered frames/)).toBeVisible();
+  const card = page.locator(".cards .card").first();
+  await card.getByText("Why this ranked").click();
+  await expect(card.getByText(/Visual relevance 0.120/)).toBeVisible();
+  await expect(card.getByText(/Indexed signals only/)).toHaveCount(0);
+  await query.fill("Jo talking about the station");
+  await query.press("Enter");
+  await expect(
+    page.getByText(/Speaker attribution is unverified/),
+  ).toBeVisible();
+});
+
 test("All media distinguishes shared labels from a required face and voice overlap", async ({
   page,
 }) => {

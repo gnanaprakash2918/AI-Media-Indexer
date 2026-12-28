@@ -125,6 +125,7 @@ function appendPage(previous: Result, page: Result): Result {
       ? {
           ...current,
           comparison: prior?.comparison ?? current.comparison,
+          comparison_input: prior?.comparison_input ?? current.comparison_input,
           items: [...(prior?.items ?? []), ...current.items],
           visual: visual
             ? {

@@ -20,6 +20,7 @@ export type Results = {
   missing: string[];
   preferred_channels?: string[];
   comparison?: "qwen" | "unavailable";
+  comparison_input?: "video" | "frame";
   person?: NamedPerson | null;
   query_shortened?: boolean;
   constrained?: boolean;
@@ -119,7 +120,7 @@ function PersonSummary({
         )}
         {person.topic && (
           <span className="alignment">
-            Caption · <bdi>{person.topic}</bdi>
+            Requested topic · <bdi>{person.topic}</bdi>
           </span>
         )}
         {person.visual && (
@@ -377,7 +378,11 @@ export function relatedSections({
           )}
           <small>
             {result.comparison === "qwen" &&
-              "Qwen3-VL compared the closest frames. "}
+              (result.comparison_input === "video"
+                ? "Qwen3-VL compared ordered frames around each leading match. "
+                : result.comparison_input === "frame"
+                  ? "Qwen3-VL compared one frame per leading match. "
+                  : "Qwen3-VL compared the closest frames. ")}
             {priority.length > 0 &&
               "Your query gives more weight to " +
                 new Intl.ListFormat("en").format(priority) +
@@ -472,6 +477,15 @@ export function relatedSections({
                     </p>
                   )}
                   {item.excerpt && <p dir="auto">{item.excerpt}</p>}
+                  {result.person?.topic &&
+                    item.matches.voice &&
+                    transcript &&
+                    !keyword && (
+                      <small>
+                        Similar transcript during this voice turn. Speaker
+                        attribution is unverified.
+                      </small>
+                    )}
                   <Clip api={api} hit={hit} />
                   {(ocr || item.matches.object || (frame && !caption)) && (
                     <ObjectLookup

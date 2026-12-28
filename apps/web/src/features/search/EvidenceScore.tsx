@@ -120,10 +120,16 @@ function EvidenceLevel({ info }: { info: Explanation }) {
         </span>
         {info.reason === "face_scene" ? "Scene suggested" : levels[value]}
       </span>
-      {info.match_score != null && (
+      {info.rerank?.vision != null && info.rerank.joint == null ? (
         <span className="match-score">
-          Match {Math.round(info.match_score * 100)}/100
+          Visual score {info.rerank.vision.toFixed(3)}
         </span>
+      ) : (
+        info.match_score != null && (
+          <span className="match-score">
+            Match {Math.round(info.match_score * 100)}/100
+          </span>
+        )
       )}
     </>
   );
@@ -188,32 +194,38 @@ export function EvidenceScore({
         {info.rerank && (
           <>
             <strong>Second pass · candidate #{info.rerank.prior}</strong>
-            <small>
-              {info.rerank.method === "facets"
-                ? "Balanced visual details · weakest requested detail ranked #" +
-                  info.rerank.weakest_rank
-                : info.rerank.method === "minilm"
-                  ? "Local MiniLM · text relevance " +
-                    info.rerank.logit?.toFixed(2) +
-                    " (raw)"
-                  : "Indexed signals only"}
-              {info.rerank.coverage != null &&
-                (info.metric === "filter" ||
-                  info.signals.some((s) =>
-                    ["transcript", "keyword", "bm25"].includes(s.channel),
-                  )) &&
-                " · " +
-                  Math.round(info.rerank.coverage * 100) +
-                  "% of caption query words matched"}
-            </small>
-            {info.rerank.vision != null && (
+            {info.rerank.vision != null && info.rerank.joint == null ? (
               <small>
-                Qwen3-VL · Frame {info.rerank.vision.toFixed(3)}
-                {info.rerank.joint != null &&
-                  " · With context " + info.rerank.joint.toFixed(3)}
+                Qwen3-VL · Visual relevance {info.rerank.vision.toFixed(3)}
+              </small>
+            ) : (
+              <small>
+                {info.rerank.method === "facets"
+                  ? "Balanced visual details · weakest requested detail ranked #" +
+                    info.rerank.weakest_rank
+                  : info.rerank.method === "minilm"
+                    ? "Local MiniLM · text relevance " +
+                      info.rerank.logit?.toFixed(2) +
+                      " (raw)"
+                    : "Indexed signals only"}
+                {info.rerank.coverage != null &&
+                  (info.metric === "filter" ||
+                    info.signals.some((s) =>
+                      ["transcript", "keyword", "bm25"].includes(s.channel),
+                    )) &&
+                  " · " +
+                    Math.round(info.rerank.coverage * 100) +
+                    "% of caption query words matched"}
               </small>
             )}
-            {info.rerank.contributions &&
+            {info.rerank.vision != null && info.rerank.joint != null && (
+              <small>
+                Qwen3-VL · Frame {info.rerank.vision.toFixed(3)}
+                {" · With context " + info.rerank.joint.toFixed(3)}
+              </small>
+            )}
+            {(info.rerank.vision == null || info.rerank.joint != null) &&
+              info.rerank.contributions &&
               Object.entries(info.rerank.contributions)
                 .sort(([, a], [, b]) => b - a)
                 .map(([kind, value]) => (
