@@ -59,6 +59,19 @@ def test_motion_guide_and_reviewed_previews():
     assert not allowed("docs/motion/other.gif")
 
 
+def test_studio_card_is_reviewed_and_available_to_the_web_build():
+    card = Path("apps/web/public/studio-card.png")
+    assert allowed(card.as_posix())
+    assert (
+        hashlib.sha256(card.read_bytes()).hexdigest() == release.SYNTHETIC_IMAGES[card.as_posix()]
+    )
+    assert not allowed("apps/web/public/other.png")
+    rules = Path(".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert "!" + card.as_posix() in rules
+    build = Path("infra/web.Dockerfile").read_text(encoding="utf-8")
+    assert build.index("ARG VITE_PUBLIC_ORIGIN") < build.index("RUN npx vite build")
+
+
 def test_architecture_documents_the_migration_head():
     head = release.schema_revision(Path("migrations"))
     guide = Path("docs/architecture.md").read_text(encoding="utf-8")

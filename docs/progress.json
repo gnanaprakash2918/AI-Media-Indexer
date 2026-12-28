@@ -1259,7 +1259,7 @@
             "tests/test_p39_start.py"
           ],
           "exit": 0,
-          "seconds": 4.516
+          "seconds": 6.89
         }
       ],
       "blocked_by": [
@@ -1268,7 +1268,7 @@
         "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open.",
         "Only local verification is recorded here. Live qualification on an approved runner, operator sign-off and a real long-media rehearsal remain open. P03 is the first outstanding dependency."
       ],
-      "revision_or_diff_id": "06dbf2d661672885f0052b39699d3baa25d66d9c13587e35662f6f2032c60eb9",
+      "revision_or_diff_id": "5648b1faff6a0fe2536e14ce31dfadedbc45ce4e381dcf7bf80c806df49aae1d",
       "receipt": "docs/receipts/P39.md"
     }
   },

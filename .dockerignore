@@ -17,6 +17,7 @@
 !apps/web/index.html
 !apps/web/public/
 !apps/web/public/*.svg
+!apps/web/public/studio-card.png
 !apps/web/*.ts
 !apps/web/tsconfig.json
 !apps/web/src/
