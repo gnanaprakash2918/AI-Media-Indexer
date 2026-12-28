@@ -58,8 +58,17 @@
     translate: var(--pull) 0;
   }
   .shelf-cards [data-tilt] {
-    transform: rotate(var(--tilt)) scale(0.96);
+    transform: rotate(var(--tilt)) scale(0.98, 0.94);
     border-color: var(--accent);
+  }
+  .shelf-track > button svg {
+    transition: transform 160ms var(--ease-out);
+  }
+  .shelf-track > button:first-child:is(:hover, :focus-visible) svg {
+    transform: translateX(-3px);
+  }
+  .shelf-track > button:last-child:is(:hover, :focus-visible) svg {
+    transform: translateX(3px);
   }
 }
 .shelf-window {
@@ -158,10 +167,12 @@
   .artifact-links {
     flex-wrap: nowrap;
     overflow-x: auto;
+    scroll-snap-type: inline proximity;
     padding: 3px;
     scrollbar-width: thin;
   }
   .artifact-links a {
+    scroll-snap-align: start;
     flex: none;
     min-height: 44px;
   }

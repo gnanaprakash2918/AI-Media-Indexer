@@ -464,6 +464,51 @@ test("identical recording titles stay distinct through filtering, deletion and c
   await expect(options.nth(2)).toHaveText("Meeting.mp4 · 2468ace0");
 });
 
+test("visible posters move from their actual positions and a new choice interrupts the move", async ({
+  page,
+}) => {
+  const items = Array.from({ length: 5 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    title: "Lake " + i + ".mp4",
+    duration_ms: 4000,
+  }));
+  await page.route("**/videos", (r) => r.fulfill({ json: { items } }));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1320, height: 1000 });
+  await enter(page);
+  const poster = page.locator(".recording .preview").first();
+  await poster.waitFor();
+  const original = await poster.elementHandle();
+  const grid = page.getByRole("button", { name: "Grid view" });
+  const list = page.getByRole("button", { name: "List view" });
+  const transitions = () =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.id === "recording-poster")
+        .map((a) => a.effect!.getTiming().delay ?? 0),
+    );
+  await grid.press("Enter");
+  const delays = await transitions();
+  expect(delays.length).toBeGreaterThan(1);
+  expect(delays[1]).toBeGreaterThan(delays[0]);
+  const moving = await poster.evaluateHandle((el) =>
+    el.getAnimations().find((a) => a.id === "recording-poster")!,
+  );
+  await list.press("Enter");
+  expect(await moving.evaluate((a) => a.playState)).toBe("idle");
+  await expect(list).toBeFocused();
+  await expect.poll(transitions).toHaveLength(0);
+  expect(
+    await original.evaluate(
+      (el) => el === document.querySelector(".recording .preview"),
+    ),
+  ).toBe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await grid.press("Enter");
+  expect(await transitions()).toEqual([]);
+});
+
 test("layout indicator follows selection and preview feedback leaves the poster fixed", async ({
   page,
 }) => {
@@ -498,6 +543,9 @@ test("layout indicator follows selection and preview feedback leaves the poster 
   const card = page.getByRole("link", { name: /Frame study/ });
   const poster = card.locator("canvas");
   const preview = card.locator(".preview");
+  await expect
+    .poll(() => preview.evaluate((el) => el.getAnimations().length))
+    .toBe(0);
   const radii = await preview.evaluate((el) => {
     const outer = el.closest(".recording-slot")!;
     const radius = (node: Element) =>
@@ -620,6 +668,74 @@ test("an empty read-only player offers no unavailable intake route", async ({
     page.getByRole("heading", { name: "No recordings yet" }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Ingest media" })).toHaveCount(0);
+});
+
+test("a shelf fling snaps to a recording, stops on contact and never opens a clip", async ({
+  page,
+}) => {
+  const items = Array.from({ length: 70 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    title: "Take " + i + ".mp4",
+    duration_ms: 12000,
+    frame_count: 0,
+    cue_count: 1,
+  }));
+  await page.route("**/libraries/*/videos?view=summary", (r) =>
+    r.fulfill({ json: { items } }),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const rail = page.locator(".shelf-cards");
+  await rail.locator(".shelf-window a").first().waitFor();
+  const pick = page.getByRole("combobox", { name: "Recording", exact: true });
+  const scroll = () => rail.evaluate((el) => el.scrollLeft);
+  async function flick() {
+    const b = (await rail.boundingBox())!;
+    await page.mouse.move(b.x + b.width * 0.72, b.y + 26);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.72 - 170, b.y + 26, { steps: 5 });
+    await page.mouse.up();
+  }
+  await flick();
+  await expect(rail).toHaveAttribute("data-settling", "");
+  await expect(rail).not.toHaveAttribute("data-settling", "");
+  expect(await scroll()).toBeGreaterThan(230);
+  const aligned = () =>
+    rail.evaluate((el) => {
+      const track = el.querySelector<HTMLElement>(".shelf-window")!;
+      const step = track.getBoundingClientRect().width / 70;
+      const n =
+        (el.scrollLeft -
+          track.offsetLeft +
+          parseFloat(getComputedStyle(el).paddingLeft)) /
+        step;
+      return Math.abs(n - Math.round(n)) * step;
+    });
+  expect(await aligned()).toBeLessThan(1);
+  await flick();
+  await expect(rail).toHaveAttribute("data-settling", "");
+  await page.mouse.down();
+  const stopped = await scroll();
+  await expect(rail).not.toHaveAttribute("data-settling", "");
+  await page.mouse.up();
+  await rail.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  expect(await scroll()).toBe(stopped);
+  await expect(pick).toHaveValue("");
+  await flick();
+  await expect(rail).toHaveAttribute("data-settling", "");
+  await page.keyboard.press("Tab");
+  await expect(rail).not.toHaveAttribute("data-settling", "");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await flick();
+  expect(await rail.getAttribute("data-settling")).toBeNull();
+  expect(await aligned()).toBeLessThan(1);
+  await expect(pick).toHaveValue("");
 });
 
 test("the recording shelf stays bounded across scrolling, keyboard selection and resize", async ({

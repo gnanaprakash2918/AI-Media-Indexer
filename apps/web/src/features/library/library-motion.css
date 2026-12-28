@@ -165,6 +165,9 @@
 .recordings.rows {
   animation: var(--surface-in);
 }
+.recordings .recording .preview {
+  transform-origin: top left;
+}
 .recordings.cards {
   animation: catalog-grid 160ms var(--ease-out);
 }
