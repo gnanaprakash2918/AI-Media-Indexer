@@ -9,7 +9,7 @@
   grid-column: 1 / -1;
 }
 .player-review .transcript {
-  max-height: 70vh;
+  max-height: 70dvh;
   overflow-y: auto;
 }
 .samples {
@@ -34,10 +34,11 @@
 }
 .monitor .stage {
   grid-template-columns: minmax(0, 1fr);
-  border-radius: 11px 11px 0 0;
+  --stage-radius: calc(var(--r-card) - 1px);
+  border-radius: var(--stage-radius) var(--stage-radius) 0 0;
 }
 .monitor video {
-  max-height: 54vh;
+  max-height: 54dvh;
   aspect-ratio: 16/9;
 }
 .transport {

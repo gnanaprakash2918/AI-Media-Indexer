@@ -191,7 +191,7 @@
             "typecheck"
           ],
           "exit": 0,
-          "seconds": 10.031
+          "seconds": 17.828
         },
         {
           "command": [
@@ -204,13 +204,13 @@
             "p05"
           ],
           "exit": 0,
-          "seconds": 40.313
+          "seconds": 63.672
         }
       ],
       "blocked_by": [
         "Full route and locale accessibility review, production identity and offline recovery qualification remain open."
       ],
-      "revision_or_diff_id": "0516bf0020335a596445b0832afbf8781612626d0138299511ffa7b905b1f71a",
+      "revision_or_diff_id": "5fc9bc3797df5b0cdcfdae59f7aef62f35941ae7fb4d274d2af704d107d48f4d",
       "receipt": "docs/receipts/P05.md"
     },
     "P06": {
@@ -516,7 +516,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 7.609
+          "seconds": 9.328
         },
         {
           "command": [
@@ -529,7 +529,7 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 102.938
+          "seconds": 46.765
         }
       ],
       "blocked_by": [
@@ -538,7 +538,7 @@
         "Older persisted fragments can still have rounded boundaries. Independent detector accuracy, boundary timing, identity switches, crash replay and live authorization tests remain open.",
         "Extra detector work, track fragmentation, face recall on labeled people and real action accuracy need measurement. Only new face jobs with an existing compatible frame index get the additional observations. No prior tracks or reviews were changed."
       ],
-      "revision_or_diff_id": "1bc373ad1e946291fbd2c64db6bc2adddfe68f4ad68cd164956871323e20adc3",
+      "revision_or_diff_id": "d7b74f68741c43dcb989be6d3411f1931785f1ecc812683874240ec2ec740254",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
@@ -730,7 +730,7 @@
             "tests/test_p24_library.py"
           ],
           "exit": 0,
-          "seconds": 13.656
+          "seconds": 16.031
         },
         {
           "command": [
@@ -743,15 +743,16 @@
             "p24"
           ],
           "exit": 0,
-          "seconds": 62.25
+          "seconds": 97.891
         }
       ],
       "blocked_by": [
         "Full intake wizard, interval consent, large-library and long-queue qualification, cold networking, assistive technology, 120-hour and live qualification remain open. Hosted downloads support one public recording up to 2 GiB and 24 hours. An interrupted hosted download starts over.",
         "All catalog views still return every authorized recording. Server paging, backend filter parity and large-library latency remain open.",
-        "Large real poster decoding, assistive technology and remote catalog latency are still unverified."
+        "Large real poster decoding, assistive technology and remote catalog latency are still unverified.",
+        "Graph response time on a populated library and physical touch and screen reader behavior remain unqualified."
       ],
-      "revision_or_diff_id": "876f88978f205c7adadcafe1d1ec2f84bfac3b8ece701a5374131ccdbce494dd",
+      "revision_or_diff_id": "29e893aa96a1af9b2e9873183e044b9f0a256b16f9ef16e90441ea91485911bb",
       "receipt": "docs/receipts/P24.md"
     },
     "P25": {
@@ -806,15 +807,16 @@
             "p26"
           ],
           "exit": 0,
-          "seconds": 42.125
+          "seconds": 74.296
         }
       ],
       "blocked_by": [
         "Single operation reporting for frame-only and sequence queries, event coverage on older servers, IME qualification, multilingual filters, clause editing, reference-image search, independent labeled relevance and release qualification remain open.",
         "Full scans are limited to matching transcript cues. Exhaustive retrieval across all media still requires P22 qualification. Live provider and physical device checks remain open.",
-        "First-render keyboard coverage uses Chromium. Other browser engines and live accessibility qualification remain open."
+        "First-render keyboard coverage uses Chromium. Other browser engines and live accessibility qualification remain open.",
+        "The heart reflects the 100 most recent definitions returned by the service. Full model runs, physical-device testing and live identity qualification remain open."
       ],
-      "revision_or_diff_id": "1edc9d130e6e316a45a23cb5d7108ddf1e9f833eff9c7c1aeebdc4701d0a6a63",
+      "revision_or_diff_id": "8ebbed1bfc44073ae57cd43ed1f4024ddb178577e2357f98e959bb634965a07f",
       "receipt": "docs/receipts/P26.md"
     },
     "P27": {
@@ -875,7 +877,7 @@
             "tests/test_p28_sprites.py"
           ],
           "exit": 0,
-          "seconds": 4.141
+          "seconds": 4.313
         },
         {
           "command": [
@@ -888,14 +890,14 @@
             "p28"
           ],
           "exit": 0,
-          "seconds": 25.937
+          "seconds": 18.406
         }
       ],
       "blocked_by": [
         "Live provider delivery, language tag accuracy, long-recording behavior, display scaling beyond the tested viewports and assistive-technology validation remain open.",
         "Sheet generation latency on real long recordings and remote storage, irregular sources, and physical touch device evaluation remain open."
       ],
-      "revision_or_diff_id": "0d02dbd019110ecb43fc467c2d81611b50b70b5505808dfc78af921607b1be8c",
+      "revision_or_diff_id": "04f67e6a7b10fb4790ac79f8dabc5206b6726260f9f099e6fab53e6c780f9105",
       "receipt": "docs/receipts/P28.md"
     },
     "P29": {
@@ -1257,7 +1259,7 @@
             "tests/test_p39_start.py"
           ],
           "exit": 0,
-          "seconds": 4.516
+          "seconds": 6.89
         }
       ],
       "blocked_by": [
@@ -1266,7 +1268,7 @@
         "Native Linux desktop and full Linux launcher integration with the live application, independent operator setup and hosted checks of the launcher revision remain open.",
         "Only local verification is recorded here. Live qualification on an approved runner, operator sign-off and a real long-media rehearsal remain open. P03 is the first outstanding dependency."
       ],
-      "revision_or_diff_id": "06dbf2d661672885f0052b39699d3baa25d66d9c13587e35662f6f2032c60eb9",
+      "revision_or_diff_id": "5648b1faff6a0fe2536e14ce31dfadedbc45ce4e381dcf7bf80c806df49aae1d",
       "receipt": "docs/receipts/P39.md"
     }
   },

@@ -5,10 +5,14 @@
 .work-pane[data-navigation="PUSH"] {
   animation: var(--surface-in);
 }
+.entry,
+.desk {
+  min-height: 100svh;
+  overflow-wrap: anywhere;
+}
 .desk {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
-  min-height: 100dvh;
 }
 .desk.compact {
   grid-template-columns: 76px minmax(0, 1fr);
@@ -49,6 +53,8 @@ dialog.side {
   width: 294px;
   max-width: 95vw;
   max-height: 100dvh;
+  box-shadow: var(--floating-shadow);
+  padding-block-end: env(safe-area-inset-bottom);
 }
 dialog.side::backdrop {
   background: rgb(3 4 16 / 45%);
@@ -59,6 +65,7 @@ dialog.side::backdrop {
     --slide-time: 140ms;
     transition:
       translate var(--slide-time) var(--ease-out),
+      clip-path var(--slide-time) var(--ease-out),
       opacity 150ms ease-out,
       display var(--slide-time) allow-discrete,
       overlay var(--slide-time) allow-discrete;
@@ -67,9 +74,13 @@ dialog.side::backdrop {
   dialog.side[open]::backdrop {
     --slide-time: 220ms;
   }
+  dialog.side[open] {
+    clip-path: inset(0 round 0);
+  }
   dialog.side:not([open]) {
     pointer-events: none;
-    translate: -100% 0;
+    translate: -8px 0;
+    clip-path: var(--menu-origin);
   }
   dialog.side:not([open])::backdrop {
     opacity: 0;
@@ -77,7 +88,8 @@ dialog.side::backdrop {
   }
   @starting-style {
     dialog.side[open] {
-      translate: -100% 0;
+      translate: -8px 0;
+      clip-path: var(--menu-origin);
     }
     dialog.side[open]::backdrop {
       opacity: 0;
@@ -98,6 +110,7 @@ body:has(.side[open]) {
 }
 .topbar {
   background: var(--panel);
+  box-shadow: var(--surface-shadow);
 }
 .topbar > .icon-button {
   margin-inline-start: -10px;
@@ -117,6 +130,97 @@ body:has(.side[open]) {
 }
 .brand-mark {
   flex-shrink: 0;
+}
+.brand i {
+  position: relative;
+  font-style: normal;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand:is(:hover, :focus-visible) i::before {
+    position: absolute;
+    inset: 0;
+    text-align: center;
+    font: 600 0.86em/1.6 var(--mono);
+    color: var(--accent);
+    content: "";
+    animation: decode 145ms linear;
+    animation-delay: inherit;
+  }
+  @keyframes decode {
+    0%,
+    99% {
+      background: var(--panel);
+    }
+    0% {
+      content: "1";
+    }
+    33% {
+      content: "/";
+    }
+    66% {
+      content: "0";
+    }
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-new(root) {
+    animation: theme-wipe 440ms cubic-bezier(0.27, 0.66, 0.28, 1) both;
+  }
+  @keyframes theme-wipe {
+    from {
+      clip-path: circle(0 at var(--wipe-origin));
+    }
+    to {
+      clip-path: circle(145vmax at var(--wipe-origin));
+    }
+  }
+}
+.toast-stack {
+  position: fixed;
+  z-index: 50;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 28px);
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: var(--r-card);
+  box-shadow: var(--floating-shadow);
+  font-weight: 550;
+  padding: 4px 4px 4px 14px;
+  animation: toast-enter 140ms var(--ease-out);
+  pointer-events: auto;
+}
+.toast > svg {
+  color: var(--mint);
+}
+.toast .icon-button {
+  margin-inline-start: auto;
+}
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.check-stroke {
+  stroke-dasharray: 1;
+  animation: check-draw 290ms var(--ease-out) 80ms backwards;
+}
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 .mark-beam {
   opacity: 0;
@@ -157,6 +261,9 @@ body:has(.side[open]) {
   }
 }
 .side nav {
+  --edge-axis: block;
+  --edge-direction: to bottom;
+  scroll-padding-block: 16px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding: 20px 14px;
@@ -207,10 +314,14 @@ body:has(.side[open]) {
 }
 .side nav a[aria-current="page"] {
   color: var(--accent);
+  --nav-end: color-mix(in oklch, var(--accent) 7%, var(--panel));
   background: linear-gradient(
-    100deg,
+    100deg in oklch,
     var(--soft),
-    color-mix(in srgb, var(--soft) 60%, transparent)
+    color-mix(in oklch, var(--soft) 90%, var(--nav-end)) 20%,
+    color-mix(in oklch, var(--soft), var(--nav-end)) 50%,
+    color-mix(in oklch, var(--soft) 10%, var(--nav-end)) 80%,
+    var(--nav-end)
   );
   font-weight: 650;
 }
@@ -226,8 +337,27 @@ body:has(.side[open]) {
 .side nav a[aria-current="page"] svg {
   animation: nav-settle 320ms var(--ease-out);
 }
+.appearance {
+  display: grid;
+  place-items: center;
+}
 .appearance svg {
-  animation: switch-light 360ms var(--ease-out);
+  grid-area: 1 / 1;
+  transition:
+    opacity 180ms,
+    filter 220ms var(--ease-out),
+    transform 280ms var(--ease-out);
+}
+:root[data-theme="light"] .appearance svg:first-child,
+:root:not([data-theme="light"]) .appearance svg:last-child {
+  opacity: 0;
+  transform: rotate(-48deg) scale(0.65);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="light"] .appearance svg:first-child,
+  :root:not([data-theme="light"]) .appearance svg:last-child {
+    filter: blur(4px);
+  }
 }
 @keyframes nav-cue {
   from {
@@ -245,15 +375,10 @@ body:has(.side[open]) {
     transform: scale(1.12);
   }
 }
-@keyframes switch-light {
-  from {
-    transform: rotate(-64deg) scale(0.7);
-  }
-}
 .health {
   color: var(--gold);
   font-size: 12px;
-  font-weight: 540;
+  font-weight: var(--weight-small);
   gap: 7px;
 }
 .health[data-online="true"] {
@@ -416,7 +541,6 @@ body:has(.side[open]) {
     padding: 0;
     background: transparent;
     margin-inline-end: 4px;
-    font-size: 11px;
   }
   .entry .topbar {
     flex-wrap: wrap;
@@ -428,11 +552,20 @@ body:has(.side[open]) {
     padding-inline: 14px;
   }
   .desk .topbar .health {
-    max-width: 76px;
+    max-width: 84px;
     gap: 4px;
   }
 }
+@media (max-width: 359px) {
+  /* The filled CC badge already shows the switch state. Leave room for the library name. */
+  .topbar .caption-button .switch-track {
+    display: none;
+  }
+}
 @media (max-width: 410px) {
+  .topbar .tools {
+    margin-inline-start: auto;
+  }
   .desk:has(.signout) .topbar {
     flex-wrap: wrap;
   }

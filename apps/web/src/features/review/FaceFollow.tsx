@@ -342,6 +342,7 @@ export function FaceFollow({
                     onClick={() => toggle(id)}
                   >
                     <span
+                      className="switch-track"
                       aria-hidden="true"
                       style={on ? { backgroundColor: color } : undefined}
                     />

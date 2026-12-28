@@ -1,3 +1,9 @@
+.dash-heading,
+.summary,
+.library-tools,
+.recordings {
+  --catalog-inset: clamp(16px, 1.8vw, 26px);
+}
 .dash-heading {
   position: relative;
   isolation: isolate;
@@ -6,9 +12,10 @@
   align-content: center;
   justify-items: start;
   min-height: clamp(180px, 15vw, 238px);
-  padding: 26px clamp(22px, 3vw, 46px);
+  padding: 26px var(--catalog-inset);
   border-radius: 18px;
   background: #14152b;
+  box-shadow: var(--surface-shadow);
   color: white;
 }
 .dash-heading:has(+ .summary) {
@@ -29,10 +36,12 @@
   z-index: -1;
   inset: 0;
   background: linear-gradient(
-    90deg,
-    #14152b 7%,
-    #14152ba6 32%,
-    transparent 62%
+    90deg in oklch,
+    oklch(21% 0.046 var(--neutral-hue)) 7%,
+    oklch(21% 0.046 var(--neutral-hue) / 93%) 21%,
+    oklch(21% 0.046 var(--neutral-hue) / 62%) 36%,
+    oklch(21% 0.046 var(--neutral-hue) / 15%) 53%,
+    oklch(21% 0.046 var(--neutral-hue) / 0%) 65%
   );
 }
 .dash-heading h1 {
@@ -46,6 +55,7 @@
   gap: 10px;
 }
 .dash-heading a {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -55,7 +65,13 @@
   border-radius: 11px;
 }
 .dash-heading .primary {
-  background: #c3bdff;
+  background: linear-gradient(
+    110deg in oklch,
+    oklch(88% 0.068 var(--accent-hue)),
+    oklch(86% 0.08 var(--accent-hue)) 34%,
+    oklch(80% 0.106 var(--accent-hue)) 74%,
+    oklch(79% 0.11 var(--accent-hue))
+  );
   color: #14142e;
 }
 .dash-heading .primary:hover {
@@ -97,6 +113,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   background: var(--panel);
+  box-shadow: var(--surface-shadow);
   border: 1px solid var(--line);
   border-top: 0;
   border-radius: 0 0 18px 18px;
@@ -109,7 +126,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 1px clamp(12px, 1.35vw, 21px);
-  padding: 0 clamp(16px, 2vw, 36px);
+  padding: 0 calc(var(--catalog-inset) - 1px);
 }
 .summary > div + div {
   border-inline-start: 1px solid var(--line);
@@ -132,7 +149,7 @@
 }
 .summary small {
   font-size: 13px;
-  font-weight: 520;
+  font-weight: var(--weight-small);
   text-wrap: balance;
 }
 .summary b {
@@ -150,6 +167,11 @@
 .library-tools h2 {
   font-size: 20px;
   scroll-margin-block-start: 90px;
+}
+@media (min-width: 761px) {
+  .summary + .library-tools h2 {
+    margin-inline-start: var(--catalog-inset);
+  }
 }
 .catalog-controls {
   display: flex;
@@ -189,6 +211,7 @@
   font-size: 13px;
 }
 .filter-feedback button {
+  min-height: 44px;
   background: transparent;
   border: 0;
   padding: 4px 8px;
@@ -208,7 +231,8 @@
 }
 .recording-pages button {
   padding: 0;
-  width: 40px;
+  width: 44px;
+  min-height: 44px;
   color: var(--ink);
 }
 .views {
@@ -216,7 +240,7 @@
   gap: 2px;
   border: 1px solid var(--line);
   padding: 3px;
-  border-radius: 11px;
+  border-radius: var(--r-group);
   background: var(--panel);
 }
 .views button {
@@ -226,7 +250,7 @@
   background: transparent;
   color: var(--muted);
   border-color: transparent;
-  border-radius: 7px;
+  border-radius: var(--r-control);
 }
 .views button[aria-pressed="true"] {
   color: var(--accent);
@@ -241,7 +265,7 @@
   inset-block: 3px;
   left: 3px;
   width: calc((100% - 8px) / 2);
-  border-radius: 7px;
+  border-radius: var(--r-control);
   background: var(--soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
   transition: transform 180ms var(--ease-out);
@@ -271,6 +295,7 @@
 }
 .recordings.rows {
   gap: 0;
+  box-shadow: var(--surface-shadow);
   border-radius: var(--r-card);
 }
 .rows .recording-slot:not(:last-child) {
@@ -299,7 +324,7 @@
   border-radius: inherit;
   min-width: 0;
   flex: 1;
-  padding: 14px 18px;
+  padding: 14px calc(var(--catalog-inset) - 1px);
 }
 .recording:focus-visible {
   outline-offset: -3px;
@@ -395,7 +420,7 @@
   position: relative;
   min-width: 0;
   aspect-ratio: 16/9;
-  border-radius: 8px;
+  border-radius: var(--poster-radius, 8px);
   overflow: hidden;
   background: var(--stage);
   display: grid;
@@ -443,20 +468,34 @@
 }
 .recording .preview[data-audio] {
   --poster-ink: var(--rose);
+  --poster-end: var(--gold);
 }
+/* Keep the print texture inside the fallback art, off every decoded frame. */
 .recording .preview:has(canvas[data-ready="false"]) {
+  isolation: isolate;
   color: var(--poster-ink, var(--accent));
-  background:
-    radial-gradient(
-        color-mix(in srgb, currentColor 22%, transparent) 1px,
-        transparent 1px
-      )
-      center / 7px 7px,
-    linear-gradient(
-      125deg,
-      color-mix(in srgb, currentColor 16%, var(--raised)),
-      var(--stage)
-    );
+  background: linear-gradient(
+    125deg in oklch,
+    color-mix(in oklab, currentColor 34%, var(--panel)),
+    color-mix(in oklab, currentColor 12%, var(--raised)) 54%,
+    color-mix(in oklab, var(--poster-end, var(--blue)) 30%, var(--panel))
+  );
+}
+.recording .preview:has(canvas[data-ready="false"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(oklch(27% 0.08 278 / 50%) 1px, transparent 1.2px)
+    center / 7px 7px;
+  mask-image: linear-gradient(120deg, black, transparent 55%, black);
+  mix-blend-mode: multiply;
+}
+.recording .preview[data-audio]:has(canvas[data-ready="false"])::before {
+  background: repeating-radial-gradient(
+    circle at center,
+    oklch(28% 0.09 348 / 38%) 0 1px,
+    transparent 1.5px 5px
+  );
 }
 .recording .preview canvas[data-ready="false"] ~ svg {
   background: var(--panel);
@@ -464,6 +503,12 @@
 }
 .recordings.cards {
   margin-top: 0;
+}
+.cards .recording-slot {
+  --poster-radius: 8px;
+  --poster-inset: 12px;
+  border-radius: calc(var(--poster-radius) + var(--poster-inset) + 1px);
+  box-shadow: var(--surface-shadow);
 }
 .cards .recording-entry {
   flex-direction: column;
@@ -474,7 +519,7 @@
 }
 .cards .recording {
   grid-template-columns: minmax(0, 1fr) auto;
-  padding: 12px;
+  padding: var(--poster-inset);
   gap: 12px;
   align-items: start;
   align-content: start;
@@ -499,7 +544,7 @@
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding: clamp(24px, 5vh, 60px) 20px;
+  padding: clamp(24px, 5dvh, 60px) 20px;
   text-align: center;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -525,7 +570,7 @@
   padding: 10px;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, currentColor 48%, transparent);
-  box-shadow: 0 4px 10px #100f2426;
+  box-shadow: 0 4px 10px color-mix(in oklch, currentColor 18%, transparent);
   background: color-mix(in srgb, currentColor 12%, var(--panel));
   color: var(--accent);
   transform: translate(var(--spread, 0px), var(--lift, -4px))
@@ -559,7 +604,7 @@
 @media (max-width: 1130px) {
   .rows .recording {
     grid-template-columns: 80px minmax(0, 1fr) 78px;
-    padding: 12px;
+    padding-block: 12px;
     gap: 12px;
   }
   .rows .recording-actions {
@@ -573,6 +618,9 @@
   }
 }
 @media (max-width: 760px) {
+  .rows .recording {
+    padding-inline: 12px;
+  }
   .dash-heading {
     padding-inline: 18px;
     min-height: 168px;

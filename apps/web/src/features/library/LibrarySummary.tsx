@@ -1,3 +1,4 @@
+import { memo, useLayoutEffect, useRef } from "react";
 import { formatElapsed } from "../review/clock";
 import "./library-motion.css";
 
@@ -8,6 +9,32 @@ type Props = {
   filtering: boolean;
 };
 
+// Key by place from the right. Unchanged digits and separators stay still.
+const Odometer = memo(function Odometer({ value }: { value: string }) {
+  const last = useRef("");
+  useLayoutEffect(() => {
+    last.current = value;
+  }, [value]);
+  return (
+    <b>
+      {Array.from(value, (char, i) => {
+        if (!/[0-9]/.test(char)) return char;
+        const place = value.length - i;
+        const previous = last.current.at(-place);
+        return (
+          <span className="digit" key={place + ":" + char}>
+            <span
+              data-from={previous && /[0-9]/.test(previous) ? previous : "0"}
+              style={{ animationDelay: Math.min(i, 8) * 28 + "ms" }}
+            >
+              {char}
+            </span>
+          </span>
+        );
+      })}
+    </b>
+  );
+});
 export function LibrarySummary({ count, duration, frames, filtering }: Props) {
   return (
     <section
@@ -17,7 +44,7 @@ export function LibrarySummary({ count, duration, frames, filtering }: Props) {
     >
       <div>
         <small>{filtering ? "Matching recordings" : "Total recordings"}</small>
-        <b>{count?.toLocaleString() ?? "—"}</b>
+        <Odometer value={count?.toLocaleString() ?? "—"} />
         <svg viewBox="0 0 84 64" aria-hidden="true">
           <rect
             className="reel-back"
@@ -43,7 +70,9 @@ export function LibrarySummary({ count, duration, frames, filtering }: Props) {
       </div>
       <div>
         <small>Total duration</small>
-        <b>{count == null ? "—" : formatElapsed(duration).slice(0, -4)}</b>
+        <Odometer
+          value={count == null ? "—" : formatElapsed(duration).slice(0, -4)}
+        />
         <svg viewBox="0 0 84 64" aria-hidden="true">
           <circle
             cx="42"
@@ -61,7 +90,7 @@ export function LibrarySummary({ count, duration, frames, filtering }: Props) {
       </div>
       <div>
         <small>Indexed frames</small>
-        <b>{count == null ? "—" : frames.toLocaleString()}</b>
+        <Odometer value={count == null ? "—" : frames.toLocaleString()} />
         <svg viewBox="0 0 84 64" aria-hidden="true">
           <path
             className="frame-corners"

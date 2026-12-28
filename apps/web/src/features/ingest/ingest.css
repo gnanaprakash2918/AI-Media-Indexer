@@ -19,15 +19,38 @@
   color: var(--ink);
 }
 .source-picker {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  position: relative;
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  border-radius: var(--r-group);
   background: var(--panel);
 }
-.source-picker button[aria-pressed="false"] {
+.source-picker::before {
+  content: "";
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 3px;
+  width: calc((100% - 10px) / 2);
+  border-radius: var(--r-control);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  transition: transform 220ms var(--ease-out);
+}
+.source-picker:has(:last-child[aria-pressed="true"])::before {
+  transform: translateX(calc(100% + 4px));
+}
+.source-picker:dir(rtl):has(:last-child[aria-pressed="true"])::before {
+  transform: translateX(calc(-100% - 4px));
+}
+.source-picker button[aria-pressed] {
+  position: relative;
+  background: transparent;
   border-color: transparent;
+}
+.source-picker button[aria-pressed="false"] {
   color: var(--muted);
 }
 .video-link,
@@ -136,8 +159,20 @@
   overflow-wrap: anywhere;
   background: var(--bg);
   transition:
+    translate 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
     border-color 140ms,
     background-color 140ms;
+}
+.ingest-form[data-drop] .file-field:has(input:enabled) {
+  border-color: var(--accent);
+  background-color: var(--soft);
+  box-shadow: 0 8px 18px #05060a24;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ingest-form[data-drop] .file-field:has(input:enabled) {
+    translate: 0 -5px;
+  }
 }
 .file-field:has(.media-fan) {
   padding-block: 18px;
@@ -197,6 +232,36 @@
 }
 .ingest-form .actions .primary {
   flex: 2 0 auto;
+}
+.transfer-button {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-radius 200ms var(--ease-out),
+    background 160ms;
+}
+.transfer-button[aria-busy="true"] {
+  border-radius: 24px;
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  opacity: 1;
+}
+.transfer-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  transform-origin: left;
+  transition: transform 160ms var(--ease-out);
+}
+.ingest-form progress.in-button {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 .ingest-form .bytes {
   display: block;
@@ -282,7 +347,7 @@
   font-variant-numeric: tabular-nums;
 }
 .batch-list {
-  max-height: 50vh;
+  max-height: 50dvh;
   overflow: auto;
 }
 

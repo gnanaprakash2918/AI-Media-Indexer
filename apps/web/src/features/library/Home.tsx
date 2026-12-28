@@ -1,5 +1,5 @@
 import { useViewState } from "../../app/ViewHistory";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client } from "../../api/client";
 import { DeleteRecording } from "./DeleteRecording";
@@ -29,6 +29,34 @@ import RefreshCwIcon from "@hugeicons/core-free-icons/RefreshCwIcon";
 import { Icon } from "../../app/Icon";
 
 type Video = components["schemas"]["CatalogVideo"];
+
+function LoadingRecordings({ list }: { list: boolean }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShow(true), 180);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" aria-label="Loading recordings">
+      {show && (
+        <div
+          className={"catalog-skeleton " + (list ? "rows" : "cards")}
+          aria-hidden="true"
+        >
+          {[0, 1, 2, 3].map((i) => (
+            <div className="recording-slot" key={i}>
+              <div className="recording">
+                <div className="preview" />
+                <div className="info" />
+                <div className="timecode" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const pageSize = 36;
 const byName = new Intl.Collator(undefined, {
@@ -99,6 +127,63 @@ function DashboardHeader({
   );
 }
 
+// Keep the actual preview (and its decoded frame) as the shared element. A
+// second layout change measures the current position before canceling the move.
+function usePosterLayout(list: boolean) {
+  const catalog = useRef<HTMLDivElement>(null);
+  const before = useRef(new Map<HTMLElement, DOMRect>());
+  function capture() {
+    before.current.clear();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const poster of catalog.current?.querySelectorAll<HTMLElement>(
+      ".recording .preview",
+    ) ?? []) {
+      const rect = poster.getBoundingClientRect();
+      if (rect.bottom > 0 && rect.top < innerHeight && rect.width)
+        before.current.set(poster, rect);
+    }
+  }
+  useLayoutEffect(() => {
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const moves: Animation[] = [];
+    for (const [poster, from] of before.current) {
+      if (!poster.isConnected || motion.matches) continue;
+      const to = poster.getBoundingClientRect();
+      if (!to.width || to.top >= innerHeight || to.bottom <= 0) continue;
+      const x = from.left - to.left,
+        y = from.top - to.top;
+      const scale = from.width / to.width;
+      moves.push(
+        poster.animate(
+          [
+            { transform: `translate(${x}px,${y}px) scale(${scale})` },
+            { transform: "none" },
+          ],
+          {
+            id: "recording-poster",
+            duration: 290,
+            delay: Math.min(moves.length, 4) * 23,
+            fill: "backwards",
+            easing: "cubic-bezier(.2,.8,.2,1)",
+          },
+        ),
+      );
+    }
+    before.current.clear();
+    if (!moves.length) return;
+    const stop = () => {
+      window.removeEventListener("resize", stop);
+      motion.removeEventListener("change", stop);
+      for (const move of moves.splice(0)) move.cancel();
+    };
+    window.addEventListener("resize", stop);
+    motion.addEventListener("change", stop);
+    void Promise.allSettled(moves.map((move) => move.finished)).then(stop);
+    return stop;
+  }, [list]);
+  return { catalog, capture };
+}
+
 export function Recordings({
   api,
   snapshot,
@@ -115,7 +200,10 @@ export function Recordings({
       return true;
     }
   });
+  const { catalog, capture } = usePosterLayout(list);
   function chooseLayout(nextList: boolean) {
+    if (nextList === list) return;
+    capture();
     setList(nextList);
     try {
       // Only explicit choices change the default. Back restores its own layout.
@@ -330,7 +418,7 @@ export function Recordings({
           <button onClick={() => setAttempt((a) => a + 1)}>Retry</button>
         </p>
       ) : !ordered ? (
-        <p role="status">Loading recordings…</p>
+        <LoadingRecordings list={list} />
       ) : ordered.length === 0 ? (
         <div className="empty-library">
           {filtering ? <Icon icon={ScanSearchIcon} size={36} /> : <MediaFan />}
@@ -357,7 +445,10 @@ export function Recordings({
         <>
           {controls}
           {error && <p role="alert">{error}</p>}
-          <div className={list ? "recordings rows" : "recordings cards"}>
+          <div
+            ref={catalog}
+            className={list ? "recordings rows" : "recordings cards"}
+          >
             {ordered.slice(startAt, startAt + pageSize).map((v) => (
               <div key={v.id} className="recording-slot">
                 <div className="recording-entry">

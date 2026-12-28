@@ -1,8 +1,14 @@
 .delete-confirm {
   width: min(420px, 92vw);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+  box-shadow: var(--floating-shadow);
   margin: auto;
   color: var(--ink);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .delete-confirm::backdrop {
   background: #000a;
@@ -11,10 +17,70 @@
 .delete-confirm strong {
   color: var(--ink);
 }
+.delete-confirm .delete-warning {
+  color: var(--danger);
+}
+.delete-confirm button {
+  white-space: nowrap;
+}
+.delete-confirm .row button,
+.recording-actions .delete-recording {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (max-height: 440px) {
+  .delete-confirm {
+    padding: 10px 12px;
+  }
+  .delete-confirm p {
+    margin-block: 6px;
+    line-height: 1.38;
+  }
+}
 .delete-confirm button.danger {
-  background: #ad273e;
+  position: relative;
+  margin-inline-start: auto;
+  isolation: isolate;
+  min-width: min(172px, 100%);
+  min-height: 44px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-touch-callout: none;
+  background: linear-gradient(
+    110deg in oklch,
+    oklch(49% 0.173 21),
+    oklch(46% 0.166 21)
+  );
+  box-shadow: 0 4px 12px -4px
+    color-mix(in oklch, var(--danger) 36%, transparent);
   border-color: transparent;
   color: white;
+}
+.delete-confirm .danger::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #7c1128;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.delete-confirm .danger[data-hold="holding"]::before {
+  transition: transform var(--hold-time) linear;
+  transform: scaleX(1);
+}
+.delete-confirm .danger[data-hold="ready"]::before {
+  transform: scaleX(1);
+}
+.delete-confirm .delete-alternative {
+  margin: 4px 0 0 auto;
+  padding: 6px;
+  min-height: 44px;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .recording-actions .delete-recording:enabled:hover {
   color: var(--danger);

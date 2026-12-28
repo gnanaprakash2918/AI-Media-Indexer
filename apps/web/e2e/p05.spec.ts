@@ -7,6 +7,46 @@ test.beforeAll(() => {
   indexFixture();
 });
 
+test("deep links share only the public studio card before JavaScript runs", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    await page.goto("/l/private-id/search?query=private-query");
+    const meta = (key: string) =>
+      page.locator(`meta[property="${key}"],meta[name="${key}"]`);
+    await expect(meta("description")).toHaveAttribute(
+      "content",
+      /transcripts/i,
+    );
+    await expect(meta("og:title")).toHaveAttribute(
+      "content",
+      "AI Media Indexer",
+    );
+    await expect(meta("twitter:card")).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+    const path = await meta("og:image").getAttribute("content");
+    await expect(meta("twitter:image")).toHaveAttribute("content", path!);
+    expect(await page.locator("head").innerHTML()).not.toMatch(
+      /private-id|private-query/,
+    );
+    const url = new URL(path!, page.url());
+    expect(url.pathname).toBe("/studio-card.png");
+    expect(url.search).toBe("");
+    const file = await page.request.get(url.pathname);
+    expect(file.headers()["content-type"]).toContain("image/png");
+    const image = await file.body();
+    expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([
+      1200, 630,
+    ]);
+  } finally {
+    await page.close();
+  }
+});
+
 test("the sign-in landscape settles without loading media and stays still with reduced motion", async ({
   page,
 }) => {
@@ -48,6 +88,13 @@ test("the sign-in landscape settles without loading media and stays still with r
   await page.reload();
   await expect(scene).toBeVisible();
   await expect(login).toBeInViewport();
+  await expect(login).toHaveCSS("white-space", "nowrap");
+  await expect(page.locator(".entry")).toHaveCSS("min-height", "640px");
+  await login.focus();
+  await expect(login).toHaveCSS("outline-style", "solid");
+  expect(await login.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
   await expect(page.locator("html")).not.toHaveAttribute("data-scene", /.+/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
@@ -69,6 +116,55 @@ test("skip navigation focuses the workspace without changing history", async ({
   await expect(page).toHaveURL(url);
   await page.keyboard.press("Tab");
   await expect(page.locator("main :focus")).toHaveCount(1);
+});
+
+test("shared studio typography and color keep status, IDs and keyboard controls legible", async ({
+  page,
+}) => {
+  await enter(page);
+  const health = page.locator(".health").first();
+  await expect(health).toBeVisible();
+  for (const theme of ["dark", "light"]) {
+    const palette = await health.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return ["bg", "raised", "muted", "ink", "line"].map((k) =>
+        style
+          .getPropertyValue("--" + k)
+          .trim()
+          .split(/\s+/)[2]
+          .replace(")", ""),
+      );
+    });
+    expect(new Set(palette).size).toBe(1);
+    await expect(page.locator(".side nav a[aria-current]").first()).toHaveCSS(
+      "background-image",
+      /linear-gradient/,
+    );
+    if (theme === "dark") await page.locator(".appearance").click();
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(health).toHaveCSS("font-size", "12px");
+  expect(
+    Number(await health.evaluate((el) => getComputedStyle(el).fontWeight)),
+  ).toBeGreaterThanOrEqual(550);
+  await expect(page.locator(".recording .timecode").first()).toHaveCSS(
+    "font-variant-numeric",
+    /slashed-zero/,
+  );
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  await page.getByRole("link", { name: "Skip to content" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveCSS("outline-style", "solid");
+  await expect(menu).toHaveCSS("outline-width", "2px");
+  expect(
+    (await page.locator(".library-switch").boundingBox())!.width,
+  ).toBeGreaterThanOrEqual(80);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("compact navigation keeps status readable and moves keyboard focus into the selected page", async ({
@@ -128,13 +224,36 @@ test("workspace motion follows navigation, native focus and reduced motion", asy
   await expect(root).toHaveAttribute("data-effects", /surface-enter/);
   await page.setViewportSize({ width: 375, height: 750 });
   const toggle = page.getByRole("button", { name: "Open navigation" });
+  const captions = page.getByRole("switch", { name: "Captions across tabs" });
+  const thumb = captions.locator(".switch-track");
+  await expect(thumb).toBeVisible();
+  await captions.hover();
+  await page.mouse.down();
+  await expect
+    .poll(() => thumb.evaluate((el) => getComputedStyle(el, "::before").scale))
+    .toBe("1.35 0.84");
+  await page.mouse.up();
+  await expect(captions).not.toBeChecked();
+  await captions.press("Space");
+  await expect(captions).toBeChecked();
   await toggle.click();
   await expect(root).toHaveAttribute("data-drawer", "opening");
+  await expect(page.getByRole("dialog")).toHaveCSS(
+    "transition-property",
+    /clip-path/,
+  );
   await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(root).toHaveAttribute("data-drawer", "closing");
   await expect(toggle).toBeFocused();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() =>
+      thumb.evaluate(
+        (el) => getComputedStyle(el, "::before").transitionDuration,
+      ),
+    )
+    .toBe("0s");
   await page.evaluate(() => {
     document.documentElement.dataset.effects = "";
     document.documentElement.dataset.drawer = "";
@@ -150,6 +269,129 @@ test("workspace motion follows navigation, native focus and reduced motion", asy
   await expect(grid).toHaveCSS("translate", "none");
   await expect(grid).toHaveCSS("transform", "none");
   await page.mouse.up();
+});
+
+test("theme surfaces keep contrast, icons and navigation usable in short viewports", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  const appearance = page.locator(".appearance");
+  const desk = page.locator(".desk");
+  for (const theme of ["dark", "light"]) {
+    const ratios = await desk.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      const luminance = (...tokens: string[]) => {
+        for (const token of tokens) {
+          ctx.fillStyle = style.getPropertyValue("--" + token);
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        const [r, g, b] = Array.from(
+          ctx.getImageData(0, 0, 1, 1).data,
+          (value) => {
+            const c = value / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          },
+        );
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratio = (a: number, b: number) =>
+        (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      const panel = luminance("panel");
+      return {
+        palette: style.getPropertyValue("--accent"),
+        text: Math.min(
+          ...["ink", "muted", "accent", "mint", "blue", "danger"].map((t) =>
+            ratio(panel, luminance(t)),
+          ),
+        ),
+        primary: ratio(luminance("accent"), luminance("on-accent")),
+        field: ratio(panel, luminance("panel", "field-line")),
+      };
+    });
+    expect(ratios.palette).toContain("oklch");
+    expect(ratios.text).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.primary).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.field).toBeGreaterThanOrEqual(3);
+    await expect(page.locator(".side")).toHaveCSS("border-right-color", /\//);
+    await expect(page.locator(".topbar")).not.toHaveCSS("box-shadow", "none");
+    await expect(appearance.locator("svg").first()).toHaveCSS(
+      "transition-property",
+      /filter/,
+    );
+    if (theme === "dark") {
+      await appearance.click();
+      await expect(appearance).toHaveAccessibleName("Switch to dark mode");
+      await expect(appearance.locator("svg").last()).toHaveCSS("opacity", "1");
+    }
+  }
+  await page.setViewportSize({ width: 1100, height: 420 });
+  const nav = page.getByRole("navigation");
+  const fade = () => nav.evaluate((el) => getComputedStyle(el).maskImage);
+  await expect.poll(fade).toContain("100% - 18px");
+  await nav.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(fade).not.toContain("100% - 18px");
+  await expect.poll(fade).toContain("18px");
+  await page.getByRole("link", { name: "Settings" }).focus();
+  await expect(nav).toHaveCSS("mask-image", "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(appearance.locator("svg").first()).toHaveCSS(
+    "transition-duration",
+    "0s",
+  );
+  await page.setViewportSize({ width: 375, height: 420 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const drawer = page.getByRole("dialog");
+  const settings = drawer.getByRole("link", { name: "Settings" });
+  await settings.focus();
+  for (const height of [420, 320]) {
+    await page.setViewportSize({ width: 375, height });
+    await expect(drawer).toHaveCSS("height", height + "px");
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("wordmark decodes, theme wipes and stacked confirmations pause on focus", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    document.addEventListener("animationstart", (e) => {
+      if (["decode", "theme-wipe", "toast-enter"].includes(e.animationName))
+        document.documentElement.dataset.motion =
+          (document.documentElement.dataset.motion ?? "") +
+          e.animationName +
+          " ";
+    });
+  });
+  await enter(page);
+  const root = page.locator("html");
+  await page.getByRole("link", { name: "AI Media Indexer" }).hover();
+  await expect(root).toHaveAttribute("data-motion", /decode/);
+  await page
+    .getByRole("button", { name: "Switch to light mode" })
+    .press("Enter");
+  await expect(root).toHaveAttribute("data-motion", /theme-wipe/);
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await page.getByRole("switch", { name: "Captions across tabs" }).click();
+  const stack = page.locator(".toast-stack");
+  await expect(stack).toContainText("Light mode");
+  await expect(stack).toContainText("Captions off");
+  await expect(root).toHaveAttribute("data-motion", /toast-enter/);
+  const dismiss = stack.getByRole("button");
+  await dismiss.last().focus();
+  await expect(dismiss).toHaveCount(1, { timeout: 7000 });
+  await expect(dismiss).toBeFocused();
+  await dismiss.press("Enter");
+  await expect(dismiss).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await root.evaluate((el) => delete el.dataset.motion);
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await expect(stack).toContainText("Dark mode");
+  await expect(root).not.toHaveAttribute("data-motion", /.+/);
 });
 
 test("expired sessions clear the workspace even when the event stream is down", async ({

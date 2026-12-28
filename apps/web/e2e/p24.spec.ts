@@ -3,6 +3,235 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { enter, indexFixture } from "./studio";
 
+test("the catalog hands off to real rows and unrolls the filename filter", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const items = [
+    { id: crypto.randomUUID(), title: "Sunrise.wav", duration_ms: 4000 },
+  ];
+  await page.route("**/videos", async (route) => {
+    await wait;
+    await route.fulfill({ json: { items } });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  const placeholders = page.locator(".catalog-skeleton");
+  await expect(placeholders).toBeVisible();
+  await expect(placeholders).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator(".recording-entry")).toHaveCount(0);
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await expect(page.locator(".catalog-skeleton.cards")).toBeVisible();
+  release();
+  await expect(page.getByRole("link", { name: /Sunrise.wav/ })).toBeVisible();
+  await expect(placeholders).toHaveCount(0);
+  const field = page.getByLabel("Filter recordings");
+  const width = async () => (await field.boundingBox())!.width;
+  const closed = await width();
+  await field.focus();
+  await expect.poll(width).toBeGreaterThan(closed + 10);
+  await field.fill("sun");
+  await field.press("Tab");
+  await expect.poll(width).toBeGreaterThan(closed + 10);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await field.clear();
+  await field.press("Tab");
+  await expect.poll(width).toBe(closed);
+});
+
+test("dashboard lines up its headings, fades the reel as a group and keeps action labels together", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1320, height: 810 });
+  await page.route("**/videos", (r) =>
+    r.fulfill({
+      json: { items: [{ id: crypto.randomUUID(), title: "Sample.mp4" }] },
+    }),
+  );
+  await enter(page);
+  await page.locator(".rows .recording").first().waitFor();
+  const insets = await page.evaluate(() =>
+    [
+      ".dash-heading h1",
+      ".summary svg",
+      ".library-tools h2",
+      ".rows .recording .preview",
+    ].map(
+      (selector) =>
+        document.querySelector(selector)!.getBoundingClientRect().left,
+    ),
+  );
+  expect(Math.max(...insets) - Math.min(...insets)).toBeLessThanOrEqual(1);
+  await expect(page.locator(".summary svg").first()).toHaveCSS(
+    "animation-name",
+    "reel-appear",
+  );
+  for (const width of [580, 375, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const actions = page.locator(".dash-heading a");
+    await expect(actions).toHaveCount(2);
+    const rects = await actions.evaluateAll((links) =>
+      links.map((a) => ({
+        top: a.getBoundingClientRect().top,
+        space: getComputedStyle(a).whiteSpace,
+        overflow: a.scrollWidth - a.clientWidth,
+      })),
+    );
+    expect(rects[0].top).toBe(rects[1].top);
+    expect(rects.every((r) => r.space === "nowrap" && r.overflow <= 0)).toBe(
+      true,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("holding to delete can be abandoned and commits only once on release", async ({
+  page,
+}) => {
+  const item = { id: crypto.randomUUID(), title: "Sample.mp4" };
+  let deletes = 0;
+  await page.route("**/videos", (r) =>
+    r.fulfill({ json: { items: deletes ? [] : [item] } }),
+  );
+  await page.route("**/videos/" + item.id, (r) => {
+    expect(r.request().method()).toBe("DELETE");
+    deletes++;
+    return r.fulfill({ status: 204 });
+  });
+  await enter(page);
+  const open = page.getByRole("button", { name: "Delete Sample.mp4" });
+  await expect(open).toHaveCSS("min-width", "44px");
+  await open.click();
+  await expect(
+    page.getByRole("heading", { name: "Delete recording?" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  const hold = page.getByRole("button", { name: "Hold to delete" });
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(
+    /Sample\.mp4.*cannot be undone.*original file or hosted video stays intact/i,
+  );
+  await expect(hold).toHaveCSS("white-space", "nowrap");
+  const ready = page.getByRole("button", { name: "Release to delete" });
+  await hold.click();
+  await expect(hold).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await expect(hold).toHaveText("Hold to delete");
+  await hold.hover();
+  await page.mouse.down();
+  await expect(ready).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(open).toBeFocused();
+  expect(deletes).toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 320 });
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Delete without holding" }).focus();
+  await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  expect(
+    await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight),
+  ).toBe(true);
+  await hold.hover();
+  await page.mouse.down();
+  await expect(ready).toBeVisible();
+  expect(deletes).toBe(0);
+  await page.mouse.up();
+  await expect(page.getByText("No recordings yet")).toBeVisible();
+  expect(deletes).toBe(1);
+});
+
+test("a long recording name keeps confirmation reachable as the viewport shrinks", async ({
+  page,
+}) => {
+  const item = {
+    id: crypto.randomUUID(),
+    title: "Long recording ".repeat(30) + ".mp4",
+  };
+  await page.route("**/videos", (r) => r.fulfill({ json: { items: [item] } }));
+  await page.setViewportSize({ width: 375, height: 640 });
+  await enter(page);
+  await page.getByRole("button", { name: /Delete Long recording/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
+  for (const height of [420, 320]) {
+    await page.setViewportSize({ width: 375, height });
+    await expect(dialog).toHaveCSS("max-height", height - 32 + "px");
+    const alternative = dialog.getByRole("button", {
+      name: "Delete without holding",
+    });
+    await alternative.focus();
+    await expect(alternative).toBeInViewport({ ratio: 1 });
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("the upload button fills only for acknowledged bytes", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.goto("/ingest");
+  const id = crypto.randomUUID();
+  await page.route("**/uploads", (r) =>
+    r.fulfill({
+      json: {
+        id,
+        language: "und",
+        received_parts: {},
+        size_bytes: "8",
+        part_bytes: 4,
+        state: "open",
+      },
+    }),
+  );
+  await page.route("**/uploads/*/parts/0", (r) => r.fulfill({ json: {} }));
+  let resume!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("**/uploads/*/parts/1", async (r) => {
+    await wait;
+    await r.fulfill({ json: {} });
+  });
+  await page.route("**/uploads/*/complete", (r) =>
+    r.fulfill({ json: { video_id: crypto.randomUUID() } }),
+  );
+  await page.getByLabel("Media file", { exact: true }).setInputFiles({
+    name: "upload.mp4",
+    mimeType: "video/mp4",
+    buffer: Buffer.alloc(8),
+  });
+  await page.getByRole("button", { name: "Start upload" }).click();
+  const uploading = page.getByRole("button", { name: /Uploading/ });
+  await expect(uploading).toContainText("50%");
+  await expect(uploading).toBeDisabled();
+  await expect(
+    page.getByRole("progressbar", { name: "Uploaded bytes" }),
+  ).toHaveJSProperty("value", 4);
+  resume();
+  await expect(
+    page.getByRole("button", { name: "Approve and index" }),
+  ).toBeVisible();
+});
+
 test("replaying the dashboard scene keeps filters, counts and recording requests intact", async ({
   page,
 }) => {
@@ -58,11 +287,24 @@ test("replaying the dashboard scene keeps filters, counts and recording requests
     "transition-property",
     /transform/,
   );
-  await page.getByLabel("Media file", { exact: true }).setInputFiles({
-    name: "example.wav",
-    mimeType: "audio/wav",
-    buffer: Buffer.from("example"),
+  const drop = page.locator(".file-field").first();
+  const dataTransfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["example"], "example.wav", { type: "audio/wav" }));
+    return data;
   });
+  await drop.dispatchEvent("dragenter", { dataTransfer });
+  await expect(drop).not.toHaveCSS("translate", "none");
+  await drop.dispatchEvent("dragleave", { dataTransfer });
+  await expect(drop).toHaveCSS("translate", "none");
+  await drop.dispatchEvent("dragenter", { dataTransfer });
+  await drop.dispatchEvent("drop", { dataTransfer });
+  await dataTransfer.dispose();
+  await expect(drop).toHaveCSS("translate", "none");
+  await expect(drop.locator(".check-stroke")).toHaveCSS(
+    "animation-name",
+    "check-draw",
+  );
   await expect(files).toHaveCount(0);
   await expect(page.locator(".file-field.attached")).toContainText(
     "example.wav",
@@ -102,6 +344,7 @@ test("library graphics settle, preserve totals and respect motion preferences", 
   });
   await expect(summary.locator("b")).toHaveText(["1", "00:00:23", "17"]);
   await expect.poll(motion).toMatch(/reel-fan.*clock-sweep.*frame-scan/);
+  await expect.poll(motion).toContain("digit-roll");
   await expect
     .poll(() =>
       summary.evaluate((el) => el.getAnimations({ subtree: true }).length),
@@ -109,6 +352,11 @@ test("library graphics settle, preserve totals and respect motion preferences", 
     .toBe(0);
   await page.getByRole("button", { name: "Grid view" }).press("Enter");
   await expect.poll(motion).toContain("catalog-grid");
+  await page.evaluate(() => delete document.documentElement.dataset.motion);
+  await page.getByPlaceholder("Filter by filename").fill("missing");
+  await expect(summary.locator("b")).toHaveText(["0", "00:00:00", "0"]);
+  await expect.poll(motion).toContain("digit-roll");
+  await page.getByRole("button", { name: "Clear filter" }).click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
@@ -216,6 +464,51 @@ test("identical recording titles stay distinct through filtering, deletion and c
   await expect(options.nth(2)).toHaveText("Meeting.mp4 · 2468ace0");
 });
 
+test("visible posters move from their actual positions and a new choice interrupts the move", async ({
+  page,
+}) => {
+  const items = Array.from({ length: 5 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    title: "Lake " + i + ".mp4",
+    duration_ms: 4000,
+  }));
+  await page.route("**/videos", (r) => r.fulfill({ json: { items } }));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1320, height: 1000 });
+  await enter(page);
+  const poster = page.locator(".recording .preview").first();
+  await poster.waitFor();
+  const original = await poster.elementHandle();
+  const grid = page.getByRole("button", { name: "Grid view" });
+  const list = page.getByRole("button", { name: "List view" });
+  const transitions = () =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.id === "recording-poster")
+        .map((a) => a.effect!.getTiming().delay ?? 0),
+    );
+  await grid.press("Enter");
+  const delays = await transitions();
+  expect(delays.length).toBeGreaterThan(1);
+  expect(delays[1]).toBeGreaterThan(delays[0]);
+  const moving = await poster.evaluateHandle((el) =>
+    el.getAnimations().find((a) => a.id === "recording-poster")!,
+  );
+  await list.press("Enter");
+  expect(await moving.evaluate((a) => a.playState)).toBe("idle");
+  await expect(list).toBeFocused();
+  await expect.poll(transitions).toHaveLength(0);
+  expect(
+    await original.evaluate(
+      (el) => el === document.querySelector(".recording .preview"),
+    ),
+  ).toBe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await grid.press("Enter");
+  expect(await transitions()).toEqual([]);
+});
+
 test("layout indicator follows selection and preview feedback leaves the poster fixed", async ({
   page,
 }) => {
@@ -249,6 +542,29 @@ test("layout indicator follows selection and preview feedback leaves the poster 
   await expect.poll(indicator).toEqual(["transform", 0]);
   const card = page.getByRole("link", { name: /Frame study/ });
   const poster = card.locator("canvas");
+  const preview = card.locator(".preview");
+  await expect
+    .poll(() => preview.evaluate((el) => el.getAnimations().length))
+    .toBe(0);
+  const radii = await preview.evaluate((el) => {
+    const outer = el.closest(".recording-slot")!;
+    const radius = (node: Element) =>
+      parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    return {
+      inset:
+        el.getBoundingClientRect().left - outer.getBoundingClientRect().left,
+      radiusDifference: radius(outer) - radius(el),
+    };
+  });
+  expect(radii.radiusDifference).toBeCloseTo(radii.inset);
+  await expect(preview).toHaveCSS("background-image", /in oklch/);
+  await expect(preview).toHaveCSS("isolation", "isolate");
+  expect(
+    await preview.evaluate(
+      (el) => getComputedStyle(el, "::before").mixBlendMode,
+    ),
+  ).toBe("multiply");
+  await expect(poster).toHaveCSS("mix-blend-mode", "normal");
   const bounds = await poster.boundingBox();
   await views.getByRole("button", { name: "List view" }).press("Tab");
   await expect(card).toBeFocused();
@@ -316,6 +632,9 @@ test("blocked browser preferences keep the library and settings usable", async (
   await grid.click();
   await expect(grid).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Delete Sample.mp4" }).click();
+  await page
+    .getByRole("button", { name: "Delete without holding" })
+    .press("Enter");
   await page.getByRole("button", { name: "Delete recording" }).click();
   await expect(page.getByText("No recordings yet")).toBeVisible();
   await expect(page.getByRole("button", { name: /Can resume/ })).toHaveCount(0);
@@ -351,6 +670,74 @@ test("an empty read-only player offers no unavailable intake route", async ({
   await expect(page.getByRole("link", { name: "Ingest media" })).toHaveCount(0);
 });
 
+test("a shelf fling snaps to a recording, stops on contact and never opens a clip", async ({
+  page,
+}) => {
+  const items = Array.from({ length: 70 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    title: "Take " + i + ".mp4",
+    duration_ms: 12000,
+    frame_count: 0,
+    cue_count: 1,
+  }));
+  await page.route("**/libraries/*/videos?view=summary", (r) =>
+    r.fulfill({ json: { items } }),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const rail = page.locator(".shelf-cards");
+  await rail.locator(".shelf-window a").first().waitFor();
+  const pick = page.getByRole("combobox", { name: "Recording", exact: true });
+  const scroll = () => rail.evaluate((el) => el.scrollLeft);
+  async function flick() {
+    const b = (await rail.boundingBox())!;
+    await page.mouse.move(b.x + b.width * 0.72, b.y + 26);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.72 - 170, b.y + 26, { steps: 5 });
+    await page.mouse.up();
+  }
+  await flick();
+  await expect(rail).toHaveAttribute("data-settling", "");
+  await expect(rail).not.toHaveAttribute("data-settling", "");
+  expect(await scroll()).toBeGreaterThan(230);
+  const aligned = () =>
+    rail.evaluate((el) => {
+      const track = el.querySelector<HTMLElement>(".shelf-window")!;
+      const step = track.getBoundingClientRect().width / 70;
+      const n =
+        (el.scrollLeft -
+          track.offsetLeft +
+          parseFloat(getComputedStyle(el).paddingLeft)) /
+        step;
+      return Math.abs(n - Math.round(n)) * step;
+    });
+  expect(await aligned()).toBeLessThan(1);
+  await flick();
+  await expect(rail).toHaveAttribute("data-settling", "");
+  await page.mouse.down();
+  const stopped = await scroll();
+  await expect(rail).not.toHaveAttribute("data-settling", "");
+  await page.mouse.up();
+  await rail.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  expect(await scroll()).toBe(stopped);
+  await expect(pick).toHaveValue("");
+  await flick();
+  await expect(rail).toHaveAttribute("data-settling", "");
+  await page.keyboard.press("Tab");
+  await expect(rail).not.toHaveAttribute("data-settling", "");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await flick();
+  expect(await rail.getAttribute("data-settling")).toBeNull();
+  expect(await aligned()).toBeLessThan(1);
+  await expect(pick).toHaveValue("");
+});
+
 test("the recording shelf stays bounded across scrolling, keyboard selection and resize", async ({
   page,
 }) => {
@@ -381,6 +768,59 @@ test("the recording shelf stays bounded across scrolling, keyboard selection and
     rail.getByRole("link", { name: /Open recording Interview 0\.mp4/ }),
   ).toHaveAccessibleName(/00:00:30/);
   expect(await previews.count()).toBeLessThan(20);
+  const card = rail.getByRole("link", {
+    name: /Open recording Interview 0\.mp4/,
+  });
+  await expect(card).toHaveCSS("animation-name", "shelf-depth");
+  const earlier = page.getByRole("button", { name: "Earlier recordings" });
+  const later = page.getByRole("button", { name: "Later recordings" });
+  for (const button of [earlier, later]) {
+    const bounds = await button.boundingBox();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  }
+  const bounce = () =>
+    rail.evaluate((el) =>
+      el.getAnimations({ subtree: true }).some((a) => a.id === "shelf-edge"),
+    );
+  await earlier.press("Enter");
+  expect(await bounce()).toBe(true);
+  await expect.poll(bounce).toBe(false);
+  expect(await rail.evaluate((el) => el.scrollLeft)).toBe(0);
+  await later.press("Enter");
+  await expect
+    .poll(() => rail.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(0);
+  await earlier.press("Enter");
+  await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBe(0);
+  await expect(rail).toHaveCSS("mask-image", /linear-gradient/);
+  await expect(page.locator(".shelf-track .lucide").first()).toHaveCSS(
+    "stroke-width",
+    "1.8px",
+  );
+  await card.hover();
+  const start = (await card.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width + 70, start.y + 30, { steps: 5 });
+  await expect(card).not.toHaveCSS("transform", "none");
+  await expect(card).not.toHaveCSS("translate", "none");
+  await page.mouse.up();
+  await expect(card).toHaveCSS("transform", "none");
+  await expect(card).toHaveCSS("translate", "none");
+  await expect(choose).toHaveValue("");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(card).toHaveCSS("animation-name", "none");
+  await earlier.press("Enter");
+  expect(await bounce()).toBe(false);
+  await card.hover();
+  await page.mouse.down();
+  await page.mouse.move(start.x - 20, start.y + 30, { steps: 5 });
+  await expect
+    .poll(() => rail.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(40);
+  await expect(card).toHaveCSS("transform", "none");
+  await page.mouse.up();
+  await expect(choose).toHaveValue("");
   await choose.selectOption(items[999].id);
   await expect(selected).toContainText(items[999].title);
   await expect(selected).toBeInViewport();
@@ -753,6 +1193,7 @@ test("recover and delete an owner recording, including evidence and media", asyn
   expect((await page.request.get(asset)).ok()).toBeTruthy();
   await page.getByRole("button", { name: "Grid view" }).click();
   await remove.click();
+  await page.getByRole("button", { name: "Delete without holding" }).click();
   // Range reads may finish before deletion or lose authorization afterwards.
   // Capture every response, including requests that outlive the mounted video.
   const [responses] = await Promise.all([
@@ -950,10 +1391,15 @@ test("dashboard opens a recording with working, scoped artifact links", async ({
     indexFixture();
     await page.reload();
   }
-  await page
-    .getByRole("link", { name: /lantern.mp4/ })
-    .first()
-    .click();
+  const link = page.getByRole("link", { name: /lantern.mp4/ }).first();
+  await link.scrollIntoViewIfNeeded();
+  const loaded = link.locator(".preview");
+  await expect(loaded.locator("canvas")).toHaveAttribute("data-ready", "true");
+  expect(
+    await loaded.evaluate((el) => getComputedStyle(el, "::before").content),
+  ).toBe("none");
+  await expect(loaded).toHaveCSS("background-image", "none");
+  await link.click();
   const id = page.url().split("/video/")[1].split("/")[0];
   const artifacts = page.getByRole("group", { name: "Recording artifacts" });
   await expect(artifacts).toBeVisible();

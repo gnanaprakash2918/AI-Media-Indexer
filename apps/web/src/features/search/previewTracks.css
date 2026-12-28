@@ -25,21 +25,6 @@
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
   background: var(--soft);
 }
-.preview-options button::after {
-  content: "";
-  width: 18px;
-  height: 10px;
-  border-radius: 8px;
-  background: radial-gradient(
-      circle at 5px center,
-      var(--panel) 3px,
-      transparent 3.5px
-    )
-    currentColor;
-}
-.preview-options button[aria-checked="true"]::after {
-  transform: scaleX(-1);
-}
 .preview-speaker {
   position: absolute;
   left: 8px;

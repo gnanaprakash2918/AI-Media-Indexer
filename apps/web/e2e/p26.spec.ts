@@ -2,6 +2,146 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { enter } from "./studio";
 
+test("swiping a saved search reveals actions and only confirmed deletion collapses the row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const entries = ["Sea birds", "River walk"].map((query) => ({
+    query,
+    id: crypto.randomUUID(),
+    mode: "fast",
+    language: "",
+  }));
+  let deletes = 0,
+    runs = 0;
+  let confirm!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    confirm = resolve;
+  });
+  await page.route("**/saved-searches", (route) =>
+    route.fulfill({ json: { items: entries } }),
+  );
+  await page.route("**/saved-searches/*", async (route) => {
+    if (++deletes === 1) return route.fulfill({ status: 503 });
+    await wait;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/**/search", (route) => {
+    runs++;
+    return route.fulfill({ json: { items: [] } });
+  });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const row = page.locator(".saved .row").first();
+  const run = page.getByRole("button", { name: "Run saved search Sea birds" });
+  const remove = page.getByRole("button", {
+    name: "Delete saved search Sea birds",
+  });
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await run.hover();
+  const start = (await run.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(start.x + 4, start.y + 18, { steps: 6 });
+  await page.mouse.up();
+  await expect(row).toHaveAttribute("data-open", "true");
+  expect([deletes, runs]).toEqual([0, 0]);
+  await expect(field).toHaveValue("");
+  await page
+    .getByRole("button", { name: "Edit saved search Sea birds" })
+    .click();
+  await expect(field).toHaveValue("Sea birds");
+  expect(runs).toBe(0);
+  await remove.click();
+  await expect(page.getByText(/Could not update saved searches/)).toBeVisible();
+  await expect(run).toBeVisible();
+  await page.evaluate(() => {
+    document.addEventListener("animationstart", (e) => {
+      if (e.animationName === "saved-collapse")
+        document.documentElement.dataset.collapse = "yes";
+    });
+  });
+  await remove.press("Enter");
+  await expect(remove).toBeDisabled();
+  await expect(run).toBeVisible();
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-collapse",
+    "yes",
+  );
+  confirm();
+  await expect(run).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-collapse", "yes");
+  await expect(page.locator(".saved-gap")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Run saved search River walk" }),
+  ).toBeFocused();
+  expect([deletes, runs]).toEqual([2, 0]);
+});
+
+test("saved search hearts reflect the confirmed query, options and removal", async ({
+  page,
+}) => {
+  let saved = false;
+  let fail = true;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const id = crypto.randomUUID();
+  await page.route("**/saved-searches", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { items: [] } });
+    if (fail) {
+      fail = false;
+      return route.fulfill({ status: 503 });
+    }
+    await wait;
+    saved = true;
+    return route.fulfill({ json: { ...route.request().postDataJSON(), id } });
+  });
+  await page.route("**/saved-searches/" + id, (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    saved = false;
+    return route.fulfill({ status: 204 });
+  });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await field.fill("field recording");
+  const heart = page.getByRole("button", { name: /^(Save|Unsave) search$/ });
+  const fill = heart.locator(".heart-wave");
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await heart.press("Enter");
+  await expect(page.getByText(/Could not update saved searches/)).toBeVisible();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await heart.click();
+  await expect(heart).toBeDisabled();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await field.fill("new draft");
+  release();
+  await expect(page.getByText("Search saved")).toBeVisible();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await field.fill("field recording");
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect(fill).toHaveCSS("transform", "none");
+  expect(saved).toBe(true);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await expect(heart).toHaveCSS("height", "44px");
+  const rerank = page.getByRole("switch", { name: "Reranker" });
+  await rerank.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await expect(heart).toHaveCSS("height", "44px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await rerank.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect(fill).toHaveCSS("transition-duration", "0s");
+  await heart.press("Space");
+  await expect(page.getByText("Search removed")).toBeVisible();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await expect(fill).not.toHaveCSS("transform", "none");
+  expect(saved).toBe(false);
+});
+
 test("the search illustration follows the selected type and stops for reduced motion", async ({
   page,
 }) => {
@@ -27,9 +167,32 @@ test("the search illustration follows the selected type and stops for reduced mo
   const transcriptIcon = type("Transcript").locator("svg");
   await expect(transcriptIcon).toHaveAttribute("aria-hidden", "true");
   await expect(transcriptIcon).toHaveCSS("animation-name", "none");
+  const freeze = await page.addStyleTag({
+    content: ".search-signal > svg { animation-play-state: paused }",
+  });
   await type("Transcript").press("Enter");
+  const underline = () =>
+    type("Transcript").evaluate(
+      (el) => getComputedStyle(el, "::after").animationName,
+    );
+  await expect.poll(underline).toBe("mode-glide");
   await expect(type("Transcript")).toBeFocused();
   await expect(transcriptIcon).toHaveCSS("animation-name", "mode-select");
+  const swap = () =>
+    signal.locator("svg").evaluate((el) => {
+      const effect = el.getAnimations()[0]?.effect as
+        KeyframeEffect | undefined;
+      return (
+        effect
+          ?.getKeyframes()
+          .some((frame) => String(frame.filter).startsWith("blur(")) ?? false
+      );
+    });
+  await expect.poll(swap).toBe(true);
+  await freeze.evaluate((node) => {
+    node.parentNode?.removeChild(node);
+  });
+  await expect(page.locator(".composer")).not.toHaveCSS("box-shadow", "none");
   await expect.poll(() => transcriptIcon.innerHTML()).toBe(await symbol());
   const query = page
     .getByRole("search", { name: "Find moments" })
@@ -40,6 +203,11 @@ test("the search illustration follows the selected type and stops for reduced mo
       .locator(".composer")
       .evaluate((form) => getComputedStyle(form, "::before").animationName);
   await expect.poll(focusEffect).toBe("composer-scan");
+  expect(
+    await page
+      .locator(".composer")
+      .evaluate((el) => getComputedStyle(el, "::before").backgroundImage),
+  ).toContain("in oklch");
   await query.fill("a quiet room");
   await expect(query).toHaveValue("a quiet room");
   await expect.poll(symbol).not.toBe(all);
@@ -49,11 +217,16 @@ test("the search illustration follows the selected type and stops for reduced mo
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(focusEffect).toBe("none");
+  expect(await swap()).toBe(false);
+  await expect.poll(underline).toBe("none");
   await expect(transcriptIcon).toHaveCSS("animation-name", "none");
   await expect(signal.locator("line").first()).toHaveCSS(
     "animation-name",
     "none",
   );
+  await page.setViewportSize({ width: 820, height: 400 });
+  await expect(query).toHaveCSS("max-height", "152px");
+  await expect(query).toHaveValue("a quiet room");
   await page.setViewportSize({ width: 320, height: 720 });
   await type("All media").press("Enter");
   await expect(query).toHaveValue("a quiet room");
@@ -397,6 +570,254 @@ test("opening Search never resubmits Accurate, frame, clip or sequence requests"
   expect(queries).toEqual(["accurate", "frames", "clips", "sequence"]);
 });
 
+test("example choices expand in place, reveal secondary queries and return focus", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const examples = page.getByRole("region", { name: "Example searches" });
+  const toggle = examples.getByRole("button", { name: "More examples" });
+  const sample = examples.getByRole("button", {
+    name: "Screen text",
+    exact: true,
+  });
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await expect(examples.getByRole("button")).toHaveCount(7);
+  await expect(sample).toHaveCount(0);
+  const group = await examples.elementHandle();
+  await toggle.press("Enter");
+  const fewer = examples.getByRole("button", { name: "Fewer examples" });
+  await expect(fewer).toBeFocused();
+  await expect(fewer).toHaveAttribute("aria-expanded", "true");
+  await expect(examples.getByRole("button")).toHaveCount(12);
+  await expect(sample).toBeVisible();
+  await expect(
+    examples.getByRole("button", { name: 'When is "Blue Lantern" mentioned?' }),
+  ).toHaveCSS("white-space", "nowrap");
+  await expect(examples.locator(".extra-examples").first()).toHaveCSS(
+    "animation-name",
+    "reveal-examples",
+  );
+  await expect(fewer.locator("svg").first()).toHaveCSS("filter", "blur(3px)");
+  expect(await group.evaluate((el) => el.isConnected)).toBe(true);
+  await sample.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(sample).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await toggle.click();
+  await expect(examples.locator(".extra-examples").first()).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  await expect(fewer.locator("svg").first()).toHaveCSS("filter", "none");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await sample.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Screen text");
+  await page.getByRole("button", { name: "Transcript", exact: true }).click();
+  await expect(examples.getByRole("button")).toHaveCount(3);
+});
+
+test("highlight literal text without changing a cited subtitle or its writing direction", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  const excerpt = "انظر إلى C++ [0] ثم c++ [0] <script> ٠١٢";
+  const hit = {
+    id,
+    video_id: crypto.randomUUID(),
+    start_ms: 4000,
+    end_ms: 6300,
+    title: "Sunrise.mp4",
+    language: "ar",
+    excerpt,
+  };
+  await page.route("**/api/**/search", (r) =>
+    r.fulfill({
+      json: {
+        items: [hit],
+        citations: [{ id, method: "srt" }],
+        answer: { claims: [{ citation_ids: [id], text: excerpt }] },
+        state: "complete",
+      },
+    }),
+  );
+  await enter(page);
+  await page.getByRole("link", { name: "Find moments", exact: true }).click();
+  const field = page.getByRole("textbox", { name: /Search subtitles/ });
+  await field.fill('When do the subtitles mention "C++ [0]"?');
+  await field.press("Enter");
+  const answer = page.getByRole("region", { name: "Subtitle evidence" });
+  const quote = answer.getByRole("blockquote");
+  const caption = page.locator(".match-card .excerpt").first();
+  await expect(quote).toHaveText(excerpt);
+  await expect(quote).toHaveCSS("direction", "rtl");
+  await expect(quote).toHaveAttribute("lang", "ar");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  const scan = await new AxeBuilder({ page })
+    .include(".match-card")
+    .include(".source-quote")
+    .withRules(["label-content-name-mismatch", "color-contrast"])
+    .analyze();
+  expect(scan.violations.map((v) => v.id)).toEqual([]);
+  expect(
+    await quote.evaluate((el) => getComputedStyle(el, "::before").position),
+  ).toBe("absolute");
+  for (const block of [quote, caption]) {
+    await expect(block.locator("mark")).toHaveText(["C++ [0]", "c++ [0]"]);
+    await expect(block.locator("script")).toHaveCount(0);
+    await expect(block).toHaveText(excerpt);
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await field.fill('"C++ [1]"');
+  await field.press("Enter");
+  await expect(quote).toHaveText(excerpt);
+  await expect(quote.locator("mark")).toHaveCount(0);
+});
+
+test("the activity signal becomes a check and flags a changed ranking only", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Search subtitles" });
+  const video = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .locator("option")
+    .nth(1)
+    .getAttribute("value");
+  await page.evaluate((video_id) => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, options) => {
+      if (!String(url).endsWith("/search") || options?.method !== "POST")
+        return original(url, options);
+      const items = ["Morning", "Noon"].map((title, i) => ({
+        video_id,
+        title,
+        id: "cue-" + i,
+        language: "en",
+        excerpt: "Blue Lantern",
+        score: 1,
+        start_ms: 100 + i * 1000,
+        end_ms: 900 + i * 1000,
+      }));
+      const scenes = items.map((cue) => ({
+        ...cue,
+        id: "scene-" + cue.id,
+        cue_id: cue.id,
+        rank_score: 0.7,
+        matches: {
+          frame: { at: cue.start_ms, score: 0.7 },
+          keyword: { at: cue.start_ms, score: 1 },
+        },
+      }));
+      const initial = {
+        state: "complete",
+        items,
+        citations: [],
+        retrieval: { items: scenes, missing: [] },
+      };
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            function send(event: string, data: unknown) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  "event: " +
+                    event +
+                    "\ndata: " +
+                    JSON.stringify(data) +
+                    "\n\n",
+                ),
+              );
+            }
+            send("progress", { stage: "subtitles", elapsed_ms: 4 });
+            send("progress", { stage: "rerank", elapsed_ms: 20 });
+            send("ranking", initial);
+            window.addEventListener(
+              "finish-ranking",
+              (event) => {
+                const mode = (event as CustomEvent).detail;
+                if (mode === "restart")
+                  send("progress", { stage: "restart", elapsed_ms: 45 });
+                send("result", {
+                  ...initial,
+                  retrieval: {
+                    ...initial.retrieval,
+                    comparison: "qwen",
+                    items: mode === "same" ? scenes : scenes.reverse(),
+                  },
+                });
+                controller.close();
+              },
+              { once: true },
+            );
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    };
+  }, video);
+  const panel = page.getByRole("region", { name: "Search activity" });
+  const titles = page.locator(".cards .card h2");
+  for (const detail of ["changed", "same", "restart"]) {
+    if (detail === "same") {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    }
+    await field.fill("Blue Lantern " + detail);
+    await field.press("Enter");
+    await expect(titles).toHaveText(["Morning", "Noon"]);
+    const signal = panel.locator(".activity-heading > svg:first-child path");
+    const line = await signal.elementHandle();
+    const waveform = await line.getAttribute("d");
+    const headingOffset = () =>
+      panel.evaluate(
+        (el) =>
+          el.querySelector(".activity-heading")!.getBoundingClientRect().top -
+          el.getBoundingClientRect().top,
+      );
+    const top = await headingOffset();
+    await expect(panel.locator(".activity-trail svg")).toHaveCount(2);
+    if (detail === "changed")
+      await expect(signal).toHaveCSS("transition-property", "d");
+    await page.evaluate(
+      (detail) =>
+        window.dispatchEvent(new CustomEvent("finish-ranking", { detail })),
+      detail,
+    );
+    await expect(panel.locator(".activity-complete")).toBeVisible();
+    expect(Math.abs((await headingOffset()) - top)).toBeLessThan(2);
+    await expect(titles).toHaveText(
+      detail === "same" ? ["Morning", "Noon"] : ["Noon", "Morning"],
+    );
+    expect(await line.evaluate((el) => el.isConnected)).toBe(true);
+    expect(await line.getAttribute("d")).not.toBe(waveform);
+    await expect(panel).toContainText("2 transcript cues loaded");
+    await expect(panel.getByText("Ranking updated")).toHaveCount(
+      detail === "changed" ? 1 : 0,
+    );
+    if (detail === "same") {
+      expect(await signal.evaluate((el) => el.getAnimations().length)).toBe(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(320);
+    }
+  }
+});
+
 test("one progressive search returns a final result on the same request", async ({
   page,
 }) => {
@@ -430,6 +851,13 @@ test("one progressive search returns a final result on the same request", async 
   const activity = page.getByRole("region", { name: "Search activity" });
   await expect(activity.locator(".activity-wave")).toHaveCount(0);
   await expect(activity.locator(".activity-complete")).toBeVisible();
+  await expect(page.locator(".match-card .excerpt mark").first()).toHaveText(
+    /Blue Lantern/i,
+  );
+  await expect(activity.locator(".activity-complete")).toHaveCSS(
+    "animation-name",
+    /confirm-pulse/,
+  );
   await expect(page.locator(".matches").first()).toHaveCSS(
     "animation-name",
     "surface-enter",
@@ -487,6 +915,18 @@ test("activity follows streamed work, respects reduced motion and stops without 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await field.fill("blue lantern");
   await field.evaluate((input) => {
+    input.addEventListener(
+      "keydown",
+      () =>
+        requestAnimationFrame(() => {
+          input.dataset.firstFrame =
+            input
+              .closest("form")!
+              .querySelector(".primary")!
+              .getAttribute("aria-busy") ?? "missing";
+        }),
+      { once: true },
+    );
     const page = input.closest(".search-page")!;
     page.addEventListener("animationstart", (event) => {
       if (event.target === page)
@@ -495,6 +935,18 @@ test("activity follows streamed work, respects reduced motion and stops without 
   });
   await field.press("Enter");
   const panel = page.getByRole("region", { name: "Search activity" });
+  const submit = page.getByRole("button", {
+    name: "Find moments",
+    exact: true,
+  });
+  await expect(field).toHaveAttribute("data-first-frame", "true");
+  await expect(submit).toBeDisabled();
+  await expect(submit).toContainText("Searching");
+  await expect(panel.locator(".activity-complete")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Stop search" })).toHaveCSS(
+    "min-height",
+    "44px",
+  );
   await expect(panel.getByRole("status")).toContainText(
     "Comparing frames and captions",
   );
@@ -550,6 +1002,7 @@ test("activity follows streamed work, respects reduced motion and stops without 
     fullPage: true,
   });
   await panel.getByRole("button", { name: "Stop search" }).click();
+  await expect(submit).toHaveAttribute("aria-busy", "false");
   await expect(panel).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-stopped", "yes");
   await expect(field).toBeFocused();

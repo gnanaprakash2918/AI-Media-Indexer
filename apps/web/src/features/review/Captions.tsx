@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Client } from "../../api/client";
 import type { components } from "../../api/generated";
 import { languageName } from "./language";
+import { useNotify } from "../../app/Toasts";
 import "./captions.css";
 
 const preference = "captions";
@@ -45,6 +46,7 @@ export function useCaptions() {
 
 export function CaptionButton({ global = false }: { global?: boolean }) {
   const enabled = useCaptions();
+  const notify = useNotify();
   return (
     <button
       type="button"
@@ -56,10 +58,15 @@ export function CaptionButton({ global = false }: { global?: boolean }) {
       {...(global
         ? { role: "switch", "aria-checked": enabled }
         : { "aria-pressed": enabled })}
-      onClick={() => setCaptions(!enabled)}
+      onClick={() => {
+        setCaptions(!enabled);
+        if (global)
+          notify("captions", enabled ? "Captions off" : "Captions on");
+      }}
     >
       <b aria-hidden="true">CC</b>
       <span>Captions</span>
+      {global && <span className="switch-track" aria-hidden="true" />}
     </button>
   );
 }

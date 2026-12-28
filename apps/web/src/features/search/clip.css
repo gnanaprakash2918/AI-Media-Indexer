@@ -1,14 +1,22 @@
 .clip-trigger {
+  flex-wrap: wrap;
+  gap: 3px 10px;
   color: var(--accent);
   background: var(--soft);
   border: 0;
   margin: 10px 0;
-  min-height: 36px;
+  min-height: 44px;
   padding: 7px 12px;
+}
+.clip-trigger > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 .clip-trigger small {
   color: inherit;
-  opacity: 0.8;
+  font-variant-numeric: tabular-nums slashed-zero;
 }
 .clip-player {
   margin: auto;

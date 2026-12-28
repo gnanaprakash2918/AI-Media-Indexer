@@ -15,6 +15,8 @@ docker build -f infra/web.Dockerfile -t indexer-candidate-web:local .
 uv run python -m tools.release
 ```
 
+For [link previews](motion.md#link-previews), add `--build-arg VITE_PUBLIC_ORIGIN=https://studio.example.org` to the web build before the final dot. Substitute the public origin of the deployment. Check that an unauthenticated request to `/studio-card.png` returns the 1200 × 630 studio image. The default local build keeps image links relative to the site root.
+
 The archive under `.local/releases` contains committed source, tests, migrations, sample settings, model references and receipts. `MANIFEST.json` lists the Git revision, file checksums, three locally inspected image IDs, dependency inventories, the current Alembic head, processors and open gates. Keep the printed archive checksum with the handoff.
 
 To preserve an earlier local build, replace `:local` in all three build commands with the same unused tag and run `uv run python -m tools.release --image-tag TAG` using that tag. Local image IDs document the workstation inventory. Verify image provenance independently before promotion. Package installation uses the public dependency registries.

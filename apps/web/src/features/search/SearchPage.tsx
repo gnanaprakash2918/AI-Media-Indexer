@@ -1,4 +1,5 @@
 import { SearchExamples } from "./SearchExamples";
+import { LoaderCircle } from "lucide-react";
 import {
   SearchSignal,
   searchIcons,
@@ -29,13 +30,15 @@ import { LayerControls, PreviewLayers } from "./PreviewTracks";
 import { readContext } from "./clipBounds";
 import { AnswerBasis, EvidenceScore } from "./EvidenceScore";
 import { relatedSections, type Results } from "./Related";
-import { orderedSections, section } from "./resultOrder";
+import { orderedSections, ranked, section } from "./resultOrder";
 import { FrameSearch } from "./FrameSearch";
 import { VoiceSearch } from "./VoiceSearch";
 import {
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -46,8 +49,8 @@ import SubtitleIcon from "@hugeicons/core-free-icons/SubtitleIcon";
 import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import PlayCircleIcon from "@hugeicons/core-free-icons/PlayCircleIcon";
 import ArrowRight02Icon from "@hugeicons/core-free-icons/ArrowRight02Icon";
-import Bookmark02Icon from "@hugeicons/core-free-icons/Bookmark02Icon";
-import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import { SavedSearchRow } from "./SavedSearchRow";
+import { useNotify } from "../../app/Toasts";
 import { Icon } from "../../app/Icon";
 import {
   RequestError,
@@ -73,6 +76,29 @@ function countLabel(count: number, unit: string) {
 function parsePair(query: string) {
   return /^show "([^"]+)" during "([^"]+)"$/is.exec(query);
 }
+
+// Emphasize literal text in the returned cue without interpreting query syntax
+// as a pattern or implying that a semantic hit was an exact match.
+function captionPattern(query: string) {
+  const literal = (
+    parsePair(query)?.[2] ??
+    /["“]([^"”]+)["”]/u.exec(query)?.[1] ??
+    query
+  ).trim();
+  if (!literal) return;
+  return new RegExp(
+    "(" + literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")",
+    "iu",
+  );
+}
+function highlightCaption(text: string, pattern?: RegExp) {
+  if (!pattern) return text;
+  return text
+    .split(pattern)
+    .map((part, index) =>
+      index % 2 === 0 ? part : <mark key={index}>{part}</mark>,
+    );
+}
 const trackPageSize = 20;
 export interface SearchState extends Scope {
   offset?: number;
@@ -80,6 +106,76 @@ export interface SearchState extends Scope {
 }
 interface Saved extends Scope {
   id: string;
+}
+function sameDefinition(saved: Saved, draft: Scope) {
+  return (
+    saved.query === draft.query &&
+    saved.mode === draft.mode &&
+    saved.language === draft.language &&
+    (saved.video_id ?? null) === draft.video_id &&
+    !!saved.transcript_only === draft.transcript_only &&
+    (saved.rerank ?? true) === draft.rerank
+  );
+}
+
+const heartShape =
+  "M12 21C9 18.6 2 14.2 2 8.5a5.5 5.5 0 0 1 10-3.1 5.5 5.5 0 0 1 10 3.1C22 14.2 15 18.6 12 21Z";
+
+function SaveHeart() {
+  const clip = useId();
+  return (
+    <svg
+      className="save-heart"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <defs>
+        <clipPath id={clip}>
+          <path d={heartShape} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        <path
+          className="heart-wave"
+          fill="currentColor"
+          d="M0 0q6-4 12 0t12 0t12 0t12 0v26H0Z"
+        />
+      </g>
+      <path
+        d={heartShape}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function useModeGlide(tab: SearchType) {
+  const group = useRef<HTMLDivElement>(null);
+  const previous = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    const to = group.current?.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="true"]',
+    );
+    if (!to) return;
+    previous.current = to;
+    if (!from || from === to || !to.offsetWidth) return;
+    // Measure both in the current layout. The shelf can move the entire group
+    // on a mode change, and on phones the buttons wrap to multiple rows.
+    const x = from.offsetLeft - to.offsetLeft;
+    const y =
+      from.offsetTop + from.offsetHeight - to.offsetTop - to.offsetHeight;
+    to.style.setProperty(
+      "--glide-from",
+      `translate(${x}px,${y}px) scaleX(${from.offsetWidth / to.offsetWidth})`,
+    );
+  }, [tab]);
+  return group;
 }
 type Result = Pick<
   components["schemas"]["SearchResult"],
@@ -97,6 +193,18 @@ type Result = Pick<
   track_kind?: string;
   retrieval?: Results;
 };
+
+// Use the same sort as the cards. Score changes alone need no announcement.
+function rankingKeys(result: Result) {
+  return [
+    ...ranked(result.items).map((cue) => "cue/" + cue.id),
+    ...ranked(result.retrieval?.items ?? []).map(
+      (scene) =>
+        "scene/" +
+        (scene.id ?? [scene.video_id, scene.start_ms, scene.end_ms].join("/")),
+    ),
+  ];
+}
 
 // A continuation rechecks the ordered prefix on the server. Keep the first
 // answer and its citations together while accumulating each independent list.
@@ -192,14 +300,23 @@ export function SearchPage({
   // Fast restores All media without widening an explicit Transcript search.
   const fromAllMedia = selectedTab === "All media" && mode === "exhaustive";
   const tab = fromAllMedia ? "Transcript" : selectedTab;
+  const modeGroup = useModeGlide(tab);
   const combined = tab === "Scene + speech",
     onlyText = tab === "Transcript",
     visual = tab === "Video frames" || tab === "Video clips";
   const [scene, setScene] = useViewState("SearchPage.scene", pair?.[1] ?? "");
 
   const [saved = [], setSaved] = useSearchResult<Saved[]>("saved");
+  const notify = useNotify();
+  const savedList = useRef<HTMLDivElement>(null);
+  const [gap, setGap] = useState<{
+    position: number;
+    height: number;
+    id: string;
+  }>();
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [loadingSaved, setLoadingSaved] = useState(true);
   const [query, setQuery] = useViewState(
     "SearchPage.query",
     pair?.[2] ?? submittedSearch?.query ?? "",
@@ -230,6 +347,7 @@ export function SearchPage({
     rerank,
   };
 
+  const matchingSave = saved.find((item) => sameDefinition(item, currentScope));
   const [finished, setResponse] = useSearchResult<Result>(
     "matches",
     JSON.stringify(submittedSearch),
@@ -243,12 +361,17 @@ export function SearchPage({
     response ? (submittedSearch ?? undefined) : undefined,
   );
   const [trackOffset, setTrackOffset] = useState(submittedSearch?.offset ?? 0);
+  const captionMatch = useMemo(
+    () => captionPattern(lookup?.query ?? ""),
+    [lookup?.query],
+  );
   const activity = useSearchActivity("matches", !!response);
   const [pending, setPending] = useState(false);
   const [ungroup, setUngroup] = useState(false);
   const frameResults = response?.retrieval?.visual;
   const individualFrames = frameResults?.individual_frames ?? ungroup;
   const compact = !!response || pending || tab === "Voices";
+  const searching = pending && !provisional;
   const page = useRef<HTMLDivElement>(null);
   // A shortcut on the first visible frame must reach the active field.
   useLayoutEffect(() => {
@@ -314,9 +437,14 @@ export function SearchPage({
         if (!controller.signal.aborted) setIndex(undefined);
       });
     api<{ items: Saved[] }>("/saved-searches", { signal: controller.signal })
-      .then((data) => setSaved(data.items))
+      .then((data) => {
+        if (!controller.signal.aborted) setSaved(data.items);
+      })
       .catch(() => {
         if (!controller.signal.aborted) setNotice("Saved searches unavailable");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingSaved(false);
       });
     // Only an explicit Find clips action starts a query on navigation.
     // A missing or invalidated snapshot leaves the fields ready for submission.
@@ -327,25 +455,53 @@ export function SearchPage({
       request.current.abort();
     };
   }, []);
-  async function changeSaved(remove?: string) {
+  function closeSavedRow(id: string, fromRow: boolean) {
+    const list = savedList.current;
+    if (!list) return;
+    const position = saved.findIndex((entry) => entry.id === id);
+    const rows = list.querySelectorAll<HTMLElement>(".saved-row");
+    const current = rows[position];
+    if (!current) return;
+    if (
+      fromRow &&
+      (document.activeElement === document.body ||
+        current.contains(document.activeElement))
+    ) {
+      const next = rows[position + 1] ?? rows[position - 1];
+      (
+        next?.querySelector<HTMLButtonElement>(".definition") ??
+        searchBox.current
+      )?.focus();
+    }
+    // Discard the definition immediately. Only the empty space animates.
+    if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      const height =
+        rows.length === 1 ? list.offsetHeight : current.offsetHeight;
+      setGap({ position, height, id });
+    }
+  }
+  async function changeSaved(remove?: string, fromRow = false) {
     setSaving(true);
+    setNotice(remove ? "Removing search…" : "Saving search…");
     try {
       if (remove) {
         await api("/saved-searches/" + remove, { method: "DELETE" });
+        closeSavedRow(remove, fromRow);
         setSaved((rows = []) => rows.filter((item) => item.id !== remove));
-        setNotice("Search removed");
+        notify("saved-search", "Search removed");
       } else {
         const entry = await api<Saved>("/saved-searches", post(currentScope));
         setSaved((rows = []) => [entry, ...rows].slice(0, 100));
-        setNotice("Search saved");
+        notify("saved-search", "Search saved");
       }
+      setNotice("");
     } catch {
       setNotice("Could not update saved searches. Check your query or retry.");
     } finally {
       setSaving(false);
     }
   }
-  function rerun(saved: Saved) {
+  function loadDefinition(saved: Saved, run: boolean) {
     reset();
     const savedPair = parsePair(saved.query);
     selectTab(
@@ -363,7 +519,51 @@ export function SearchPage({
     setLanguage(saved.language);
     setMode(saved.mode);
     setRerank(saved.rerank ?? true);
-    void submit(saved);
+    if (run) void submit(saved);
+    else requestAnimationFrame(() => searchBox.current?.focus());
+  }
+  function savedSearches() {
+    if (!saved.length && !gap) return null;
+    const rows = saved.map((item) => (
+      <SavedSearchRow
+        key={item.id}
+        query={item.query}
+        run={() => loadDefinition(item, true)}
+        edit={() => loadDefinition(item, false)}
+        disabled={loadingSaved || saving}
+        remove={() => changeSaved(item.id, true)}
+      >
+        {item.mode} · {item.language || "All languages"}
+        {item.rerank === false && " · Reranker off"}
+        {item.video_id &&
+          " · " +
+            (index?.items.find((v) => v.id === item.video_id)?.title ??
+              "One recording")}
+        {item.transcript_only && " · Transcript"}
+      </SavedSearchRow>
+    ));
+    if (gap)
+      rows.splice(
+        gap.position,
+        0,
+        <div
+          key={"gap-" + gap.id}
+          aria-hidden="true"
+          className="saved-gap"
+          style={{ height: gap.height }}
+          onAnimationEnd={() => setGap(undefined)}
+        />,
+      );
+    return (
+      <div className="saved" ref={savedList}>
+        {saved.length > 0 && (
+          <h2>
+            Saved searches {saving && <span role="status">{notice}</span>}
+          </h2>
+        )}
+        {rows}
+      </div>
+    );
   }
   function reset() {
     request.current.abort();
@@ -408,7 +608,7 @@ export function SearchPage({
     loadAll = false,
     inspect = !!cursor && !!finished?.retrieval?.visual?.individual_frames,
   ) {
-    if (definition === currentScope && incomplete) return;
+    if (definition === currentScope && (incomplete || searching)) return;
     const { query: submitted, language: lang, mode: searchMode } = definition;
     if (!submitted.trim()) return;
     if (
@@ -433,6 +633,7 @@ export function SearchPage({
     setError("");
     setProvisional(undefined);
     let accumulated = cursor ? finished : undefined;
+    let firstRanking: string[] | undefined;
     if (!cursor) setResponse(undefined);
     preview([]);
     try {
@@ -456,6 +657,7 @@ export function SearchPage({
           onProgress: (step) => {
             if (controller.signal.aborted) return;
             if (step.stage === "restart") {
+              firstRanking = undefined;
               preview([]);
               setProvisional(undefined);
             }
@@ -466,6 +668,7 @@ export function SearchPage({
           },
           onRanking: (initial) => {
             if (cursor || controller.signal.aborted) return;
+            firstRanking = rankingKeys(initial);
             preview([]);
             setProvisional(initial);
           },
@@ -494,12 +697,25 @@ export function SearchPage({
             : searchMode === "accurate"
               ? "Direct lookup · no agent review"
               : "",
+          !data.agent &&
+          !data.measure &&
+          !data.tracks &&
+          accumulated.items.length
+            ? countLabel(accumulated.items.length, "transcript cue") + " loaded"
+            : "",
           frames !== undefined
             ? frames.toLocaleString() + " frames compared"
             : "",
           data.state === "partial" ? "Partial coverage" : "",
         ].filter(Boolean);
-        activity.finish(coverage.join(" · "));
+        const finalRanking = firstRanking && rankingKeys(data);
+        activity.finish(
+          coverage.join(" · "),
+          firstRanking &&
+            finalRanking &&
+            (finalRanking.length !== firstRanking.length ||
+              firstRanking.some((key, i) => finalRanking[i] !== key)),
+        );
         setTrackOffset(offset);
         memory.current = {
           ...definition,
@@ -655,10 +871,13 @@ export function SearchPage({
                   <Icon icon={SubtitleIcon} size={20} />
                   Subtitle evidence
                 </h2>
-                <p>
-                  The indexed subtitle reads{" "}
-                  <q dir="auto">{evidence.excerpt}</q>.
-                </p>
+                <blockquote
+                  className="source-quote"
+                  dir="auto"
+                  lang={evidence.language}
+                >
+                  {highlightCaption(evidence.excerpt, captionMatch)}
+                </blockquote>
                 <AnswerBasis info={evidence.explanation} />
                 <ClipLink
                   hit={evidence}
@@ -701,26 +920,21 @@ export function SearchPage({
                     hit={hit}
                     api={api}
                     channel="transcript"
-                    aria-label={
-                      "Play moment in " +
-                      hit.title +
-                      " at " +
-                      formatElapsed(hit.start_ms)
-                    }
                     to={link(hit)}
                   >
+                    <span className="play-moment-label">Play moment in </span>
                     <Preview api={api} video={hit.video_id} at={hit.start_ms} />
                     <div className="row">
                       <Icon icon={SubtitleIcon} size={17} />
                       <h2 dir="auto">{hit.title}</h2>
                     </div>
                     <time className="timecode">
-                      {formatElapsed(hit.start_ms)} –{" "}
+                      at {formatElapsed(hit.start_ms)} –{" "}
                       {formatElapsed(hit.end_ms)}
                     </time>
                   </ClipLink>
                   <p className="excerpt" dir="auto" lang={hit.language}>
-                    {hit.excerpt}
+                    {highlightCaption(hit.excerpt, captionMatch)}
                   </p>
                   <Clip api={api} hit={hit} channel="transcript" />
                   <EvidenceScore
@@ -836,7 +1050,12 @@ export function SearchPage({
         )}
       </div>
       {specialist && shelf}
-      <div className="search-modes" role="group" aria-label="Search type">
+      <div
+        ref={modeGroup}
+        className="search-modes"
+        role="group"
+        aria-label="Search type"
+      >
         {searchTypes.map((t) => (
           <button
             key={t}
@@ -963,10 +1182,14 @@ export function SearchPage({
                 className="primary"
                 title="Find moments"
                 aria-label="Find moments"
-                disabled={(pending && !provisional) || incomplete}
+                aria-busy={searching}
+                disabled={searching || incomplete}
               >
-                <span>Find moments</span>
-                <Icon icon={ArrowRight02Icon} size={18} />
+                <span>{searching ? "Searching…" : "Find moments"}</span>
+                <i className="swap-glyph" aria-hidden="true">
+                  <Icon icon={ArrowRight02Icon} size={18} />
+                  <LoaderCircle size={18} />
+                </i>
               </button>
             </div>
             {tooLong && (
@@ -1035,13 +1258,20 @@ export function SearchPage({
                               : "All terms"}
               </small>
               <button
-                className="end"
+                className="end save-search"
                 type="button"
-                disabled={saving || incomplete}
-                onClick={() => changeSaved()}
+                disabled={loadingSaved || saving || incomplete}
+                aria-pressed={!!matchingSave}
+                aria-busy={saving}
+                title={
+                  matchingSave
+                    ? "Remove this saved search"
+                    : "Save this search and its filters"
+                }
+                onClick={() => changeSaved(matchingSave?.id)}
               >
-                <Icon icon={Bookmark02Icon} size={16} />
-                {saving ? "Saving…" : "Save search"}
+                <SaveHeart />
+                {matchingSave ? "Unsave search" : "Save search"}
               </button>
             </div>
             {(tab === "All media" || combined) && (
@@ -1087,40 +1317,10 @@ export function SearchPage({
               }}
             />
           )}
-          {notice && <p role="status">{notice}</p>}
-          {saved.length > 0 && (
-            <div className="saved">
-              <h2>Saved searches</h2>
-              {saved.map((item) => (
-                <div key={item.id} className="row">
-                  <button
-                    className="definition"
-                    dir="auto"
-                    aria-label={"Run saved search " + item.query}
-                    onClick={() => rerun(item)}
-                  >
-                    {item.query}
-                  </button>
-                  <small>
-                    {item.mode} · {item.language || "All languages"}
-                    {item.rerank === false && " · Reranker off"}
-                    {item.video_id &&
-                      " · " +
-                        (index?.items.find((v) => v.id === item.video_id)
-                          ?.title ?? "One recording")}
-                    {item.transcript_only && " · Transcript"}
-                  </small>
-                  <button
-                    disabled={saving}
-                    aria-label={"Delete saved search " + item.query}
-                    onClick={() => changeSaved(item.id)}
-                  >
-                    <Icon icon={Delete02Icon} size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
+          {notice && (!saving || !saved.length) && (
+            <p role="status">{notice}</p>
           )}
+          {savedSearches()}
           {response && <LayerControls />}
           {response?.interpretation === "unavailable" && (
             <p role="status">
@@ -1220,7 +1420,9 @@ export function SearchPage({
                 <div key={hit.id}>
                   <time>{formatElapsed(hit.start_ms)}</time>
                   <b dir="auto">{hit.title}</b>
-                  <span dir="auto">{hit.excerpt}</span>
+                  <span dir="auto">
+                    {highlightCaption(hit.excerpt, captionMatch)}
+                  </span>
                 </div>
               ))}
             </section>

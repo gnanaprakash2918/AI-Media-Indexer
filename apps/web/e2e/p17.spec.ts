@@ -717,9 +717,23 @@ test("Face Gallery labels one track, zooms, merges and rechecks the affected clu
   await button("Single tracks (2)").click();
   await expect(page.locator(".map-faces article")).toHaveCount(2);
   await button("Grouped (1)").click();
+  expect(
+    await button("Grouped (1)").evaluate(
+      (el) => el.scrollWidth <= el.clientWidth,
+    ),
+  ).toBe(true);
   await expect(page.locator(".map-clusters > article")).toHaveCount(1);
   await expect(page.getByText(/4 face tracks. 2 in 1 group/)).toBeVisible();
-  await page.locator(".map-expand").first().click();
+  const cluster = page.locator(".map-expand").first();
+  const faces = cluster.locator(".map-face");
+  await expect(faces).toHaveCount(2);
+  await page.mouse.move(0, 0);
+  await expect(faces.last()).toHaveCSS("translate", "8px");
+  await cluster.press("Enter");
+  await expect(cluster).toHaveAttribute("aria-expanded", "true");
+  await expect(faces.last()).toHaveCSS("translate", "16px -3px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(faces.last()).toHaveCSS("transition-duration", "0s");
   await expect(page.locator(".map-members article")).toHaveCount(2);
   await page.locator(".map-star").first().click();
   await expect(page.locator(".map-star").first()).toHaveAttribute(

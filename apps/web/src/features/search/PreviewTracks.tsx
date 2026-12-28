@@ -58,6 +58,7 @@ export function LayerControls({ audio = false }: { audio?: boolean }) {
           onClick={prefs.toggleBoxes}
         >
           <ScanFace size={15} aria-hidden /> Face boxes
+          <span className="switch-track" aria-hidden />
         </button>
       )}
       <button
@@ -67,6 +68,7 @@ export function LayerControls({ audio = false }: { audio?: boolean }) {
         onClick={prefs.toggleSpeakers}
       >
         <AudioLines size={15} aria-hidden /> Speaker labels
+        <span className="switch-track" aria-hidden />
       </button>
     </div>
   );
