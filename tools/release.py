@@ -16,6 +16,7 @@ from tools.checkpoint import needs_verification
 
 # A new screenshot at an old path still needs a separate synthetic-data review.
 SYNTHETIC_IMAGES = {
+    "apps/web/public/studio-card.png": "86be61f53f12ea4aa1853ff7bb081cf2712b00cb0dffc1b1a556aed6deb46edf",
     "apps/web/gpu/avatar.png": "e7966839bef51196b25ca85ffbeff1b0e2194635ba246a3d561183bb5b3e8395",
     "docs/face-clips.png": "8eb830c1e079fc46a5ab19f3ebe41b918ce0774d059b6a25377e024ecb98c9f1",
     "docs/face-follow.png": "c036f69ab877f7b91800cd359912cb909d2b111420cfea96952e5bd12483b032",

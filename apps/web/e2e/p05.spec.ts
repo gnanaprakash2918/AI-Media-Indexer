@@ -7,6 +7,46 @@ test.beforeAll(() => {
   indexFixture();
 });
 
+test("deep links share only the public studio card before JavaScript runs", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    await page.goto("/l/private-id/search?query=private-query");
+    const meta = (key: string) =>
+      page.locator(`meta[property="${key}"],meta[name="${key}"]`);
+    await expect(meta("description")).toHaveAttribute(
+      "content",
+      /transcripts/i,
+    );
+    await expect(meta("og:title")).toHaveAttribute(
+      "content",
+      "AI Media Indexer",
+    );
+    await expect(meta("twitter:card")).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+    const path = await meta("og:image").getAttribute("content");
+    await expect(meta("twitter:image")).toHaveAttribute("content", path!);
+    expect(await page.locator("head").innerHTML()).not.toMatch(
+      /private-id|private-query/,
+    );
+    const url = new URL(path!, page.url());
+    expect(url.pathname).toBe("/studio-card.png");
+    expect(url.search).toBe("");
+    const file = await page.request.get(url.pathname);
+    expect(file.headers()["content-type"]).toContain("image/png");
+    const image = await file.body();
+    expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([
+      1200, 630,
+    ]);
+  } finally {
+    await page.close();
+  }
+});
+
 test("the sign-in landscape settles without loading media and stays still with reduced motion", async ({
   page,
 }) => {
@@ -48,6 +88,13 @@ test("the sign-in landscape settles without loading media and stays still with r
   await page.reload();
   await expect(scene).toBeVisible();
   await expect(login).toBeInViewport();
+  await expect(login).toHaveCSS("white-space", "nowrap");
+  await expect(page.locator(".entry")).toHaveCSS("min-height", "640px");
+  await login.focus();
+  await expect(login).toHaveCSS("outline-style", "solid");
+  expect(await login.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
   await expect(page.locator("html")).not.toHaveAttribute("data-scene", /.+/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
@@ -69,6 +116,55 @@ test("skip navigation focuses the workspace without changing history", async ({
   await expect(page).toHaveURL(url);
   await page.keyboard.press("Tab");
   await expect(page.locator("main :focus")).toHaveCount(1);
+});
+
+test("shared studio typography and color keep status, IDs and keyboard controls legible", async ({
+  page,
+}) => {
+  await enter(page);
+  const health = page.locator(".health").first();
+  await expect(health).toBeVisible();
+  for (const theme of ["dark", "light"]) {
+    const palette = await health.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return ["bg", "raised", "muted", "ink", "line"].map((k) =>
+        style
+          .getPropertyValue("--" + k)
+          .trim()
+          .split(/\s+/)[2]
+          .replace(")", ""),
+      );
+    });
+    expect(new Set(palette).size).toBe(1);
+    await expect(page.locator(".side nav a[aria-current]").first()).toHaveCSS(
+      "background-image",
+      /linear-gradient/,
+    );
+    if (theme === "dark") await page.locator(".appearance").click();
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(health).toHaveCSS("font-size", "12px");
+  expect(
+    Number(await health.evaluate((el) => getComputedStyle(el).fontWeight)),
+  ).toBeGreaterThanOrEqual(550);
+  await expect(page.locator(".recording .timecode").first()).toHaveCSS(
+    "font-variant-numeric",
+    /slashed-zero/,
+  );
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  await page.getByRole("link", { name: "Skip to content" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveCSS("outline-style", "solid");
+  await expect(menu).toHaveCSS("outline-width", "2px");
+  expect(
+    (await page.locator(".library-switch").boundingBox())!.width,
+  ).toBeGreaterThanOrEqual(80);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("compact navigation keeps status readable and moves keyboard focus into the selected page", async ({

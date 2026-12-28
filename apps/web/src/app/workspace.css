@@ -7,7 +7,8 @@
 }
 .entry,
 .desk {
-  min-height: 100dvh;
+  min-height: 100svh;
+  overflow-wrap: anywhere;
 }
 .desk {
   display: grid;
@@ -142,7 +143,7 @@ body:has(.side[open]) {
     font: 600 0.86em/1.6 var(--mono);
     color: var(--accent);
     content: "";
-    animation: decode 145ms steps(1);
+    animation: decode 145ms linear;
     animation-delay: inherit;
   }
   @keyframes decode {
@@ -313,10 +314,14 @@ body:has(.side[open]) {
 }
 .side nav a[aria-current="page"] {
   color: var(--accent);
+  --nav-end: color-mix(in oklch, var(--accent) 7%, var(--panel));
   background: linear-gradient(
     100deg in oklch,
     var(--soft),
-    color-mix(in oklab, var(--blue) 10%, var(--panel))
+    color-mix(in oklch, var(--soft) 90%, var(--nav-end)) 20%,
+    color-mix(in oklch, var(--soft), var(--nav-end)) 50%,
+    color-mix(in oklch, var(--soft) 10%, var(--nav-end)) 80%,
+    var(--nav-end)
   );
   font-weight: 650;
 }
@@ -373,7 +378,7 @@ body:has(.side[open]) {
 .health {
   color: var(--gold);
   font-size: 12px;
-  font-weight: 540;
+  font-weight: var(--weight-small);
   gap: 7px;
 }
 .health[data-online="true"] {
@@ -536,7 +541,6 @@ body:has(.side[open]) {
     padding: 0;
     background: transparent;
     margin-inline-end: 4px;
-    font-size: 11px;
   }
   .entry .topbar {
     flex-wrap: wrap;
@@ -548,11 +552,20 @@ body:has(.side[open]) {
     padding-inline: 14px;
   }
   .desk .topbar .health {
-    max-width: 76px;
+    max-width: 84px;
     gap: 4px;
   }
 }
+@media (max-width: 359px) {
+  /* The filled CC badge already shows the switch state. Leave room for the library name. */
+  .topbar .caption-button .switch-track {
+    display: none;
+  }
+}
 @media (max-width: 410px) {
+  .topbar .tools {
+    margin-inline-start: auto;
+  }
   .desk:has(.signout) .topbar {
     flex-wrap: wrap;
   }

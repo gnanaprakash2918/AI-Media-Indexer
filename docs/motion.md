@@ -49,7 +49,13 @@ Recording cards use concentric corners. The outer radius includes the thumbnail 
 | Focus the query field | A single OKLCH highlight moves along the top border in 820 ms. The focus ring remains until focus moves away. The search symbol resolves from a slight blur when switching types. | [Search controls](../apps/web/src/features/search/search.css) |
 | Enable reduced motion | CSS animations and transitions stop. Numbers, icons, focus rings, selected controls and progress text remain available. | [Shared tokens](../apps/web/src/styles/tokens.css) |
 
-Both themes use the [OKLCH palette](../apps/web/src/styles/tokens.css). Translucent dividers adapt to their surface, while field outlines have a separate contrast target. Inset highlights and shadows distinguish panels from floating controls. The two icon sets share a 1.8 unit stroke on a 24 unit grid. The navigation drawer and sign-in layout follow the visible viewport as browser controls change height.
+Both themes use the [OKLCH palette](../apps/web/src/styles/tokens.css). Each family shares a hue across its shades. Colored actions cast a tinted shadow and the active navigation item uses a gradual, eased gradient. Keyboard focus retains a solid outline. Code and timecodes request tabular figures with slashed zeros in supporting fonts.
+
+Full pages use the small viewport height so mobile browser chrome can appear without shifting the layout. The drawer follows the dynamic viewport to keep the last link reachable. The two icon sets share a 1.8 unit stroke on a 24 unit grid.
+
+## Link previews
+
+The [studio card](../apps/web/public/studio-card.png) uses the wordmark and a still of the SVG sunrise. Every route shares the same static title, description and 1200 × 630 image, including before sign-in. Set `VITE_PUBLIC_ORIGIN` to the public web origin when building for a host that serves link previews. The build uses only its scheme, host and port. Local builds use the root-relative image path. The release packager checks the reviewed image digest.
 
 Decorative SVGs are hidden from assistive technology. The UI never waits for an animation to finish before accepting input. The [review player](architecture.md#playback-and-corrections) caps video and transcript height at 54% and 70% of the dynamic viewport. It uses the presented frame time for evidence overlays.
 

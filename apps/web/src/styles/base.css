@@ -9,12 +9,8 @@ button,
   align-items: center;
   gap: 10px;
 }
-.row,
-button,
-.primary {
-  flex-wrap: wrap;
-}
 .row {
+  flex-wrap: wrap;
   gap: 14px;
 }
 .end {
@@ -100,6 +96,8 @@ p {
 }
 small {
   font-size: 12px;
+  font-weight: var(--weight-small);
+  line-height: 1.5;
 }
 button,
 .primary,
@@ -129,6 +127,8 @@ textarea,
 button,
 .primary {
   justify-content: center;
+  flex-wrap: nowrap;
+  overflow-wrap: anywhere;
   min-height: 40px;
   font-weight: 560;
   gap: 8px;
@@ -162,6 +162,9 @@ button:disabled {
   color: var(--on-accent);
   font-weight: 650;
   border-color: transparent;
+}
+.primary:not(:disabled) {
+  box-shadow: var(--primary-shadow);
 }
 .primary:hover:not(:disabled) {
   background: var(--hover);
@@ -287,6 +290,8 @@ input[type="file"]::file-selector-button {
 }
 [role="alert"] {
   color: var(--danger);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .stack,
 .stack label {
@@ -350,7 +355,7 @@ hr {
   justify-content: space-between;
 }
 .signin {
-  margin: clamp(12px, (100dvh - 480px) / 2, 150px) auto 30px;
+  margin: clamp(12px, (100svh - 480px) / 2, 150px) auto 30px;
   text-align: center;
   max-width: 454px;
   overflow: hidden;
@@ -369,6 +374,8 @@ hr {
   width: fit-content;
   max-width: calc(100% - 40px);
   min-height: 44px;
+  white-space: nowrap;
+  padding-inline: clamp(8px, 3vw, 14px);
 }
 @media (max-width: 600px) {
   .end {
