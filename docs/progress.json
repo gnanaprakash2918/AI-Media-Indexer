@@ -375,13 +375,14 @@
             "tests/test_p11_speech.py"
           ],
           "exit": 0,
-          "seconds": 6.875
+          "seconds": 4.375
         }
       ],
       "blocked_by": [
-        "Real multilingual recordings, word alignment, within-block language switches, overlap accuracy, code-switching and long-run recovery remain unqualified."
+        "Real multilingual recordings, word alignment, within-block language switches, overlap accuracy, code-switching and long-run recovery remain unqualified.",
+        "Retry thresholds and the twelve-attempt budget per window need labeled multilingual, quiet and overlapping speech evaluation. Existing transcripts were preserved."
       ],
-      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
+      "revision_or_diff_id": "89a73d76a1a6d25d149355de7466e7d0f73447ffbc3e531dee6c4b0dcccf0494",
       "receipt": "docs/receipts/P11.md"
     },
     "P12": {
