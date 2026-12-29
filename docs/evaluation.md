@@ -1,5 +1,7 @@
 # Evaluation
 
+The [motion inspection comparison](hybrid-retrieval.md#how-accurate-checks-brief-actions) separates the quality of the three images shown to the verifier from the final decision about an action. Run `uv run python -m eval.motion_inspection --verify` and `uv run python -m eval.motion_inspection --subject square --verify` with the local image encoder and visual verifier installed. Omit `--verify` to evaluate frame selection alone.
+
 With the local OCR provider installed, run `uv run python -m eval.brief_text` from the repository root. The command creates a temporary three-second, 30 fps video. One-frame signs start at 66, 1266 and 2800 ms. The first and last use the same words. The test requires the correct start, end and text for each appearance. It ignores case and whitespace and counts duplicate detections as extra.
 
 On this synthetic fixture, periodic OCR checked 6 frames and found 0 of 3 signs. Including visual index times checked 11 frames and found all 3 with no extra detections. The two runs use the same local OCR worker and timestamp conversion. This comparison measures short, high-contrast English signs on a blank background. Performance on natural scenes and other languages remains unmeasured.

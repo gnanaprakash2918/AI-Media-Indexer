@@ -23,6 +23,36 @@
 
 The repository's earlier `new-revamp` revision `604e39a` used a tool loop in `apps/api/agent/haven.py`, a retrieval and synthesis path in `apps/api/agent/vrag.py`, and generated scene and entity summaries in `apps/worker/stages/s3_hierarchy.py`. The current implementation keeps the scope and evidence checks in the application and bounds the number of model calls. This is a hybrid of selected techniques. A head-to-head comparison with the research systems would require the same corpus, questions, tasks and compute budget.
 
+## How Accurate checks brief actions
+
+For an unnamed visual action the [review planner](../src/indexer/search/hybrid.py) examines up to nine ranked events for the default three review slots. This adapts the short-range inspection tool in [HAVEN, section 3.3](https://arxiv.org/html/2601.13719v1) and relevance-guided exploration in [VideoTree](https://arxiv.org/html/2405.19209v1). It reuses local SigLIP scores and the edited event boundaries. It requires no new index and stays within the existing number of model-reviewed clips.
+
+1. The first Fast candidate keeps its place. In each shortlisted event, examine indexed samples within 1.2 seconds of the candidate. Stop at an event boundary or a similarity drop of at least 0.035 or 15% of the anchor score, whichever is larger. Only positive scores can support a sequence.
+2. Choose three ordered observations including the original timestamp, with adjacent frames 100–600 ms apart. Prefer views on both sides, then wider spacing. An action near an edge can use a sequence on one side. When there is no such sequence the verifier retains its usual spacing.
+3. After the first result, a sequence can move ahead of an isolated candidate within 0.035 similarity. These provisional thresholds affect review order. A stationary object can also receive high scores in three frames.
+4. The server checks that all selected times still belong to the same authorized revision, compatible frame index and current event. Decoding must hit the exact indexed millisecond for all three views. The [motion prompt](../src/indexer/providers/prompts/motion_v2.py) asks for a description of the change before the model judges the match. An independent second call checks the description and request against the same images. A malformed response can be retried once using only the validation error codes and the original input. A second failure leaves the action unverified. The citation stays attached to the original sample.
+
+5. For a single explicit English direction such as “left to right” or “upward”, the [direction check](../src/indexer/search/motion.py) can veto a proposed match before the confirmation call. It measures how the center of the changing pixels moves between consecutive image pairs. A pair with less than 0.1% appreciably changed pixels cannot support continuous movement. For localized change, a dominant shift over 2.5% of the image in the opposite direction also vetoes the match. Widespread changes, camera pans and ambiguous directions receive no directional inference. This check cannot track individual subjects. A pause, multiple moving objects or a moving background can mislead it.
+
+This selection is used for motion in Accurate with hybrid retrieval. Fast, still-image searches, named tracks and the four-frame clip encoder keep their own paths. The implementation uses no global generated narrative and makes no speaker identification.
+
+## Paired motion replay on 29 December 2026
+
+The [local comparison](../eval/motion_inspection.py) generates ten four-second videos at 25 fps and runs the installed SigLIP 2 encoder and Qwen3-VL-2B verifier on a GeForce RTX 4060 Laptop GPU. It uses the same top-ranked timestamp, once with automatically detected scenes and again after merging events within the chapter. These are two views of the same recordings. Six videos show the red ball used during development. The other four use a blue square moving vertically with the same thresholds and prompts.
+
+The first number in each pair below is the previous result. The second uses adaptive inspection. **Visible** requires the colored shape in all three decoded images, moving more than five pixels in the requested direction between consecutive images. **Accepted** requires both model decisions to support the action. Each set includes a stationary and a reverse-direction recording as negatives. The planner and model see no ground-truth labels or object coordinates.
+
+| Query and timeline | Visible positives | Accepted positives | Accepted negatives |
+| --- | ---: | ---: | ---: |
+| Red ball moves right, automatic | 3 → 4 of 4 | 0 → 4 of 4 | 0 → 0 of 2 |
+| Red ball moves right, merged | 1 → 4 of 4 | 0 → 4 of 4 | 0 → 0 of 2 |
+| Blue square moves up, automatic | 2 → 2 of 2 | 0 → 2 of 2 | 0 → 0 of 2 |
+| Blue square moves up, merged | 0 → 2 of 2 | 0 → 2 of 2 | 0 → 0 of 2 |
+
+The comparison holds the leading candidate fixed and evaluates the images and the model separately. It excludes query classification, optional reranking and the remaining candidates. The previous path used fixed spacing and the original motion prompt. The new path uses query-adaptive inspection, a description-first prompt, one schema retry on malformed replies and the directional veto. The score change combines those interventions.
+
+These are development controls. The first run using the revised prompt falsely accepted the downward-moving square in both scene layouts and the stationary square in the merged layout. That failure motivated the veto. Both sets have therefore informed the implementation. The sample is too small to estimate accuracy for natural footage or other languages. See [evaluation](evaluation.md) for replay commands.
+
 ## Paired experiment on 24 December 2026
 
 The [27 December follow-up](occurrence-recall.md) adds Fast search to the replay, uses one-to-one matching for overlapping intervals and measures the effect of near-tie ordering. The table below records the earlier experiment.

@@ -1100,7 +1100,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 8.125
+          "seconds": 10.297
         }
       ],
       "blocked_by": [
@@ -1112,9 +1112,10 @@
         "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified.",
         "Independent interval precision, motion, occlusion and boundary errors on real recordings remain unmeasured.",
         "The expanded rank comparison uses generated subjects. Reviewed real-world precision, recall, boundary timing and long-session costs remain unmeasured.",
-        "The signs are synthetic and developer authored. Independently reviewed recordings, realistic movement, recall and cost by language, acoustic noise and false speaker assignments remain open."
+        "The signs are synthetic and developer authored. Independently reviewed recordings, realistic movement, recall and cost by language, acoustic noise and false speaker assignments remain open.",
+        "Both generated sets informed development. They are small and correlated, use two English prompts and omit query parsing, optional comparison and full search latency. Independent measurements on natural motion and multilingual negatives remain necessary."
       ],
-      "revision_or_diff_id": "2308dab0b6d073220cf3e10c5d9afbea6f09c6918d966dcdf3bc26fc69937305",
+      "revision_or_diff_id": "6e0a3723624e7ef428feda265943aa18382cbb36f918ceddc8419658ef52c0fb",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
