@@ -1496,12 +1496,12 @@ async def test_planned_action_uses_the_face_tick_before_speech_starts(
         similar, "visual_batch", AsyncMock(return_value={revisions[1]: [(500, 0.91)]})
     )
 
-    async def run(query):
+    async def run(query, review):
         ids = (videos[1],)
         mentions = await similar.reviewed_mentions(db, user, query, ids)
         model = Grounder()
         monkeypatch.setattr(
-            model, "predict", AsyncMock(side_effect=["both", "NONE", "backflipping", "yes"])
+            model, "predict", AsyncMock(side_effect=["both", "NONE", review, "backflipping", "yes"])
         )
         intent = await model.classify(mentions.text, named=True)
         subject = mentions.subject(intent)
@@ -1518,14 +1518,14 @@ async def test_planned_action_uses_the_face_tick_before_speech_starts(
         )
         return results, stages
 
-    action, stages = await run("alex rivera backflipping")
+    action, stages = await run("alex rivera backflipping", "visual")
     (hit,) = action["items"]
     assert hit["matches"]["frame"]["at"] == 500
     assert set(hit["matches"]) == {"face", "frame"}
     assert action["person"]["required"] == ["face"]
     assert "voice" not in stages and action["person"]["channels"] == ["face"]
 
-    mixed, stages = await run("alex rivera backflipping while speaking")
+    mixed, stages = await run("alex rivera backflipping while speaking", "mixed")
     assert "voice" in stages and mixed["person"]["required"] == ["face", "voice"]
     assert not mixed["items"]
 

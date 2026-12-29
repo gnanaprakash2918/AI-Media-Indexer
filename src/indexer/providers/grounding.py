@@ -57,7 +57,6 @@ class Grounder:
 
     async def classify(self, scene: str, *, named=False):
         from indexer.providers.prompts import scene_v1
-        from indexer.search import people
         from indexer.search.agent import clean, packet
 
         request = packet(request=scene)
@@ -67,8 +66,6 @@ class Grounder:
 
         # Separate the choice of track from the contents of a turn or scene.
         # A voice request need not contain any words to look up in the transcript.
-        if scene == "PERSON_1":
-            return scene_v1.Intent(kind="other")
         predicate = clean(scene.replace("PERSON_1", "").replace("PERSON_2", "").strip())
         if "PERSON_2" in scene:
             # Ask about the activity alone. Two placeholders can bias the model
@@ -80,6 +77,11 @@ class Grounder:
             role = (await self.predict(scene_v1.ROLE, request, [], 8)).strip().casefold()
             if role not in ("voice", "face", "both", "any"):
                 raise ValueError("Invalid participant role")
+            if not predicate:
+                # A name by itself supplies no evidence for narrowing the role.
+                return scene_v1.Intent(kind="other")
+            if role == "any":
+                raise ValueError("Missing participant role")
 
         async def check(prompt, data):
             answer = (await self.predict(prompt, data, [], 8)).strip().casefold()
@@ -108,19 +110,23 @@ class Grounder:
                     topic = ""
                 elif verdict.strip().casefold() != "content":
                     raise ValueError("Invalid topic decision")
-        if role == "both":
+        if role == "both" and not topic:
+            # Re-evaluate the condition without the name. The second decision
+            # distinguishes mere on-camera speech from an additional action.
+            review = (
+                (await self.predict(scene_v1.REVIEW_ROLES, predicate, [], 8)).strip().casefold()
+            )
+            if review == "visual":
+                role = "face"
+                visual = await extract(scene_v1.PREDICATE, predicate)
+                if not visual:
+                    raise ValueError("Missing visual condition")
+            elif review == "mixed":
+                visual = await extract(scene_v1.ALONGSIDE_SPEECH, clean(scene))
+            elif review != "speaker":
+                raise ValueError("Invalid participant review")
+        elif role == "both":
             visual = await extract(scene_v1.MIXED_ACTIVITY, predicate)
-            # A small planner can report two roles yet copy the entire predicate
-            # as the visual span. Only resolve contradictions the grammar covers.
-            if visual and not topic and visual.casefold() == predicate.casefold():
-                parsed = people.parse(scene)
-                if parsed and parsed.label == "PERSON_1" and not parsed.topic:
-                    if parsed.required == {"face"} and visual.isalpha() and parsed.visual:
-                        # A single visual verb leaves no separate speech clause.
-                        role = "face"
-                    elif parsed.required == people.ROLES and parsed.visual in predicate:
-                        # Speech can be required without specifying a topic.
-                        visual = parsed.visual
         elif role == "face":
             visual = await extract(scene_v1.PREDICATE, predicate)
         kind = "other"

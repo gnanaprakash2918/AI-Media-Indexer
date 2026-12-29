@@ -106,6 +106,16 @@ async def test_installed_participant_planner_and_video_comparison():
 
     model = Grounder()
     try:
+        assert (await model.classify("PERSON_1", named=True)).role == "any"
+        for phrase in ("doing a backflip", "performing a backflip", "shaking hands"):
+            action = await model.classify(f"PERSON_1 {phrase}", named=True)
+            assert action.role == "face" and action.visual and not action.speech
+        for phrase, visible in (
+            ("dancing and talking", "dancing"),
+            ("speaking while juggling", "juggling"),
+        ):
+            action = await model.classify(f"PERSON_1 {phrase}", named=True)
+            assert action.role == "both" and action.visual == visible
         speaking = await model.classify("show PERSON_1 speaking", named=True)
         assert speaking.role == "voice" and not speaking.speech and not speaking.visual
         topic = await model.classify("PERSON_1 talking about astronomy", named=True)
