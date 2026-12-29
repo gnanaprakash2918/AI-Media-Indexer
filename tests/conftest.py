@@ -9,6 +9,15 @@ def fixture_accounts(monkeypatch):
 
 
 @pytest.fixture
+def without_local_planner(monkeypatch):
+    """Exercise the deterministic route independently of the developer's installed weights."""
+    from indexer.api.routes import search
+
+    monkeypatch.setattr(search.grounding, "available", lambda: False)
+    monkeypatch.setattr(search, "enabled", lambda *args: False)
+
+
+@pytest.fixture
 async def search_catalog(monkeypatch):
     """Two pages of tied source times, isolated in a rolled-back transaction."""
     from uuid import uuid4

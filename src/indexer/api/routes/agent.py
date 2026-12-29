@@ -1244,7 +1244,7 @@ async def execute_question(body, request, user, db, model):
             missing.add("motion")
     if not compare_frames:
         await db.commit()
-    for attempt in range(2):
+    for attempt in range(3 if visual_search else 2):
         if not (pair_scene or named_motion):
             entries = (
                 await inputs(hits, sources, inspected, motion=visual_motion) if can_generate else []
@@ -1364,6 +1364,27 @@ async def execute_question(body, request, user, db, model):
                     subjects=1,
                 )
             continue
+        if (
+            attempt == 1
+            and visual_search
+            and scene
+            and not quote
+            and can_generate
+            and not pair_scene
+            and "conflict" not in missing
+            and asyncio.get_running_loop().time() < review_deadline
+        ):
+            # A correction can crowd out a valid result in the original ranking.
+            # Review one last bounded batch, never rewriting or reusing rejected ticks.
+            remaining = [hit for key, hit in original.items() if key not in inspected]
+            if remaining:
+                hits = remaining[:9]
+                async with engine.begin() as fresh:
+                    await renew(fresh, request, user, generation)
+                    sources = await hydrate(
+                        fresh, user, generation, hits, body, recheck=True, retry=True
+                    )
+                continue
         if (
             (not hits and action.tool == "visual" and "visual" in missing)
             or "conflict" in missing

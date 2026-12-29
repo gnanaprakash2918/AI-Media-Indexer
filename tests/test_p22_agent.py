@@ -650,7 +650,10 @@ async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
     else:
         rejected = ['{"match":false,"description":""}'] * 3
         model = scripted(
-            *rejected, '{"rewrite":"people walking in rain","channel":"frame"}', *rejected
+            *rejected,
+            '{"rewrite":"people walking in rain","channel":"frame"}',
+            *rejected,
+            *rejected,
         )
     monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
     result = (
@@ -686,8 +689,8 @@ async def test_visual_review_checks_fast_winner_and_keeps_uncited_results(
         assert [h["frame_ms"] for h in result["alternatives"][-2:]] == [8000, 24000]
     else:
         assert result["answer"] is None and result["state"] == "insufficient"
-        assert [h["explanation"]["reason"] for h in result["alternatives"]] == ["declined"] * 6
-        assert [h["explanation"]["reason"] for h in result["items"]] == ["similar"] * 6
+        assert [h["explanation"]["reason"] for h in result["alternatives"]] == ["declined"] * 9
+        assert [h["explanation"]["reason"] for h in result["items"]] == ["similar"] * 3
 
 
 @pytest.mark.parametrize("motion", [True, False])
@@ -756,6 +759,53 @@ async def test_accurate_visual_uses_each_verdict_and_preserves_completed_checks(
     assert [h["reference"] for h in all_hits] == [1, 2, 3, 4]
     assert not any("_event" in h or "_supports" in h for h in all_hits)
     assert agent.hydrate.await_args.kwargs == {"recheck": True}
+
+
+async def test_accurate_rechecks_original_candidates_after_distraction(monkeypatch, harness):
+    from indexer.api.routes.search import Search
+
+    video = uuid4()
+    raw = [
+        {
+            "video_id": video,
+            "title": "Test",
+            "channel": "frame",
+            "start_ms": tick,
+            "frame_ms": tick,
+            "end_ms": tick + 500,
+            "score": 0.7,
+            "explanation": explain.similarity({"start_ms": tick, "score": 0.7}),
+        }
+        for tick in range(0, 7000, 1000)
+    ]
+    monkeypatch.setattr(agent, "ranked_visual", AsyncMock(return_value=(raw, set())))
+    monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=([], set())))
+    monkeypatch.setattr(agent, "frame_image", lambda _, tick: str(tick))
+    agent.hydrate.return_value = {video: object()}
+    reject = ['{"match":false,"description":""}'] * 3
+    model = scripted(
+        *reject,
+        '{"rewrite":"blue jackets","channel":"frame"}',
+        *reject,
+        '{"match":true,"description":"A person in a blue coat."}',
+        '{"supported":true}',
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    result = (
+        await agent.accurate_search(
+            Search(query="person in a blue coat", mode="accurate", rerank=False),
+            SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+            {"epoch": 1},
+            harness,
+            lambda _: None,
+            None,
+            capture=Nearby(Intent(kind="appearance"), planned=True),
+        )
+    )["agent"]
+    assert result["answer"]["citation"] == 1
+    assert result["items"][0]["frame_ms"] == 6000
+    assert [s["count"] for s in result["steps"] if s["tool"] == "verify"] == [3, 3, 1]
+    assert agent.retrieve.await_count == 1
 
 
 async def test_accurate_retry_keeps_distinct_confirmed_events_and_rechecks_new_ticks(

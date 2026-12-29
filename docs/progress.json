@@ -665,7 +665,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 61.156
+          "seconds": 62.719
         },
         {
           "command": [
@@ -675,7 +675,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.454
+          "seconds": 3.906
         }
       ],
       "blocked_by": [
@@ -696,9 +696,10 @@
         "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification.",
         "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy.",
         "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open.",
-        "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open."
+        "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open.",
+        "The final batch remains bounded. Measure unverified tail recall, false promotions, timing and coverage under concurrent publications on approved recordings. A synthetic ranking success does not establish real-world quality."
       ],
-      "revision_or_diff_id": "77d24c451a059fb8fbb48109c096d68556ca6f1d1abeb8bb93484594ccc8bb04",
+      "revision_or_diff_id": "dae01e9150a10e6b55a455c1131b89e4c1b69432f86d6c78328ce430d4f30d3f",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
