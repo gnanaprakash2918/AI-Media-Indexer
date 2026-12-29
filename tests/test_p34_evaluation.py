@@ -15,6 +15,22 @@ def test_review_budget_measures_distinct_exact_occurrences_at_sample_ticks():
     assert measure([499, 300, 300], [(0, 500), (100, 450)]) == (True, 2)
 
 
+def test_single_frame_fixture_keeps_fractional_ticks_and_scores_each_sign_once(tmp_path):
+    from eval.brief_text import DURATION, fixture, score
+    from indexer.worker.stages.vision import samples
+
+    path = tmp_path / "signs.mp4"
+    fixture(path)
+    ticks = [ms for ms, *_ in samples(path, DURATION)]
+    assert {66, 1266, 2800} <= set(ticks)
+    assert len(ticks) < 90
+    first = {"start_ms": 66, "end_ms": 100, "label": "blueLantern"}
+    late = {**first, "start_ms": 67}
+    wrong = {**first, "label": "Blue station"}
+    assert score([first, first, late, wrong]) == {"matches": 1, "misses": 2, "extra": 3}
+    assert score([]) == {"matches": 0, "misses": 3, "extra": 0}
+
+
 def test_fast_replay_uses_the_actual_event_boundaries_without_verifier(monkeypatch):
     from uuid import uuid4
 

@@ -1,5 +1,9 @@
 # Evaluation
 
+With the local OCR provider installed, run `uv run python -m eval.brief_text` from the repository root. The command creates a temporary three-second, 30 fps video. One-frame signs start at 66, 1266 and 2800 ms. The first and last use the same words. The test requires the correct start, end and text for each appearance. It ignores case and whitespace and counts duplicate detections as extra.
+
+On this synthetic fixture, periodic OCR checked 6 frames and found 0 of 3 signs. Including visual index times checked 11 frames and found all 3 with no extra detections. The two runs use the same local OCR worker and timestamp conversion. This comparison measures short, high-contrast English signs on a blank background. Performance on natural scenes and other languages remains unmeasured.
+
 The [timestamp recall study](occurrence-recall.md) measures separate appearances retrieved by Fast search, including short returns, overlapping labels and long shots. It also covers sampling, long subtitles and result grouping.
 
 The [grounded search comparison](rag-research.md) measures caption recall, citation accuracy, missed answers, false answers on insufficient evidence, retrieval cost and a streaming BM25 stress test.

@@ -1098,7 +1098,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 10.125
+          "seconds": 8.125
         }
       ],
       "blocked_by": [
@@ -1109,9 +1109,10 @@
         "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff.",
         "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified.",
         "Independent interval precision, motion, occlusion and boundary errors on real recordings remain unmeasured.",
-        "The expanded rank comparison uses generated subjects. Reviewed real-world precision, recall, boundary timing and long-session costs remain unmeasured."
+        "The expanded rank comparison uses generated subjects. Reviewed real-world precision, recall, boundary timing and long-session costs remain unmeasured.",
+        "The signs are synthetic and developer authored. Independently reviewed recordings, realistic movement, recall and cost by language, acoustic noise and false speaker assignments remain open."
       ],
-      "revision_or_diff_id": "9d55f1f537e8944c44899674cf89a17d7ce25a65ecdd4bfa4bb7732a025951fd",
+      "revision_or_diff_id": "2308dab0b6d073220cf3e10c5d9afbea6f09c6918d966dcdf3bc26fc69937305",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {
