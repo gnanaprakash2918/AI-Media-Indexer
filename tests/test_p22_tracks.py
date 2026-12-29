@@ -1570,6 +1570,36 @@ async def test_planner_resolves_voice_only_alias_without_borrowing_a_face(
         await similar.reviewed_mentions(db, user, "Robin", ())
 
 
+@pytest.mark.parametrize("role, expected", [("voice", (1000, 1150)), ("both", (1050, 1150))])
+async def test_ask_keeps_a_named_speech_topic_bound_to_current_tracks(
+    search_catalog, named_tracks, subtitle_window, monkeypatch, role, expected
+):
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import agent, similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.nearby import Nearby
+
+    db, user, _, _, videos, revisions = search_catalog
+    await named_tracks(1, "voice", "Robin North", 720, 1150)
+    await named_tracks(1, "face", "Robin North", 1050, 1400)
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    query = "Robin North discussing trains" + (" on camera" if role == "both" else "")
+    mentions = await similar.reviewed_mentions(db, user, query, (videos[1],))
+    intent = Intent(kind="other", role=role, speech="trains")
+    context = Nearby(intent, subject=mentions.subject(intent), planned=True)
+    question = agent.PlannedQuestion(question=query, video_id=videos[1], capture=context)
+    source = SimpleNamespace(revision_id=revisions[1])
+    monkeypatch.setattr(agent, "reviewed", AsyncMock(return_value=source))
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    result = await agent.run_agent(question, None, user, db, None)
+    assert result["strategy"] == "track"
+    (hit,) = result["items"]
+    assert (hit["start_ms"], hit["end_ms"]) == expected
+    assert hit["_paired_cue"] == (subtitle_window, "Three trains")
+    assert {kind for kind, _ in hit["_supports"]} == context.subject.required
+
+
 @pytest.mark.parametrize("channel", ["sound", "ocr"])
 async def test_planned_event_without_measurement_never_returns_a_caption(
     search_catalog, named_tracks, subtitle_window, monkeypatch, channel

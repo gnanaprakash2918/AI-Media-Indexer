@@ -659,7 +659,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 68.047
+          "seconds": 61.156
         },
         {
           "command": [
@@ -669,7 +669,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 3.359
+          "seconds": 1.454
         }
       ],
       "blocked_by": [
@@ -692,7 +692,7 @@
         "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open.",
         "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open."
       ],
-      "revision_or_diff_id": "383c3efd0ff232bdc0c7656a9527c161578d7d27d78355a3257ac35bdec0398c",
+      "revision_or_diff_id": "77d24c451a059fb8fbb48109c096d68556ca6f1d1abeb8bb93484594ccc8bb04",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

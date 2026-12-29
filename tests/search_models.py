@@ -99,6 +99,21 @@ async def test_installed_repeated_topic_passages():
     assert max(positions) <= 2
 
 
+async def test_installed_free_text_channels():
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    try:
+        assert (await model.classify("backflipping")).kind == "motion"
+        assert (await model.classify("When is the boat visible?")).kind == "appearance"
+        assert (await model.classify("Where do they discuss migration?")).speech == "migration"
+        assert (await model.classify("¿Dónde se habla de astronomía?")).speech == "astronomía"
+        assert (await model.classify("read the sign EXIT")).screen == "EXIT"
+        assert (await model.classify("the sound of a siren")).sound
+    finally:
+        await model.close()
+
+
 async def test_installed_participant_planner_and_video_comparison():
     """Synthetic prompts and generated four-frame controls, no personal media."""
     from indexer.providers import clips

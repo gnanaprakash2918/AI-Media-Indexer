@@ -288,6 +288,15 @@ def interpreted_plan(question: str, decision: Intent | None):
     return Plan(tool="hybrid", query=question)
 
 
+def needs_clarification(text: str):
+    """A reduced search phrase cannot establish absence, identity, order or counts."""
+    return re.search(
+        r"\b(who|whose|identify|identity|never|nobody|without|absent|not|except|first|last|always|every|how many|how often|before|after|then|during|no|none|neither)\b",
+        text,
+        re.IGNORECASE,
+    )
+
+
 def plan(question: str, scope: Scope, is_track=False):
     text = question.strip()
     clarify = Plan(tool="clarify", query=text)
@@ -328,11 +337,7 @@ def plan(question: str, scope: Scope, is_track=False):
         )
     if lookup.kind in ("question", "exact") and scope != "visual":
         return Plan(tool="literal", query=lookup.text)
-    if re.search(r'["“”]', text) or re.search(
-        r"\b(who|whose|identify|identity|never|nobody|without|absent|not|except|first|last|always|every|how many|how often|before|after|then|during|no|none|neither)\b",
-        text,
-        re.IGNORECASE,
-    ):
+    if re.search(r'["“”]', text) or needs_clarification(text):
         return clarify
     if len(text) > 512:
         return clarify

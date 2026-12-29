@@ -61,8 +61,27 @@ class Grounder:
 
         request = packet(request=scene)
         if not named:
-            result = await self.predict(scene_v1.CLASSIFY, request, [], 160)
-            return scene_v1.Intent.model_validate_json(result).checked(scene)
+            # The small local model can confuse a channel with a scene kind
+            # when asked for all fields at once. Split only mixed requests.
+            channel = (await self.predict(scene_v1.CHANNEL, request, [], 8)).strip().casefold()
+            if channel == "mixed":
+                result = await self.predict(scene_v1.CLASSIFY, request, [], 160)
+                return scene_v1.Intent.model_validate_json(result).checked(scene)
+            if channel in ("speech", "screen"):
+                prompt = scene_v1.TOPIC if channel == "speech" else scene_v1.SCREEN_TEXT
+                phrase = (await self.predict(prompt, clean(scene), [], 160)).strip()
+                if not phrase or phrase == "NONE":
+                    phrase = scene
+                return scene_v1.Intent.model_validate({"kind": "other", channel: phrase}).checked(
+                    scene
+                )
+            if channel == "sound":
+                # Event matching tokenizes this text against indexed labels.
+                return scene_v1.Intent(kind="other", sound=scene)
+            if channel in ("motion", "appearance", "other"):
+                # The full original query is the default visual prompt.
+                return scene_v1.Intent.model_validate({"kind": channel})
+            raise ValueError("Invalid search channel")
 
         # Separate the choice of track from the contents of a turn or scene.
         # A voice request need not contain any words to look up in the transcript.
@@ -143,7 +162,8 @@ class Grounder:
         await self._check_client()
         if not available():
             raise RuntimeError("Local verifier unavailable")
-        if not self.process:
+        cold_start = self.process is None
+        if cold_start:
             async with asyncio.timeout(30):
                 await AGENT_LOCK.acquire()
             try:
@@ -165,14 +185,15 @@ class Grounder:
                 AGENT_LOCK.release()
                 raise
         p = self.process
-        assert p.stdin and p.stdout
+        assert p is not None and p.stdin and p.stdout
         raw = json.dumps(
             {"system": system, "prompt": prompt, "evidence": evidence, "limit": limit}
         ).encode()
         if len(raw) > 2500000:
             raise ValueError("Input too large")
         try:
-            async with asyncio.timeout(75):
+            # The first prediction also verifies and loads local model files.
+            async with asyncio.timeout(120 if cold_start else 75):
                 p.stdin.write(raw + b"\n")
                 await p.stdin.drain()
                 task = asyncio.create_task(p.stdout.readline())

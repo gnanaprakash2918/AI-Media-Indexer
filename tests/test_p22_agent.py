@@ -27,17 +27,56 @@ LINE = {"id": 2, "channel": "subtitle", "text": "The train leaves at noon."}
 
 async def test_model_classifies_unseen_actions_without_assigning_times(monkeypatch):
     from indexer.providers.grounding import Grounder
-    from indexer.providers.prompts.scene_v1 import CLASSIFY
+    from indexer.providers.prompts.scene_v1 import CHANNEL
     from indexer.search.agent import packet
 
     scene = "unspooling a ribbon"
     model = Grounder()
-    predict = AsyncMock(side_effect=['{"kind":"motion"}', '{"kind":"motion","at":100}'])
+    predict = AsyncMock(side_effect=["motion", '{"kind":"motion","at":100}'])
     monkeypatch.setattr(model, "predict", predict)
     assert (await model.classify(scene)).kind == "motion"
-    predict.assert_awaited_once_with(CLASSIFY, packet(request=scene), [], 160)
-    with pytest.raises(ValidationError):
+    predict.assert_awaited_once_with(CHANNEL, packet(request=scene), [], 8)
+    with pytest.raises(ValueError):
         await model.classify(scene)
+
+
+@pytest.mark.parametrize(
+    "scene,replies,expected",
+    [
+        ("the sound of bells", ["sound"], {"sound": "the sound of bells"}),
+        ("Read the sign GO", ["screen", "GO"], {"screen": "GO"}),
+        ("Where is the bay mentioned?", ["speech", "the bay"], {"speech": "the bay"}),
+        (
+            "running while talking about art",
+            ["mixed", '{"kind":"motion","visual":"running","speech":"art"}'],
+            {"visual": "running", "speech": "art"},
+        ),
+    ],
+)
+async def test_free_text_channel_then_verbatim_evidence(monkeypatch, scene, replies, expected):
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    monkeypatch.setattr(model, "predict", AsyncMock(side_effect=replies))
+    decision = await model.classify(scene)
+    assert {key: getattr(decision, key) for key in expected} == expected
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        ["screen", "INVENTED"],
+        ["speech", "INVENTED"],
+        ["mixed", '{"kind":"motion","visual":"running","at":100}'],
+    ],
+)
+async def test_free_text_cannot_add_new_evidence_or_timestamps(monkeypatch, replies):
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    monkeypatch.setattr(model, "predict", AsyncMock(side_effect=replies))
+    with pytest.raises(ValueError):
+        await model.classify("running at dusk")
 
 
 @pytest.mark.parametrize(
@@ -112,6 +151,180 @@ def test_model_phrases_are_verbatim_and_clip_numbers_are_bounded():
         verdict.span([(10, 30)], 25)
     with pytest.raises(ValidationError):
         Check(observation="motion", supported=True, first=True, last=2)
+
+
+@pytest.mark.parametrize(
+    ("mode", "channels", "query", "decision", "terms", "kind"),
+    [
+        ("fast", (), "jump", Intent(kind="motion", visual="jump"), "jump", "motion"),
+        (
+            "fast",
+            ("subtitle",),
+            "Where is the port discussed?",
+            Intent(kind="other", speech="the port"),
+            "the port",
+            "other",
+        ),
+        (
+            "exhaustive",
+            ("subtitle",),
+            "the siren",
+            Intent(kind="other", sound="siren"),
+            "the siren",
+            "other",
+        ),
+        (
+            "fast",
+            ("frame",),
+            "a notice",
+            Intent(kind="other", screen="notice"),
+            "a notice",
+            "other",
+        ),
+        (
+            "fast",
+            (),
+            "background " * 95 + "singing",
+            Intent(kind="other", speech="singing"),
+            "singing",
+            "other",
+        ),
+    ],
+)
+async def test_http_plans_free_text_independently_of_embeddings(
+    monkeypatch, harness, mode, channels, query, decision, terms, kind
+):
+    from indexer.api.routes import search, similar
+    from indexer.search.people import Mentions
+
+    monkeypatch.setattr(search, "enabled", lambda *args: False)
+    monkeypatch.setattr(similar, "reviewed_mentions", AsyncMock(return_value=Mentions(query, ())))
+    model = scripted()
+    model.classify = AsyncMock(return_value=decision)
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    body = search.Search(query=query, mode=mode, filters=search.Filters(channels=channels))
+
+    async def matches(sent, user, db, lookup, subject, report, stream, capture):
+        assert sent.filters == body.filters and sent.mode == mode
+        assert lookup.text == terms and capture.planned
+        if channels:
+            assert not subject and capture.single_channel in (None, "subtitle")
+        return {"items": [], "state": "complete"}
+
+    monkeypatch.setattr(search, "media_matches", matches)
+    monkeypatch.setattr(search, "collect_ranked", search._search)
+    result = await search.collect_once(body, {}, harness, None, request)
+    model.classify.assert_awaited_once_with(query, named=False)
+    agent.renew.assert_awaited_once()
+    assert result["interpretation"] == kind
+    if channels:
+        similar.reviewed_mentions.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "query", ['"never rewrite"', 'show "boat" during "hello"', "faces named River"]
+)
+async def test_explicit_commands_bypass_rewriting(monkeypatch, harness, query):
+    from indexer.api.routes import search
+
+    model = scripted()
+    model.classify = AsyncMock()
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    monkeypatch.setattr(search, "collect_ranked", AsyncMock(return_value={}))
+    body = search.Search(query=query)
+    await search.collect_once(body, {}, harness, None, object())
+    model.classify.assert_not_awaited()
+    assert not search.collect_ranked.await_args.args[-1].planned
+
+
+@pytest.mark.parametrize(
+    ("scope", "query", "decision", "strategy", "terms"),
+    [
+        (
+            "all",
+            "Can you find the runner?",
+            Intent(kind="motion", visual="runner"),
+            "visual",
+            "runner",
+        ),
+        (
+            "transcript",
+            "Can you find the runner?",
+            Intent(kind="motion", visual="runner"),
+            "caption",
+            "Can you find the runner?",
+        ),
+        ("visual", "the siren", Intent(kind="other", sound="siren"), "visual", "the siren"),
+        (
+            "all",
+            "River discussing space",
+            Intent(kind="other", role="voice", speech="space"),
+            "track",
+            "River discussing space",
+        ),
+    ],
+)
+async def test_ask_uses_the_shared_plan_without_broadening_scope(
+    harness, monkeypatch, scope, query, decision, strategy, terms
+):
+    from indexer.api.routes import similar
+    from indexer.search.people import Mentions
+
+    named = query.startswith("River")
+    mentions = Mentions("PERSON_1 discussing space", ("River",)) if named else Mentions(query, ())
+    monkeypatch.setattr(similar, "reviewed_mentions", AsyncMock(return_value=mentions))
+    model = scripted()
+    model.classify = AsyncMock(return_value=decision)
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    body = agent.Question(question=query, scope=scope)
+    monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=([], {"visual"})))
+    monkeypatch.setattr(agent, "revise", AsyncMock(side_effect=RuntimeError))
+    answer = await agent.ask(body, request, {}, harness)
+    assert answer["strategy"] == strategy
+    model.classify.assert_awaited_once_with(mentions.text, named=named)
+    action = agent.retrieve.await_args_list[0].args[3]
+    assert action.query == terms
+    if named:
+        assert action.subject.required == {"voice"} and action.subject.topic == "space"
+        assert similar.reviewed_mentions.await_count == 2
+
+
+async def test_ask_does_not_drop_a_negation_during_planning(harness, monkeypatch):
+    from indexer.api.routes import similar
+    from indexer.search.people import Mentions
+
+    query = "train without passengers"
+    monkeypatch.setattr(similar, "reviewed_mentions", AsyncMock(return_value=Mentions(query, ())))
+    model = scripted()
+    model.classify = AsyncMock(return_value=Intent(kind="appearance", visual="train"))
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=([], {"visual"})))
+    answer = await agent.run_current(agent.Question(question=query), request, {}, harness, model)
+    assert answer["strategy"] == "clarify"
+    agent.retrieve.assert_not_awaited()
+
+
+async def test_related_rechecks_the_label_after_inference(harness, monkeypatch):
+    from indexer.api.routes import similar
+    from indexer.search.people import Mentions
+
+    before = Mentions("PERSON_1 vaulting", ("River",))
+    after = Mentions("River vaulting", ())
+    monkeypatch.setattr(similar, "reviewed_mentions", AsyncMock(side_effect=[before, after]))
+    model = scripted()
+    model.classify = AsyncMock(return_value=Intent(kind="motion", role="face", visual="vaulting"))
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    monkeypatch.setattr(similar, "multimodal", AsyncMock())
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    with pytest.raises(HTTPException) as error:
+        await similar.related(
+            similar.Related(query="River vaulting"), request=request, user={}, db=harness
+        )
+    assert error.value.status_code == 409
+    similar.multimodal.assert_not_awaited()
+    model.close.assert_awaited()
 
 
 @pytest.mark.parametrize("available", [True, False])
@@ -296,6 +509,7 @@ async def test_named_motion_checks_more_original_clips_on_rejection(monkeypatch,
         '{"match":true,"description":"The person is dancing."}',
         '{"supported":true}',
     )
+    model.classify = AsyncMock(return_value=Intent(kind="motion", role="face", visual="dancing"))
     monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
     response = await search.collected(
         search.Search(query="River dancing", mode="accurate", limit=1),
@@ -305,6 +519,7 @@ async def test_named_motion_checks_more_original_clips_on_rejection(monkeypatch,
         SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
     )
     result = response["agent"]
+    model.classify.assert_awaited_once_with("PERSON_1 dancing", named=True)
     assert result["answer"] and result["items"][0]["frame_ms"] == 2400
     assert result["items"][0]["explanation"]["reason"] == "verified_motion"
     assert retrieval.await_count == 1
@@ -1005,6 +1220,8 @@ def test_source_diversity_never_collapses_other_media_or_modes():
 
 @pytest.fixture()
 def harness(monkeypatch):
+    from indexer.api.routes import search, similar
+
     @asynccontextmanager
     async def connection():
         yield db
@@ -1014,6 +1231,9 @@ def harness(monkeypatch):
     monkeypatch.setattr(agent.grounding, "available", lambda: True)
     for name, value in (("snapshot", uuid4()), ("renew", None), ("hydrate", {})):
         monkeypatch.setattr(agent, name, AsyncMock(return_value=value))
+    monkeypatch.setattr(search, "snapshot", agent.snapshot)
+    monkeypatch.setattr(search, "request_engine", lambda _: agent.engine)
+    monkeypatch.setattr(similar, "reviewed_names", AsyncMock(return_value={}))
     return db
 
 
@@ -1164,6 +1384,9 @@ async def test_named_motion_checks_only_the_selected_face_at_three_measured_tick
         '{"match":true,"description":"A person steps out of a taxi."}',
         '{"supported":true}' if supported else '{"supported":false}',
     )
+    model.classify = AsyncMock(
+        return_value=Intent(kind="motion", role="face", visual="stepping out of a taxi")
+    )
     monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
     response = await search.collected(
         search.Search(
@@ -1177,6 +1400,7 @@ async def test_named_motion_checks_only_the_selected_face_at_three_measured_tick
         SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
     )
     result = response["agent"]
+    model.classify.assert_awaited_once_with("PERSON_1 stepping out of a taxi", named=True)
     assert retrieval.await_count == 1
     assert retrieval.await_args.kwargs["subject"].label == "river park"
     assert retrieval.await_args.kwargs["video_ids"] == (video,)
@@ -1217,7 +1441,9 @@ async def test_accurate_keeps_each_independently_verified_pair(
         for n in range(1, 5)
     ]
     entries = [{"id": i, "images": [str(i)] * 3} for i in range(1, 4)]
-    monkeypatch.setattr(similar, "face_names", AsyncMock(return_value={}))
+    monkeypatch.setattr(
+        similar, "face_names", AsyncMock(return_value={"river": {"river"}, "sam": {"sam"}})
+    )
     monkeypatch.setattr(agent, "retrieve", AsyncMock(return_value=(hits, set())))
     monkeypatch.setattr(agent, "marked_inputs", AsyncMock(return_value=entries))
     model = scripted(
@@ -1228,6 +1454,9 @@ async def test_accurate_keeps_each_independently_verified_pair(
         '{"match":true,"description":"Third scene."}',
         '{"supported":true}',
     )
+    model.classify = AsyncMock(
+        return_value=Intent(kind="motion", role="face", visual="kissing each other")
+    )
     monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
     response = await search.collected(
         search.Search(query="River and Sam kissing each other", mode="accurate", limit=limit),
@@ -1237,6 +1466,7 @@ async def test_accurate_keeps_each_independently_verified_pair(
         SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
     )
     result = response["agent"]
+    model.classify.assert_awaited_once_with("PERSON_1 and PERSON_2 kissing each other", named=True)
     assert result["answer"] == {"text": "First scene.", "kind": "visual", "citation": 1}
     assert [h["frame_ms"] for h in result["items"]] == [n * 1000 for n in expected]
     assert [h["reference"] for h in result["items"]] == list(range(1, len(expected) + 1))
@@ -1263,12 +1493,13 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
 
     source = uuid4()
     body = agent.Question(question="River and Sam performing rituals", video_id=source)
-    names = AsyncMock(return_value={})
+    names = AsyncMock(return_value={"river": {"river"}, "sam": {"sam"}} if main_search else {})
     monkeypatch.setattr(similar, "face_names", names)
     calls = []
 
     async def related(request, user, db, *, subject, video_ids, limit, **options):
-        assert subject.pair == ("River", "Sam") and video_ids == (source,)
+        assert subject.pair == (("river", "sam") if main_search else ("River", "Sam"))
+        assert video_ids == (source,)
         assert request.language == ("en" if main_search else None)
         calls.append(subject.visual)
         tick = 1000 * len(calls)
@@ -1313,6 +1544,9 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
         '{"supported":true}' if supported else '{"supported":false}',
     )
     if main_search:
+        model.classify = AsyncMock(
+            return_value=Intent(kind="motion", role="face", visual="performing rituals")
+        )
         monkeypatch.setattr(agent.grounding, "Grounder", lambda *args: model)
         progress = []
         request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
@@ -1342,7 +1576,7 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
     else:
         result = await agent.run_agent(body, None, {}, harness, model)
     assert calls == ["performing rituals", "ceremonial gestures"]
-    assert names.await_count == 1
+    assert names.await_count == (2 if main_search else 1)
     if supported:
         assert len(result["items"]) == 1
         assert result["items"][result["answer"]["citation"] - 1]["frame_ms"] == 2000
@@ -1355,7 +1589,7 @@ async def test_pair_correction_keeps_both_labels_and_checks_original_scene(
     assert all("performing rituals" in call.args[1] for call in model.predict.await_args_list)
     assert all(name not in str(model.predict.await_args_list) for name in ("River", "Sam"))
     assert agent.hydrate.await_args.kwargs == {"recheck": True}
-    assert agent.renew.await_count == 2
+    assert agent.renew.await_count == (3 if main_search else 2)
 
 
 @pytest.mark.parametrize(
