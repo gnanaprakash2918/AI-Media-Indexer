@@ -91,6 +91,16 @@ def test_automatic_assignment_rejects_bad_model_results():
     assert assignments([[0, 2]], ["a", "b", "c"]) == [["a", "c"]]
 
 
+def test_reject_concurrent_faces_even_if_model_proposes_a_merge():
+    from indexer.media.grouping import assignments
+
+    inputs = [{"spans": [(0, 500), (900, 1100)]}, {"spans": [(500, 901)]}]
+    with pytest.raises(ValueError, match="overlap"):
+        assignments([[0, 1]], ["one", "two"], inputs)
+    inputs[1]["spans"] = [(500, 900)]
+    assert assignments([[0, 1]], ["one", "two"], inputs) == [["one", "two"]]
+
+
 def test_automatic_group_provenance_retains_original_track_labels():
     from indexer.media.grouping import corrections
 
@@ -237,7 +247,10 @@ def test_main_voice_turn_bounds_repeated_labels_and_overlap():
     ]
     assert all(x[0].startswith("uncertain-") and x[1:] == [37000, 38000, True] for x in rows[4:6])
     assert rows[6:] == [["A", 38000, 39000, False]]
-    assert turns([(0, 1500, "A")], lambda *_: np.array([np.nan]), 0, 2000) == []
+    # Preserve the interval while rejecting its unusable voice measurement.
+    assert turns([(0, 1500, "A")], lambda *_: np.array([np.nan]), 0, 2000) == [
+        ["uncertain-0", 0, 1500, False]
+    ]
 
 
 def test_wespeaker_centroid_uses_each_clean_turn_and_bounds(monkeypatch):

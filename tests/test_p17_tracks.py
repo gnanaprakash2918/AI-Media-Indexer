@@ -1,6 +1,30 @@
 from indexer.media.tracking import Tracker
 
 
+def test_objects_share_exact_visual_measurements_with_faces(monkeypatch):
+    from tools import local_tracks
+
+    def capture(path, start, end, **options):
+        return options
+
+    monkeypatch.setattr(local_tracks, "faces", capture)
+    for kind in ("face", "object"):
+        args = local_tracks.detect_window(kind, "movie", 0, 1000, [], [80, 880])
+        assert args["indexed"] == [80, 880]
+        assert args.get("objects", False) == (kind == "object")
+
+
+def test_moving_object_keeps_track_only_while_measurements_support_motion():
+    def box(x):
+        return ("car", (x, 0.1, x + 0.2, 0.4))
+
+    tracker = Tracker("car")
+    birth = tracker.update(0, [box(0.10)])
+    assert tracker.update(0.12, [box(0.19)]) == birth
+    assert tracker.update(0.32, [box(0.34)]) == birth
+    assert tracker.update(0.52, [box(0.49)], cut=True) != birth
+
+
 def test_detection_covers_indexed_changes_without_moving_periodic_samples():
     from tools.local_tracks import detection_ticks
 

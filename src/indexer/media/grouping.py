@@ -93,7 +93,7 @@ def samples(kind, rows):
     return keys, values
 
 
-def assignments(groups, keys):
+def assignments(groups, keys, inputs=None):
     seen: set[int] = set()
     if not isinstance(groups, list) or len(groups) > len(keys) // 2:
         raise ValueError("Invalid group result")
@@ -104,6 +104,10 @@ def assignments(groups, keys):
             if type(index) is not int or not 0 <= index < len(keys) or index in seen:
                 raise ValueError("Invalid group member")
             seen.add(index)
+        if inputs is not None:
+            spans = sorted(span for i in group for span in inputs[i]["spans"])
+            if any(end > start for (_, end), (start, _) in pairwise(spans)):
+                raise ValueError("Proposed group has overlapping tracks")
     return [[keys[i] for i in group] for group in groups]
 
 
@@ -214,7 +218,7 @@ async def compare(kind, path, rows, check, *, report=None):
             if type(primary) is not int or not 0 <= primary <= compared // 2:
                 raise ValueError("Invalid initial group count")
             report.update(usable=usable, model=model, compared=compared, primary=primary)
-        groups = assignments(data, keys)
+        groups = assignments(data, keys, inputs)
         if report is not None and any(key not in usable for group in groups for key in group):
             raise ValueError("Unmeasured group member")
     except ValueError as exc:

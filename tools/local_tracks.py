@@ -492,22 +492,28 @@ def faces(path, start, end, objects=False, *, query_face=False, indexed=()):
     return output
 
 
+def detect_window(kind, path, start, end, options, indexed):
+    if kind in ("face", "object"):
+        return faces(
+            path,
+            start,
+            end,
+            objects=kind == "object",
+            query_face=kind == "face" and "--query-decompose" in options,
+            indexed=indexed,
+        )
+    if kind == "voice":
+        return voices(path, start, end, wespeaker=options == ["--wespeaker"])
+    if kind == "sound":
+        return sounds(path, start, end)
+    raise ValueError("Unknown detector")
+
+
 if __name__ == "__main__":
-    kind, path, first, last = sys.argv[1:5]
-    wespeaker = kind == "voice" and sys.argv[5:] == ["--wespeaker"]
+    kind, path, first, last, *options = sys.argv[1:]
+    wespeaker = kind == "voice" and options == ["--wespeaker"]
     start, end = int(first), int(last)
     if start < 0 or not 0 < end - start <= 300000 or not ready("wespeaker" if wespeaker else kind):
         raise ValueError("Invalid model or window")
-    from functools import partial
-
-    detect = {
-        "object": partial(faces, objects=True),
-        "face": partial(
-            faces,
-            query_face="--query-decompose" in sys.argv[5:],
-            indexed=json.load(sys.stdin) if "--indexed-ticks" in sys.argv[5:] else (),
-        ),
-        "voice": partial(voices, wespeaker=wespeaker),
-        "sound": sounds,
-    }[kind]
-    print(json.dumps(detect(path, start, end), allow_nan=False))
+    indexed = json.load(sys.stdin) if "--indexed-ticks" in options else ()
+    print(json.dumps(detect_window(kind, path, start, end, options, indexed), allow_nan=False))

@@ -78,8 +78,8 @@ class Tracker:
         result = [None if key in clashes else key for key in assignments]
         current = {key: item for key, item in zip(result, detections, strict=True) if key}
         motion = {}
-        for key, (label, box) in current.items():
-            if label == "face" and key in self.previous and elapsed > 0:
+        for key, (_, box) in current.items():
+            if key in self.previous and elapsed > 0:
                 _, previous = self.previous[key]
                 vx, vy = (
                     (box[i] + box[i + 2] - previous[i] - previous[i + 2]) / (2 * elapsed)
