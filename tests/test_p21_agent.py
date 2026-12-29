@@ -283,6 +283,55 @@ async def test_raw_uuid_finds_only_scoped_track_kinds(monkeypatch):
     assert calls == [("face", scope)]
 
 
+async def test_ask_replans_after_publication_before_retrieving_any_evidence(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import agent, search, similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.people import Mentions
+
+    @asynccontextmanager
+    async def transaction():
+        yield SimpleNamespace(commit=AsyncMock())
+
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    question = agent.Question(question="River running")
+    model = SimpleNamespace(
+        close=AsyncMock(),
+        classify=AsyncMock(
+            side_effect=[
+                Intent(kind="motion", role="face", visual="running"),
+                Intent(kind="motion"),
+            ]
+        ),
+    )
+    monkeypatch.setattr(agent, "engine", SimpleNamespace(begin=transaction))
+    monkeypatch.setattr(search, "request_engine", lambda _: agent.engine)
+    monkeypatch.setattr(search, "snapshot", AsyncMock(side_effect=[1, 2]))
+    monkeypatch.setattr(agent.grounding, "available", lambda: True)
+    monkeypatch.setattr(agent, "check_actor", AsyncMock())
+    monkeypatch.setattr(agent, "renew", AsyncMock(side_effect=[agent.NewGeneration(409), None]))
+    monkeypatch.setattr(
+        similar,
+        "reviewed_mentions",
+        AsyncMock(
+            side_effect=[
+                Mentions("PERSON_1 running", ("river",)),
+                Mentions(question.question, ()),
+            ]
+        ),
+    )
+    execute = AsyncMock(return_value={"limitations": []})
+    monkeypatch.setattr(agent, "execute_question", execute)
+    await agent.run_current(question, request, {}, SimpleNamespace(commit=AsyncMock()), model)
+    assert [call.kwargs["named"] for call in model.classify.await_args_list] == [True, False]
+    agent.check_actor.assert_awaited_once()
+    execute.assert_awaited_once()
+    assert execute.await_args.args[0].capture.subject is None
+
+
 async def test_agent_restarts_from_a_fresh_generation_once_and_never_crosses_policy(monkeypatch):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace

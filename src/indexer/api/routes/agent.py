@@ -1029,6 +1029,27 @@ def response(action, steps, missing, hits, *, answer=None, kind=None, citation=N
 
 
 async def run_agent(body, request, user, db, model):
+    """Resolve a free-text question against this attempt's authorized snapshot."""
+    if isinstance(body, PlannedQuestion) or body.anchor:
+        return await execute_question(body, request, user, db, model)
+    ids = (body.video_id,) if body.video_id else ()
+    channels = {"all": (), "visual": ("frame",), "transcript": ("subtitle",)}[body.scope]
+    async with planned_query(
+        body.question, ids, request, user, db, channels=channels, model=model
+    ) as (fresh, context):
+        if context is None:
+            action = Plan(tool="clarify", query=body.question)
+            return response(action, [{"tool": "plan", "result": "clarify"}], {"verifier"}, [])
+        question = (
+            PlannedQuestion(**body.model_dump(), capture=context) if context.planned else body
+        )
+        result = await execute_question(question, request, user, fresh, model)
+        if context.planned and not context.decision and "verifier" not in result["limitations"]:
+            result["limitations"].append("verifier")
+        return result
+
+
+async def execute_question(body, request, user, db, model):
     from . import compound
 
     # Leave time in the request budget for rechecking permissions and sources.
@@ -1452,27 +1473,8 @@ async def run_agent(body, request, user, db, model):
 
 
 async def run_current(body, request, user, db, model):
-    async def attempt(connection):
-        if isinstance(body, SearchQuestion) or body.anchor:
-            return await run_agent(body, request, user, connection, model)
-        ids = (body.video_id,) if body.video_id else ()
-        channels = {"all": (), "visual": ("frame",), "transcript": ("subtitle",)}[body.scope]
-        async with planned_query(
-            body.question, ids, request, user, connection, channels=channels, model=model
-        ) as (fresh, context):
-            if context is None:
-                action = Plan(tool="clarify", query=body.question)
-                return response(action, [{"tool": "plan", "result": "clarify"}], {"verifier"}, [])
-            question = (
-                PlannedQuestion(**body.model_dump(), capture=context) if context.planned else body
-            )
-            result = await run_agent(question, request, user, fresh, model)
-            if context.planned and not context.decision and "verifier" not in result["limitations"]:
-                result["limitations"].append("verifier")
-            return result
-
     try:
-        return await attempt(db)
+        return await run_agent(body, request, user, db, model)
     except NewGeneration:
         # The original connection was committed before inference. Discard the
         # stale evidence and model process before acquiring a new snapshot.
@@ -1482,7 +1484,7 @@ async def run_current(body, request, user, db, model):
     emit("agent.step", logging.DEBUG, tool="retrieve", outcome="restart")
     async with engine.begin() as fresh:
         await check_actor(fresh, request, user)
-        return await attempt(fresh)
+        return await run_agent(body, request, user, fresh, model)
 
 
 @library.post("/agent/query", response_model=AgentResult)
