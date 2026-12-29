@@ -494,14 +494,15 @@
             "tests/test_p16_turns.py"
           ],
           "exit": 0,
-          "seconds": 4.328
+          "seconds": 3.266
         }
       ],
       "blocked_by": [
         "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open.",
-        "The full pyannote 3.1 pipeline, real interruptions and short utterances, independent language and diarization timing tests, correction replay and P03 live gates remain unqualified. Existing records missing portions of turns were not rewritten."
+        "The full pyannote 3.1 pipeline, real interruptions and short utterances, independent language and diarization timing tests, correction replay and P03 live gates remain unqualified. Existing records missing portions of turns were not rewritten.",
+        "The reference threshold is provisional. Measure false splits and false joins with independent approved speech and labeled interruptions."
       ],
-      "revision_or_diff_id": "ac84497d450c8977e3f83bbb245dc536af2835da29f5ef88a1234497bd7c0315",
+      "revision_or_diff_id": "9a34b6c55ada0e19ef413d02baccaa42113deba56589203f15c29ba72a5aac1f",
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {

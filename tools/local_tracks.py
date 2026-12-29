@@ -9,7 +9,12 @@ import numpy as np
 from src.indexer.media.video import configure_scan
 from tools.index_progress import report
 from tools.track_models import BASE, SEG, SOUND, WESPEAKER, ready
-from tools.voice_intervals import WESPEAKER_MIN_MS, WESPEAKER_SAMPLE_MS, speech_intervals
+from tools.voice_intervals import (
+    MIN_ANCHOR_SIMILARITY,
+    WESPEAKER_MIN_MS,
+    WESPEAKER_SAMPLE_MS,
+    speech_intervals,
+)
 
 
 def audio_window(path, start, end):
@@ -154,6 +159,7 @@ def wespeaker_turns(spans, encode):
 def cluster(spans, encode, *, minimum=1000):
     """Split merged speech islands using clean turns. Discard vectors before returning."""
     centres: list[np.ndarray] = []
+    anchors: list[np.ndarray] = []
     sums: list[np.ndarray] = []
     speakers: list[str] = []
     output = []
@@ -171,7 +177,9 @@ def cluster(spans, encode, *, minimum=1000):
             )
             if scores and scores[0][0] >= 0.55:
                 score, i = scores[0]
-                if len(scores) > 1 and score - scores[1][0] < 0.08:
+                if (len(scores) > 1 and score - scores[1][0] < 0.08) or (
+                    anchors[i] @ vector < MIN_ANCHOR_SIMILARITY
+                ):
                     key = f"uncertain-{len(output)}"
                 else:
                     key = str(i)
@@ -181,6 +189,7 @@ def cluster(spans, encode, *, minimum=1000):
             else:
                 key = str(len(centres))
                 centres.append(vector)
+                anchors.append(vector)
                 sums.append(vector)
                 speakers.append(local)
         output.append([key, a, b, overlap])
