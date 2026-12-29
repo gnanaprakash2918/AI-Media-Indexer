@@ -581,13 +581,14 @@
             "tests/test_p19_attribution.py"
           ],
           "exit": 0,
-          "seconds": 1.734
+          "seconds": 1.828
         }
       ],
       "blocked_by": [
-        "Synchronized crop and voice model, consent and calibration"
+        "Synchronized crop and voice model, consent and calibration",
+        "This is an internal decision contract only. An approved audiovisual provider, synchronized measurements, calibrated labeled negatives, playback integration and consent remain absent."
       ],
-      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "revision_or_diff_id": "a72f5a11f6a122d8cc564c4ae8b3e779742be9158f143509196c9cf7784c78f6",
       "receipt": "docs/receipts/P19.md"
     },
     "P20": {
