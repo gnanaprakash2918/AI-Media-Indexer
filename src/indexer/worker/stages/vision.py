@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from collections import deque
 from itertools import batched
 
 import numpy as np
@@ -12,6 +13,10 @@ from indexer.db.scope import scope, within
 from indexer.media.decode import frames
 from indexer.providers.local import image_space, rank
 from indexer.telemetry import tracked
+
+NORMAL_SAMPLES = 5
+BURST_SAMPLES = 12
+EXTRA_PER_TEN_SECONDS = 14
 
 
 def local_change(delta, *, accumulated=False):
@@ -47,6 +52,7 @@ def samples(path, duration):
     second = -1
     chosen: list[tuple[int, bytes, bool]] = []
     grids: list[np.ndarray] = []
+    extras: deque[int] = deque()
     for elapsed, frame in frames(path, 0, duration, allowed=(0, duration), scan=True):
         ms = int(elapsed)
         grid = (
@@ -62,25 +68,33 @@ def samples(path, duration):
             chosen = []
             grids = []
             second = ms // 1000
-        elif cut:
-            # Preserve the periodic frame and prioritize cuts over nearby motion.
-            if len(chosen) == 5:
-                replace = next((i for i in range(4, 0, -1) if not chosen[i][2]), None)
+        elif ms == chosen[-1][0]:
+            continue
+        elif len(chosen) >= NORMAL_SAMPLES:
+            # Reserve extra work for an abrupt, previously unseen change. Repeated
+            # edits can give up a redundant tick before spending the burst budget.
+            if not cut and (jump is None or jump.mean() > 8 or not local_change(jump)):
+                continue
+            if not novel_grid(grid, grids):
+                continue
+            indices = range(len(chosen) - 1, 0, -1)
+            replace = next((i for i in indices if not novel_grid(grids[i], grids[:i])), None)
+            while extras and extras[0] <= ms - 10_000:
+                extras.popleft()
+            if (
+                replace is None
+                and len(chosen) < BURST_SAMPLES
+                and len(extras) < EXTRA_PER_TEN_SECONDS
+            ):
+                extras.append(ms)
+            else:
+                if replace is None and cut:
+                    replace = next((i for i in indices if not chosen[i][2]), None)
                 if replace is None:
-                    # A repeating edit can spend every slot before a new shot.
-                    # Preserve the first observation of each distinct image.
-                    if not novel_grid(grid, grids):
-                        continue
-                    replace = next(
-                        (i for i in range(4, 0, -1) if not novel_grid(grids[i], grids[:i])), None
-                    )
-                    if replace is None:
-                        continue
+                    continue
                 chosen.pop(replace)
                 grids.pop(replace)
-        else:
-            if len(chosen) == 5:
-                continue
+        elif not cut:
             # An abrupt local change can appear and vanish entirely inside
             # the motion interval. Admit its onset even near a periodic tick,
             # but keep the normal cadence for camera motion and returns.
@@ -100,7 +114,7 @@ def samples(path, duration):
         image = image_scaler.reformat(frame, width=w, height=h, format="rgb24").to_ndarray()
         if turns:
             image = np.rot90(image, turns)
-        # Retain at most five downscaled images, independent of input FPS.
+        # Buffer only the current second, independent of input FPS.
         chosen.append((ms, image.tobytes(), bool(cut)))
         grids.append(grid)
     yield from chosen
