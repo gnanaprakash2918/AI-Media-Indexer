@@ -29,7 +29,8 @@ def recognizer():
     )
 
 
-def read(path, start, end):
+def read(path, start, end, *, indexed=()):
+    anchors = set(indexed)
     engine = recognizer()
     from tools.index_progress import report
 
@@ -46,11 +47,12 @@ def read(path, start, end):
         previous = None
         last = None
         due = start
+        sampled = None
         previous_result = []
         for frame in source.decode(stream):
             if frame.pts is None:
                 raise ValueError("Missing timestamp")
-            ms = round(frame.pts * tb * 1000)
+            ms = frame.pts * tb.numerator * 1000 // tb.denominator
             if ms < start:
                 continue
             if ms >= end:
@@ -62,9 +64,13 @@ def read(path, start, end):
             )
             cut = previous is not None and np.abs(grid - previous).mean() > 28
             previous = grid
-            if ms < due and (not cut or ms < due - 250):
+            if ms == sampled:
                 continue
-            due = ms + 500
+            if ms >= due or (cut and ms >= due - 250):
+                due = ms + 500
+            elif ms not in anchors:
+                continue
+            sampled = ms
             if frame.rotation % 90:
                 raise ValueError("Unsupported rotation")
             factor = min(1, 1440 / max(frame.width, frame.height))
@@ -103,7 +109,8 @@ def read(path, start, end):
 
 
 if __name__ == "__main__":
-    _, kind, path, a, b = sys.argv
+    _, kind, path, a, b, *options = sys.argv
     if kind != "ocr" or not 0 <= int(a) < int(b) <= int(a) + 300000:
         raise ValueError("Invalid OCR window")
-    print(json.dumps(read(path, int(a), int(b)), allow_nan=False))
+    indexed = json.load(sys.stdin) if options == ["--indexed-ticks"] else ()
+    print(json.dumps(read(path, int(a), int(b), indexed=indexed), allow_nan=False))

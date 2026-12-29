@@ -341,7 +341,7 @@ async def analyze(job):
         if backend.stat(row.object_ref) != (row.size, row.version):
             raise ValueError("Rendition changed")
         anchors = []
-        if job.stage == "face":
+        if job.stage in ("face", "ocr"):
             async with engine.begin() as db:
                 anchors = await visual_anchors(db, job, job.revision_id, start, end)
         proc = await asyncio.create_subprocess_exec(

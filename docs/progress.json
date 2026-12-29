@@ -424,13 +424,14 @@
             "tests/test_p13_perception.py"
           ],
           "exit": 0,
-          "seconds": 3.344
+          "seconds": 4.093
         }
       ],
       "blocked_by": [
-        "Script accuracy and recall on real signs are unmeasured. Long job checkpoints, grounded caption generation and production permission qualification remain open."
+        "Script accuracy and recall on real signs are unmeasured. Long job checkpoints, grounded caption generation and production permission qualification remain open.",
+        "Measure OCR recall and additional compute on real changing signs. Older OCR indexes keep their original timings until explicitly rerun."
       ],
-      "revision_or_diff_id": "414389c3d6cd9a8ba1073e67f9b32aa03c1ef1cf31ccd1dd5b7c62668c41c5b3",
+      "revision_or_diff_id": "ac303aaa32f2a658513f52655856603ea305e0421daa81ed12fa9bc2defd13cb",
       "receipt": "docs/receipts/P13.md"
     },
     "P14": {
