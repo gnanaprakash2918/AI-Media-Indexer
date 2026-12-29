@@ -39,6 +39,8 @@ After **Start upload** or **Download video**, review the recording and the **Mul
 
 The primary job prepares playback and publishes available frame and text indexes. After the primary job commits, open its **Multimodal indexing** section for the selected job count, status and links. Results become searchable as each job commits. Check **Settings → Index coverage** for published counts per recording. A completed detector can legitimately find no matches.
 
+Existing recordings keep their current indexes after an update. Use **Reindex** in the library to rebuild the visual index with the improved sampling. Wait for it to finish before rerunning object or screen text analysis so those jobs can use the new samples.
+
 For earlier recordings, **Tracking & masks** offers **Index objects**, **Index sounds**, **Index screen text** and **Detect scenes**. Run them on the applicable stream. Choose a target there for a SAM mask. **Faces & voices** offers face tracking and speaker separation. Rerunning a track analysis replaces its previous tracks. Review manually edited tracks before choosing to rebuild.
 
 ### Watch a recording finish
@@ -63,13 +65,17 @@ In **All media** and **Scene + speech**, choose Fast or Accurate in **Mode**. Sw
 
 Opening **Search** from the sidebar restores your recent results for the same view without running the query again. If results have expired, the draft stays ready to submit. Press Enter or choose **Find moments** to fetch fresh results. **Run saved search** and **Find clips** explicitly start searches.
 
-- **Fast** is the default. It ranks the indexed evidence and can compare close frames locally.
+- **Fast** is the default. It ranks the indexed evidence and can compare close frames locally. For visual descriptions with frame matches, choose **Check scenes in Accurate** to check for lookalikes with the same query and filters.
 - **Accurate** checks scene descriptions and questions with the local AI. It can try one revised search if the first evidence is weak. The original question, reviewed names and selected recording stay fixed. The animated display follows the server as it retrieves, checks and revisits evidence. Open **Search activity** for the event times. A supported answer links to its source. If verification is unavailable, review any suggested clips manually. Exact phrases, counts and label filters retain their direct lookups.
 - **All matching transcript cues** switches to **Transcript** and checks every matching cue before showing the first page of 20. Select **Fast** to return to **All media**. If you started on **Transcript**, both transcript presets stay there.
 
 Choose **Load more matches** for the next page or **Load all matches** to keep fetching the submitted search in batches of up to 512 matches per list. Each request rechecks permissions and the order of earlier matches. Broad searches can take longer and use more memory. **Stop loading** keeps the pages already loaded. The original answer keeps its citations. If the library or earlier results change, run the search again. In Accurate, **Other candidate clips** lists additional uncited evidence when available. **Review all candidates in Fast** opens the wider ranking for the same search.
 
+If some analyses were unfinished at search time, **Inspect jobs** shows their progress and any failures. Once the jobs finish, choose **Refresh matches** to repeat the search. Editing the query or filters hides the refresh button until you submit again.
+
 **Match** shows relevance out of 100. Open **Why this matched** for the evidence and contributing scores. A score of 80 describes match strength. It does not mean an 80% chance the answer is correct. The evidence label tells you whether the result was verified.
+
+Accurate can check another batch of previously unseen clips from the original ranking if its retry finds no support. The time and clip limits still apply. When previewing clips, **Voice track** identifies a voice label active at that time. A face box shown at the same time cannot establish who spoke.
 
 In **Video frames**, choose **Load more frames** for the next page and **Show individual frames** to separate nearby samples. In **Video clips**, choose **Check more clips** to review another batch even if the previous batch returned no positive match.
 

@@ -70,6 +70,9 @@ export function LayerControls({ audio = false }: { audio?: boolean }) {
         <AudioLines size={15} aria-hidden /> Speaker labels
         <span className="switch-track" aria-hidden />
       </button>
+      {prefs.speakers && prefs.boxes && !audio && (
+        <small>Voice labels do not identify which face is speaking.</small>
+      )}
     </div>
   );
 }
@@ -142,10 +145,11 @@ export function TrackLayer({
   )
     return null;
   const { active, faces } = activeTracks(window.page, at);
+  const voices = active.filter((item) => item.kind === "voice");
   const speakers = [
     ...new Set(
-      active
-        .filter((item) => item.kind === "voice" && item.state !== "uncertain")
+      voices
+        .filter((item) => item.state !== "uncertain")
         .map((item) => item.label),
     ),
   ];
@@ -164,10 +168,19 @@ export function TrackLayer({
               />
             ),
         )}
-      {prefs.speakers && speakers.length > 0 && (
+      {prefs.speakers && voices.length > 0 && (
         <span className="preview-speaker" dir="auto">
-          {speakers.length === 1 ? "Speaking" : "Overlapping voices"} ·{" "}
-          <bdi>{speakers.join(" + ")}</bdi>
+          {voices.length > 1
+            ? "Overlapping voices"
+            : speakers.length
+              ? "Voice track"
+              : "Unassigned voice"}
+          {speakers.length > 0 && (
+            <>
+              {" "}
+              · <bdi>{speakers.join(" + ")}</bdi>
+            </>
+          )}
         </span>
       )}
     </>

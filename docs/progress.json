@@ -839,7 +839,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.688
+          "seconds": 6.14
         },
         {
           "command": [
@@ -852,7 +852,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 117.469
+          "seconds": 102.828
         }
       ],
       "blocked_by": [
@@ -866,9 +866,10 @@
         "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility.",
         "Model-selected playback and separate label evidence still need independent usability and boundary review on representative recordings and physical devices.",
         "Browser ordering and explanation checks use controlled responses. Real multilingual operator review, concurrent hardware latency, physical device accessibility and live permission qualification remain open.",
-        "Contextual ranking was exercised with controlled responses. Operator evaluation against approved multilingual footage, accessibility on physical devices and end-to-end live timing remain open."
+        "Contextual ranking was exercised with controlled responses. Operator evaluation against approved multilingual footage, accessibility on physical devices and end-to-end live timing remain open.",
+        "Browser replay uses generated fixtures. Real simultaneous jobs, slow-provider results, operator review and accessibility on physical devices remain open. Overlap cannot prove a visible speaker."
       ],
-      "revision_or_diff_id": "b3c6abd1f6c105e794a1b877d025a5fce4015e0d00f95005acfc4009122c0dba",
+      "revision_or_diff_id": "bee390fff7a6b2b0b172ba459ef9d4d5bcf07f2a3dd591e06eac8b168f928ba7",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

@@ -2,6 +2,31 @@
   max-width: 1180px;
   margin: 0 auto 24px;
 }
+.search-coverage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  margin-block: 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.search-coverage > :first-child {
+  flex: 1 1 22rem;
+}
+.search-coverage .row {
+  flex-wrap: wrap;
+}
+.search-coverage button {
+  min-height: 36px;
+}
 .weaker-results {
   margin-top: 24px;
   border-top: 1px solid var(--outline);

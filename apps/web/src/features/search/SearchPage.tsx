@@ -107,7 +107,7 @@ export interface SearchState extends Scope {
 interface Saved extends Scope {
   id: string;
 }
-function sameDefinition(saved: Saved, draft: Scope) {
+function sameDefinition(saved: Scope, draft: Scope) {
   return (
     saved.query === draft.query &&
     saved.mode === draft.mode &&
@@ -116,6 +116,19 @@ function sameDefinition(saved: Saved, draft: Scope) {
     !!saved.transcript_only === draft.transcript_only &&
     (saved.rerank ?? true) === draft.rerank
   );
+}
+
+const analysisNames: Record<string, string> = {
+  face: "face tracking",
+  voice: "voice separation",
+  scene: "scene detection",
+  object: "object detection",
+  ocr: "screen text",
+  sound: "sound detection",
+};
+
+function coverageNames(kinds?: string[] | null) {
+  return kinds?.map((kind) => analysisNames[kind] ?? kind).join(", ");
 }
 
 const heartShape =
@@ -369,6 +382,10 @@ export function SearchPage({
   const [pending, setPending] = useState(false);
   const [ungroup, setUngroup] = useState(false);
   const frameResults = response?.retrieval?.visual;
+  const indexing = coverageNames(response?.coverage?.indexing);
+  const interrupted = coverageNames(response?.coverage?.needs_attention);
+  const currentResults =
+    lookup && !pending && sameDefinition(lookup, currentScope);
   const individualFrames = frameResults?.individual_frames ?? ungroup;
   const compact = !!response || pending || tab === "Voices";
   const searching = pending && !provisional;
@@ -1321,6 +1338,50 @@ export function SearchPage({
             <p role="status">{notice}</p>
           )}
           {savedSearches()}
+          {review && !provisional && (indexing || interrupted) && (
+            <section className="search-coverage" aria-label="Incomplete index">
+              <div role="status">
+                <strong>
+                  Some analyses were unfinished when you searched.
+                </strong>
+                {indexing && <div>Still indexing {indexing}.</div>}
+                {interrupted && <div>Check jobs for {interrupted}.</div>}
+              </div>
+              <div className="row">
+                <Link className="accent" to={root + "/jobs"}>
+                  Inspect jobs
+                </Link>
+                {currentResults && (
+                  <button type="button" onClick={() => void submit()}>
+                    Refresh matches
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+          {currentResults &&
+            lookup &&
+            lookup.mode === "fast" &&
+            !onlyText &&
+            !!frameResults?.items.length &&
+            (response?.interpretation === "appearance" ||
+              response?.interpretation === "motion") && (
+              <div className="search-coverage">
+                <span>
+                  Visual similarity can include lookalikes. Check the leading
+                  clips against your description.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("accurate");
+                    void submit({ ...lookup, mode: "accurate" });
+                  }}
+                >
+                  Check scenes in Accurate
+                </button>
+              </div>
+            )}
           {response && <LayerControls />}
           {response?.interpretation === "unavailable" && (
             <p role="status">
