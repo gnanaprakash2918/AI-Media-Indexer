@@ -4,6 +4,42 @@ from indexer.providers.caption import validate_caption
 from indexer.providers.ocr import changed, source_point
 
 
+def test_ocr_revisits_indexed_ticks_without_delaying_periodic_checks(tmp_path, monkeypatch):
+    import subprocess
+
+    from indexer.providers.ocr import screen_spans
+    from tools import local_ocr
+
+    path = tmp_path / "digits.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=160x90:r=30:d=1,drawbox=x=20:y=20:w=20:h=20:color=white:t=fill:enable='eq(n,2)'",
+            "-c:v",
+            "libx264",
+            path,
+        ],
+        check=True,
+    )
+
+    def read(pixels):
+        if pixels.max() < 128:
+            return [], None
+        return [([[20, 20], [40, 20], [40, 40], [20, 40]], "60", 0.9)], None
+
+    monkeypatch.setattr(local_ocr, "recognizer", lambda: read)
+    samples = local_ocr.read(path, 0, 1000, indexed=[66])
+    assert [pts * n * 1000 // d for pts, _, n, d, *_ in samples] == [0, 66, 500]
+    rows = screen_spans(samples, 0, 1000)
+    assert [(r["start_ms"], r["label"]) for r in rows] == [(66, "60")]
+
+
 def test_rotation():
     assert source_point((0.7, 0.2), 90) == pytest.approx((0.2, 0.3))
     assert changed(b"GO", b"60")

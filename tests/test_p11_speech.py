@@ -3,6 +3,77 @@ import numpy as np
 from indexer.providers.asr import activity, stitch, word_times
 
 
+def test_retry_weak_speech_with_context_preserves_clock_and_language_override():
+    from types import SimpleNamespace
+
+    from tools.speech_windows import RATE, Window, transcribe
+
+    calls = []
+
+    def segment(a, b, text, score):
+        return SimpleNamespace(
+            start=a,
+            end=b,
+            text=text,
+            words=[],
+            avg_logprob=score,
+            compression_ratio=1.0,
+            no_speech_prob=0.01,
+        )
+
+    class Model:
+        def transcribe(self, audio, **options):
+            calls.append((len(audio), options["language"]))
+            if len(calls) == 1:
+                segments = [
+                    segment(1, 2, "previous", -0.2),
+                    segment(3, 4, "miss", -1.3),
+                    segment(5, 6, "next", -0.1),
+                ]
+            else:
+                segments = [segment(0, 0.4, "context", -0.1), segment(1, 2, "train", -0.2)]
+            return segments, SimpleNamespace(language="en")
+
+    block = Window(60 * RATE, 60 * RATE, 68 * RATE, np.ones(8 * RATE))
+    data = transcribe(Model(), [block], "en", lambda *_: "ta", lambda *_: None)
+    assert calls == [(8 * RATE, "en"), (3 * RATE, "en")]
+    assert data["cues"] == [
+        (61000, 62000, "previous"),
+        (63000, 64000, "train"),
+        (65000, 66000, "next"),
+    ]
+    assert data["cue_languages"] == ["en"] * 3
+
+
+def test_no_speech_and_unconvincing_retries_do_not_create_cues():
+    from types import SimpleNamespace
+
+    from tools.speech_windows import RATE, Window, transcribe
+
+    calls = []
+
+    class Model:
+        def transcribe(self, audio, **options):
+            calls.append(len(audio))
+            segment = SimpleNamespace(
+                start=1,
+                end=2,
+                text="noise",
+                words=[],
+                avg_logprob=-1.4,
+                compression_ratio=1.0,
+                no_speech_prob=0.05,
+            )
+            return [segment], SimpleNamespace(language="en")
+
+    windows = [
+        Window(0, 0, 3 * RATE, np.zeros(3 * RATE)),
+        Window(3 * RATE, 3 * RATE, 6 * RATE, np.ones(3 * RATE)),
+    ]
+    assert transcribe(Model(), windows, "und", lambda *_: "en", lambda *_: None)["cues"] == []
+    assert len(calls) == 2
+
+
 def test_speech():
     assert list(activity(np.zeros(32000, dtype=np.int16))) == []
     assert list(activity(np.full(32000, 25, dtype=np.int16)))

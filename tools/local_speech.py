@@ -34,45 +34,19 @@ def main():
     model = WhisperModel(
         str(check("speech")), device="cuda", compute_type="float16", local_files_only=True
     )
-    if len(sys.argv) > 3 and int(sys.argv[3]) > 600000:
-        from tools.index_progress import report
-        from tools.speech_windows import long_recording
-
-        try:
-            data = long_recording(model, sys.argv[1], sys.argv[2], detect, report)
-            print(json.dumps(data, allow_nan=False))
-        finally:
-            for handle in handles:
-                handle.close()
-        return
-    audio = decode_audio(sys.argv[1])
-    language = detect(model, audio) if sys.argv[2] == "und" else sys.argv[2]
-    # Keep original times. VAD concatenation can span long gaps or drop vocals.
-    segments, info = model.transcribe(
-        audio,
-        language=language,
-        vad_filter=False,
-        word_timestamps=True,
-        beam_size=5,
-        temperature=0,
-        hallucination_silence_threshold=2.0,
-        condition_on_previous_text=False,
-    )
     from tools.index_progress import report
+    from tools.speech_windows import Window, long_recording, transcribe
 
-    cues = []
-    for s in segments:
-        if (
-            s.text.strip()
-            and s.end > s.start
-            and s.avg_logprob > -1.2
-            and s.compression_ratio < 2.6
-        ):
-            cues.append((round(s.start * 1000), round(s.end * 1000), s.text.strip()))
-        report(round(s.end * 1000), len(cues))
-    print(json.dumps({"language": info.language, "cues": cues}, allow_nan=False))
-    for handle in handles:
-        handle.close()
+    try:
+        if len(sys.argv) > 3 and int(sys.argv[3]) > 600000:
+            data = long_recording(model, sys.argv[1], sys.argv[2], detect, report)
+        else:
+            audio = decode_audio(sys.argv[1])
+            data = transcribe(model, [Window(0, 0, len(audio), audio)], sys.argv[2], detect, report)
+        print(json.dumps(data, allow_nan=False))
+    finally:
+        for handle in handles:
+            handle.close()
 
 
 if __name__ == "__main__":

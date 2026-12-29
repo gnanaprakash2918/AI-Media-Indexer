@@ -3,6 +3,9 @@
 # This bound is for acoustic input only. It never limits the published turn.
 WESPEAKER_SAMPLE_MS = 30000
 WESPEAKER_MIN_MS = 800
+# A running average can slowly bridge incompatible speakers. A disagreement
+# with the first clean turn vetoes a match, but cannot establish a new one.
+MIN_ANCHOR_SIMILARITY = 0.35
 
 
 def speech_intervals(spans):

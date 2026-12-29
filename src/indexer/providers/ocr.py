@@ -45,8 +45,9 @@ def screen_spans(samples, start, end):
         ):
             raise ValueError("Invalid screen text timestamp")
         clock = (num, den)
-        a = round(pts * num * 1000 / den)
-        b = min(end, max(a + 1, round((pts + ticks) * num * 1000 / den)))
+        # Use the same timestamp bucket as the visual encoder for exact joins.
+        a = pts * num * 1000 // den
+        b = min(end, max(a + 1, (pts + ticks) * num * 1000 // den))
         if not start <= a < b <= end or a <= last:
             raise ValueError("Invalid screen text interval")
         if a - last > 600:

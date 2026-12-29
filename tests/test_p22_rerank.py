@@ -380,6 +380,7 @@ def test_multimodal_document_protects_labels_and_keeps_channel_boundaries():
 
 
 @pytest.mark.parametrize("scenario", ["stable", "again", "denied", "cancelled", "ordinary"])
+@pytest.mark.usefixtures("without_local_planner")
 async def test_fresh_search_restarts_once_on_publication_only(monkeypatch, scenario):
     from indexer.api.routes import agent
 
@@ -416,6 +417,7 @@ async def test_fresh_search_restarts_once_on_publication_only(monkeypatch, scena
 
 
 @pytest.mark.parametrize("scenario", ["success", "timeout", "stale", "denied"])
+@pytest.mark.usefixtures("without_local_planner")
 async def test_fast_stream_publishes_baseline_then_rechecks_before_final_order(
     monkeypatch, scenario
 ):

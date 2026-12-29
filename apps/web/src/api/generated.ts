@@ -2896,8 +2896,12 @@ export interface components {
         SearchCoverage: {
             /** Complete For Indexed Scope */
             complete_for_indexed_scope: boolean;
+            /** Indexing */
+            indexing?: string[] | null;
             /** Matching Cues */
             matching_cues?: number | null;
+            /** Needs Attention */
+            needs_attention?: string[] | null;
         };
         SearchEvent: components["schemas"]["ProgressEvent"] | components["schemas"]["CaptionsEvent"] | components["schemas"]["RankingEvent"] | components["schemas"]["ResultEvent"] | components["schemas"]["ErrorEvent"];
         /** SearchFailure */

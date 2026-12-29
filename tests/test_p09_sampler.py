@@ -109,3 +109,61 @@ def test_novel_flash_after_motion_or_repeated_cuts(tmp_path, filters, target):
     if target == 160:
         assert 80 in ticks
     assert target in ticks
+
+
+def test_distinct_short_appearances_get_burst_slots_without_indexing_every_frame(tmp_path):
+    path = tmp_path / "rapid.mp4"
+    flashes = list(range(2, 24, 3))
+    boxes = ",".join(
+        f"drawbox=x={12 + 36 * i}:y=60:w=24:h=24:t=fill:color=white:enable='eq(n,{n})'"
+        for i, n in enumerate(flashes)
+    )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=320x180:r=25:d=1," + boxes,
+            "-threads",
+            "1",
+            "-c:v",
+            "libx264",
+            path,
+        ],
+        check=True,
+    )
+    ticks = [ms for ms, _, _ in samples(path, 1000)]
+    assert ticks == sorted(set(ticks))
+    assert {n * 40 for n in flashes} <= set(ticks)
+    assert len(ticks) <= 12
+
+
+def test_high_rate_cuts_do_not_spend_more_than_the_rolling_budget(tmp_path):
+    path = tmp_path / "cuts.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "nullsrc=s=64x36:r=240:d=3,geq=lum='mod(N*73,220)+16':cb=128:cr=128",
+            "-threads",
+            "1",
+            "-c:v",
+            "libx264",
+            path,
+        ],
+        check=True,
+    )
+    ticks = [ms for ms, _, _ in samples(path, 3000)]
+    assert ticks == sorted(set(ticks))
+    assert {0, 1000, 2000} <= set(ticks)
+    assert 15 < len(ticks) <= 3 * 5 + 14
+    assert max(sum(t // 1000 == s for t in ticks) for s in range(3)) <= 12

@@ -9,7 +9,12 @@ import numpy as np
 from src.indexer.media.video import configure_scan
 from tools.index_progress import report
 from tools.track_models import BASE, SEG, SOUND, WESPEAKER, ready
-from tools.voice_intervals import WESPEAKER_MIN_MS, WESPEAKER_SAMPLE_MS, speech_intervals
+from tools.voice_intervals import (
+    MIN_ANCHOR_SIMILARITY,
+    WESPEAKER_MIN_MS,
+    WESPEAKER_SAMPLE_MS,
+    speech_intervals,
+)
 
 
 def audio_window(path, start, end):
@@ -154,6 +159,7 @@ def wespeaker_turns(spans, encode):
 def cluster(spans, encode, *, minimum=1000):
     """Split merged speech islands using clean turns. Discard vectors before returning."""
     centres: list[np.ndarray] = []
+    anchors: list[np.ndarray] = []
     sums: list[np.ndarray] = []
     speakers: list[str] = []
     output = []
@@ -171,7 +177,9 @@ def cluster(spans, encode, *, minimum=1000):
             )
             if scores and scores[0][0] >= 0.55:
                 score, i = scores[0]
-                if len(scores) > 1 and score - scores[1][0] < 0.08:
+                if (len(scores) > 1 and score - scores[1][0] < 0.08) or (
+                    anchors[i] @ vector < MIN_ANCHOR_SIMILARITY
+                ):
                     key = f"uncertain-{len(output)}"
                 else:
                     key = str(i)
@@ -181,6 +189,7 @@ def cluster(spans, encode, *, minimum=1000):
             else:
                 key = str(len(centres))
                 centres.append(vector)
+                anchors.append(vector)
                 sums.append(vector)
                 speakers.append(local)
         output.append([key, a, b, overlap])
@@ -483,22 +492,28 @@ def faces(path, start, end, objects=False, *, query_face=False, indexed=()):
     return output
 
 
+def detect_window(kind, path, start, end, options, indexed):
+    if kind in ("face", "object"):
+        return faces(
+            path,
+            start,
+            end,
+            objects=kind == "object",
+            query_face=kind == "face" and "--query-decompose" in options,
+            indexed=indexed,
+        )
+    if kind == "voice":
+        return voices(path, start, end, wespeaker=options == ["--wespeaker"])
+    if kind == "sound":
+        return sounds(path, start, end)
+    raise ValueError("Unknown detector")
+
+
 if __name__ == "__main__":
-    kind, path, first, last = sys.argv[1:5]
-    wespeaker = kind == "voice" and sys.argv[5:] == ["--wespeaker"]
+    kind, path, first, last, *options = sys.argv[1:]
+    wespeaker = kind == "voice" and options == ["--wespeaker"]
     start, end = int(first), int(last)
     if start < 0 or not 0 < end - start <= 300000 or not ready("wespeaker" if wespeaker else kind):
         raise ValueError("Invalid model or window")
-    from functools import partial
-
-    detect = {
-        "object": partial(faces, objects=True),
-        "face": partial(
-            faces,
-            query_face="--query-decompose" in sys.argv[5:],
-            indexed=json.load(sys.stdin) if "--indexed-ticks" in sys.argv[5:] else (),
-        ),
-        "voice": partial(voices, wespeaker=wespeaker),
-        "sound": sounds,
-    }[kind]
-    print(json.dumps(detect(path, start, end), allow_nan=False))
+    indexed = json.load(sys.stdin) if "--indexed-ticks" in options else ()
+    print(json.dumps(detect_window(kind, path, start, end, options, indexed), allow_nan=False))

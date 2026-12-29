@@ -323,15 +323,16 @@
             "tests/test_p09_sampler.py"
           ],
           "exit": 0,
-          "seconds": 4.047
+          "seconds": 4.953
         }
       ],
       "blocked_by": [
         "Flash, VFR, audio triggers, retained observations, sampling miss evaluation",
         "This measures sampling, not model recognition. The local dense sampler still has a finite budget. Real footage, variable cadence, contrast thresholds and the base profile remain unqualified.",
-        "Sampling remains bounded. More than five distinct appearances in one second, sub-grid details and real recordings still require separate coverage assessment."
+        "Sampling remains bounded. More than five distinct appearances in one second, sub-grid details and real recordings still require separate coverage assessment.",
+        "The old five-frame local ceiling is superseded. Twelve samples per second and fourteen extra per rolling ten seconds remain finite. Measure real recall, variable cadence and provider costs."
       ],
-      "revision_or_diff_id": "f7791a993c59410437199b4692e8e7e69facd9707a01bf42dcaa16a018505eb3",
+      "revision_or_diff_id": "76369fbf7c2d02b15a0de94e6f75802b472b452084783d02fa9542a0f9ba70c4",
       "receipt": "docs/receipts/P09.md"
     },
     "P10": {
@@ -374,13 +375,14 @@
             "tests/test_p11_speech.py"
           ],
           "exit": 0,
-          "seconds": 6.875
+          "seconds": 4.375
         }
       ],
       "blocked_by": [
-        "Real multilingual recordings, word alignment, within-block language switches, overlap accuracy, code-switching and long-run recovery remain unqualified."
+        "Real multilingual recordings, word alignment, within-block language switches, overlap accuracy, code-switching and long-run recovery remain unqualified.",
+        "Retry thresholds and the twelve-attempt budget per window need labeled multilingual, quiet and overlapping speech evaluation. Existing transcripts were preserved."
       ],
-      "revision_or_diff_id": "692a1388a2d5f02d0efdf364e73e2055d602fe984776336c88d5b8958ce9b14a",
+      "revision_or_diff_id": "89a73d76a1a6d25d149355de7466e7d0f73447ffbc3e531dee6c4b0dcccf0494",
       "receipt": "docs/receipts/P11.md"
     },
     "P12": {
@@ -422,13 +424,14 @@
             "tests/test_p13_perception.py"
           ],
           "exit": 0,
-          "seconds": 3.344
+          "seconds": 4.093
         }
       ],
       "blocked_by": [
-        "Script accuracy and recall on real signs are unmeasured. Long job checkpoints, grounded caption generation and production permission qualification remain open."
+        "Script accuracy and recall on real signs are unmeasured. Long job checkpoints, grounded caption generation and production permission qualification remain open.",
+        "Measure OCR recall and additional compute on real changing signs. Older OCR indexes keep their original timings until explicitly rerun."
       ],
-      "revision_or_diff_id": "414389c3d6cd9a8ba1073e67f9b32aa03c1ef1cf31ccd1dd5b7c62668c41c5b3",
+      "revision_or_diff_id": "ac303aaa32f2a658513f52655856603ea305e0421daa81ed12fa9bc2defd13cb",
       "receipt": "docs/receipts/P13.md"
     },
     "P14": {
@@ -491,14 +494,15 @@
             "tests/test_p16_turns.py"
           ],
           "exit": 0,
-          "seconds": 4.328
+          "seconds": 3.266
         }
       ],
       "blocked_by": [
         "Real multilingual and overlapping speaker evaluation, code switching, cross-window diarization, per-person permission and long-run drift remain open.",
-        "The full pyannote 3.1 pipeline, real interruptions and short utterances, independent language and diarization timing tests, correction replay and P03 live gates remain unqualified. Existing records missing portions of turns were not rewritten."
+        "The full pyannote 3.1 pipeline, real interruptions and short utterances, independent language and diarization timing tests, correction replay and P03 live gates remain unqualified. Existing records missing portions of turns were not rewritten.",
+        "The reference threshold is provisional. Measure false splits and false joins with independent approved speech and labeled interruptions."
       ],
-      "revision_or_diff_id": "ac84497d450c8977e3f83bbb245dc536af2835da29f5ef88a1234497bd7c0315",
+      "revision_or_diff_id": "9a34b6c55ada0e19ef413d02baccaa42113deba56589203f15c29ba72a5aac1f",
       "receipt": "docs/receipts/P16.md"
     },
     "P17": {
@@ -516,7 +520,7 @@
             "tests/test_p17_regroup.py"
           ],
           "exit": 0,
-          "seconds": 9.328
+          "seconds": 6.641
         },
         {
           "command": [
@@ -529,16 +533,17 @@
             "p17"
           ],
           "exit": 0,
-          "seconds": 46.765
+          "seconds": 40.546
         }
       ],
       "blocked_by": [
         "481 simulated lighting pairs still missed after regrouping. Portraits are synthetic and reused. Independent labeled pose, lighting, crowd, lookalike, multilingual diarization, boundary error, identity switches, consent and withdrawal qualification, pyannote 3.1, time to searchable, storage and memory per hour, and long-program throughput remain open. P03 deployment dependencies and release qualification remain open. Future indexing needs a worker restart for the timing change.",
         "Name suggestions still need independent multilingual and physical touchscreen usability checks and live permission change qualification.",
         "Older persisted fragments can still have rounded boundaries. Independent detector accuracy, boundary timing, identity switches, crash replay and live authorization tests remain open.",
-        "Extra detector work, track fragmentation, face recall on labeled people and real action accuracy need measurement. Only new face jobs with an existing compatible frame index get the additional observations. No prior tracks or reviews were changed."
+        "Extra detector work, track fragmentation, face recall on labeled people and real action accuracy need measurement. Only new face jobs with an existing compatible frame index get the additional observations. No prior tracks or reviews were changed.",
+        "The new checks use generated and scripted cases. Measure additional inference time, real crossing accuracy, same-subject reflections and group quality on approved ground truth."
       ],
-      "revision_or_diff_id": "d7b74f68741c43dcb989be6d3411f1931785f1ecc812683874240ec2ec740254",
+      "revision_or_diff_id": "7485bf3abcdbf917b23cede2f7d31829550563bc21f85e207db304dc1c8fcb97",
       "receipt": "docs/receipts/P17.md"
     },
     "P18": {
@@ -576,13 +581,14 @@
             "tests/test_p19_attribution.py"
           ],
           "exit": 0,
-          "seconds": 1.734
+          "seconds": 1.828
         }
       ],
       "blocked_by": [
-        "Synchronized crop and voice model, consent and calibration"
+        "Synchronized crop and voice model, consent and calibration",
+        "This is an internal decision contract only. An approved audiovisual provider, synchronized measurements, calibrated labeled negatives, playback integration and consent remain absent."
       ],
-      "revision_or_diff_id": "35e0f39955ceef55d8734549b0811c854b44682d46fe34ea2e2fa3e9b99fe001",
+      "revision_or_diff_id": "a72f5a11f6a122d8cc564c4ae8b3e779742be9158f143509196c9cf7784c78f6",
       "receipt": "docs/receipts/P19.md"
     },
     "P20": {
@@ -659,7 +665,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 61.156
+          "seconds": 72.047
         },
         {
           "command": [
@@ -669,7 +675,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 1.454
+          "seconds": 1.563
         }
       ],
       "blocked_by": [
@@ -690,9 +696,12 @@
         "Full frame inspection covers stored observations in Fast and frame search. Unsampled content, absent channels, semantic mistakes and long-catalog latency still require qualification.",
         "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy.",
         "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open.",
-        "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open."
+        "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open.",
+        "The final batch remains bounded. Measure unverified tail recall, false promotions, timing and coverage under concurrent publications on approved recordings. A synthetic ranking success does not establish real-world quality.",
+        "Unmeasured real action recall and false positives, tiny gestures, camera motion, ranking quality near 0.035, multilingual prompts, extra verification latency and independent provider review remain open. The inspection technique is a local adaptation, without global re-captioning or automatic identity assignment.",
+        "Displacement of changing pixels is only a heuristic. Measure multiple moving subjects, pauses, tiny gestures, camera changes, non-English terms and adversarial negatives on independently labeled recordings."
       ],
-      "revision_or_diff_id": "77d24c451a059fb8fbb48109c096d68556ca6f1d1abeb8bb93484594ccc8bb04",
+      "revision_or_diff_id": "60c105de0cf78302fbf76b6e92eb43bf0f64a1a9cffcc407e73fa251f00cc5d7",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -832,7 +841,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 5.688
+          "seconds": 6.14
         },
         {
           "command": [
@@ -845,7 +854,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 117.469
+          "seconds": 102.828
         }
       ],
       "blocked_by": [
@@ -859,9 +868,10 @@
         "Independent onset precision, multilingual equivalents, calibrated false-positive rates, large-library latency and playback support across browser codecs remain open. One local Edge check cannot establish general playback compatibility.",
         "Model-selected playback and separate label evidence still need independent usability and boundary review on representative recordings and physical devices.",
         "Browser ordering and explanation checks use controlled responses. Real multilingual operator review, concurrent hardware latency, physical device accessibility and live permission qualification remain open.",
-        "Contextual ranking was exercised with controlled responses. Operator evaluation against approved multilingual footage, accessibility on physical devices and end-to-end live timing remain open."
+        "Contextual ranking was exercised with controlled responses. Operator evaluation against approved multilingual footage, accessibility on physical devices and end-to-end live timing remain open.",
+        "Browser replay uses generated fixtures. Real simultaneous jobs, slow-provider results, operator review and accessibility on physical devices remain open. Overlap cannot prove a visible speaker."
       ],
-      "revision_or_diff_id": "b3c6abd1f6c105e794a1b877d025a5fce4015e0d00f95005acfc4009122c0dba",
+      "revision_or_diff_id": "bee390fff7a6b2b0b172ba459ef9d4d5bcf07f2a3dd591e06eac8b168f928ba7",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {
@@ -1090,7 +1100,7 @@
             "tests/test_p34_rag.py"
           ],
           "exit": 0,
-          "seconds": 10.125
+          "seconds": 10.297
         }
       ],
       "blocked_by": [
@@ -1101,9 +1111,11 @@
         "Only the newest 100 personal examples are inspected. Review labels do not constitute an independent quality dataset. Branch mapping is refreshed at handoff.",
         "The sequence comparison is bounded to two steps. Independent labels, end-to-end quality, general plans and deployed metrics remain unverified.",
         "Independent interval precision, motion, occlusion and boundary errors on real recordings remain unmeasured.",
-        "The expanded rank comparison uses generated subjects. Reviewed real-world precision, recall, boundary timing and long-session costs remain unmeasured."
+        "The expanded rank comparison uses generated subjects. Reviewed real-world precision, recall, boundary timing and long-session costs remain unmeasured.",
+        "The signs are synthetic and developer authored. Independently reviewed recordings, realistic movement, recall and cost by language, acoustic noise and false speaker assignments remain open.",
+        "Both generated sets informed development. They are small and correlated, use two English prompts and omit query parsing, optional comparison and full search latency. Independent measurements on natural motion and multilingual negatives remain necessary."
       ],
-      "revision_or_diff_id": "9d55f1f537e8944c44899674cf89a17d7ce25a65ecdd4bfa4bb7732a025951fd",
+      "revision_or_diff_id": "6e0a3723624e7ef428feda265943aa18382cbb36f918ceddc8419658ef52c0fb",
       "receipt": "docs/receipts/P34.md"
     },
     "P35": {

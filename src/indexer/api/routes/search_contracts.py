@@ -161,6 +161,8 @@ class ExtractAnswer(Contract):
 class SearchCoverage(Contract):
     complete_for_indexed_scope: bool
     matching_cues: int | None = None
+    indexing: list[str] | None = None
+    needs_attention: list[str] | None = None
 
 
 class LabelObservation(Contract):

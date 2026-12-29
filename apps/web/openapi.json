@@ -3491,6 +3491,20 @@
             "title": "Complete For Indexed Scope",
             "type": "boolean"
           },
+          "indexing": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexing"
+          },
           "matching_cues": {
             "anyOf": [
               {
@@ -3501,6 +3515,20 @@
               }
             ],
             "title": "Matching Cues"
+          },
+          "needs_attention": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Attention"
           }
         },
         "required": [

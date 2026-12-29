@@ -14,6 +14,39 @@ from indexer.search.moments import combine
 from indexer.search.track_ids import TrackRef
 
 
+async def test_incomplete_index_is_scoped_to_the_current_owner_and_grants(search_catalog):
+    from indexer.api.routes.search import Search, include_coverage
+    from indexer.api.routes.stats import analysis_gaps
+
+    db, user, _, _, videos, revisions = search_catalog
+    await populate(
+        db, user, {"library_id": user["library_id"], "tenant_id": user["tenant_id"]}, revisions[:3]
+    )
+    await db.execute(
+        t.jobs.update().where(t.jobs.c.revision_id == revisions[1]).values(state="failed")
+    )
+    await db.execute(
+        t.jobs.update().where(t.jobs.c.revision_id == revisions[2]).values(state="ready")
+    )
+    query = Search(query="blue suitcase")
+    gaps = await analysis_gaps(db, user, ())
+    assert gaps == {"indexing": ["object"], "needs_attention": ["object"]}
+    assert await analysis_gaps(db, user, (videos[0],)) == {}
+    assert await analysis_gaps(db, user, (videos[2],)) == {"indexing": ["object"]}
+    assert await analysis_gaps(db, user | {"principal_id": uuid4()}, ()) == {}
+    assert await analysis_gaps(db, user | {"role": "viewer"}, ()) == {}
+    assert await analysis_gaps(db, user | {"epoch": 1}, ()) == {}
+    result = include_coverage({"state": "complete", "coverage": {"matching_cues": 1}}, query, gaps)
+    assert result["state"] == "partial"
+    assert result["coverage"] == {**gaps, "matching_cues": 1, "complete_for_indexed_scope": False}
+    await db.execute(
+        t.reviews.update()
+        .where(t.reviews.c.revision_id == revisions[1])
+        .values(decision="unavailable")
+    )
+    assert await analysis_gaps(db, user, ()) == {"indexing": ["object"]}
+
+
 @pytest.mark.parametrize(
     ("query", "label", "roles", "topic", "visual"),
     [
@@ -690,6 +723,7 @@ async def test_single_action_name_requires_unique_reviewed_label_in_scope(
 
 
 @pytest.mark.parametrize("mode", ["fast", "accurate"])
+@pytest.mark.usefixtures("without_local_planner")
 async def test_named_exit_recovers_lead_in_without_claiming_face_overlap(
     search_catalog, named_tracks, monkeypatch, mode
 ):
@@ -822,6 +856,7 @@ async def test_visual_search_ranks_late_appearances_before_limiting(
     assert [h["matches"]["frame"]["at"] for h in retrieval["items"]] == times[-3:][::-1]
 
 
+@pytest.mark.usefixtures("without_local_planner")
 async def test_two_faces_are_a_filter_before_visual_ranking(
     search_catalog, named_tracks, monkeypatch
 ):
@@ -1020,6 +1055,7 @@ async def test_accurate_explicit_role_uses_the_saved_label(
     assert ranked["items"] and all(role in row["matches"] for row in ranked["items"])
 
 
+@pytest.mark.usefixtures("without_local_planner")
 async def test_accurate_audio_returns_sound_and_rechecks_face_and_voice_context(
     search_catalog, named_tracks, monkeypatch
 ):
@@ -1170,6 +1206,7 @@ async def subtitle_window(search_catalog, named_tracks):
 
 
 @pytest.mark.parametrize("mode", ["fast", "accurate"])
+@pytest.mark.usefixtures("without_local_planner")
 async def test_nearby_scene_is_only_manual_review_with_recent_shared_evidence(
     search_catalog, named_tracks, monkeypatch, mode
 ):
@@ -1262,6 +1299,7 @@ async def test_nearby_scene_is_only_manual_review_with_recent_shared_evidence(
 
 @pytest.mark.parametrize("mode", ["fast", "accurate"])
 @pytest.mark.parametrize("rerank", [True, False])
+@pytest.mark.usefixtures("without_local_planner")
 async def test_separate_observations_recover_top_action_for_review_only(
     search_catalog, named_tracks, monkeypatch, mode, rerank
 ):

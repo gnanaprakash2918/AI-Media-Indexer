@@ -750,6 +750,79 @@ test("Accurate runs inside All media and never broadens a missing face pair", as
   await expect(page.getByLabel("Answer and sources")).toHaveCount(0);
 });
 
+test("incomplete analyses can be rechecked and visual suggestions verified in scope", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  const [video] = await page
+    .getByRole("combobox", { name: "Recording", exact: true })
+    .selectOption({ index: 1 });
+  const calls: {
+    query: string;
+    mode: string;
+    filters: { video_ids: string[] };
+  }[] = [];
+  await page.route("**/search", (route) => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        state: calls.length === 1 ? "partial" : "complete",
+        items: [],
+        citations: [],
+        coverage:
+          calls.length === 1
+            ? {
+                complete_for_indexed_scope: false,
+                indexing: ["ocr"],
+                needs_attention: ["object"],
+              }
+            : { complete_for_indexed_scope: true },
+        interpretation: "appearance",
+        retrieval: {
+          missing: [],
+          items: [],
+          has_more: false,
+          visual: {
+            items: [
+              {
+                video_id: video,
+                title: "Synthetic",
+                clip_start_ms: 2000,
+                start_ms: 4000,
+                end_ms: 5000,
+                score: 0.2,
+              },
+            ],
+            frame_count: 14,
+            video_count: 1,
+            unindexed_video_count: 0,
+          },
+        },
+      },
+    });
+  });
+  const query = page.getByRole("textbox", { name: "Search subtitles" });
+  await query.fill("a blue suitcase");
+  await query.press("Enter");
+  const status = page.getByRole("region", { name: "Incomplete index" });
+  await expect(status).toContainText("screen text");
+  await expect(status).toContainText("object detection");
+  await expect(
+    status.getByRole("link", { name: "Inspect jobs" }),
+  ).toHaveAttribute("href", /\/jobs$/);
+  await status.getByRole("button", { name: "Refresh matches" }).click();
+  await expect(status).toHaveCount(0);
+  await page.getByRole("button", { name: "Check scenes in Accurate" }).click();
+  await expect.poll(() => calls.length).toBe(3);
+  expect(calls.map((c) => c.mode)).toEqual(["fast", "fast", "accurate"]);
+  expect(
+    calls.every(
+      (c) => c.query === "a blue suitcase" && c.filters.video_ids[0] === video,
+    ),
+  ).toBe(true);
+});
+
 test("Accurate separates verified scenes, unchecked suggestions and declined clips", async ({
   page,
 }) => {
@@ -1540,6 +1613,10 @@ test("preview face boxes and speaker turns toggle independently and clear across
   await expect(poster.locator(".preview-speaker")).toHaveCount(0);
   await speakers.click();
   await expect(poster.locator(".preview-speaker")).toContainText("Lee");
+  await expect(poster.locator(".preview-speaker")).toContainText("Voice track");
+  await expect(
+    page.getByText("Voice labels do not identify which face is speaking."),
+  ).toBeVisible();
   await faces.click();
   await expect(poster.getByTestId("track-box")).toHaveCount(0);
   await expect(poster.locator(".preview-speaker")).toBeVisible();
@@ -1553,6 +1630,9 @@ test("preview face boxes and speaker turns toggle independently and clear across
   await slider.fill("4200");
   await expect(dialog.locator(".preview-speaker")).toContainText("Lee");
   await expect(dialog.locator(".preview-speaker")).toContainText("Dana");
+  await expect(dialog.locator(".preview-speaker")).toContainText(
+    "Overlapping voices",
+  );
   await expect(dialog.getByTestId("track-box")).toHaveCount(0);
   await dialog.getByRole("switch", { name: "Face boxes" }).click();
   await expect(dialog.getByTestId("track-name")).toHaveText("River");

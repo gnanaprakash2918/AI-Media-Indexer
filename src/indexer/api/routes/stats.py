@@ -8,6 +8,7 @@ from sqlalchemy import and_, func, or_, select
 from indexer.api.deps import latest_revision, library, require, transaction, within
 from indexer.db import tables as t
 from indexer.db.session import settings
+from indexer.policy.tracks import METHODS
 from indexer.providers.local import image_space
 from indexer.search.sources import snapshot
 
@@ -58,6 +59,52 @@ def approved(user, video):
     if video:
         rows = rows.where(v.id == video)
     return rows.cte("allowed_recordings")
+
+
+async def analysis_gaps(db, user, video_ids):
+    """Only the local uploader can see unfinished work on approved recordings."""
+    from .jobs import interrupted, recording_access
+
+    if (
+        not recording_access(user)
+        or settings.profile != "fixture"
+        or settings.object_backend != "local"
+    ):
+        return {}
+    sources = approved(user, None)
+    a, j = sources.c, t.jobs.c
+    rank = func.row_number().over(
+        partition_by=(j.revision_id, j.stage), order_by=(j.created_at.desc(), j.id)
+    )
+    jobs = (
+        select(j.stage, j.state, interrupted().label("expired"), rank.label("run"))
+        .select_from(sources)
+        .join(t.jobs, j.revision_id == a.id)
+        .where(
+            within(t.jobs, user),
+            j.epoch == user["epoch"],
+            or_(*(and_(j.stage == kind, a[kind]) for kind in METHODS)),
+        )
+    )
+    if video_ids:
+        jobs = jobs.where(
+            a.id.in_(
+                select(t.revisions.c.id).where(
+                    within(t.revisions, user), t.revisions.c.video_id.in_(video_ids)
+                )
+            )
+        )
+    latest = jobs.subquery().c
+    rows = await db.execute(
+        select(latest.stage, latest.state, latest.expired)
+        .distinct()
+        .where(latest.run == 1, latest.state != "committed")
+    )
+    gaps: dict[str, set[str]] = {}
+    for kind, state, expired in rows:
+        active = state in ("ready", "running", "retry_wait") and not expired
+        gaps.setdefault("indexing" if active else "needs_attention", set()).add(kind)
+    return {key: sorted(kinds) for key, kinds in gaps.items()}
 
 
 @library.get("/stats")

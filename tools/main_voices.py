@@ -7,7 +7,12 @@ from pathlib import Path
 
 import numpy as np
 
-from tools.voice_intervals import WESPEAKER_MIN_MS, WESPEAKER_SAMPLE_MS, speech_intervals
+from tools.voice_intervals import (
+    MIN_ANCHOR_SIMILARITY,
+    WESPEAKER_MIN_MS,
+    WESPEAKER_SAMPLE_MS,
+    speech_intervals,
+)
 
 ROOT = Path(".local/models/pyannote")
 PIPELINE = "pyannote/speaker-diarization-3.1"
@@ -17,6 +22,7 @@ ENCODER = "pyannote/wespeaker-voxceleb-resnet34-LM"
 def turns(spans, encode, start, end):
     """Use the diarizer's label across clean turns. Never publish a voiceprint."""
     result = []
+    anchors = {}
     valid = [row for row in spans if start <= row[0] < row[1] <= end]
     for i, (a, b, speaker, overlap) in enumerate(speech_intervals(valid)):
         if overlap or b - a < WESPEAKER_MIN_MS:
@@ -24,12 +30,18 @@ def turns(spans, encode, start, end):
             continue
         vector = encode(a, min(b, a + WESPEAKER_SAMPLE_MS))
         if vector is None:
+            result.append([f"uncertain-{i}", a, b, False])
             continue
         vector = np.asarray(vector, dtype=np.float32).reshape(-1)
         length = np.linalg.norm(vector)
         if not np.isfinite(length) or length < 1e-9:
+            result.append([f"uncertain-{i}", a, b, False])
             continue
         vector = vector / (length + 1e-9)
+        anchor = anchors.setdefault(speaker, vector)
+        if anchor.shape != vector.shape or anchor @ vector < MIN_ANCHOR_SIMILARITY:
+            result.append([f"uncertain-{i}", a, b, False])
+            continue
         result.append([str(speaker), a, b, False])
     return result
 

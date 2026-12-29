@@ -13,7 +13,7 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import Field, TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import and_, select
 
 from indexer.api.deps import current, library, require, transaction, within
 from indexer.db import tables as t
@@ -23,7 +23,7 @@ from indexer.media.decode import frames
 from indexer.policy.tracks import permitted
 from indexer.providers import grounding
 from indexer.providers.local import image_space
-from indexer.providers.prompts import action_v1, motion_v1, pair_v1
+from indexer.providers.prompts import action_v1, motion_v2, pair_v1
 from indexer.search import explain
 from indexer.search.agent import (
     Plan,
@@ -39,6 +39,7 @@ from indexer.search.agent import (
     shortlist,
 )
 from indexer.search.cues import projected_revision, projected_text
+from indexer.search.hybrid import valid_window
 from indexer.search.intent import SOUND, media_intent
 from indexer.search.nearby import Nearby
 from indexer.search.parse import Lookup, parse_subtitles
@@ -278,12 +279,7 @@ def encode_frame(frame, box=None):
     return base64.b64encode(out.getvalue()).decode()
 
 
-def motion_images(media, ms, span=None, *, video=False):
-    """One bounded decode, including the actual indexed tick even at the edges."""
-    duration = media.duration_ms
-    start, end = span or (0, duration)
-    if not 0 <= start <= ms < end <= duration:
-        return []
+def uniform_ticks(ms, start, end, video):
     # The clip encoder consumes four images at 1 fps. The generative verifier
     # accepts a shorter three-frame sequence within a measured shot.
     count = 4 if video else 3
@@ -299,20 +295,37 @@ def motion_images(media, ms, span=None, *, video=False):
     )
     if first is None:
         return []
-    targets = [first + i * gap for i in range(count)]
+    return [first + i * gap for i in range(count)]
+
+
+def motion_images(media, ms, span=None, *, video=False, indexed=None):
+    """Decode the exact inspected ticks or use the regular cadence for sparse events."""
+    duration = media.duration_ms
+    start, end = span or (0, duration)
+    if not 0 <= start <= ms < end <= duration:
+        return []
+    if indexed is not None:
+        if video or not span or not valid_window(indexed, ms, span):
+            return []
+        targets = indexed
+    else:
+        targets = uniform_ticks(ms, start, end, video)
+    if not targets:
+        return []
+    stop = min(end, targets[-1] + (1 if indexed is not None else 101))
     pictures: list[str] = []
     with (
         playback_path(media) as path,
-        closing(frames(path, first, min(end, targets[-1] + 101), allowed=(0, duration))) as stream,
+        closing(frames(path, targets[0], stop, allowed=(0, duration))) as stream,
     ):
         for tick, frame in stream:
             target = targets[len(pictures)]
             if tick < target:
                 continue
-            if int(tick) - target > (0 if target == ms else 100):
+            if int(tick) - target > (0 if indexed is not None or target == ms else 100):
                 return []
             pictures.append(encode_frame(frame))
-            if len(pictures) == count:
+            if len(pictures) == len(targets):
                 return pictures
     return []
 
@@ -372,7 +385,7 @@ async def neighbor(db, user, generation, anchor):
     ]
 
 
-def visual_candidates(result):
+def visual_candidates(result, *, motion=False):
     """Start with Fast's ranked frame evidence, then fill gaps from the frame index."""
     visual = result.get("visual") or {}
     hits = {}
@@ -400,8 +413,18 @@ def visual_candidates(result):
     review = result.get("_review")
     if not review or not hits:
         return list(hits.values())
-    priority = {next(iter(hits)): None}
-    for key, peak in review.choose(hits, settings.visual_review_budget, fused):
+    budget = settings.visual_review_budget
+    # Inspect a larger shortlist with existing dot products only. The number
+    # of clips handed to the verifier and its time limit remain unchanged.
+    choices = [
+        (next(iter(hits)), None),
+        *review.choose(hits, budget * 3 if motion else budget, fused),
+    ]
+    windows: dict[tuple[UUID, int], tuple[int, ...]] = {}
+    if motion:
+        choices, windows = review.inspect(choices, hits)
+    priority: dict[tuple[UUID, int], None] = {}
+    for key, peak in choices[:budget]:
         if key not in hits:
             assert peak is not None
             frame = sampled_frame(peak.video, peak.title, peak.duration, peak.at, peak.score)
@@ -410,6 +433,8 @@ def visual_candidates(result):
     for (video, tick), hit in hits.items():
         if scene := review.locate(video, tick):
             hit["_event"] = (scene.start, scene.end)
+            if (video, tick) in windows:
+                hit["_inspection"] = windows[video, tick]
     return [hits[key] for key in priority] + [
         hit for key, hit in hits.items() if key not in priority
     ]
@@ -451,7 +476,7 @@ async def ranked_visual(db, request, user, body, query):
         search, result, request, user, db, lambda: report(body, "rerank"), body.capture
     )
     ranked = result["retrieval"]
-    return visual_candidates(ranked), coverage_gaps(ranked)
+    return visual_candidates(ranked, motion=body.scene_kind == "motion"), coverage_gaps(ranked)
 
 
 def coverage_gaps(result):
@@ -658,7 +683,7 @@ async def retrieve(db, user, body, action, query, generation):
     )
     missing.update(coverage_gaps(result))
     if intent == "visual" and result.get("_review"):
-        return visual_candidates(result), missing
+        return visual_candidates(result, motion=body.scene_kind == "motion"), missing
     visual = result["visual"] or {}
     ranked = []
     exact_text = {str(hit["id"]): hit["excerpt"] for hit in literal}
@@ -813,16 +838,22 @@ async def hydrate(db, user, generation, hits, body, *, recheck=False, retry=Fals
         if "frame_ms" in hit:
             b = t.frame_batches.c
             ms = hit["frame_ms"]
-            if not hit["start_ms"] <= ms < hit["end_ms"] or not await db.scalar(
-                select(b.id)
-                .where(
-                    within(t.frame_batches, user),
-                    b.revision_id == rev,
-                    b.space == image_space(),
-                    b.times_ms.contains([ms]),
-                )
-                .limit(1)
+            if not hit["start_ms"] <= ms < hit["end_ms"]:
+                raise HTTPException(409)
+            ticks = hit.get("_inspection", (ms,))
+            if "_inspection" in hit and (
+                "_event" not in hit or not valid_window(ticks, ms, hit["_event"])
             ):
+                raise HTTPException(409)
+            # The three views can be in different batches. Recheck all of
+            # them for this revision in one database round trip.
+            batches = select(b.id).where(
+                within(t.frame_batches, user),
+                b.revision_id == rev,
+                b.space == image_space(),
+            )
+            present = [batches.where(b.times_ms.contains([tick])).exists() for tick in ticks]
+            if not await db.scalar(select(and_(*present))):
                 raise HTTPException(409)
         for kind, signal in hit.get("_supports", []):
             f = t.fragments.c
@@ -962,6 +993,7 @@ async def inputs(hits, sources, inspected, *, motion=False):
                     sources[hit["video_id"]],
                     hit["frame_ms"],
                     *((hit["_event"],) if motion and "_event" in hit else ()),
+                    **({"indexed": hit["_inspection"]} if motion and "_inspection" in hit else {}),
                 )
             except (OSError, ValueError, PermissionError):
                 continue
@@ -1222,7 +1254,7 @@ async def execute_question(body, request, user, db, model):
     # needs one answer. Both retain the same overall verification deadline.
     max_clips = 9 if isinstance(body, SearchQuestion) else 3
     entries = []
-    motion_prompts: ModuleType = motion_v1
+    motion_prompts: ModuleType = motion_v2
     if pair_scene:
         motion_prompts = pair_v1
         entries = await marked_inputs(
@@ -1244,7 +1276,7 @@ async def execute_question(body, request, user, db, model):
             missing.add("motion")
     if not compare_frames:
         await db.commit()
-    for attempt in range(2):
+    for attempt in range(3 if visual_search else 2):
         if not (pair_scene or named_motion):
             entries = (
                 await inputs(hits, sources, inspected, motion=visual_motion) if can_generate else []
@@ -1291,7 +1323,7 @@ async def execute_question(body, request, user, db, model):
                 elif visual_motion:
                     async with asyncio.timeout_at(review_deadline):
                         quote = await evaluate_action(
-                            model, scene, entries, declined, prompts=motion_v1
+                            model, scene, entries, declined, prompts=motion_v2
                         )
                 else:
                     async with asyncio.timeout_at(review_deadline if visual_search else None):
@@ -1364,6 +1396,27 @@ async def execute_question(body, request, user, db, model):
                     subjects=1,
                 )
             continue
+        if (
+            attempt == 1
+            and visual_search
+            and scene
+            and not quote
+            and can_generate
+            and not pair_scene
+            and "conflict" not in missing
+            and asyncio.get_running_loop().time() < review_deadline
+        ):
+            # A correction can crowd out a valid result in the original ranking.
+            # Review one last bounded batch, never rewriting or reusing rejected ticks.
+            remaining = [hit for key, hit in original.items() if key not in inspected]
+            if remaining:
+                hits = remaining[:9]
+                async with engine.begin() as fresh:
+                    await renew(fresh, request, user, generation)
+                    sources = await hydrate(
+                        fresh, user, generation, hits, body, recheck=True, retry=True
+                    )
+                continue
         if (
             (not hits and action.tool == "visual" and "visual" in missing)
             or "conflict" in missing

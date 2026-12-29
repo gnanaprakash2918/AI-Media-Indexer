@@ -233,7 +233,7 @@ That transaction determines **visibility**. The file write and SQL commit are se
 | Video similarity | [Optional clip encoder](../src/indexer/providers/clips.py) with `CLIP_MODEL=gemma` or `qwen`, disabled by default | Four-second windows at two-second strides, four sampled images per window, 768 components in a separate versioned space. |
 | Navigation | [Boundary builder](../src/indexer/media/boundaries.py) uses cuts, feature changes, pauses and time limits | Chapters, events capped at 30 seconds and representative keyframes. These are navigation aids. |
 
-Frame selection scans decoded frames using a 64 × 36 RGB grid. It keeps the first frame of each populated second, prioritizes cuts and adds motion samples at least 180 ms apart outside cuts, up to five retained frames per second. The decoder may inspect many more frames than the encoder stores. A short event between retained timestamps can be missed.
+Frame selection scans decoded frames using a 64 × 36 RGB grid. It keeps the first frame of each populated second, prioritizes cuts and adds motion samples with five ordinary slots per second. Novel cuts and abrupt local changes can raise this to twelve, with at most fourteen additional slots in a rolling ten seconds. The decoder may inspect many more frames than the encoder stores. A short event between retained timestamps can be missed.
 
 ### Selected analyses and prompts
 

@@ -211,6 +211,33 @@ def test_short_noisy_turn_does_not_erase_the_speaker_history():
     assert {turn[0] for turn in cluster(spans, encode)} == {"0"}
 
 
+def test_drifting_centroid_cannot_bridge_contradictory_voices():
+    import numpy as np
+
+    from tools.local_tracks import cluster
+    from tools.main_voices import turns
+
+    spans = [(i * 2000, i * 2000 + 1500, "A") for i in range(4)]
+
+    def encode(a, b):
+        angle = np.deg2rad([0, 45, 75, 0][a // 2000])
+        return np.array([np.cos(angle), np.sin(angle)])
+
+    for rows in (cluster(spans, encode), turns(spans, encode, 0, 8000)):
+        assert rows[0][0] == rows[1][0] == rows[3][0]
+        assert rows[2][0].startswith("uncertain-")
+
+
+def test_missing_speaker_embedding_keeps_an_unassigned_interval():
+    import numpy as np
+
+    from tools.main_voices import turns
+
+    spans = [(0, 2000, "A"), (3000, 5000, "A")]
+    rows = turns(spans, lambda a, b: None if a == 0 else np.array([np.nan]), 0, 5000)
+    assert rows == [["uncertain-0", 0, 2000, False], ["uncertain-1", 3000, 5000, False]]
+
+
 def test_returning_tracks_need_multiple_independent_links_and_no_collisions():
     import numpy as np
 

@@ -212,17 +212,40 @@ async def post_search(
     db=Depends(transaction),
     accept: Annotated[str, Header()] = "application/json",
 ):
-    return await search(body, user, db, accept, request)
+    from .stats import analysis_gaps
+
+    gaps = (
+        {}
+        if body.filters.channels == ("subtitle",)
+        else await analysis_gaps(db, user, body.filters.video_ids)
+    )
+    return await search(body, user, db, accept, request, gaps=gaps)
 
 
-async def search(body, user, db, accept="application/json", request=None):
+def include_coverage(result, body, gaps):
+    if not gaps or result.get("state") == "unavailable":
+        return result
+    kinds = (result["track_kind"],) if result.get("track_kind") else body.filters.channels
+    selected = {key: [k for k in values if not kinds or k in kinds] for key, values in gaps.items()}
+    if any(selected.values()):
+        result["coverage"] = {
+            **(result.get("coverage") or {}),
+            **selected,
+            "complete_for_indexed_scope": False,
+        }
+        if result["state"] == "complete":
+            result["state"] = "partial"
+    return result
+
+
+async def search(body, user, db, accept="application/json", request=None, *, gaps=None):
     if accept.split(";", 1)[0].strip().lower() == "text/event-stream":
         return StreamingResponse(
-            search_events(body, user, db, request),
+            search_events(body, user, db, request, gaps=gaps),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "Vary": "Accept", "X-Accel-Buffering": "no"},
         )
-    return await collected(body, user, db, request=request)
+    return include_coverage(await collected(body, user, db, request=request), body, gaps)
 
 
 def packet(event, payload):
@@ -245,14 +268,14 @@ class SearchStream:
             self.events.put_nowait(packet("progress", {"stage": stage, "elapsed_ms": elapsed}))
 
 
-async def search_events(body, user, db, request=None):
+async def search_events(body, user, db, request=None, *, gaps=None):
     stream = SearchStream()
 
     async def produce():
         # A disconnected response may look successful to the dependency.
         # Explicitly release the read after a cancelled database operation.
         try:
-            return await collected(body, user, db, stream, request)
+            return include_coverage(await collected(body, user, db, stream, request), body, gaps)
         finally:
             try:
                 await db.rollback()

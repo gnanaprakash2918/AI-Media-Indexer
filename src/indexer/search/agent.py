@@ -4,11 +4,13 @@ import json
 import re
 from typing import Literal, cast
 
+from pydantic import ValidationError
+
 from indexer.domain.types import Contract
-from indexer.providers.prompts import action_v1, answer_v2
+from indexer.providers.prompts import action_v1, answer_v2, motion_v2
 from indexer.providers.prompts import rag_v1 as tasks
 from indexer.providers.prompts.scene_v1 import Intent
-from indexer.search import explain
+from indexer.search import explain, motion
 from indexer.search.evidence import WORD, eligible, normalized
 from indexer.search.parse import parse_subtitles
 from indexer.search.people import Person
@@ -44,6 +46,21 @@ async def supported(model, question, selected, answer):
 
 async def evaluate_action(model, scene, entries, declined, *, prompts=action_v1):
     """Keep each clip separate. The model cannot choose an ID or a timestamp."""
+
+    async def predict(schema, task, payload, images, limit):
+        raw = await model.predict(task, payload, images, limit)
+        try:
+            return schema.model_validate_json(raw)
+        except ValidationError as exc:
+            if prompts is not motion_v2:
+                raise
+            # Only schema error codes may return to the model. Keep the same
+            # evidence and deadline, and never retry a valid refusal.
+            codes = sorted({error["type"] for error in exc.errors(include_input=False)})
+            instruction = task + "\nValidation errors: " + ", ".join(codes) + motion_v2.RETRY
+            raw = await model.predict(instruction, payload, images, limit)
+            return schema.model_validate_json(raw)
+
     for entry in entries:
         images = entry["images"]
         if len(images) != 3 or not all(images):
@@ -51,14 +68,18 @@ async def evaluate_action(model, scene, entries, declined, *, prompts=action_v1)
         evidence = [
             {"id": i, "channel": "frame", "image": image} for i, image in enumerate(images, 1)
         ]
-        raw = await model.predict(prompts.DESCRIBE, packet(scene=scene), evidence, 86)
-        match = tasks.Picture.model_validate_json(raw)
+        match = await predict(tasks.Picture, prompts.DESCRIBE, packet(scene=scene), evidence, 86)
         answer = match.description.strip()
-        if match.match and answer and not unsafe_answer(answer, True):
-            raw = await model.predict(
-                prompts.VERIFY, packet(scene=scene, answer=answer), evidence, 24
+        if (
+            match.match
+            and answer
+            and not unsafe_answer(answer, True)
+            and not (prompts is motion_v2 and motion.contradicts(scene, images))
+        ):
+            verdict = await predict(
+                tasks.Verdict, prompts.VERIFY, packet(scene=scene, answer=answer), evidence, 24
             )
-            if tasks.Verdict.model_validate_json(raw).supported:
+            if verdict.supported:
                 return entry["id"], answer
         declined.add(entry["id"])
     return None
