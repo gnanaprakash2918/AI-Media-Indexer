@@ -1,7 +1,7 @@
 import asyncio
 import json
 import time
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -325,37 +325,116 @@ async def collected(body, user, db, stream=None, request=None):
         return await collect_once(body, user, fresh, stream, request)
 
 
-async def collect_once(body, user, db, stream, request):
-    """One local model session for interpretation and review, outside publication locks."""
-    from . import agent
-    from .similar import reviewed_mentions
+def free_text(query):
+    from . import compound
     from .tracks import track_query
 
-    filters = body.filters
-    if (
-        request is None
-        or (not enabled() and not enabled("text_index"))
-        or filters.channels
-        or filters.track_id
-        or filters.group_id
-        or body.offset
-        or body.mode == "exhaustive"
-        or len(body.query) > 420
-        or not body.query.strip()
-        or any(mark in body.query for mark in '"\u201c\u201d')
-        or track_query(body.query)
-        or parse_measure(body.query)
-    ):
-        return await collect_ranked(body, user, db, stream, request, Nearby())
+    # Explicit grammar controls exact text, identities, order and aggregation.
+    return (
+        query.strip()
+        and not any(mark in query for mark in '"\u201c\u201d')
+        and not track_query(query)
+        and not parse_measure(query)
+        and not compound.parse(query)
+    )
+
+
+def constrain_intent(decision, channels):
+    """An explicit source filter is an upper bound on the planner's choices."""
+    if not channels:
+        return decision
+    return scene_v1.Intent(
+        kind=decision.kind if "frame" in channels else "other",
+        visual=decision.visual if "frame" in channels else "",
+        speech=decision.speech if "subtitle" in channels else "",
+    )
+
+
+@asynccontextmanager
+async def planned_query(
+    query, ids, request, user, db, *, channels=(), model=None, stream=None, fast=False
+):
+    """Classify once outside publication locks, then recheck the caller and labels."""
+    from indexer.search.people import Mentions
+
+    from . import agent
+    from .similar import reviewed_mentions
+
+    if request is None or not free_text(query):
+        yield db, Nearby()
+        return
+    available = grounding.available()
+    if not available and (channels or not (enabled() or enabled("text_index"))):
+        yield db, Nearby()
+        return
     generation = await snapshot(db, user)
     if not generation:
-        return await collect_ranked(body, user, db, stream, request, Nearby())
-    mentions = await reviewed_mentions(db, user, body.query, filters.video_ids)
+        yield db, Nearby()
+        return
+    mentions = Mentions(query, ()) if channels else await reviewed_mentions(db, user, query, ids)
 
-    async def unavailable(connection):
-        if mentions.names and mentions.text != "PERSON_1":
-            # A bare alias is a valid lookup. A failed planner cannot silently
-            # remove the other conditions from a request about that alias.
+    def context(decision=None):
+        if decision is None and mentions.names and mentions.text != "PERSON_1":
+            # Never remove extra conditions and return every hit for this name.
+            return None
+        return Nearby(
+            decision, model if decision else None, mentions.subject(decision), planned=True
+        )
+
+    if not available:
+        yield db, context()
+        return
+    await db.commit()
+    owned = model is None
+    if owned:
+        model = grounding.Grounder(request.is_disconnected)
+    try:
+        if stream:
+            stream.report("agent_plan")
+        try:
+            decision = await model.classify(mentions.text, named=bool(mentions.names))
+            decision = constrain_intent(decision, channels)
+        except ConnectionAbortedError:
+            raise HTTPException(499) from None
+        except (ValueError, RuntimeError, OSError, TypeError, KeyError, TimeoutError):
+            decision = None
+        if (
+            decision
+            and mentions.names
+            and any(
+                f"PERSON_{i}" in phrase.upper()
+                for i in range(1, len(mentions.names) + 1)
+                for phrase in (decision.visual, decision.speech, decision.screen, decision.sound)
+            )
+        ):
+            decision = None
+        if not decision or (fast and decision.kind != "motion"):
+            await model.close()
+        async with request_engine(request).begin() as fresh:
+            await agent.renew(fresh, request, user, generation)
+            if mentions.names and mentions != await reviewed_mentions(fresh, user, query, ids):
+                raise HTTPException(409)
+            yield fresh, context(decision)
+    finally:
+        if owned:
+            await model.close()
+
+
+async def collect_once(body, user, db, stream, request):
+    filters = body.filters
+    if filters.track_id or filters.group_id or body.offset:
+        return await collect_ranked(body, user, db, stream, request, Nearby())
+    async with planned_query(
+        body.query,
+        filters.video_ids,
+        request,
+        user,
+        db,
+        channels=filters.channels,
+        stream=stream,
+        fast=body.mode != "accurate",
+    ) as (connection, context):
+        if context is None:
             if body.cursor:
                 raise HTTPException(409)
             return {
@@ -370,52 +449,12 @@ async def collect_once(body, user, db, stream, request):
                 "answer": None,
                 "coverage": {"complete_for_indexed_scope": False},
             }
-        fallback = Nearby(subject=mentions.subject(None), planned=True)
-        result = await collect_ranked(body, user, connection, stream, request, fallback)
-        result["interpretation"] = "unavailable"
-        result["state"] = "partial"
-        return result
-
-    if not grounding.available():
-        return await unavailable(db)
-    await db.commit()
-    model = grounding.Grounder(request.is_disconnected)
-    try:
-        if stream:
-            stream.report("agent_plan")
-        try:
-            decision = await model.classify(mentions.text, named=bool(mentions.names))
-        except ConnectionAbortedError:
-            raise HTTPException(499) from None
-        except (ValueError, RuntimeError, OSError, TypeError, KeyError, TimeoutError):
-            await model.close()
-            decision = None
-        if (
-            decision
-            and mentions.names
-            and any(
-                f"PERSON_{i}" in phrase.upper()
-                for i in range(1, len(mentions.names) + 1)
-                for phrase in (decision.visual, decision.speech, decision.screen, decision.sound)
-            )
-        ):
-            decision = None
-        if body.mode == "fast" and (not decision or decision.kind != "motion"):
-            await model.close()
-        async with request_engine(request).begin() as fresh:
-            await agent.renew(fresh, request, user, generation)
-            if mentions.names and mentions != await reviewed_mentions(
-                fresh, user, body.query, filters.video_ids
-            ):
-                raise HTTPException(409)
-            if decision is None:
-                return await unavailable(fresh)
-            context = Nearby(decision, model, mentions.subject(decision), planned=True)
-            result = await collect_ranked(body, user, fresh, stream, request, context)
+        result = await collect_ranked(body, user, connection, stream, request, context)
+        if context.planned:
             result["interpretation"] = context.kind or "unavailable"
-            return result
-    finally:
-        await model.close()
+            if not context.decision:
+                result["state"] = "partial"
+        return result
 
 
 async def collect_ranked(body, user, db, stream, request, nearby):

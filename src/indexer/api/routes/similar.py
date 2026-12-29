@@ -437,15 +437,26 @@ async def reviewed_subject(db, user, query, video_ids):
 
 
 @library.post("/search/related")
-async def related(body: Related, user=Depends(require("read")), db=Depends(transaction)):
+async def related(
+    body: Related, request: Request, user=Depends(require("read")), db=Depends(transaction)
+):
+    from .search import planned_query
+
     ids = (body.video_id,) if body.video_id else ()
-    return await multimodal(
-        body,
-        user,
-        db,
-        video_ids=ids,
-        subject=await reviewed_subject(db, user, body.query, ids),
-    )
+    async with planned_query(body.query, ids, request, user, db, fast=True) as (fresh, context):
+        if context is None:
+            raise HTTPException(503, "Could not interpret the participant conditions")
+        subject = (
+            context.subject
+            if context.planned
+            else await reviewed_subject(fresh, user, body.query, ids)
+        )
+        result = await multimodal(
+            body, user, fresh, video_ids=ids, subject=subject, capture=context
+        )
+        if context.planned:
+            result["interpretation"] = context.kind or "unavailable"
+        return result
 
 
 def label_terms(text):
@@ -496,7 +507,12 @@ async def multimodal(
     person = None
     description = visual_prompt or body.query
     kind_hint = capture.kind if isinstance(capture, Nearby) else None
-    plan = MediaIntent(description, description, description)
+    if isinstance(capture, Nearby) and capture.planned:
+        plan = media_intent(description, capture.routing)
+    elif not channels and not require_overlap and not (subject and subject.pair):
+        plan = media_intent(description, capture.routing if isinstance(capture, Nearby) else None)
+    else:
+        plan = MediaIntent(description, description, description)
     single = capture.single_channel if isinstance(capture, Nearby) and not subject else None
     channel_limit = None if pageable else 100
     if not channels and not require_overlap and subject and subject.pair:
@@ -515,7 +531,6 @@ async def multimodal(
     elif not channels and not require_overlap and body.query.strip():
         import unicodedata
 
-        plan = media_intent(description, capture.routing if isinstance(capture, Nearby) else None)
         if single in (None, "ocr"):
             report("ocr")
             screen = await matches(
@@ -530,8 +545,18 @@ async def multimodal(
         names = [body.query.strip().lower()]
         if subject and subject.label.lower() not in names:
             names.append(subject.label.lower())
+        # The planner already bound an exact reviewed label in this scope.
+        # An unrelated track with that label must not add a search stage,
+        # a channel badge, or a truncation warning to a single-role query.
+        roles = (
+            subject.required
+            if subject and subject.required and isinstance(capture, Nearby) and capture.planned
+            else people.ROLES
+        )
         for kind in ("sound", "object", "mask", "face", "voice"):
             if single and kind != single:
+                continue
+            if kind in people.ROLES and kind not in roles:
                 continue
             report(kind)
             if kind == "sound":

@@ -625,7 +625,7 @@
             "tests/test_p21_aggregate.py"
           ],
           "exit": 0,
-          "seconds": 4.86
+          "seconds": 5.25
         }
       ],
       "blocked_by": [
@@ -634,7 +634,7 @@
         "Only a narrow set of English speech requests has been checked. Independent multilingual relevance and ambiguous speaker requests remain open.",
         "One mixed appearance and speech probe still produced an invalid placeholder. Anonymous plans also occasionally misclassify sounds or include speech verbs in topics. Cold starts can time out. Real multilingual and mixed-role acceptance remains open."
       ],
-      "revision_or_diff_id": "494a229482e65736bb7dd5652aaae2384c9367d33e4a718a7786f4979aae85a0",
+      "revision_or_diff_id": "5115146ca4630faf2696f2054dd6091f32a78c19c89eaf9139807e123129b7d8",
       "receipt": "docs/receipts/P21.md"
     },
     "P22": {
@@ -659,7 +659,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 62.75
+          "seconds": 61.156
         },
         {
           "command": [
@@ -669,7 +669,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 3.266
+          "seconds": 1.454
         }
       ],
       "blocked_by": [
@@ -692,7 +692,7 @@
         "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open.",
         "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open."
       ],
-      "revision_or_diff_id": "37d387ad61d5751e2e5e45c89f9c6516989075f87d4456f799969a55d55b338b",
+      "revision_or_diff_id": "77d24c451a059fb8fbb48109c096d68556ca6f1d1abeb8bb93484594ccc8bb04",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {
@@ -832,7 +832,7 @@
             "tests/test_p27_saved.py"
           ],
           "exit": 0,
-          "seconds": 6.25
+          "seconds": 5.688
         },
         {
           "command": [
@@ -845,7 +845,7 @@
             "p27"
           ],
           "exit": 0,
-          "seconds": 103.203
+          "seconds": 117.469
         }
       ],
       "blocked_by": [
@@ -861,7 +861,7 @@
         "Browser ordering and explanation checks use controlled responses. Real multilingual operator review, concurrent hardware latency, physical device accessibility and live permission qualification remain open.",
         "Contextual ranking was exercised with controlled responses. Operator evaluation against approved multilingual footage, accessibility on physical devices and end-to-end live timing remain open."
       ],
-      "revision_or_diff_id": "e5b85c891111f82bc26a7179eeb96a01134ed2ed800a9248f0331a2e47de4410",
+      "revision_or_diff_id": "b3c6abd1f6c105e794a1b877d025a5fce4015e0d00f95005acfc4009122c0dba",
       "receipt": "docs/receipts/P27.md"
     },
     "P28": {

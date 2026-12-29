@@ -1460,6 +1460,76 @@ async def test_caption_constrained_pair_rechecks_the_exact_evidence(
         assert exc.value.status_code == 409
 
 
+async def test_planned_action_uses_the_face_tick_before_speech_starts(
+    search_catalog, named_tracks, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy import select
+
+    from indexer.api.routes import similar
+    from indexer.providers.grounding import Grounder
+    from indexer.search.nearby import Nearby
+
+    db, user, scope, _, videos, revisions = search_catalog
+    # The reviewed face spans 200–1200 ms. The same label's voice starts at 750 ms.
+    fragment_id = await db.scalar(
+        select(t.fragments.c.id)
+        .join(t.tracks, t.fragments.c.track_id == t.tracks.c.id)
+        .where(t.tracks.c.revision_id == revisions[1], t.tracks.c.label == "Alex Rivera")
+    )
+    await db.execute(
+        t.detections.insert().values(
+            **scope,
+            id=uuid4(),
+            fragment_id=fragment_id,
+            pts=500 * 90,
+            box={"tb": [1, 90000], "xyxy": [0.1, 0.2, 0.3, 0.4]},
+            score=0.9,
+            status="observed",
+            **{"class": "face"},
+        )
+    )
+    monkeypatch.setattr(similar, "enabled", lambda *a: True)
+    monkeypatch.setattr(similar, "question_vector", AsyncMock(return_value="scene"))
+    monkeypatch.setattr(
+        similar, "visual_batch", AsyncMock(return_value={revisions[1]: [(500, 0.91)]})
+    )
+
+    async def run(query, review):
+        ids = (videos[1],)
+        mentions = await similar.reviewed_mentions(db, user, query, ids)
+        model = Grounder()
+        monkeypatch.setattr(
+            model, "predict", AsyncMock(side_effect=["both", "NONE", review, "backflipping", "yes"])
+        )
+        intent = await model.classify(mentions.text, named=True)
+        subject = mentions.subject(intent)
+        stages = []
+        results = await similar.multimodal(
+            similar.Related(query=query),
+            user,
+            db,
+            video_ids=ids,
+            subject=subject,
+            capture=Nearby(intent, subject=subject, planned=True),
+            progress=stages.append,
+            use_reranker=False,
+        )
+        return results, stages
+
+    action, stages = await run("alex rivera backflipping", "visual")
+    (hit,) = action["items"]
+    assert hit["matches"]["frame"]["at"] == 500
+    assert set(hit["matches"]) == {"face", "frame"}
+    assert action["person"]["required"] == ["face"]
+    assert "voice" not in stages and action["person"]["channels"] == ["face"]
+
+    mixed, stages = await run("alex rivera backflipping while speaking", "mixed")
+    assert "voice" in stages and mixed["person"]["required"] == ["face", "voice"]
+    assert not mixed["items"]
+
+
 async def test_planner_resolves_voice_only_alias_without_borrowing_a_face(
     search_catalog, named_tracks, subtitle_window, monkeypatch
 ):
@@ -1498,6 +1568,36 @@ async def test_planner_resolves_voice_only_alias_without_borrowing_a_face(
     await named_tracks(2, "face", "Robin South", 500, 1200)
     with pytest.raises(HTTPException, match="full reviewed"):
         await similar.reviewed_mentions(db, user, "Robin", ())
+
+
+@pytest.mark.parametrize("role, expected", [("voice", (1000, 1150)), ("both", (1050, 1150))])
+async def test_ask_keeps_a_named_speech_topic_bound_to_current_tracks(
+    search_catalog, named_tracks, subtitle_window, monkeypatch, role, expected
+):
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import agent, similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.nearby import Nearby
+
+    db, user, _, _, videos, revisions = search_catalog
+    await named_tracks(1, "voice", "Robin North", 720, 1150)
+    await named_tracks(1, "face", "Robin North", 1050, 1400)
+    monkeypatch.setattr(similar, "enabled", lambda *args: False)
+    query = "Robin North discussing trains" + (" on camera" if role == "both" else "")
+    mentions = await similar.reviewed_mentions(db, user, query, (videos[1],))
+    intent = Intent(kind="other", role=role, speech="trains")
+    context = Nearby(intent, subject=mentions.subject(intent), planned=True)
+    question = agent.PlannedQuestion(question=query, video_id=videos[1], capture=context)
+    source = SimpleNamespace(revision_id=revisions[1])
+    monkeypatch.setattr(agent, "reviewed", AsyncMock(return_value=source))
+    monkeypatch.setattr(agent, "renew", AsyncMock())
+    result = await agent.run_agent(question, None, user, db, None)
+    assert result["strategy"] == "track"
+    (hit,) = result["items"]
+    assert (hit["start_ms"], hit["end_ms"]) == expected
+    assert hit["_paired_cue"] == (subtitle_window, "Three trains")
+    assert {kind for kind, _ in hit["_supports"]} == context.subject.required
 
 
 @pytest.mark.parametrize("channel", ["sound", "ocr"])

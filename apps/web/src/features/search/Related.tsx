@@ -69,7 +69,11 @@ interface Scene extends Timing {
   excerpt?: string;
 }
 
-function describePersonResults(person: NamedPerson, empty: boolean) {
+function describePersonResults(
+  person: NamedPerson,
+  empty: boolean,
+  missingVisual: boolean,
+) {
   if (person.pair) {
     if (!person.channels.length)
       return "No indexed frame has both reviewed face labels in this selection. Check the exact names saved for this recording.";
@@ -81,6 +85,14 @@ function describePersonResults(person: NamedPerson, empty: boolean) {
   }
   const both = person.required.length === 2;
   if (empty) {
+    if (person.visual && missingVisual)
+      return "Visual search was unavailable for some or all of the selection. Check frame indexing before trying again.";
+    if (both && (person.visual || person.topic))
+      return "No indexed moment met all the requested conditions at the same time. Try searching for the appearance or speech separately.";
+    if (person.visual && person.required.includes("face"))
+      return person.channels.includes("face")
+        ? "No indexed frame matched the scene and the reviewed face together. Brief actions can fall between sampled frames."
+        : "No reviewed face label matched this name in the selection. Check the saved name or choose another recording.";
     return both
       ? "No matching face and voice overlap was found in this selection."
       : "No indexed moment matched all requested details.";
@@ -97,12 +109,17 @@ function describePersonResults(person: NamedPerson, empty: boolean) {
 function PersonSummary({
   person,
   empty,
+  missingVisual,
   root,
 }: {
   person: NamedPerson;
   empty: boolean;
+  missingVisual: boolean;
   root: string;
 }) {
+  const channels = person.channels.filter(
+    (kind) => !person.required.length || person.required.includes(kind),
+  );
   return (
     <section className="paired-summary" aria-label="Reviewed labels">
       <h2>
@@ -112,7 +129,7 @@ function PersonSummary({
         {person.pair ? (
           <span className="alignment">Both faces required</span>
         ) : (
-          person.channels.map((kind) => (
+          channels.map((kind) => (
             <span className="alignment" key={kind}>
               {kind === "voice" ? "Voice label" : "Face label"}
             </span>
@@ -129,13 +146,15 @@ function PersonSummary({
           </span>
         )}
       </div>
-      <p role="status">{describePersonResults(person, empty)}</p>
-      {person.pair && empty && (
-        <Link className="accent" to={root + "/people"}>
-          Review face labels
-        </Link>
-      )}
-      {person.channels.length === 2 && (
+      <p role="status">{describePersonResults(person, empty, missingVisual)}</p>
+      {empty &&
+        (person.pair ||
+          (person.required.includes("face") && !channels.includes("face"))) && (
+          <Link className="accent" to={root + "/people"}>
+            Review face labels
+          </Link>
+        )}
+      {channels.length === 2 && (
         <small>
           Matching labels and timing alone cannot confirm who spoke.
         </small>
@@ -320,6 +339,7 @@ export function relatedSections({
             <PersonSummary
               person={result.person}
               empty={scenes.length === 0}
+              missingVisual={result.missing.includes("visual")}
               root={root}
             />
           )}

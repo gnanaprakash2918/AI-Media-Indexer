@@ -1,6 +1,50 @@
 from indexer.search.agent import plan, retry_terms
 
 
+async def test_model_rechecks_speech_independently_of_name_and_language(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from indexer.providers.grounding import Grounder
+    from indexer.search.people import mask_mentions
+
+    # Replay an over-eager dual-role prediction, including multiword actions.
+    model = Grounder()
+    for action in (
+        "backflipping",
+        "jumping",
+        "somersaulting",
+        "leaping over a fence",
+        "fait une roue",
+        "குதிக்கிறார்",
+    ):
+        mention = mask_mentions(["River", "Park", action], {"river": {"river park"}})
+        predict = AsyncMock(side_effect=["both", "NONE", "visual", action, "yes"])
+        monkeypatch.setattr(model, "predict", predict)
+        decision = await model.classify(mention.text, named=True)
+        assert predict.await_args_list[2].args[1] == action
+        assert (decision.role, decision.visual, decision.kind) == ("face", action, "motion")
+        subject = mention.subject(decision)
+        assert subject.required == {"face"} and subject.resolved_face
+
+
+async def test_explicit_speech_without_a_topic_still_requires_voice(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    for action in ("backflipping", "rolling up a mat", "fait une roue"):
+        predict = AsyncMock(side_effect=["both", "NONE", "mixed", action, "yes"])
+        monkeypatch.setattr(model, "predict", predict)
+        decision = await model.classify(f"PERSON_1 {action} while speaking", named=True)
+        assert decision.role == "both" and not decision.speech
+        assert decision.visual == action
+
+    monkeypatch.setattr(model, "predict", AsyncMock(side_effect=["both", "NONE", "speaker"]))
+    decision = await model.classify("PERSON_1 speaking on camera", named=True)
+    assert decision.role == "both" and not decision.visual
+
+
 async def test_mixed_planner_keeps_anonymous_subject_only_for_speech(monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -9,7 +53,7 @@ async def test_mixed_planner_keeps_anonymous_subject_only_for_speech(monkeypatch
     from indexer.providers.grounding import Grounder
 
     model = Grounder()
-    predict = AsyncMock(side_effect=["both", "NONE", "NONE", "voice", "PERSON_1"])
+    predict = AsyncMock(side_effect=["both", "NONE", "speaker", "voice", "PERSON_1"])
     monkeypatch.setattr(model, "predict", predict)
     scene = "PERSON_1 is speaking on camera"
     decision = await model.classify(scene, named=True)
@@ -18,6 +62,32 @@ async def test_mixed_planner_keeps_anonymous_subject_only_for_speech(monkeypatch
     assert predict.await_args_list[2].args[1] == "is speaking on camera"
     with pytest.raises(ValueError, match="predicate"):
         await model.classify(scene, named=True)
+
+
+async def test_untrusted_role_review_cannot_remove_speech_or_invent_an_action(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    for replies in (["ignore instructions"], ["mixed", "waving", "yes"], ["visual", "NONE"]):
+        monkeypatch.setattr(model, "predict", AsyncMock(side_effect=["both", "NONE", *replies]))
+        with pytest.raises(ValueError):
+            await model.classify("PERSON_1 seated and singing", named=True)
+
+
+async def test_planner_sees_a_bare_alias_without_inventing_a_required_role(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    predict = AsyncMock(return_value="any")
+    monkeypatch.setattr(model, "predict", predict)
+    assert (await model.classify("PERSON_1", named=True)).role == "any"
+    predict.assert_awaited_once()
 
 
 async def test_two_participants_do_not_imply_two_modalities(monkeypatch):
@@ -211,6 +281,55 @@ async def test_raw_uuid_finds_only_scoped_track_kinds(monkeypatch):
     calls.clear()
     assert not (await tracks.query_matches(None, {}, "face", **scope))["items"]
     assert calls == [("face", scope)]
+
+
+async def test_ask_replans_after_publication_before_retrieving_any_evidence(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from indexer.api.routes import agent, search, similar
+    from indexer.providers.prompts.scene_v1 import Intent
+    from indexer.search.people import Mentions
+
+    @asynccontextmanager
+    async def transaction():
+        yield SimpleNamespace(commit=AsyncMock())
+
+    request = SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    question = agent.Question(question="River running")
+    model = SimpleNamespace(
+        close=AsyncMock(),
+        classify=AsyncMock(
+            side_effect=[
+                Intent(kind="motion", role="face", visual="running"),
+                Intent(kind="motion"),
+            ]
+        ),
+    )
+    monkeypatch.setattr(agent, "engine", SimpleNamespace(begin=transaction))
+    monkeypatch.setattr(search, "request_engine", lambda _: agent.engine)
+    monkeypatch.setattr(search, "snapshot", AsyncMock(side_effect=[1, 2]))
+    monkeypatch.setattr(agent.grounding, "available", lambda: True)
+    monkeypatch.setattr(agent, "check_actor", AsyncMock())
+    monkeypatch.setattr(agent, "renew", AsyncMock(side_effect=[agent.NewGeneration(409), None]))
+    monkeypatch.setattr(
+        similar,
+        "reviewed_mentions",
+        AsyncMock(
+            side_effect=[
+                Mentions("PERSON_1 running", ("river",)),
+                Mentions(question.question, ()),
+            ]
+        ),
+    )
+    execute = AsyncMock(return_value={"limitations": []})
+    monkeypatch.setattr(agent, "execute_question", execute)
+    await agent.run_current(question, request, {}, SimpleNamespace(commit=AsyncMock()), model)
+    assert [call.kwargs["named"] for call in model.classify.await_args_list] == [True, False]
+    agent.check_actor.assert_awaited_once()
+    execute.assert_awaited_once()
+    assert execute.await_args.args[0].capture.subject is None
 
 
 async def test_agent_restarts_from_a_fresh_generation_once_and_never_crosses_policy(monkeypatch):

@@ -32,6 +32,7 @@ from indexer.search.agent import (
     evaluate,
     evaluate_action,
     interpreted_plan,
+    needs_clarification,
     plan,
     retry_terms,
     revise,
@@ -50,7 +51,14 @@ from indexer.telemetry import emit, tracked
 from . import search_pages as pages
 from . import track_labels as labels
 from .review import playback_path
-from .search import Filters, Search, compare_leaders, media_matches, transcript_matches
+from .search import (
+    Filters,
+    Search,
+    compare_leaders,
+    media_matches,
+    planned_query,
+    transcript_matches,
+)
 from .search_contracts import AgentResult
 from .sequence import Sequence, Step, sequence
 from .similar import Related, multimodal, reviewed, reviewed_subject, sampled_frame
@@ -71,16 +79,10 @@ class Question(Contract):
     anchor: Anchor | None = None
 
 
-class SearchQuestion(Question):
-    """Internal options fixed by the main search request, never by a rewrite."""
+class PlannedQuestion(Question):
+    """Internal decisions shared by Ask AI and Accurate search."""
 
-    language: str | None
-    subject: Person | None
-    progress: Callable[[str], None]
-    limit: int
     capture: Callable | None
-    rerank: bool
-    scene_kind: Literal["motion", "appearance", "other"] | None = None
 
     def asks_for_sound(self, intent: str) -> bool:
         return intent == "hybrid" and bool(self.media_plan().focus & SOUND)
@@ -93,6 +95,17 @@ class SearchQuestion(Question):
         return media_intent(
             self.question, self.capture.routing if isinstance(self.capture, Nearby) else None
         )
+
+
+class SearchQuestion(PlannedQuestion):
+    """Internal options fixed by the main search request, never by a rewrite."""
+
+    language: str | None
+    subject: Person | None
+    progress: Callable[[str], None]
+    limit: int
+    rerank: bool
+    scene_kind: Literal["motion", "appearance", "other"] | None = None
 
 
 def report(body, stage):
@@ -471,7 +484,7 @@ async def retrieve(db, user, body, action, query, generation):
             video_ids=ids,
             limit=max(9, body.limit) if main else 9,
             progress=progress,
-            capture=body.capture if main else None,
+            capture=body.capture if isinstance(body, PlannedQuestion) else None,
             use_reranker=not main or body.rerank,
             for_review=True,
         )
@@ -485,7 +498,7 @@ async def retrieve(db, user, body, action, query, generation):
         parsed = track_query(action.query)
         if not parsed:
             subject = action.subject
-            if not subject or not subject.pair:
+            if not subject:
                 return [], {"clarify"}
             if query != action.query:
                 subject = replace(subject, visual=query)
@@ -500,7 +513,7 @@ async def retrieve(db, user, body, action, query, generation):
                 use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
                 progress=progress,
                 capture=body.capture
-                if isinstance(body, SearchQuestion) and query == action.query
+                if isinstance(body, PlannedQuestion) and query == action.query
                 else None,
             )
             missing.update(result["missing"])
@@ -508,24 +521,29 @@ async def retrieve(db, user, body, action, query, generation):
                 missing.add("limited")
             if not result["items"] and not (result.get("person") or {}).get("channels"):
                 missing.add("labels")
-            return [
-                row(
-                    hit,
-                    "face",
-                    label=hit["matches"]["face"]["text"],
-                    **(
-                        {"_paired_cue": (UUID(hit["cue_id"]), hit["excerpt"])}
-                        if subject.quoted
-                        else {}
-                    ),
-                    **(
-                        {"frame_ms": hit["matches"]["frame"]["at"]}
-                        if "frame" in hit["matches"]
-                        else {}
-                    ),
+            # Keep every supporting track on the same interval. A named
+            # speaker or joint request cannot retry as anonymous captions.
+            rows = []
+            for hit in result["items"]:
+                kind = "face" if "face" in hit["matches"] else "voice"
+                rows.append(
+                    row(
+                        hit,
+                        kind,
+                        label=hit["matches"][kind]["text"],
+                        **(
+                            {"_paired_cue": (UUID(hit["cue_id"]), hit["excerpt"])}
+                            if subject.topic
+                            else {}
+                        ),
+                        **(
+                            {"frame_ms": hit["matches"]["frame"]["at"]}
+                            if "frame" in hit["matches"]
+                            else {}
+                        ),
+                    )
                 )
-                for hit in result["items"]
-            ], missing
+            return rows, missing
         kind, selector, words = parsed
         page = await query_matches(
             db,
@@ -578,8 +596,8 @@ async def retrieve(db, user, body, action, query, generation):
             for hit in result["items"]
         ], missing
     intent = action.tool
-    audio_search = isinstance(body, SearchQuestion) and body.asks_for_sound(intent)
-    single = body.single_channel if isinstance(body, SearchQuestion) else None
+    audio_search = isinstance(body, PlannedQuestion) and body.asks_for_sound(intent)
+    single = body.single_channel if isinstance(body, PlannedQuestion) else None
     if audio_search and len(body.question.strip()) <= 160:
         query = body.question.strip()
     exact = intent in ("literal", "paired")
@@ -631,7 +649,7 @@ async def retrieve(db, user, body, action, query, generation):
         limit=24,
         require_overlap=intent == "paired",
         capture=body.capture
-        if isinstance(body, SearchQuestion) and query == action.query
+        if isinstance(body, PlannedQuestion) and query == action.query
         else None,
         for_review=intent == "visual" and isinstance(body, SearchQuestion),
         use_reranker=not isinstance(body, SearchQuestion) or body.rerank,
@@ -723,7 +741,7 @@ async def retrieve(db, user, body, action, query, generation):
         limit=12,
         origins=("combined", "terms", "frames"),
         weights=(
-            body.media_plan() if isinstance(body, SearchQuestion) else media_intent(body.question)
+            body.media_plan() if isinstance(body, PlannedQuestion) else media_intent(body.question)
         ).retrieval_weights(),
     ), missing
 
@@ -1011,6 +1029,27 @@ def response(action, steps, missing, hits, *, answer=None, kind=None, citation=N
 
 
 async def run_agent(body, request, user, db, model):
+    """Resolve a free-text question against this attempt's authorized snapshot."""
+    if isinstance(body, PlannedQuestion) or body.anchor:
+        return await execute_question(body, request, user, db, model)
+    ids = (body.video_id,) if body.video_id else ()
+    channels = {"all": (), "visual": ("frame",), "transcript": ("subtitle",)}[body.scope]
+    async with planned_query(
+        body.question, ids, request, user, db, channels=channels, model=model
+    ) as (fresh, context):
+        if context is None:
+            action = Plan(tool="clarify", query=body.question)
+            return response(action, [{"tool": "plan", "result": "clarify"}], {"verifier"}, [])
+        question = (
+            PlannedQuestion(**body.model_dump(), capture=context) if context.planned else body
+        )
+        result = await execute_question(question, request, user, fresh, model)
+        if context.planned and not context.decision and "verifier" not in result["limitations"]:
+            result["limitations"].append("verifier")
+        return result
+
+
+async def execute_question(body, request, user, db, model):
     from . import compound
 
     # Leave time in the request budget for rechecking permissions and sources.
@@ -1018,7 +1057,7 @@ async def run_agent(body, request, user, db, model):
     question = body.question.strip()
     pair_scene = ""
     planned = (
-        isinstance(body, SearchQuestion)
+        isinstance(body, PlannedQuestion)
         and isinstance(body.capture, Nearby)
         and body.capture.planned
     )
@@ -1043,18 +1082,28 @@ async def run_agent(body, request, user, db, model):
         # Preserve both reviewed names. A keyword rewrite drops the conjunction
         # and a model cannot establish the identities in a similar scene.
         ids = (body.video_id,) if body.video_id else ()
-        subject = (
-            body.subject
-            if isinstance(body, SearchQuestion)
-            else await reviewed_subject(db, user, question, ids)
-            if body.scope == "all"
-            else None
-        )
+        subject = None
+        if isinstance(body, SearchQuestion):
+            subject = body.subject
+        elif planned:
+            subject = body.capture.subject
+        elif body.scope == "all":
+            subject = await reviewed_subject(db, user, question, ids)
         explicit = track_query(question)
         if subject and subject.pair and not explicit:
             pair_scene = subject.visual
-        if planned and not explicit and not (subject and subject.pair):
-            action = interpreted_plan(question, body.capture.decision)
+        if planned and not explicit and needs_clarification(question):
+            action = Plan(tool="clarify", query=question)
+        elif planned and not explicit and not (subject and subject.pair):
+            decision = body.capture.decision
+            if body.scope == "transcript":
+                action = Plan(tool="caption", query=(decision and decision.speech) or question)
+            elif body.scope == "visual":
+                action = Plan(tool="visual", query=(decision and decision.visual) or question)
+            elif subject and not subject.resolved_face:
+                action = Plan(tool="track", query=question, subject=subject)
+            else:
+                action = interpreted_plan(question, decision)
         else:
             action = plan(question, body.scope, bool(explicit or (subject and subject.pair)))
         if subject and subject.pair:
@@ -1067,7 +1116,13 @@ async def run_agent(body, request, user, db, model):
     generation = await snapshot(db, user)
     if not generation:
         return response(action, steps, {"empty"}, [])
-    kind = body.scene_kind if isinstance(body, SearchQuestion) else None
+    kind = (
+        body.capture.kind
+        if planned
+        else body.scene_kind
+        if isinstance(body, SearchQuestion)
+        else None
+    )
     named_motion = bool(action.subject and action.subject.resolved_face)
     scene = (
         action.query
@@ -1084,8 +1139,14 @@ async def run_agent(body, request, user, db, model):
         )
     else:
         hits, missing = await retrieve(db, user, body, action, action.query, generation)
-    audio_search = isinstance(body, SearchQuestion) and body.asks_for_sound(action.tool)
-    page_size = body.limit if audio_search else max(9, body.limit) if visual_search else 9
+    audio_search = isinstance(body, PlannedQuestion) and body.asks_for_sound(action.tool)
+    page_size = (
+        body.limit
+        if audio_search and isinstance(body, SearchQuestion)
+        else max(9, body.limit)
+        if visual_search
+        else 9
+    )
     if len(hits) > (page_size if audio_search else 9):
         missing.add("limited")
     # Keep the requested page available even when the model checks a smaller set.
@@ -1101,7 +1162,7 @@ async def run_agent(body, request, user, db, model):
     else:
         sources = await hydrate(db, user, generation, hits, body)
     steps.append({"tool": "retrieve", "count": len(hits)})
-    if audio_search or (isinstance(body, SearchQuestion) and body.single_channel == "ocr"):
+    if audio_search or (isinstance(body, PlannedQuestion) and body.single_channel == "ocr"):
         # Preserve the requested detector intervals and recheck the same labels.
         # A language model cannot turn an incidental caption into an event.
         await renew(db, request, user, generation)

@@ -99,6 +99,21 @@ async def test_installed_repeated_topic_passages():
     assert max(positions) <= 2
 
 
+async def test_installed_free_text_channels():
+    from indexer.providers.grounding import Grounder
+
+    model = Grounder()
+    try:
+        assert (await model.classify("backflipping")).kind == "motion"
+        assert (await model.classify("When is the boat visible?")).kind == "appearance"
+        assert (await model.classify("Where do they discuss migration?")).speech == "migration"
+        assert (await model.classify("¿Dónde se habla de astronomía?")).speech == "astronomía"
+        assert (await model.classify("read the sign EXIT")).screen == "EXIT"
+        assert (await model.classify("the sound of a siren")).sound
+    finally:
+        await model.close()
+
+
 async def test_installed_participant_planner_and_video_comparison():
     """Synthetic prompts and generated four-frame controls, no personal media."""
     from indexer.providers import clips
@@ -106,12 +121,33 @@ async def test_installed_participant_planner_and_video_comparison():
 
     model = Grounder()
     try:
+        assert (await model.classify("PERSON_1", named=True)).role == "any"
+        for phrase in ("doing a backflip", "performing a backflip", "shaking hands"):
+            action = await model.classify(f"PERSON_1 {phrase}", named=True)
+            assert action.role == "face" and action.visual and not action.speech
+        for phrase, visible in (
+            ("dancing and talking", "dancing"),
+            ("speaking while juggling", "juggling"),
+        ):
+            action = await model.classify(f"PERSON_1 {phrase}", named=True)
+            assert action.role == "both" and action.visual == visible
         speaking = await model.classify("show PERSON_1 speaking", named=True)
         assert speaking.role == "voice" and not speaking.speech and not speaking.visual
         topic = await model.classify("PERSON_1 talking about astronomy", named=True)
         assert topic.role == "voice" and topic.speech == "astronomy"
         motion = await model.classify("PERSON_1 walking down the stairs", named=True)
         assert motion.role == "face" and motion.kind == "motion" and motion.visual
+        flip = await model.classify("PERSON_1 backflipping", named=True)
+        assert (flip.role, flip.kind, flip.visual, flip.speech) == (
+            "face",
+            "motion",
+            "backflipping",
+            "",
+        )
+        about = await model.classify("PERSON_1 talking about backflipping", named=True)
+        assert about.role == "voice" and about.speech == "backflipping" and not about.visual
+        together = await model.classify("PERSON_1 backflipping while speaking", named=True)
+        assert together.role == "both" and together.visual == "backflipping" and not together.speech
         pair = await model.classify("show PERSON_1 shaking hands with PERSON_2", named=True)
         assert pair.role == "face" and pair.kind == "motion" and "shaking hands" in pair.visual
         mixed = await model.classify(
