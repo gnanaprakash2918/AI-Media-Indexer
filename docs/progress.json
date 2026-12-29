@@ -665,7 +665,7 @@
             "tests/test_p22_clips.py"
           ],
           "exit": 0,
-          "seconds": 62.719
+          "seconds": 72.047
         },
         {
           "command": [
@@ -675,7 +675,7 @@
             "src/indexer"
           ],
           "exit": 0,
-          "seconds": 3.906
+          "seconds": 1.563
         }
       ],
       "blocked_by": [
@@ -697,9 +697,11 @@
         "Model interpretation and window selection still need independent precision, recall and timing checks across languages, compound requests, sparse sampling, long actions and scene cuts. Local model startup and review latency remain high. The two local examples do not qualify general accuracy.",
         "Simultaneous multiple named speakers, mixed intent errors, low positive semantic scores, cold startup, representative language and motion relevance, authorized labeled library precision and recall and P03 deployment checks remain open.",
         "Two repeated-topic distractors still win. Real speaker and face attribution, multilingual mixed-intent quality, locked relevance labels, indexing coverage and concurrent cold-start latency remain open.",
-        "The final batch remains bounded. Measure unverified tail recall, false promotions, timing and coverage under concurrent publications on approved recordings. A synthetic ranking success does not establish real-world quality."
+        "The final batch remains bounded. Measure unverified tail recall, false promotions, timing and coverage under concurrent publications on approved recordings. A synthetic ranking success does not establish real-world quality.",
+        "Unmeasured real action recall and false positives, tiny gestures, camera motion, ranking quality near 0.035, multilingual prompts, extra verification latency and independent provider review remain open. The inspection technique is a local adaptation, without global re-captioning or automatic identity assignment.",
+        "Displacement of changing pixels is only a heuristic. Measure multiple moving subjects, pauses, tiny gestures, camera changes, non-English terms and adversarial negatives on independently labeled recordings."
       ],
-      "revision_or_diff_id": "dae01e9150a10e6b55a455c1131b89e4c1b69432f86d6c78328ce430d4f30d3f",
+      "revision_or_diff_id": "60c105de0cf78302fbf76b6e92eb43bf0f64a1a9cffcc407e73fa251f00cc5d7",
       "receipt": "docs/receipts/P22.md"
     },
     "P23": {

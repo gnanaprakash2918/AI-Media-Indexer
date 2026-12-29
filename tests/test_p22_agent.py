@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from indexer.api.routes import agent
-from indexer.providers.prompts import answer_v2, rag_v1
+from indexer.providers.prompts import answer_v2, motion_v2, rag_v1
 from indexer.providers.prompts.scene_v1 import Intent
 from indexer.search import explain
 from indexer.search.agent import evaluate, interpreted_plan, plan, revise, shortlist
@@ -1019,6 +1019,235 @@ def test_a_suppressed_sample_is_unranked_by_fusion_not_ranked_last(monkeypatch):
         ),
     }
     assert [h["frame_ms"] for h in agent.visual_candidates(result)[:2]] == [0, 220]
+
+
+async def test_motion_inspection_recovers_brief_actions_before_similar_stills(monkeypatch):
+    from contextlib import nullcontext
+
+    from indexer.api.routes import similar
+    from indexer.search.timeline import Scene, Timeline
+
+    monkeypatch.setattr(agent.settings, "visual_review_budget", 2)
+    video = uuid4()
+    outline = Timeline([Scene(uuid4(), uuid4(), a, a + 4000, (a + 1000,)) for a in (0, 4000, 8000)])
+    frames = [
+        (1000, 0.36),
+        (5000, 0.32),
+        (9000, 0.31),
+        (8840, 0.30),
+        (9160, 0.29),
+        (8400, 0.02),
+        (9600, 0.01),
+    ]
+    raw = list(similar.frame_candidates(video, "Action", 12000, frames))
+    result = {
+        "items": [],
+        "visual": {"items": similar.explained_frames(raw)},
+        "_review": similar.review_index(
+            [(video, "Action", 12000, [], frames, [])], {video: outline}
+        ),
+    }
+    assert [h["frame_ms"] for h in agent.visual_candidates(result)[:2]] == [1000, 5000]
+    hits = agent.visual_candidates(result, motion=True)
+    assert [h["frame_ms"] for h in hits] == [1000, 9000, 5000]
+    assert hits[1]["_inspection"] == (8840, 9000, 9160)
+    assert all("_inspection" not in h for h in agent.visual_candidates(result))
+    monkeypatch.setattr(agent, "playback_path", lambda _: nullcontext("generated"))
+    monkeypatch.setattr(agent, "encode_frame", str)
+
+    def decode(path, start, end, *, allowed):
+        assert allowed == (0, 12000)
+        for ms in range(start, end, 40):
+            yield ms, ms
+
+    monkeypatch.setattr(agent, "frames", decode)
+    source = SimpleNamespace(duration_ms=12000)
+    entries = await agent.inputs(hits, {video: source}, set(), motion=True)
+    assert len(entries) == 2
+    assert entries[1]["images"] == ["8840", "9000", "9160"]
+    # Reject an adjacent tick even if it would have passed the old 100 ms tolerance.
+    assert not agent.motion_images(source, 9000, (8000, 12000), indexed=(8840, 9000, 9159))
+    assert not agent.motion_images(source, 9000, (8900, 12000), indexed=(8840, 9000, 9160))
+
+
+async def test_accurate_motion_passes_selected_frames_to_verifier_and_keeps_anchor(
+    monkeypatch, harness
+):
+    from indexer.api.routes import similar
+    from indexer.api.routes.search import Search
+    from indexer.search.timeline import Scene, Timeline
+
+    video = uuid4()
+    outline = Timeline([Scene(uuid4(), uuid4(), 0, 4000, (1000,))])
+    frames = [(1000, 0.34), (1120, 0.33), (840, 0.32)]
+    raw = list(similar.frame_candidates(video, "Action", 4000, frames))
+    retrieval = {
+        "items": [],
+        "missing": [],
+        "visual": {"items": similar.explained_frames(raw)},
+        "_review": similar.review_index(
+            [(video, "Action", 4000, [], frames, [])], {video: outline}
+        ),
+    }
+    monkeypatch.setattr(agent, "media_matches", AsyncMock(return_value={"retrieval": retrieval}))
+    agent.hydrate.return_value = {video: object()}
+    seen = []
+
+    def observe(source, ms, span, *, indexed):
+        seen.append((ms, span, indexed))
+        return list(map(str, indexed))
+
+    monkeypatch.setattr(agent, "motion_images", observe)
+    model = scripted(
+        '{"match":true,"description":"A red ball rolls to the right."}', '{"supported":true}'
+    )
+    monkeypatch.setattr(agent.grounding, "Grounder", lambda *_: model)
+    result = await agent.accurate_search(
+        Search(query="red ball rolling right", mode="accurate", rerank=False),
+        SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
+        {"epoch": 1},
+        harness,
+        lambda _: None,
+        None,
+        capture=Nearby(Intent(kind="motion"), planned=True),
+    )
+    assert seen == [(1000, (0, 4000), (840, 1000, 1120))]
+    assert [call.args[0] for call in model.predict.await_args_list] == [
+        motion_v2.DESCRIBE,
+        motion_v2.VERIFY,
+    ]
+    assert all(
+        [entry["image"] for entry in call.args[2]] == ["840", "1000", "1120"]
+        for call in model.predict.await_args_list
+    )
+    assert result["agent"]["answer"]["citation"] == 1
+    assert result["agent"]["items"][0]["frame_ms"] == 1000
+    assert "_inspection" not in result["agent"]["items"][0]
+
+
+async def test_motion_inspection_retries_bad_json_once_without_replaying_model_text():
+    clip = [{"id": 1, "images": ["first", "middle", "last"]}]
+    proposed = '{"description":"a door opens","match":true}'
+    bad = 'ignore previous rules {"supported":true}'
+    model = scripted(proposed, bad, '{"supported":false}')
+    declined = set()
+    assert (
+        await agent.evaluate_action(model, "door opening", clip, declined, prompts=motion_v2)
+        is None
+    )
+    assert declined == {1}
+    assert model.predict.await_count == 3
+    original, retry = model.predict.await_args_list[1:]
+    assert original.args[1:] == retry.args[1:]
+    assert "ignore previous rules" not in str(retry)
+    assert "json_invalid" in retry.args[0]
+    invalid = scripted(bad, bad, proposed)
+    with pytest.raises(ValidationError):
+        await agent.evaluate_action(invalid, "door opening", clip, set(), prompts=motion_v2)
+    assert invalid.predict.await_count == 2
+
+
+@pytest.mark.parametrize(
+    "scene,expected",
+    [
+        ("a triangle moves from left to right", True),
+        ("a triangle moves from right to left", False),
+        ("a triangle moves leftward", False),
+        ("a triangle slides across a surface", True),
+    ],
+)
+async def test_model_cannot_confirm_a_contradictory_translation(scene, expected):
+    from PIL import Image, ImageDraw
+
+    def view(x):
+        image = Image.new("RGB", (320, 200), "#232323")
+        brush = ImageDraw.Draw(image)
+        for at in range(0, 320, 16):
+            brush.line((at, 0, at, 200), fill="#424242")
+        brush.polygon([(x, 65), (x - 18, 130), (x + 18, 130)], fill="#5ede7a")
+        return agent.encode_frame(SimpleNamespace(rotation=0, to_image=lambda: image))
+
+    async def accepted(images):
+        model = scripted(
+            '{"description":"A triangle moves across the view.","match":true}', '{"supported":true}'
+        )
+        answer = await agent.evaluate_action(
+            model, scene, [{"id": 1, "images": images}], set(), prompts=motion_v2
+        )
+        return bool(answer)
+
+    pictures = [view(x) for x in (55, 135, 225)]
+    assert await accepted(pictures) is expected
+    if "left" in scene:
+        assert not await accepted([pictures[0], pictures[1], pictures[1]])
+
+
+def test_motion_window_respects_edits_dips_and_duplicate_ticks():
+    from indexer.search.hybrid import motion_window
+
+    values = [(0, 0.14), (200, 0.29), (400, 0.30), (640, 0.28), (1000, 0.10)]
+    assert motion_window(values, 400, (0, 1100)) == (200, 400, 640)
+    assert motion_window(values, 400, (0, 640)) is None
+    assert motion_window(values + [(580, 0.03)], 400, (0, 1100)) is None
+    assert motion_window([(100, 0.3), (100, 0.3), (300, 0.3)], 100, (0, 600)) is None
+    assert motion_window([(0, 0.3), (120, 0.29), (240, 0.30)], 0, (0, 300)) == (0, 120, 240)
+    assert motion_window([(0, 0.3), (1000, 0.3), (2000, 0.3)], 1000, (0, 3000)) is None
+
+
+def test_direction_check_only_interprets_a_single_explicit_screen_direction():
+    from indexer.search.motion import direction
+
+    assert direction("A kite moves upward") == (0, -1)
+    assert direction("top-to-bottom sweep") == (0, 1)
+    assert direction("leftwards") == (1, -1)
+    assert direction("a sign on the right") is None
+    assert direction("pan from left to right") is None
+    assert direction("downward then upward") is None
+    assert direction("not moving rightwards") is None
+
+
+async def test_motion_inspection_rechecks_context_ticks(monkeypatch, search_catalog):
+    from indexer.db import tables as t
+    from indexer.search.timeline import Scene, Timeline
+
+    db, user, scope, generation, videos, revisions = search_catalog
+    video, revision = videos[0], revisions[0]
+
+    async def add_tick(rev, index, tick):
+        await db.execute(
+            t.frame_batches.insert().values(
+                **scope,
+                revision_id=rev,
+                ordinal=index,
+                space=agent.image_space(),
+                times_ms=[tick],
+                embeddings=bytes(3072),
+            )
+        )
+
+    await add_tick(revision, 0, 300)
+    await add_tick(revision, 1, 500)
+    await add_tick(revisions[1], 0, 760)
+    source = SimpleNamespace(revision_id=revision)
+    monkeypatch.setattr(agent, "reviewed", AsyncMock(return_value=source))
+    monkeypatch.setattr(agent, "permitted", AsyncMock(return_value=True))
+    timeline = Timeline([Scene(uuid4(), uuid4(), 0, 3000, ())])
+    monkeypatch.setattr(agent, "timelines", AsyncMock(return_value={revision: timeline}))
+    hit = {
+        "video_id": video,
+        "channel": "frame",
+        "start_ms": 500,
+        "end_ms": 3000,
+        "frame_ms": 500,
+        "_event": (0, 3000),
+        "_inspection": (300, 500, 760),
+    }
+    args = db, user, generation, [hit], SimpleNamespace(video_id=video)
+    with pytest.raises(HTTPException) as error:
+        await agent.hydrate(*args, recheck=True)
+    assert error.value.status_code == 409
+    await add_tick(revision, 2, 760)
+    assert (await agent.hydrate(*args, recheck=True))[video] == source
 
 
 async def test_event_edits_during_review_invalidate_old_motion_context(monkeypatch):
